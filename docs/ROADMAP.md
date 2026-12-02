@@ -39,6 +39,9 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 30 | UI demos, then the chosen chat | On `main` (merged 2026-11-07), not tagged; checked in the browser; the real microphone needs you | v1.20.0 |
 | 31 | Open-source readiness | On `main` (merged 2026-11-07), not tagged; the release is prepared for you to tag | v1.21.0 |
 | 32 | The chat window, live | On `main` (merged 2026-11-07), not tagged; hand tested with a real serve on scratch data; voice in the window needs you | v1.22.0 |
+| 33 | Hands-on fixes | On `phase/33-hands-on-fixes`, not merged | v1.22.0 |
+| 34 | Claude Code by voice, code runs in Docker | On `phase/34-claude-sessions`, not merged; the Claude sign-in needs you | v1.23.0 |
+| 35 | Faster local model, rewriting the selection | On `phase/35-faster-local`, not merged; a rewrite in your own app needs you | v1.24.0 |
 
 ## How each phase runs
 
@@ -1173,6 +1176,31 @@ It was checked in all seven states, light and dark, at 1000 by 680 and 390 by 84
 - **Sessions:** read by name from Claude's own files.
 
 **Exit criteria:** nothing reaches Claude or Docker without a yes, a prompt is never parsed by a shell, and speech never chooses a command line.
+
+## Phase 35: Faster local model, and rewriting the selection
+
+**Goal:** items 1 to 4 from the Gizmo comparison (RESEARCH.md 7), chosen by you on 2026-12-02.
+
+**Scope**
+
+- **The model kept loaded (ADR-107):** `keep_alive` per provider, sent with every request; the local model is loaded at start and let go when Jarvis stops.
+- **Fast and slow model (ADR-109):** measured first. Only one chat model fits at a time on this laptop, and a switch costs 6 to 10 s, so the choice is one model for everything. The guard now refuses a reply that writes a tool's name as text, which was the reason Llama 3.2 3B was kept off (ADR-086).
+- **Rewriting the selection (ADR-108):** `rewrite_selection`, from the router's template stage for "make this shorter", "fix the grammar", "translate this to Hindi".
+- **Several calls in one reply:** Hermes already makes them and Jarvis already runs up to four per step. A prompt line asking for it changed nothing in a 4-case comparison, so it was left out.
+
+**Test it**
+
+1. Start `uv run jarvis serve`: the log says "Model loaded in ... ms", and the first command does not wait for it.
+2. Select a sentence in Word or a mail, hold push-to-talk, and say "make this more formal". Check the card, say yes, then Ctrl+Z.
+3. "What's the weather in Pune and the price of bitcoin": one model step, two tools.
+
+**Measured (2026-12-02):**
+- **Loading:** Hermes loaded in 15.2 s at the warm-up and stayed loaded; let go when Jarvis stopped.
+- **Two models:** a switch between Hermes and Llama 3.2 3B cost 6 to 10 s, so one model it is.
+- **54 live scenarios:** Hermes 50 in 473 s, Llama 49 in 125 s; Llama still made up a reply from a contact that does not exist, so Hermes stays (ADR-109).
+- **Rewrite:** "make this more formal" in a scratch window gave a correct formal rewrite on the confirmation card; the paste needs your own app (HANDTESTS.md 35.7).
+
+**Exit criteria:** no command waits for the model to load, a selection never reaches a cloud model or changes without a yes outside trusted apps, and no reply reads out a tool name.
 
 ## Beyond 1.0
 

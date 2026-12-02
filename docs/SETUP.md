@@ -56,7 +56,7 @@ Recommended Ollama environment variables (System Properties, Environment Variabl
 
 | Variable | Value | Why |
 |---|---|---|
-| `OLLAMA_KEEP_ALIVE` | `30m` | Keeps the model loaded, avoids a multi-second cold start per command |
+| `OLLAMA_KEEP_ALIVE` | `30m` | Keeps other models loaded for a while. Jarvis's own model no longer depends on it: Jarvis loads it at start and keeps it while it runs (`keep_alive`, ADR-107) |
 | `OLLAMA_FLASH_ATTENTION` | `1` | Lower memory use for the context window |
 | `OLLAMA_KV_CACHE_TYPE` | `q8_0` | Halves context memory, more of the model fits on the 4 GB GPU |
 
@@ -500,6 +500,24 @@ Needs Claude Code installed and signed in, and `jarvis serve` running so Claude'
    ```
 
    The image must exist or be pullable, and Docker Desktop must be running. The folder is read-only, so a command that writes there fails; write to /tmp in the container instead.
+
+## 5u. The model kept loaded, and rewriting selected text (Phase 35)
+
+Nothing to install.
+
+1. **The model stays loaded.** When Jarvis starts, it loads its local model (about 15 s for Hermes 3 8B), keeps it loaded while it runs, and unloads it when Jarvis stops. To free the GPU sooner, for example while gaming, set a time instead:
+
+   ```toml
+   [llm.providers.local]
+   keep_alive = "30m"     # "-1" (the default) keeps it while Jarvis runs
+   ```
+
+2. **Rewriting the selection.** Select text in any app (Word, a mail, a chat box, Notepad), then say with push-to-talk or "Hey Jarvis":
+   - "make this shorter", "make it more formal", "make this sound friendlier"
+   - "fix the grammar", "fix the spelling in this"
+   - "translate this to Hindi", "rewrite this as a bulleted list"
+
+   Jarvis copies the selection, has the local model rewrite it, and shows or reads you the new text. Say yes and it replaces the selection; Ctrl+Z in the app undoes it. Apps in `safety.trusted_ui_apps` (Notepad by default) skip the question. Ask by voice: a command typed into Jarvis's own window finds Jarvis in front, not your app. Terminals are never touched, because Ctrl+C there stops a command.
 
 ## 6. Windows settings
 

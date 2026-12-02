@@ -7,6 +7,8 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 ## [Unreleased]
 
 ### Added
+- "Make this shorter", "fix the grammar", "translate this to Hindi": the text you selected in any app is rewritten by the local model, shown to you, and pasted over the selection after a yes (ADR-108).
+- The local model is loaded when Jarvis starts and kept while it runs, then let go when Jarvis stops, so no command waits about 15 s for it (`keep_alive`, ADR-107).
 - Claude Code by voice: "open Claude for jarvis" resumes a session in a window, "which Claude sessions do I have", and "tell Claude in jarvis to ..." sends a prompt after a yes. It runs in the background with progress in the chat and a spoken summary, and each edit or command asks you through Jarvis. "So I can watch" sends it in a window instead (ADR-105).
 - `docker_run_code`: "run the jarvis code in Docker" runs a project's image and command from `[docker.runners]`, with the folder read-only, no internet by default, limits, and a time limit (ADR-106).
 - The chat window is live: `jarvis serve` serves it, and `jarvis ui`, the tray's "Open Jarvis", or saying "open Jarvis" opens it in Brave's app mode. It shows typed and spoken turns, confirmations, questions, Stop, push-to-talk, and the last 20 turns. Only that page may use the socket (ADR-103).
@@ -21,6 +23,7 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 - Research on calls where Jarvis speaks: cost, Indian numbers, and the law (RESEARCH.md 2.4); not built (ADR-099).
 
 ### Fixed
+- A reply that writes a tool's name as text ("open_app notepad") is never read aloud: the model is asked once to make a real call, and otherwise Jarvis says it could not do it (ADR-109).
 - An optional argument the model writes as `{"null": true}` now counts as left out (seen with set_reminder's `at`).
 - "What's on my screen", "what does this error mean": a local vision model (gemma3:4b) looks at the screen with Windows OCR's exact text; nothing leaves the laptop (ADR-096).
 - "What's new in AI": a daily AI and tech digest from news feeds, saved as Markdown with links, and a line in the morning briefing (ADR-097).

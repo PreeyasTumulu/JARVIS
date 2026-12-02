@@ -364,6 +364,13 @@ The window is your own Brave (or Edge) profile in app mode, so that profile's ex
 
 The folder is read-only and the network is off by default, but the image itself is trusted: a runner's image runs as root inside the container, with whatever it contains. Docker Desktop must be running; the first run of an image may pull it, which counts toward the time limit. A Windows folder is mounted through Docker Desktop's file sharing, which is slow for big folders. A folder with a comma or quote in its path is refused, since `--mount` cannot carry it.
 
+### R78. Rewriting the selection
+
+- **Copying is borrowed input:** Jarvis presses Ctrl+C in the window in front. With nothing selected most apps copy nothing ("Nothing is selected"), but VS Code copies the whole line, which is then rewritten and pasted over the line. Some apps put the copy on the clipboard late; Jarvis waits 0.8 s.
+- **Win+V history:** the app's own Ctrl+C puts the selection in Windows clipboard history; Jarvis cannot mark that copy as private. The rewritten text Jarvis pastes is kept out of it.
+- **Focus:** the paste goes to the window that had the selection. If you click elsewhere while the card is up and Windows refuses to bring it back, nothing is pasted. In the live test, new processes started from a shell took the focus away from a scratch window; with your own app in front and a voice command, nothing starts.
+- **The model can change meaning:** a local 8B model rewrites the text, so the confirmation card shows the result first in untrusted apps. In trusted apps (Notepad) it pastes at once; Ctrl+Z undoes it.
+
 ### R11. Cancellation
 
 Python cannot kill a thread. Tools running on worker threads (UI automation, file indexing) check the cancel token between steps and have timeouts. The agent returns control to you immediately on "stop", even if a background step takes a moment to wind down.

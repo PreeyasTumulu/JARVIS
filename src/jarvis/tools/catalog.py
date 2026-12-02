@@ -56,6 +56,7 @@ from jarvis.tools.web.browser import open_url
 from jarvis.tools.web.fetch import fetch_page
 from jarvis.tools.web.search import web_search
 from jarvis.tools.web.sites import search_site
+from jarvis.tools.writing import rewrite_selection
 
 
 def build_registry() -> Registry:
@@ -91,6 +92,7 @@ def build_registry() -> Registry:
             claude_stop,
             play_spotify,
             look_at_screen,
+            rewrite_selection,
             ai_news,
             web_search,
             search_site,

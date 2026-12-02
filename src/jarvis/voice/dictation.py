@@ -128,20 +128,28 @@ class Inserter:
 
     def _paste(self, text: str) -> None:
         try:
-            previous = clipboard.get_text()
-            clipboard.set_text(text, private=True)
+            paste_text(text)
         except OSError as exc:
             log.info("Clipboard busy (%s); typing the dictation instead", exc)
             self._type(text)
-            return
+
+
+def paste_text(text: str) -> None:
+    """Paste into the focused window through a borrowed clipboard, then put the clipboard back.
+
+    The text is kept out of Win+V history. Raises OSError, before pressing anything, when the
+    clipboard is busy. Blocking.
+    """
+    previous = clipboard.get_text()
+    clipboard.set_text(text, private=True)
+    try:
+        sendinput.press_combo([VK_CONTROL], VK_V)
+        time.sleep(PASTE_SETTLE_S)
+    finally:
         try:
-            sendinput.press_combo([VK_CONTROL], VK_V)
-            time.sleep(PASTE_SETTLE_S)
-        finally:
-            try:
-                if previous is None:
-                    clipboard.clear()
-                else:
-                    clipboard.set_text(previous, private=True)
-            except OSError:
-                log.warning("Could not put the clipboard back after dictation")
+            if previous is None:
+                clipboard.clear()
+            else:
+                clipboard.set_text(previous, private=True)
+        except OSError:
+            log.warning("Could not put the clipboard back after pasting")

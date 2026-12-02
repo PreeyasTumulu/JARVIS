@@ -164,6 +164,11 @@ class Agent:
         if self.services.meaning is not None:
             self.services.meaning.open()
         log.info("Warmed up in %d ms", (time.perf_counter() - started) * 1000)
+        preload = getattr(self.llm, "preload", None)  # Ollama: load the model before it is needed
+        if preload is not None:
+            started = time.perf_counter()
+            if preload():
+                log.info("Model loaded in %d ms", (time.perf_counter() - started) * 1000)
 
     def warm_up_in_background(self) -> threading.Thread:
         """Warm up in a thread, so the prompt or the server is ready at once."""

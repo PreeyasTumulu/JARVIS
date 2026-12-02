@@ -147,6 +147,24 @@ class Guard:
         )
 
 
+def tool_named_in_text(text: str, offered: Iterable[str]) -> str | None:
+    """A tool the model wrote into its spoken reply instead of calling it ("open wikipedia and
+    browser_type ...", "call weather(city=...)"), or None. Such a reply would be read aloud.
+
+    Names with an underscore never occur in plain speech, so any mention counts; a one-word name
+    ("weather", "recall") counts only when written like a call, followed by "(" or "{".
+    """
+    lowered = text.casefold()
+    for name in offered:
+        key = name.casefold()
+        if "_" in key:
+            if re.search(rf"(?<![\w]){re.escape(key)}(?![\w])", lowered):
+                return name
+        elif re.search(rf"(?<![\w]){re.escape(key)}\s*[({{]", lowered):
+            return name
+    return None
+
+
 def repair_json(text: str) -> str | None:
     """Arguments a small model meant as JSON: fenced, single-quoted, Python's True and None,
     or with a trailing comma. Returns compact JSON, or None if it was fine or hopeless."""

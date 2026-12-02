@@ -18,6 +18,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
 from jarvis.core.fast_path import exact_call
+from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND
 from jarvis.services import Services
 from jarvis.tools.registry import Registry
 from jarvis.tools.system.arithmetic import spoken_math
@@ -99,6 +100,9 @@ async def template(request: RouteRequest) -> tuple[str, str] | None:
     if note is not None:
         return "take_note", json.dumps({"text": note["text"].strip()}, ensure_ascii=False)
     phrase = _words(request.text)
+    if SELECTION_EDIT_COMMAND.match(phrase):  # "make this shorter": the instruction is the request
+        instruction = strip_wake_word(request.text).strip()
+        return "rewrite_selection", json.dumps({"instruction": instruction}, ensure_ascii=False)
     volume = _VOLUME.match(phrase)
     if volume is not None:
         level = int(volume["level"])

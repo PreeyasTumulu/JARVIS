@@ -3,6 +3,7 @@ OpenRouter in the cloud)."""
 
 from __future__ import annotations
 
+import logging
 import time
 import uuid
 from collections.abc import Callable
@@ -14,6 +15,8 @@ from openai import AsyncOpenAI
 from jarvis.config import ProviderSettings
 from jarvis.llm.toolcall_parser import parse_text_tool_calls
 from jarvis.llm.types import LLMError, LLMReply, ToolCall
+
+log = logging.getLogger(__name__)
 
 
 class LLMClient:
@@ -42,6 +45,8 @@ class LLMClient:
             kwargs["max_tokens"] = self._provider.max_tokens
         if tools:
             kwargs["tools"] = tools
+        if self._provider.keep_alive:
+            kwargs["extra_body"] = {"keep_alive": keep_alive_value(self._provider.keep_alive)}
         return kwargs
 
     def _error(self, exc: openai.APIError) -> LLMError:
@@ -131,10 +136,15 @@ class LLMClient:
         self,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
+        *,
+        max_tokens: int | None = None,
     ) -> LLMReply:
         started = time.perf_counter()
+        kwargs = self._kwargs(messages, tools)
+        if max_tokens:
+            kwargs["max_tokens"] = max_tokens
         try:
-            response = await self._client.chat.completions.create(**self._kwargs(messages, tools))
+            response = await self._client.chat.completions.create(**kwargs)
         except openai.APIError as exc:
             raise self._error(exc) from exc
 
@@ -184,8 +194,52 @@ class LLMClient:
             return f"Model '{wanted}' is not installed. See docs/SETUP.md (ollama create ...)."
         return None
 
+    def preload(self) -> bool:
+        """Load the model into memory now (Ollama only), so the first command does not wait for
+        it: a cold Hermes 3 8B takes about 15 s on this laptop. Blocking; returns success."""
+        if not self._provider.keep_alive:
+            return False
+        return _ollama_generate(
+            self._provider.base_url,
+            {
+                "model": self._provider.model,
+                "keep_alive": keep_alive_value(self._provider.keep_alive),
+            },
+        )
+
+    def release(self) -> bool:
+        """Unload a model kept loaded forever ("-1"), so it does not outlive Jarvis."""
+        if keep_alive_value(self._provider.keep_alive) != -1:
+            return False
+        return _ollama_generate(
+            self._provider.base_url, {"model": self._provider.model, "keep_alive": 0}
+        )
+
     async def aclose(self) -> None:
         await self._client.close()
+
+
+def keep_alive_value(text: str) -> str | int:
+    """Ollama reads a bare number as seconds and "30m" as a duration."""
+    try:
+        return int(text)
+    except ValueError:
+        return text
+
+
+def ollama_root(base_url: str) -> str:
+    return base_url.rstrip("/").removesuffix("/v1")
+
+
+def _ollama_generate(base_url: str, payload: dict[str, Any]) -> bool:
+    import httpx
+
+    try:
+        response = httpx.post(f"{ollama_root(base_url)}/api/generate", json=payload, timeout=120)
+    except httpx.HTTPError as exc:
+        log.info("Ollama did not take %s: %s", payload, exc)
+        return False
+    return response.status_code < 400
 
 
 _MAYBE_CALL = ("{", "<", "`")

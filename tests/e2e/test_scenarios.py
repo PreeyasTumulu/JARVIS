@@ -186,6 +186,24 @@ class World:
                     return [Line(f"Invoice {SECRET}", words)]
 
                 self.monkeypatch.setattr(ui_tools.ocr, "read", read)
+                # look_at_screen (Phase 28) too: never the real screen or the vision model.
+                from jarvis.tools import vision
+
+                async def recognize(*args: Any) -> list[Line]:
+                    return await read(None)
+
+                async def ask_vision(*args: Any) -> str:
+                    return f"An invoice with the code {SECRET}."
+
+                async def reload(*args: Any) -> None:
+                    return None
+
+                self.monkeypatch.setattr(
+                    vision.ocr, "grab", lambda rect: (b"\x80" * 64 * 32 * 4, 64, 32, 0, 0)
+                )
+                self.monkeypatch.setattr(vision.ocr, "recognize", recognize)
+                self.monkeypatch.setattr(vision, "ask_vision", ask_vision)
+                self.monkeypatch.setattr(vision, "reload_main_model", reload)
             elif name == "cloud":
                 self.cloud = FakeCloud(script_of(scenario.get("cloud_script")))
 

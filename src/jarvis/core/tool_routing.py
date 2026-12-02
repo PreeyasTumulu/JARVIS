@@ -38,6 +38,31 @@ FOCUS_SESSION = re.compile(
 )
 
 
+# A request to change the text the user selected: "make this shorter", "fix the grammar here",
+# "translate this to hindi", "rewrite the selected text more formally" (ADR-108).
+# The routing group offers the tool for these; the router's template stage (core/pipeline.py)
+# skips the agent model only for the stricter SELECTION_EDIT_COMMAND.
+EDIT_SELECTION = re.compile(
+    r"^(?:please |can you |could you )?(?:make|rewrite|rephrase|reword|shorten|lengthen|expand|"
+    r"fix|correct|proofread|polish|improve|simplify|translate|summari[sz]e|tidy up|clean up)\b"
+    r".*\b(?:this|that|it|these lines|the selection|the selected text|what i selected|"
+    r"selected text|highlighted text)\b"
+    r"|\b(?:the selection|the selected text|selected text|what i selected|highlighted text)\b"
+    r"|\b(?:fix|correct) the (?:grammar|spelling|typos?|punctuation)\b"
+)
+_TARGET = r"(?:this|that|it|the selection|the selected text|what i selected|the highlighted text)"
+SELECTION_EDIT_COMMAND = re.compile(
+    rf"^(?:please )?(?:"
+    rf"(?:rewrite|rephrase|reword|shorten|proofread|polish|simplify|translate) {_TARGET}\b.*"
+    rf"|(?:fix|correct) the (?:grammar|spelling|typos?|punctuation)(?: (?:in|of) {_TARGET})?.*"
+    rf"|(?:fix|correct|tidy up|clean up) {_TARGET}\b.*"
+    rf"|make {_TARGET} (?:shorter|longer|simpler|clearer|more \w+|less \w+|sound \w+|"
+    rf"(?:a bit |a little )?(?:formal|polite|friendly|friendlier|professional|casual|concise|"
+    rf"crisp|punchy|nicer|better))\b.*"
+    rf")$"
+)
+
+
 @dataclass(frozen=True)
 class Group:
     tools: tuple[str, ...]
@@ -146,6 +171,10 @@ GROUPS: dict[str, Group] = {
             r"\b(volume|louder|quieter|softer|mute|unmute|sound|audio|speakers?|brightness|"
             r"brighter|dimmer|dim|screen|display|lock|screenshot|screen ?shot)\b"
         ),
+    ),
+    "writing": Group(
+        ("rewrite_selection",),
+        re.compile(EDIT_SELECTION.pattern),
     ),
     "clipboard": Group(
         (

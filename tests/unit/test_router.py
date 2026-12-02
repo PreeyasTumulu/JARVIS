@@ -28,7 +28,11 @@ class FakeCloud(FakeLLM):
         return self.name
 
     async def complete(
-        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        *,
+        max_tokens: int | None = None,
     ) -> LLMReply:
         answer = await super().complete(messages, tools)
         return dataclasses.replace(answer, model=self.name)

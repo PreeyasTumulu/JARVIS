@@ -52,6 +52,9 @@ class ProviderSettings(_Section):
     temperature: float = Field(default=0.2, ge=0, le=2)
     timeout_s: float = Field(default=120, gt=0)
     max_tokens: int | None = Field(default=300, ge=16)  # caps rambling replies (and their wait)
+    # Ollama only: how long the model stays loaded after a request. "-1" keeps it loaded while
+    # Jarvis runs (released when Jarvis stops), "30m" for 30 minutes. Empty: the server's default.
+    keep_alive: str = ""
 
     def api_key(self) -> str:
         """Return the API key from the environment, or a placeholder for keyless servers."""

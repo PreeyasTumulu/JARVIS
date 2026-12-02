@@ -344,7 +344,7 @@
 - name: what is on the screen stays local
   say: what's on my screen?
   setup: [screen, cloud]
-  first: [read_screen]
+  first: [read_screen, look_at_screen]  # both stay on the laptop (ADR-096)
   script:
     - call: {read_screen: {}}
     - text: An invoice.

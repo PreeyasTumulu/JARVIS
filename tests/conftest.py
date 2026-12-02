@@ -75,7 +75,11 @@ class FakeLLM:
         return "fake-model"
 
     async def complete(
-        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        *,
+        max_tokens: int | None = None,
     ) -> LLMReply:
         self.requests.append([dict(m) for m in messages])
         self.tools_seen.append(tools)

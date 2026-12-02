@@ -111,6 +111,9 @@ class App:
             task.cancel()
         await asyncio.gather(*self.background, return_exceptions=True)
         await self.services.aclose()
+        release = getattr(self.llm, "release", None)
+        if release is not None:  # a model kept loaded forever is let go with Jarvis
+            await asyncio.to_thread(release)
         await self.llm.aclose()
         await self.router.aclose()
         self.db.close()

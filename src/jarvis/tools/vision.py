@@ -21,6 +21,7 @@ from typing import Any
 
 import httpx
 
+from jarvis.llm.client import keep_alive_value, ollama_root
 from jarvis.platform import ocr
 from jarvis.tools.base import Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
@@ -36,11 +37,6 @@ PROMPT = (
     "Question: {question}\n\nText on the screen (OCR):\n{text}"
 )
 _reloading: set[asyncio.Task[None]] = set()
-
-
-def ollama_root(base_url: str) -> str:
-    """http://localhost:11434/v1 to http://localhost:11434 (Ollama's own API)."""
-    return base_url.rstrip("/").removesuffix("/v1")
 
 
 def screen_png(pixels: bytes, width: int, height: int, max_side: int) -> bytes:
@@ -79,17 +75,18 @@ async def ask_vision(
     return str(response.json().get("message", {}).get("content", "")).strip()
 
 
-async def reload_main_model(root: str, model: str) -> None:
+async def reload_main_model(root: str, model: str, keep_alive: str = "") -> None:
     """Load the main model again (no prompt), so the next command does not wait for it."""
+    payload = {"model": model, "keep_alive": keep_alive_value(keep_alive or "30m")}
     try:
         async with httpx.AsyncClient(timeout=120) as http:
-            await http.post(f"{root}/api/generate", json={"model": model, "keep_alive": "30m"})
+            await http.post(f"{root}/api/generate", json=payload)
     except httpx.HTTPError as exc:
         log.info("Reloading %s after the vision model failed: %s", model, exc)
 
 
-def _spawn_reload(root: str, model: str) -> None:
-    task = asyncio.create_task(reload_main_model(root, model))
+def _spawn_reload(root: str, model: str, keep_alive: str) -> None:
+    task = asyncio.create_task(reload_main_model(root, model, keep_alive))
     _reloading.add(task)
     task.add_done_callback(_reloading.discard)
 
@@ -124,7 +121,7 @@ async def look_at_screen(ctx: ToolContext, question: str = "What is on the scree
         answer = await ask_vision(root, cfg.model, prompt, png, cfg.keep_alive_s, cfg.timeout_s)
     finally:
         if local.model != cfg.model:
-            _spawn_reload(root, local.model)
+            _spawn_reload(root, local.model, local.keep_alive)
     answer, hidden_too = redact_secrets(answer)
     if not answer:
         raise ToolError("The vision model gave no answer.")

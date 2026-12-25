@@ -41,7 +41,13 @@ from jarvis.tools.base import (
 from jarvis.tools.registry import tool
 from jarvis.tools.secrets import hide_secrets
 from jarvis.tools.ui import guard
-from jarvis.tools.ui.tools import find_target, live_window, read_controls, read_window_lines
+from jarvis.tools.ui.tools import (
+    bring_forward,
+    find_target,
+    live_window,
+    read_controls,
+    read_window_lines,
+)
 
 T = TypeVar("T")
 log = logging.getLogger(__name__)
@@ -219,6 +225,7 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
     session = Session(app=app, task=task)
     ends = time.monotonic() + cfg.max_seconds
     # The yes you just gave, written down: this app, this task, until the time is up.
+    await bring_forward(window, app)  # you watch it, and an administrator's window says no now
     inner = replace(ctx, grant=UiGrant(app=app, exe=window.exe, until=ends))
     watch = takeover.Takeover()
     await settle(watch, GRACE_S)

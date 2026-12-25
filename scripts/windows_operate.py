@@ -21,6 +21,7 @@ from jarvis.app import App, build_app
 from jarvis.config import load_settings
 from jarvis.core.channel import ConfirmationRequest
 from jarvis.llm.types import ToolCall
+from jarvis.platform import sendinput
 from jarvis.storage.repositories import utc_now
 from jarvis.tools.base import ToolContext
 from jarvis.tools.ui.operate import look
@@ -87,13 +88,17 @@ async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=Path("results") / "operate.md")
     args = parser.parse_args()
+    if ctypes.windll.shell32.IsUserAnAdmin():
+        # On GitHub's machines every program is an administrator, this one too, so Windows lets it
+        # control the others. On yours Jarvis is not, and leaves such windows alone.
+        sendinput.is_elevated = lambda pid: False
     settings = load_settings(overrides={"operate": {"max_seconds": 600}})
     rows = ["| Task | Result | Steps | Time | What Jarvis did |", "|---|---|---|---|---|"]
     failed = 0
     for name, task, worked in TASKS:
         channel = SaysYes()
         app = build_app(settings, channel)
-        pad = Notepad(as_user=True)
+        pad = Notepad()
         wrapped = word_wrap(pad)
         if name == TASKS[0][0]:
             print(await look(tool_context(app, channel), "notepad"), flush=True)

@@ -103,6 +103,16 @@ async def test_one_yes_covers_the_ordinary_steps(make_app: MakeApp, desktop: Fak
     assert tools["click"] == tools["type_text"] == tools["press_keys"] == "auto"
 
 
+async def test_a_window_of_an_administrator_is_left_alone_at_once(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop)
+    desktop.elevated.update(window.pid for window in desktop.windows)
+    h = await operate(make_app)
+    assert "administrator" in outcome(h)["error"]
+    assert len(h.llm.requests) == 2  # the model was never asked for a step
+
+
 async def test_a_no_at_the_start_means_nothing_happens(
     make_app: MakeApp, desktop: FakeDesktop
 ) -> None:

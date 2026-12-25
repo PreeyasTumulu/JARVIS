@@ -218,11 +218,8 @@ class Jarvis:
 
 
 class Notepad:
-    def __init__(self, *, as_user: bool = False) -> None:
-        """`as_user`: without administrator rights, also when this script has them, as on GitHub's
-        machines. Jarvis does not control a window that runs as administrator."""
-        plain = ["runas", "/trustlevel:0x20000", "notepad.exe"]
-        subprocess.Popen(plain if as_user else ["notepad.exe"])
+    def __init__(self) -> None:
+        subprocess.Popen(["notepad.exe"])
         self.window = wait_until(
             lambda: next((w.hwnd for w in windows.list_windows() if "Notepad" in w.title), None),
             20,

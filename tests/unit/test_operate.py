@@ -261,7 +261,9 @@ async def test_what_worked_is_never_done_twice(make_app: MakeApp, desktop: FakeD
     h = await operate(make_app, *[step(do="type", text="Dear team,", field="Text editor")] * 9)
     assert desktop.typed == ["Dear team,"]
     assert outcome(h)["ok"] == 1
-    assert "I think that's done" in str(h.llm.requests[-1])  # and it is said that way
+    assert any(  # and it is said that way
+        "I think that's done in paint" in str(message["content"]) for message in h.llm.requests[-1]
+    )
 
 
 async def test_next_can_be_pressed_again(make_app: MakeApp, desktop: FakeDesktop) -> None:

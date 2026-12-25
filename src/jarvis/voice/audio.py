@@ -37,6 +37,12 @@ class MicStream:
     def active(self) -> bool:
         return self._stream is not None
 
+    @property
+    def delay_s(self) -> float:
+        """How late the driver hands sound over, as it says itself."""
+        latency = getattr(self._stream, "latency", 0.0)
+        return float(latency) if isinstance(latency, int | float) else 0.0
+
     async def start(self) -> None:
         if self._stream is not None:
             return

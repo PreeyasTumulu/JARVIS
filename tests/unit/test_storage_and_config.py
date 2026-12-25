@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import shutil
+import sqlite3
+import threading
 from pathlib import Path
 
 import pytest
@@ -18,6 +20,41 @@ def test_migrations_apply_once(tmp_path: Path) -> None:
     db = Database(path)  # reopening must not re-run migrations
     assert db.version == len(MIGRATIONS)
     db.close()
+
+
+def test_two_jarvises_can_set_up_the_database_at_once(tmp_path: Path) -> None:
+    path = tmp_path / "j.db"
+    versions: list[int] = []
+    together = threading.Barrier(6)
+
+    def start() -> None:
+        together.wait()
+        db = Database(path)
+        versions.append(db.version)
+        db.close()
+
+    threads = [threading.Thread(target=start) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert versions == [len(MIGRATIONS)] * 6
+    assert healthy(path)
+
+
+def test_a_database_someone_is_writing_to_is_not_damaged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("jarvis.storage.db.CHECK_WAIT_S", 0.05)
+    path = tmp_path / "j.db"
+    Database(path).close()
+    other = sqlite3.connect(path, isolation_level=None)
+    other.execute("BEGIN EXCLUSIVE")
+    assert healthy(path)  # it would be moved aside otherwise, with everything in it
+    other.execute("ROLLBACK")
+    other.close()
+    path.write_bytes(b"SQLite format 3\0" + b"garbage" * 1000)
+    assert not healthy(path)
 
 
 def test_audit_roundtrip_truncates_big_results() -> None:

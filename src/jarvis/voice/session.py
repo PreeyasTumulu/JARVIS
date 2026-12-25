@@ -9,9 +9,10 @@ transcribed while you say it (voice/live.py). While the notetaker runs, frames t
 of a command or dictation go to it.
 
 Everything runs on the asyncio loop. Hotkeys arrive from their own thread through
-`loop.call_soon_threadsafe(session.on_hotkey, ...)`; blocking model calls (Whisper, openWakeWord,
-Silero) run in worker threads. The microphone has a single reader, `_frame_loop`, which routes
-each 80 ms frame to the recording, the endpointer, the notetaker, or the wake word detector.
+`loop.call_soon_threadsafe(session.on_hotkey, ...)`, with the moment the key moved; blocking model
+calls (Whisper, openWakeWord, Silero) run in worker threads. The microphone has a single reader,
+`_frame_loop`, which routes each 80 ms frame to the recording, the endpointer, the notetaker, or
+the wake word detector.
 """
 
 from __future__ import annotations
@@ -53,6 +54,8 @@ MIC_STALL_S = 3.0  # an open microphone that sends nothing this long has died; r
 MIC_RETRY_S = 5.0  # wait between attempts while the microphone cannot be reopened
 LOCK_CHECK_S = 1.0  # how often to ask Windows whether the PC is locked
 LOCKED_NOTICE = "I have something for you. Unlock the PC to hear it."
+NO_MICROPHONE = "I can't open the microphone. Is it plugged in, and allowed in Windows settings?"
+MAX_MIC_DELAY_S = 0.3  # some drivers report nonsense
 MAX_HELD = 10  # things waiting to be said after unlocking; the oldest go first
 TAP_S = 0.3  # a key held shorter than this was tapped: carry on without it
 INSTANT_PAUSE_MS = 480  # a pause this long ends a command Jarvis already knows ("next song")
@@ -92,6 +95,8 @@ class Capture(StrEnum):
 class AudioIn(Protocol):
     @property
     def active(self) -> bool: ...
+    @property
+    def delay_s(self) -> float: ...  # from a sound to its frame, on top of the frame's length
     async def start(self) -> None: ...
     async def stop(self) -> None: ...
     async def read(self) -> Audio | None: ...
@@ -188,6 +193,7 @@ class VoiceSession:
         self._speech_end = 0.0
         self._capture_id = 0
         self._tasks: set[asyncio.Task[Any]] = set()
+        self._mic_lost = False  # it stopped, should be open, and could not be reopened yet
         self._loading = False  # models still on their way; the wake word waits for them
         self.heard_to_action_ms: list[int] = []
 
@@ -343,12 +349,15 @@ class VoiceSession:
 
     # Inputs
 
-    def on_hotkey(self, name: str, phase: str) -> None:
-        """Called on the event loop thread (via call_soon_threadsafe)."""
+    def on_hotkey(self, name: str, phase: str, at: float | None = None) -> None:
+        """Called on the event loop thread (via call_soon_threadsafe). `at` is when the key moved
+        (time.monotonic). Opening the microphone can take longer than a tap, so counting from
+        when this code got round to it would call a short hold a tap."""
+        at = time.monotonic() if at is None else at
         if name == "ptt":
-            self._spawn(self._ptt_down() if phase == "down" else self._ptt_up())
+            self._spawn(self._ptt_down(at) if phase == "down" else self._ptt_up(at))
         elif name == "dictate":
-            self._spawn(self._dictate_down() if phase == "down" else self._dictate_up())
+            self._spawn(self._dictate_down(at) if phase == "down" else self._dictate_up(at))
         elif name == "notes" and phase == "down" and self._notes is not None:
             self._spawn(self._notes.toggle())
         elif name == "stop" and phase == "down":
@@ -423,7 +432,7 @@ class VoiceSession:
 
     # Push-to-talk
 
-    async def _ptt_down(self) -> None:
+    async def _ptt_down(self, at: float) -> None:
         if self._mic_off:
             return
         async with self._ptt_lock:
@@ -433,23 +442,25 @@ class VoiceSession:
                 await self._let_go_of_mic()
                 return
             await self._interrupt()
-            await self._open_mic()
+            if not await self._open_mic_for_you():
+                return
             # Recording starts before the beep, not after it: people talk as they press the key.
             # The beep itself is not speech to Whisper or the speech detector (measured).
             self._begin_capture(Capture.PUSH_TO_TALK)
+            self._pressed_at = at
             self._spawn(self._cues.listening())
             await self._set_state(VoiceState.LISTENING, "release the hotkey when done")
 
-    async def _ptt_up(self) -> None:
+    async def _ptt_up(self, at: float) -> None:
         async with self._ptt_lock:
             if self._ignored_up() or self._capture is not Capture.PUSH_TO_TALK:
                 return
-            if self._vad is not None and time.monotonic() - self._pressed_at < TAP_S:
+            if self._vad is not None and at - self._pressed_at < TAP_S:
                 self._hands_free = True
                 self._listen_for_the_end()
                 await self._set_state(VoiceState.LISTENING, "speak; I'll stop when you pause")
                 return
-            await asyncio.sleep(FRAME_MS / 1000)  # let the last frame arrive
+            await asyncio.sleep(self._tail_s)  # the end of your last word is still on its way
             self._finish_command()
             await self._let_go_of_mic()
 
@@ -464,7 +475,7 @@ class VoiceSession:
 
     # Dictation
 
-    async def _dictate_down(self) -> None:
+    async def _dictate_down(self, at: float) -> None:
         if self._mic_off or self._dictation is None:
             return
         async with self._ptt_lock:
@@ -478,20 +489,22 @@ class VoiceSession:
             if self._state is VoiceState.SPEAKING:
                 await self._tts.stop()
             self._drop_capture()
-            await self._open_mic()
+            if not await self._open_mic_for_you():
+                return
             self._begin_capture(Capture.DICTATION)
+            self._pressed_at = at
             self._spawn(self._cues.listening())
             await self._set_state(VoiceState.LISTENING, "dictating: release to type")
 
-    async def _dictate_up(self) -> None:
+    async def _dictate_up(self, at: float) -> None:
         async with self._ptt_lock:
             if self._ignored_up() or self._capture is not Capture.DICTATION:
                 return
-            if self._vad is not None and time.monotonic() - self._pressed_at < TAP_S:
+            if self._vad is not None and at - self._pressed_at < TAP_S:
                 self._hands_free = True
                 await self._set_state(VoiceState.LISTENING, "dictating: tap again to type")
                 return
-            await asyncio.sleep(FRAME_MS / 1000)  # let the last frame arrive
+            await asyncio.sleep(self._tail_s)  # the end of your last word is still on its way
             await self._finish_dictation()
 
     async def _finish_dictation(self) -> None:
@@ -535,13 +548,33 @@ class VoiceSession:
 
     # Microphone routing
 
+    @property
+    def _tail_s(self) -> float:
+        """How long after you let go the microphone still hands over what you said before."""
+        return FRAME_MS / 1000 + min(max(self._mic.delay_s, 0.0), MAX_MIC_DELAY_S)
+
+    async def _open_mic_for_you(self) -> bool:
+        """For a key press. False, said out loud, when there is no microphone: a key that does
+        nothing at all looks like a Jarvis that is not running."""
+        try:
+            await self._open_mic()
+        except Exception as exc:
+            log.warning("The microphone could not be opened: %s", exc)
+            await self._cues.cancelled()
+            await self._set_state(self._rest_state, "no microphone")
+            await self._speak(NO_MICROPHONE)
+            return False
+        return True
+
     async def _open_mic(self) -> None:
         if not self._mic.active:
             await self._mic.start()
+        self._mic_lost = False
         if self._frame_task is None or self._frame_task.done():
             self._frame_task = asyncio.create_task(self._frame_loop(), name="voice-frames")
 
     async def _close_mic(self) -> None:
+        self._mic_lost = False  # nobody is waiting for it any more
         await self._mic.stop()
 
     async def _let_go_of_mic(self) -> None:
@@ -554,7 +587,7 @@ class VoiceSession:
             try:
                 frame = await asyncio.wait_for(self._mic.read(), timeout=MIC_STALL_S)
             except TimeoutError:
-                if self._mic.active:
+                if self._mic.active or self._mic_lost:
                     await self._recover_mic()
                 continue
             if frame is None:
@@ -572,12 +605,17 @@ class VoiceSession:
         if self._capture is not Capture.NONE:
             self._drop_capture()
             await self._set_state(self._rest_state, "microphone reconnected")
+        if not self._mic_stays_open:
+            await self._close_mic()  # it was only open for that recording
+            return
+        self._mic_lost = True  # a failed try leaves it closed, and it is still wanted
         try:
             await self._mic.restart()
         except Exception as exc:
             log.warning("Could not reopen the microphone (%s); trying again shortly", exc)
             await asyncio.sleep(MIC_RETRY_S)
         else:
+            self._mic_lost = False
             log.info("Microphone reopened")
 
     async def _route(self, frame: Audio) -> None:
@@ -668,7 +706,6 @@ class VoiceSession:
         self._drop_capture()
         self._capture = mode
         self._capture_id += 1
-        self._pressed_at = time.monotonic()
         self._hands_free = self._instant = False
         if self._vad is not None and not self._taking_notes:
             self._vad.reset()

@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import threading
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
@@ -24,11 +25,10 @@ from pathlib import Path
 from typing import Protocol
 
 import numpy as np
-from rapidfuzz import fuzz
 
 from jarvis.config import NotesSettings
 from jarvis.core.events import EventBus, NotesChanged
-from jarvis.core.meeting_notes import THEM, YOU, Line, Notes, render
+from jarvis.core.meeting_notes import THEM, YOU, Line, Notes, render, without_echoes
 from jarvis.voice.audio import FRAME_MS, Audio
 from jarvis.voice.stt import Transcript
 
@@ -40,11 +40,10 @@ LEAD_IN_FRAMES = 4  # and this much from before the first speech goes with it
 MIN_SPEECH_FRAMES = 3  # shorter is a cough or a key
 LONGEST_S = 20.0  # someone talking on and on: cut at the quietest moment of the last seconds
 LOOK_BACK_FRAMES = 50
-ECHO_ALIKE = 72  # your microphone hears your speakers: the same words twice are one
-ECHO_WINDOW_S = 6.0
 MEMO_WORDS = 60  # up to this much, said by you alone, is a note and not a meeting
 QUIET_STOP_S = 900.0  # nobody has said anything for this long: the meeting is over
 WATCH_S = 5.0
+CLOSE_WAIT_S = 3.0  # when Jarvis stops: this long for the last sentence, and no summary
 
 
 class Transcribes(Protocol):
@@ -66,6 +65,10 @@ class PlaysSound(Protocol):
     def stop(self) -> None: ...
 
 
+NO_PC_SOUND = "The PC's sound could not be recorded, so only your side is here."
+NO_MICROPHONE = "The microphone could not be opened, so your side is missing."
+NO_SOUND = "I can't take notes: neither the microphone nor the PC's sound could be opened."
+
 Summarize = Callable[[list[Line]], Awaitable[Notes | None]]
 Say = Callable[[str], Awaitable[None]]
 
@@ -74,6 +77,7 @@ Say = Callable[[str], Awaitable[None]]
 class Piece:
     who: str
     began: float  # time of day
+    until: float  # when the speech in it ended
     audio: Audio
 
 
@@ -115,14 +119,16 @@ class Track:
         self._chances = []
         if not frames or self._speech < MIN_SPEECH_FRAMES:
             return None
-        return Piece(self.who, self._began, np.concatenate(frames))
+        until = self._began + (len(frames) - self._quiet) * FRAME_MS / 1000
+        return Piece(self.who, self._began, until, np.concatenate(frames))
 
     def _split(self) -> Piece:
         recent = self._chances[-LOOK_BACK_FRAMES:]
         cut = len(self._frames) - len(recent) + int(np.argmin(recent)) + 1
-        piece = Piece(self.who, self._began, np.concatenate(self._frames[:cut]))
+        until = self._began + cut * FRAME_MS / 1000
+        piece = Piece(self.who, self._began, until, np.concatenate(self._frames[:cut]))
         self._frames, self._chances = self._frames[cut:], self._chances[cut:]
-        self._began += cut * FRAME_MS / 1000
+        self._began = until
         self._speech = sum(chance >= SPEECH for chance in self._chances)
         return piece
 
@@ -133,6 +139,7 @@ class Session:
     began: float
     path: Path
     heard_pc: bool = False
+    no_mic: bool = False
     remark: str = ""
     lines: list[Line] = field(default_factory=list)
     last_speech: float = 0.0
@@ -196,6 +203,7 @@ class NoteTaker:
         self._watcher: asyncio.Task[None] | None = None
         self._writing: set[asyncio.Task[Finished]] = set()
         self._lock = asyncio.Lock()
+        self._disk = threading.Lock()  # a write that was given up on may still be running
         self.on_change: Callable[[], Awaitable[None]] | None = None  # the microphone's owner
         self.is_jarvis_talking: Callable[[], bool] = lambda: False
         self.paused = False  # the PC is locked: whoever is in the room is not in the meeting
@@ -228,10 +236,15 @@ class NoteTaker:
             self._now = session
             self._worker = asyncio.create_task(self._transcribe(session), name="notes")
             self._watcher = asyncio.create_task(self._watch(session), name="notes-watch")
+            # The microphone and the notch first: opening the PC's sound takes a moment, and your
+            # first words count too.
+            await self._changed(session, True)
             if self._system_audio is not None and self._cfg.system_audio:
                 await self._listen_to_pc(session)
         log.info("Taking notes (the PC's sound: %s)", "yes" if session.heard_pc else "no")
-        await self._changed(session, True)
+        if session.no_mic and not session.heard_pc:
+            await self.stop()  # which says so
+            return False
         return True
 
     async def _listen_to_pc(self, session: Session) -> None:
@@ -249,7 +262,7 @@ class NoteTaker:
         if session.heard_pc:
             self._pc = pc
         else:
-            session.remark = "The PC's sound could not be recorded, so only your side is here."
+            self._remark(session, NO_PC_SOUND)
 
     async def stop(self) -> asyncio.Task[Finished] | None:
         """Stop listening at once. The notes are written in the background; the task returns
@@ -277,19 +290,34 @@ class NoteTaker:
 
     async def close(self) -> None:
         """Jarvis is stopping: keep what there is, without waiting for a summary."""
-        session = self._now
+        session, worker = self._now, self._worker
         if session is not None:
-            task = await self.stop()
-            if task is not None:
-                task.cancel()
-        for task in list(self._writing):
+            await self.stop()
+            assert worker is not None
+            await asyncio.wait({worker}, timeout=CLOSE_WAIT_S)
+        writing = list(self._writing)
+        for task in writing:
             task.cancel()
-        await asyncio.gather(*self._writing, return_exceptions=True)
+        await asyncio.gather(*writing, return_exceptions=True)
+        if session is not None and session.path.exists():  # else it was finished, or empty
+            session.lines = without_echoes(session.lines)
+            self._remark(session, "Jarvis was closed before these notes had a summary.")
+            await asyncio.to_thread(self._write, session, None, session.title or "Notes")
 
     async def _changed(self, session: Session, active: bool) -> None:
         if self.on_change is not None:
-            await self.on_change()
+            try:
+                await self.on_change()
+            except Exception as exc:  # no microphone: the other side is still worth having
+                log.warning("The microphone could not be opened for the notes: %s", exc)
+                session.no_mic = True
+                self._remark(session, NO_MICROPHONE)
         await self._bus.publish(NotesChanged(active=active, since=session.began))
+
+    @staticmethod
+    def _remark(session: Session, text: str) -> None:
+        if text not in session.remark:
+            session.remark = f"{session.remark} {text}".strip()
 
     # Sound in
 
@@ -325,33 +353,18 @@ class NoteTaker:
             except Exception:
                 log.exception("A piece of the notes could not be transcribed")
                 continue
-            line = Line(piece.began, piece.who, heard.text)
-            if not line.text or self._is_echo(session, line):
+            line = Line(piece.began, piece.who, heard.text, piece.until)
+            if not line.text:
                 continue
             session.lines.append(line)
             await asyncio.to_thread(self._append, session, line)
-
-    @staticmethod
-    def _is_echo(session: Session, line: Line) -> bool:
-        """The other side of a call comes out of your speakers and back in through your
-        microphone. The PC's own sound is the clean copy, so the microphone's is left out."""
-        for index in range(len(session.lines) - 1, max(-1, len(session.lines) - 12), -1):
-            other = session.lines[index]
-            if other.who == line.who or abs(other.at - line.at) > ECHO_WINDOW_S:
-                continue
-            alike = fuzz.token_set_ratio(other.text.casefold(), line.text.casefold())
-            if alike >= ECHO_ALIKE and min(len(other.text), len(line.text)) >= 8:
-                if line.who == YOU:
-                    return True
-                del session.lines[index]  # the microphone's copy came first
-        return False
 
     def _append(self, session: Session, line: Line) -> None:
         """Blocking. The file as it grows; it is written again, in order, at the end."""
         path = session.path
         path.parent.mkdir(parents=True, exist_ok=True)
         new = not path.exists()
-        with path.open("a", encoding="utf-8", newline="\n") as handle:
+        with self._disk, path.open("a", encoding="utf-8", newline="\n") as handle:
             if new:
                 handle.write(f"# {session.title or 'Notes'} (still listening)\n\n")
             handle.write(f"**{datetime.fromtimestamp(line.at):%H:%M} {line.who}:** {line.text}\n\n")
@@ -366,10 +379,11 @@ class NoteTaker:
             return Finished(session.path, session.title)
 
     async def _write_up(self, session: Session) -> Finished:
-        lines = session.lines
+        lines = session.lines = without_echoes(session.lines)
         if not lines:
             await asyncio.to_thread(session.path.unlink, missing_ok=True)
-            await self._say("I didn't hear anything to write down.")
+            deaf = session.no_mic and not session.heard_pc
+            await self._say(NO_SOUND if deaf else "I didn't hear anything to write down.")
             return Finished(None, session.title)
         text = " ".join(line.text for line in sorted(lines, key=lambda line: line.at))
         alone = all(line.who == YOU for line in lines)
@@ -384,7 +398,7 @@ class NoteTaker:
         notes = await self._summarize(lines) if self._cfg.summary else None
         title = session.title or (notes.title if notes else "") or "Notes"
         if self._cfg.summary and notes is None:
-            session.remark = f"{session.remark} No summary: the local model did not answer.".strip()
+            self._remark(session, "No summary: the local model did not answer.")
         path = await asyncio.to_thread(self._write, session, notes, title)
         await self._say(spoken(title, notes, wanted=self._cfg.summary))
         return Finished(path, title, notes)
@@ -402,16 +416,17 @@ class NoteTaker:
             heard_pc=session.heard_pc,
             remark=session.remark,
         )
-        session.path.parent.mkdir(parents=True, exist_ok=True)
-        draft = session.path.with_suffix(".tmp")
-        draft.write_text(content, encoding="utf-8", newline="\n")
-        draft.replace(session.path)
-        wanted = session.path.with_name(file_name(began, title))
-        if wanted != session.path and title != "Notes":
-            wanted = free_path(wanted)
-            session.path.rename(wanted)
-            session.path = wanted
-        return session.path
+        with self._disk:
+            session.path.parent.mkdir(parents=True, exist_ok=True)
+            draft = session.path.with_suffix(".tmp")
+            draft.write_text(content, encoding="utf-8", newline="\n")
+            draft.replace(session.path)
+            wanted = session.path.with_name(file_name(began, title))
+            if wanted != session.path and title != "Notes":
+                wanted = free_path(wanted)
+                session.path.rename(wanted)
+                session.path = wanted
+            return session.path
 
     async def _watch(self, session: Session) -> None:
         """Notes nobody stops: end when everyone has gone quiet, or after hours."""

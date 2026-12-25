@@ -242,3 +242,32 @@ async def test_models_that_do_not_load_are_tried_again(
 
 async def _nothing(*args: Any) -> None:
     return None
+
+
+def test_the_second_jarvis_finds_the_port_taken() -> None:
+    # Taken from the first moment, and not only once the server answers.
+    first = serve.claim_port(0)
+    assert first is not None
+    port = first.getsockname()[1]
+    assert serve.claim_port(port) is None
+    first.close()
+    again = serve.claim_port(port)
+    assert again is not None
+    again.close()
+
+
+async def test_a_voice_that_crashes_in_a_meeting_keeps_the_notes(make_app: MakeApp) -> None:
+    h = make_app()
+    runtime = Runtime(h.app, WebHub())
+    closed = asyncio.Event()
+
+    class Notes:
+        async def close(self) -> None:
+            closed.set()
+
+    h.app.services.notetaker = Notes()  # type: ignore[assignment]
+    voice = serve._Voice(runtime, Console(quiet=True), object(), wake=True)  # type: ignore[arg-type]
+    voice._drop()
+    await asyncio.wait_for(closed.wait(), timeout=1)
+    assert h.app.services.notetaker is None
+    await voice.close()

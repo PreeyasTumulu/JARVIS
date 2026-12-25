@@ -224,7 +224,7 @@ def start_hotkeys(
     bindings = hotkey_bindings(settings)
 
     def on_hotkey(name: str, phase: str) -> None:  # runs on the hotkey thread
-        loop.call_soon_threadsafe(session.on_hotkey, name, phase)
+        loop.call_soon_threadsafe(session.on_hotkey, name, phase, time.monotonic())
 
     hotkeys = HotkeyListener(bindings, on_hotkey, hold={"ptt", "dictate"})
     hotkeys.start()

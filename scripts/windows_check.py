@@ -19,6 +19,7 @@ import contextlib
 import ctypes
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
@@ -165,7 +166,7 @@ class Jarvis:
     def start(self, *args: str) -> None:
         self.mark = len(self.text())
         self.process = subprocess.Popen(
-            self.command("serve", *args),
+            self.command("--verbose", "serve", *args),
             env=self.environment,
             stdin=subprocess.DEVNULL,
             stdout=self.output.open("ab"),
@@ -187,6 +188,11 @@ class Jarvis:
 
     def here(self) -> int:
         return len(self.text())
+
+    def ran(self) -> list[tuple[str, str]]:
+        """Every tool that ran, and why it could, from Jarvis's own audit log."""
+        with contextlib.closing(sqlite3.connect(self.data / "jarvis.db", timeout=5)) as db:
+            return list(db.execute("SELECT tool, decision FROM audit_log ORDER BY id"))
 
     def stop(self) -> None:
         if self.process is not None and self.process.poll() is None:
@@ -308,7 +314,7 @@ class Checks:
 
     def start(self) -> str:
         began = time.perf_counter()
-        self.jarvis.start("--wake", "--verbose")
+        self.jarvis.start("--wake")
         ready = self.jarvis.wait_for(r"Jarvis [\d.]+ is ready on port \d+", 90)
         serving = time.perf_counter() - began
         models = self.jarvis.wait_for(r"Speech models ready in ([\d.]+) s", 180)
@@ -392,10 +398,14 @@ class Checks:
     # Commands
 
     def _command(self, tool: str, act: Callable[[], None], timeout: float = 30) -> str:
-        since = self.jarvis.here()
+        before, since = len(self.jarvis.ran()), self.jarvis.here()
         act()
         done = time.perf_counter()
-        self.jarvis.wait_for(rf"\b{tool}\b", timeout, since)
+        try:
+            wait_until(lambda: tool in dict(self.jarvis.ran()[before:]), timeout, f"{tool} to run")
+        except Failed as exc:
+            heard = re.findall(r"(?:heard|Transcript).*", self.jarvis.text()[since:])
+            raise Failed(f"{exc}; ran {self.jarvis.ran()[before:]}, log: {heard[:3]}") from None
         return f"{tool} ran {(time.perf_counter() - done) * 1000:.0f} ms after the last word"
 
     def command_held(self) -> str:

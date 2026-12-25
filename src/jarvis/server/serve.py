@@ -56,13 +56,18 @@ STARTUP_HANG_S = 300  # not serving after this long: write every thread's stack 
 log = logging.getLogger(__name__)
 
 
-def port_free(port: int) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        try:
-            probe.bind((HOST, port))
-        except OSError:
-            return False
-    return True
+def claim_port(port: int) -> socket.socket | None:
+    """Take the port now, and serve on it when everything is ready. None when it is taken.
+
+    Two Jarvises started in the same second (at login and with the key) would otherwise both find
+    it free, and the second would take the first one's hotkeys and address down with it."""
+    claimed = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        claimed.bind((HOST, port))
+    except OSError:
+        claimed.close()
+        return None
+    return claimed
 
 
 def run_serve(
@@ -75,7 +80,8 @@ def run_serve(
     verbose: bool,
     tray: bool = False,
 ) -> int:
-    if not port_free(port):
+    claimed = claim_port(port)
+    if claimed is None:
         console.print(
             f"[red]Port {port} is in use (is Jarvis already running?). "
             "Pick another with --port or [server] port in config/local.toml.[/red]"
@@ -97,6 +103,7 @@ def run_serve(
             )
         except ValueError as exc:
             console.print(f"[red]{escape(str(exc))}. Fix [voice] in config/local.toml.[/red]")
+            claimed.close()
             return 2
 
     hub = WebHub()
@@ -127,6 +134,7 @@ def run_serve(
                 console,
                 voice_channel,
                 port=port,
+                claimed=claimed,
                 wake=wake or settings.voice.wake_word_enabled,
                 tray=tray,
                 notch=notch,
@@ -154,6 +162,7 @@ async def _serve(
     voice_channel: VoiceChannel | None,
     *,
     port: int,
+    claimed: socket.socket,
     wake: bool,
     tray: bool = False,
     notch: Notch | None = None,
@@ -205,7 +214,7 @@ async def _serve(
             if not voice_ready:
                 background.append(asyncio.create_task(voice.keep_trying(), name="voice-retry"))
         background.append(asyncio.create_task(_when_ready(server, console, runtime)))
-        await server.serve()
+        await server.serve(sockets=[claimed])
     finally:
         if icon is not None:
             icon.close()
@@ -241,6 +250,7 @@ class _Voice:
         self._task: asyncio.Task[None] | None = None
         self._loading: asyncio.Task[None] | None = None
         self._retry: asyncio.Task[None] | None = None
+        self._ending: asyncio.Task[None] | None = None
         self._closing = False
 
     async def start(self) -> bool:
@@ -285,7 +295,10 @@ class _Voice:
             self._task.cancel()
         self.session = self._hotkeys = None
         self.runtime.voice = None
-        self.runtime.app.services.notetaker = None
+        services = self.runtime.app.services
+        notes, services.notetaker = services.notetaker, None
+        if notes is not None:  # a meeting may be running: what was said is kept
+            self._ending = asyncio.create_task(notes.close(), name="notes-close")
 
     async def keep_trying(self) -> None:
         from jarvis.voice.audio import refresh_devices
@@ -317,6 +330,8 @@ class _Voice:
         notes = self.runtime.app.services.notetaker
         if notes is not None:
             await notes.close()
+        if self._ending is not None:
+            await asyncio.gather(self._ending, return_exceptions=True)
         if self._hotkeys is not None:
             self._hotkeys.stop()
         if self._task is not None:

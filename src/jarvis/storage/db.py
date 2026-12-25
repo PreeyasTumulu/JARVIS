@@ -15,6 +15,8 @@ from typing import Any
 log = logging.getLogger(__name__)
 
 # Append new migrations to the end. Never edit one that has shipped.
+CHECK_WAIT_S = 5.0  # for another Jarvis to finish writing, before looking at the file
+
 MIGRATIONS: list[str] = [
     # 1: preferences, command history, audit log
     """
@@ -184,6 +186,18 @@ MIGRATIONS: list[str] = [
 ]
 
 
+def statements(script: str) -> Iterator[str]:
+    """A script one statement at a time (executescript would end the transaction around it)."""
+    statement = ""
+    for line in script.splitlines(keepends=True):
+        statement += line
+        if sqlite3.complete_statement(statement):
+            yield statement
+            statement = ""
+    if statement.strip():
+        yield statement
+
+
 class Database:
     """One SQLite connection shared by the event loop and worker threads.
 
@@ -240,9 +254,20 @@ class Database:
         return int(row[0])
 
     def migrate(self) -> None:
-        for number in range(self.version + 1, len(MIGRATIONS) + 1):
-            script = MIGRATIONS[number - 1]
-            self.conn.executescript(f"BEGIN;\n{script}\nPRAGMA user_version = {number};\nCOMMIT;")
+        """One step at a time, each looked at again once nobody else can write: two Jarvises
+        started together (at login and by hand) both find a step missing, and only one does it."""
+        while self.version < len(MIGRATIONS):
+            self.conn.execute("BEGIN IMMEDIATE")
+            try:
+                number = self.version + 1
+                if number <= len(MIGRATIONS):
+                    for statement in statements(MIGRATIONS[number - 1]):
+                        self.conn.execute(statement)
+                    self.conn.execute(f"PRAGMA user_version = {number}")
+                self.conn.execute("COMMIT")
+            except BaseException:
+                self.conn.execute("ROLLBACK")
+                raise
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> list[sqlite3.Row]:
         with self.lock:
@@ -291,13 +316,18 @@ SALVAGE_TABLES = (
 
 
 def healthy(path: Path) -> bool:
-    """Whether SQLite can read every page of the file (a quick check takes milliseconds)."""
+    """Whether SQLite can read every page of the file (a quick check takes milliseconds).
+
+    One that another Jarvis is writing to right now is busy, not damaged."""
     try:
-        conn = sqlite3.connect(str(path))
+        conn = sqlite3.connect(str(path), timeout=CHECK_WAIT_S)
         try:
             return bool(conn.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok")
         finally:
             conn.close()
+    except sqlite3.OperationalError as exc:
+        code = getattr(exc, "sqlite_errorcode", 0) & 0xFF
+        return code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
     except sqlite3.DatabaseError:
         return False
 

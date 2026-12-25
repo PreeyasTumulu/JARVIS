@@ -23,8 +23,15 @@ class FakeMic:
         self.queue: asyncio.Queue[Any] = asyncio.Queue()
         self.restarts = 0
         self.restart_error: Exception | None = None
+        self.start_error: Exception | None = None
+        self.opening_s = 0.0
+        self.delay_s = 0.0
 
     async def start(self) -> None:
+        if self.start_error is not None:
+            raise self.start_error
+        if self.opening_s:
+            await asyncio.sleep(self.opening_s)
         self.active = True
 
     async def stop(self) -> None:
@@ -37,6 +44,7 @@ class FakeMic:
     async def restart(self) -> None:
         self.restarts += 1
         if self.restart_error is not None:
+            self.active = False  # as the real one: the old stream is closed by now
             raise self.restart_error
         self.active = True
 
@@ -568,6 +576,31 @@ async def test_a_microphone_that_goes_silent_is_reopened(
         await asyncio.gather(runner, return_exceptions=True)
 
 
+async def test_a_microphone_that_dies_in_a_recording_does_not_stay_open(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("jarvis.voice.session.MIC_STALL_S", 0.05)
+    h = make_app()
+    session, mic, _, _ = make_session(h, FakeSTT(""))  # push-to-talk only
+    session.on_hotkey("ptt", "down")
+    await until(lambda: mic.active)
+    await until(lambda: not mic.active)  # no sound ever came
+    await until(lambda: session.state is VoiceState.IDLE)
+    assert mic.restarts == 0  # nobody is recording any more, so it is not opened again
+
+
+async def test_a_key_without_a_microphone_says_so(make_app: MakeApp) -> None:
+    h = make_app()
+    session, mic, _, tts = make_session(h, FakeSTT("hello"), dictation=FakeDictation())
+    mic.start_error = OSError("no device")
+    for name in ("ptt", "dictate"):
+        session.on_hotkey(name, "down")
+        session.on_hotkey(name, "up")
+    await until(lambda: len(tts.spoken) == 2)
+    assert "microphone" in tts.spoken[0]
+    await until(lambda: session.state is VoiceState.IDLE)
+
+
 # Dictation
 
 
@@ -689,6 +722,60 @@ async def test_a_tapped_command_ends_when_you_pause(make_app: MakeApp, launched:
     await until(lambda: session.state is VoiceState.IDLE)
     assert mic.active is False
     assert tts.spoken
+
+
+async def test_a_slow_microphone_does_not_turn_a_hold_into_a_tap(make_app: MakeApp) -> None:
+    # Opening it for the first time takes longer than a tap. The key was down for 1.5 seconds.
+    h = make_app()
+    typed = FakeDictation()
+    session, mic, _, _ = make_session(
+        h, FakeSTT("Hello there."), vad=Scripted([], default=0.9), dictation=typed
+    )
+    mic.opening_s = 0.05
+    session.on_hotkey("dictate", "down", 100.0)
+    await until(lambda: session.state is VoiceState.LISTENING)
+    mic.push(8)
+    session.on_hotkey("dictate", "up", 101.5)
+    await until(lambda: typed.inserted == ["Hello there."])
+    assert mic.active is False
+
+
+async def test_a_busy_moment_does_not_turn_a_tap_into_a_hold(make_app: MakeApp) -> None:
+    h = make_app()
+    typed = FakeDictation()
+    session, mic, _, _ = make_session(
+        h, FakeSTT("Hello there."), vad=Scripted([], default=0.9), dictation=typed
+    )
+    session.on_hotkey("dictate", "down", 100.0)
+    await until(lambda: session.state is VoiceState.LISTENING)
+    await asyncio.sleep(0.35)  # the release was reported late, but it happened after 90 ms
+    session.on_hotkey("dictate", "up", 100.09)
+    await asyncio.sleep(0.15)
+    assert session.state is VoiceState.LISTENING
+    assert mic.active
+
+
+async def test_the_end_of_the_last_word_is_waited_for(make_app: MakeApp) -> None:
+    # A driver that hands sound over 200 ms late: what you said just before letting go counts.
+    h = make_app()
+    typed = FakeDictation()
+    lengths: list[int] = []
+
+    class Measuring(FakeSTT):
+        def transcribe(self, audio: Any, **options: Any) -> Transcript:
+            lengths.append(len(audio) // FRAME_SAMPLES)
+            return super().transcribe(audio, **options)
+
+    session, mic, _, _ = make_session(h, Measuring("Hello there."), dictation=typed)
+    mic.delay_s = 0.2
+    session.on_hotkey("dictate", "down", 100.0)
+    await until(lambda: session.state is VoiceState.LISTENING)
+    mic.push(10)
+    session.on_hotkey("dictate", "up", 101.0)
+    await asyncio.sleep(0.18)
+    mic.push(2)
+    await until(lambda: typed.inserted != [])
+    assert lengths == [12]
 
 
 async def test_tapping_again_ends_a_command_at_once(make_app: MakeApp, launched: list) -> None:

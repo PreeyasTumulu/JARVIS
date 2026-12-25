@@ -95,6 +95,7 @@ class LiveTranscript:
         self._draft_end = 0
         self._draft_due = clock() + DRAFT_FIRST_S
         self._closing = False
+        self._broken = False  # Whisper failed while you talked: nothing more until the end
         self._gone = False
         self._news = asyncio.Event()
         self._worker: asyncio.Task[None] | None = None
@@ -146,7 +147,12 @@ class LiveTranscript:
         if self._worker is None and self._frames:
             self._worker = asyncio.create_task(self._work(), name="live-transcript")
         if self._worker is not None:
-            await self._worker
+            try:
+                await self._worker
+            except Exception:
+                if not self._kept:
+                    raise
+                log.exception("The end of a recording could not be transcribed; keeping the rest")
         waited = int((time.perf_counter() - started) * 1000)
         return Transcript(self._joined(), len(self._frames) * FRAME_MS, waited)
 
@@ -164,7 +170,14 @@ class LiveTranscript:
         while not self._gone:
             job = self._next_job()
             if job is not None:
-                await self._run(job)
+                try:
+                    await self._run(job)
+                except Exception:
+                    if self._closing and not job.draft:
+                        raise
+                    # What you say after this is still recorded, and the end gets its own try.
+                    log.exception("Transcribing while you talk failed")
+                    self._broken = True
             elif self._closing:
                 return
             else:
@@ -179,6 +192,8 @@ class LiveTranscript:
         covered = self._tail_end >= self._speech_end
         if self._closing:
             return None if covered else _Job(here)
+        if self._broken:
+            return None
         if not self._knows_pauses:
             return self._draft_job(here)
         if (here - self._start) * FRAME_MS >= SPLIT_AFTER_S * 1000 and not covered:

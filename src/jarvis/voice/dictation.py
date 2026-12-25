@@ -189,9 +189,27 @@ class Inserter:
         )
         if not text.strip():
             return ""
+        try:
+            return self._put(text)
+        except (DictationError, OSError) as exc:
+            raise DictationError(self._rescue(text, exc)) from exc
+
+    def _rescue(self, text: str, why: Exception) -> str:
+        """Two minutes of talking must not be gone because no window had the focus. What to say."""
+        reason = str(why) if isinstance(why, DictationError) else "I couldn't type that."
+        if self._can_borrow_clipboard():
+            try:
+                clipboard.set_text(text, private=True)
+            except OSError:
+                log.warning("The dictation could not be put on the clipboard either")
+            else:
+                return f"{reason} It's on the clipboard: press Control V where you want it."
+        return reason
+
+    def _put(self, text: str) -> str:
         if not sendinput.wait_for_keys_released(MODIFIER_KEYS, RELEASE_WAIT_S):
             # Typed with Ctrl held, "a" would select everything and "w" close the tab.
-            raise DictationError("A key is still held down, so I didn't type anything.")
+            raise DictationError("A key is still held down, so I didn't type it.")
         self._check_target()
         if len(text) <= self._cfg.paste_over_chars or not self._can_borrow_clipboard():
             self._type(text)

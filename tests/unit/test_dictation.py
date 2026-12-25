@@ -143,13 +143,28 @@ def test_nothing_is_typed_while_a_key_is_held(
     monkeypatch.setattr(dictation.sendinput, "wait_for_keys_released", lambda *_: False)
     with pytest.raises(DictationError, match="still held"):
         Inserter(DictationSettings()).insert("hello")
-    assert win.events == []
+    assert not any(kind in ("type", "combo") for kind, _ in win.events)
 
 
 def test_an_administrator_window_is_refused(win: FakeWindows) -> None:
     win.elevated = {42}
     with pytest.raises(DictationError, match="administrator"):
         Inserter(DictationSettings()).insert("hello")
+    assert not any(kind in ("type", "combo") for kind, _ in win.events)
+
+
+def test_text_with_nowhere_to_go_waits_on_the_clipboard(win: FakeWindows) -> None:
+    win.hwnd = 0
+    with pytest.raises(DictationError, match="on the clipboard"):
+        Inserter(DictationSettings()).insert("two minutes of talking")
+    assert win.events == [("clipboard", ("Two minutes of talking", True))]
+
+
+def test_a_copied_picture_is_not_replaced_by_it(win: FakeWindows) -> None:
+    win.hwnd, win.other_data = 0, True
+    with pytest.raises(DictationError) as caught:
+        Inserter(DictationSettings()).insert("hello")
+    assert "clipboard" not in str(caught.value)
     assert win.events == []
 
 

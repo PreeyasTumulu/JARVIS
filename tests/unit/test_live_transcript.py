@@ -239,3 +239,41 @@ async def test_a_cancelled_recording_reports_nothing() -> None:
     stt.gate.set()
     await idle(recording)
     assert settled == []
+
+
+class Failing(CountingSTT):
+    """Whisper runs out of memory on the calls in `bad` (counted from 1)."""
+
+    def __init__(self, *bad: int) -> None:
+        super().__init__()
+        self.bad = bad
+        self.calls = 0
+
+    def transcribe(self, audio: Any, *, dictation: bool = False, draft: bool = False) -> Transcript:
+        self.calls += 1
+        if self.calls in self.bad:
+            raise RuntimeError("out of memory")
+        return super().transcribe(audio, dictation=dictation, draft=draft)
+
+
+async def test_a_failure_while_you_talk_costs_nothing() -> None:
+    recording = LiveTranscript(Failing(1))
+    await say(recording, TALK, 1.6)
+    await say(recording, QUIET, 0.4)  # the try that fails
+    await say(recording, TALK, 0.8)
+    assert (await recording.finish()).text == "S30."
+
+
+async def test_a_failure_at_the_end_keeps_what_was_finished() -> None:
+    recording = LiveTranscript(Failing(2), dictation=True)
+    await say(recording, TALK, 9.6)
+    await say(recording, QUIET, 0.8)  # this part is finished, and kept
+    await say(recording, TALK, 0.8)
+    assert (await recording.finish()).text == "S120."
+
+
+async def test_a_failure_with_nothing_kept_is_reported() -> None:
+    recording = LiveTranscript(Failing(1))
+    await say(recording, TALK, 1.6)
+    with pytest.raises(RuntimeError):
+        await recording.finish()

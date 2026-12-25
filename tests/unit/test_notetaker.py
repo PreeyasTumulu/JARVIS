@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import threading
+import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -22,6 +24,7 @@ from jarvis.core.meeting_notes import (
     parse,
     parts,
     render,
+    without_echoes,
     write_notes,
 )
 from jarvis.llm.types import LLMError, LLMReply
@@ -144,6 +147,18 @@ class Room:
         on_frame = self.pc.on_frame
         await self._speak(lambda f, chance: on_frame(f), value, seconds, pause)
 
+    async def both(self, theirs: int, echo: int, seconds: float = 1.6) -> None:
+        """They talk, and your microphone hears it from the speakers."""
+        assert self.pc is not None
+        assert self.pc.on_frame is not None
+        on_frame = self.pc.on_frame
+
+        def send(sound: Any, chance: float) -> None:
+            on_frame(sound)
+            self.taker.feed(frame(echo if np.max(sound) else 0), chance)
+
+        await self._speak(send, theirs, seconds, 0.8)
+
     async def _speak(
         self, send: Callable[[Any, float], None], value: int, seconds: float, pause: float
     ) -> None:
@@ -239,21 +254,84 @@ async def test_the_speakers_heard_by_the_microphone_are_written_once(tmp_path: P
         tmp_path,
         {
             2000: "Can you send the invites before Friday?",
-            2100: "Can you send the invites before friday",
-            3000: "Yes, I will do it tonight, no problem.",
+            2100: "Can you send the in vites before friday",
+            3000: "Yes, I will send the invites before Friday.",
         },
         pc=FakePc(),
         notes=NOTES,
     )
     await room.taker.start("Call")
-    await room.them(2000, pause=0.8)
-    await room.you(2100)
-    await room.you(3000)
+    await room.both(2000, 2100)
+    await room.you(3000)  # nearly the same words, but an answer
     await room.stop()
     text = (room.folder / room.files()[0]).read_text("utf-8")
-    assert text.casefold().count("can you send the invites") == 1
+    assert text.casefold().count("can you send the in") == 1
     assert "Them:** Can you" in text
-    assert "You:** Yes" in text
+    assert "You:** Yes, I will send the invites before Friday." in text
+
+
+async def test_your_first_words_count_while_the_pc_sound_opens(tmp_path: Path) -> None:
+    told: list[str] = []
+
+    class Slow(FakePc):
+        def start(self, on_frame: Callable[[Any], None]) -> bool:
+            told.append("the PC's sound")
+            return super().start(on_frame)
+
+    room = Room(tmp_path, TALKED, pc=Slow(), notes=NOTES)
+
+    async def open_microphone() -> None:
+        told.append("microphone")
+
+    room.taker.on_change = open_microphone
+    await room.taker.start("Budget")
+    assert told == ["microphone", "the PC's sound"]
+    await room.stop()
+
+
+async def test_without_a_microphone_the_other_side_is_still_written(tmp_path: Path) -> None:
+    room = Room(tmp_path, TALKED, pc=FakePc(), notes=NOTES)
+
+    async def no_microphone() -> None:
+        raise OSError("no device")
+
+    room.taker.on_change = no_microphone
+    assert await room.taker.start("Budget")
+    assert any(isinstance(event, NotesChanged) for event in room.events)  # the notch shows it
+    await room.them(2000)
+    await room.stop()
+    text = (room.folder / room.files()[0]).read_text("utf-8")
+    assert TALKED[2000] in text
+    assert "your side is missing" in text
+
+
+async def test_with_nothing_to_hear_it_does_not_pretend(tmp_path: Path) -> None:
+    room = Room(tmp_path, TALKED, pc=FakePc(OSError("no speakers")))
+
+    async def no_microphone() -> None:
+        raise OSError("no device")
+
+    room.taker.on_change = no_microphone
+    assert not await room.taker.start("Budget")
+    assert not room.taker.active
+    async with asyncio.timeout(3):
+        while not room.said:  # noqa: ASYNC110
+            await asyncio.sleep(0.01)
+    assert room.said == [module.NO_SOUND]
+
+
+async def test_closing_jarvis_in_a_meeting_keeps_a_clean_transcript(tmp_path: Path) -> None:
+    room = Room(tmp_path, TALKED, pc=FakePc(), notes=NOTES)
+    await room.taker.start("Budget")
+    await room.you(1000)
+    await room.you(3000, pause=0.0)  # in the middle of a sentence
+    await room.taker.close()
+    text = (room.folder / room.files()[0]).read_text("utf-8")
+    assert "still listening" not in text
+    assert "closed before these notes had a summary" in text
+    assert TALKED[1000] in text
+    assert TALKED[3000] in text
+    assert room.summarized == []
 
 
 async def test_without_the_model_the_transcript_is_kept(tmp_path: Path) -> None:
@@ -340,6 +418,46 @@ def test_the_notch_always_shows_that_notes_are_taken() -> None:
     assert (shown.label, shown.left_s) == ("Taking notes", 65)
     model.on_event(NotesChanged(False, BEGAN))
     assert model.view(BEGAN + 66).timer is None
+
+
+# Echoes
+
+
+def line(who: str, at: float, until: float, text: str) -> Line:
+    return Line(BEGAN + at, who, text, BEGAN + until)
+
+
+def test_your_words_after_an_echo_are_kept() -> None:
+    lines = [
+        line("Them", 0, 3, "Shall we move the launch to Friday?"),
+        line("You", 0.1, 6, "Shall we move the lunch to Friday? No, Monday is much better for us."),
+    ]
+    assert [(x.who, x.text) for x in without_echoes(lines)] == [
+        ("Them", "Shall we move the launch to Friday?"),
+        ("You", "No, Monday is much better for us."),
+    ]
+
+
+def test_one_long_echo_of_two_sentences_goes() -> None:
+    lines = [
+        line("You", 0.1, 7, "The budget is fine. We start in march with two people"),
+        line("Them", 0, 3, "The budget is fine."),
+        line("Them", 4, 7, "We start in March with two people."),
+    ]
+    assert [x.who for x in without_echoes(lines)] == ["Them", "Them"]
+
+
+def test_talking_at_the_same_time_is_not_an_echo() -> None:
+    lines = [
+        line("Them", 0, 4, "I think we should ask the customer first."),
+        line("You", 1, 4, "Wait, the customer already said no to that last week."),
+    ]
+    assert len(without_echoes(lines)) == 2
+
+
+def test_a_short_answer_with_the_same_word_stays() -> None:
+    lines = [line("Them", 0, 1.5, "Is Friday okay?"), line("You", 1.6, 2.4, "Friday okay.")]
+    assert without_echoes(lines)[-1].text == "Friday okay."
 
 
 # Cutting sound into pieces
@@ -530,7 +648,7 @@ def test_the_pcs_sound_arrives_as_microphone_frames() -> None:
         got.append(samples)
         enough.set()
 
-    pc = SystemAudio(Recorder)
+    pc = SystemAudio(Recorder, lambda: "speakers")
     assert pc.start(on_frame)
     assert enough.wait(3)
     pc.stop()
@@ -543,7 +661,42 @@ def test_a_pc_that_cannot_be_heard_says_why() -> None:
     def no_speakers() -> Any:
         raise OSError("no default speaker")
 
-    pc = SystemAudio(no_speakers)
+    pc = SystemAudio(no_speakers, lambda: "speakers")
     assert not pc.start(lambda _: None)
     assert "no default speaker" in str(pc.error)
     pc.stop()
+
+
+def test_plugging_in_headphones_moves_the_recording(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("jarvis.voice.loopback.LOOK_EVERY", 2)
+    monkeypatch.setattr("jarvis.voice.loopback.REOPEN_S", 0.01)
+    speakers = ["laptop"]
+    opened: list[str] = []
+    enough = threading.Event()
+
+    class Recorder:
+        def __init__(self) -> None:
+            self.name = speakers[0]
+            opened.append(self.name)
+
+        def __enter__(self) -> Recorder:
+            return self
+
+        def __exit__(self, *_: object) -> None: ...
+
+        def record(self, numframes: int) -> Any:
+            time.sleep(0.001)
+            if self.name == "headphones" and opened.count("headphones") == 1:
+                speakers[0] = "laptop again"
+                raise RuntimeError("the device is gone")  # and pulled out again
+            if self.name == "laptop again":
+                enough.set()
+            return np.zeros((numframes, 1), dtype=np.float32)
+
+    pc = SystemAudio(Recorder, lambda: speakers[0])
+    assert pc.start(lambda _: None)
+    speakers[0] = "headphones"
+    assert enough.wait(3)
+    pc.stop()
+    assert opened == ["laptop", "headphones", "laptop again"]
+    assert pc.error is None

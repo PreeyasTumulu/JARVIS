@@ -13,6 +13,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from difflib import SequenceMatcher
 
 from rapidfuzz import fuzz
 from rapidfuzz.utils import default_process
@@ -26,6 +27,9 @@ PART_CHARS = 12_000  # of transcript per model call: about 3,000 of Hermes's 8,1
 MAX_REPLY_TOKENS = 700
 SAME_LINE = 85  # two points this alike are one
 MIN_SHARED = 0.3  # of a point's longer words must have been said (or nearly)
+ECHO_OVERLAP = 0.3  # of the shorter one: less is an answer that came quickly
+ECHO_SHARED = 0.6  # of the words in between: the two copies are never quite the same
+OWN_WORDS = 3  # fewer left over beside an echo are its own mistakes
 SAME_SPEAKER_GAP_S = 8.0  # sentences closer than this are one paragraph
 CHECK = "(check this: it is not in the transcript)"
 
@@ -57,6 +61,7 @@ class Line:
     at: float  # time of day in seconds
     who: str
     text: str
+    until: float = 0.0  # when it ended, if that is known
 
 
 @dataclass(frozen=True)
@@ -68,16 +73,66 @@ class Notes:
     actions: list[str] = field(default_factory=list)
 
 
+def _word(text: str) -> str:
+    return re.sub(r"\W+", "", text).casefold()
+
+
+def _overlap(a: Line, b: Line) -> float:
+    """How much of the shorter one was said during the other, from 0 to 1."""
+    shorter = min(a.until - a.at, b.until - b.at)
+    return (min(a.until, b.until) - max(a.at, b.at)) / shorter if shorter > 0 else 0.0
+
+
+def _own_words(yours: str, theirs: str) -> str:
+    """What you said, without what your microphone picked up from the speakers.
+
+    Whisper writes the two copies a little differently, so an echo is the stretch between the
+    first and the last words they share, when most of it is shared."""
+    words = yours.split()
+    mine, other = [_word(word) for word in words], [_word(word) for word in theirs.split()]
+    blocks = [
+        block
+        for block in SequenceMatcher(None, mine, other, autojunk=False).get_matching_blocks()
+        if block.size >= min(2, len(mine), len(other)) and block.size
+    ]
+    if not blocks:
+        return yours
+    first, last = blocks[0].a, blocks[-1].a + blocks[-1].size
+    if sum(block.size for block in blocks) / (last - first) < ECHO_SHARED:
+        return yours  # some words in common, which any two people have
+    rest = [" ".join(words[:first]), " ".join(words[last:])]
+    return " ".join(part for part in rest if len(part.split()) >= OWN_WORDS)
+
+
+def without_echoes(lines: Sequence[Line]) -> list[Line]:
+    """The other side of a call comes out of your speakers and back in through your microphone.
+    The PC's own sound is the clean copy, so the microphone's is taken out.
+
+    Only what was said at the same time can be an echo. "Can you do Friday?" and "I can do
+    Friday" are nearly the same words, and the answer must stay."""
+    theirs = [line for line in lines if line.who == THEM]
+    kept = []
+    for line in sorted(lines, key=lambda line: line.at):
+        if line.who == YOU:
+            during = [other for other in theirs if _overlap(line, other) >= ECHO_OVERLAP]
+            if during:
+                heard = " ".join(o.text for o in sorted(during, key=lambda other: other.at))
+                line = replace(line, text=_own_words(line.text, heard))
+        if line.text:
+            kept.append(line)
+    return kept
+
+
 def paragraphs(lines: Sequence[Line]) -> list[Line]:
     """The lines in the order they were said, with one person's sentences put together."""
     merged: list[Line] = []
-    last_at = 0.0
+    ended = 0.0
     for line in sorted(lines, key=lambda line: line.at):
-        if merged and merged[-1].who == line.who and line.at - last_at <= SAME_SPEAKER_GAP_S:
+        if merged and merged[-1].who == line.who and line.at - ended <= SAME_SPEAKER_GAP_S:
             merged[-1] = replace(merged[-1], text=f"{merged[-1].text} {line.text}")
         else:
             merged.append(line)
-        last_at = line.at
+        ended = max(line.at, line.until)
     return merged
 
 

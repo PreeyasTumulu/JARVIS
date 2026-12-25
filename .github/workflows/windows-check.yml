@@ -1,0 +1,58 @@
+name: Windows check
+
+# Uses Jarvis the way a person does, on a real Windows desktop with a virtual sound cable:
+# hotkeys, dictation into Notepad, commands, "Hey Jarvis", the notetaker, and the notch.
+on:
+  push:
+    branches: ["phase/**"]
+    paths:
+      - "src/jarvis/voice/**"
+      - "src/jarvis/notch/**"
+      - "src/jarvis/platform/**"
+      - "src/jarvis/server/serve.py"
+      - "scripts/windows_check.py"
+      - ".github/workflows/windows-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: A sound card whose speakers are its microphone
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+
+      - name: Install
+        run: uv sync --locked --extra voice --extra piper
+
+      - name: The speech models
+        run: uv run --no-sync jarvis setup-voice
+
+      - name: Use it
+        run: uv run --no-sync python scripts/windows_check.py --out check-results --shortcut
+
+      - name: Results
+        if: always()
+        shell: bash
+        run: cat check-results/results.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-check
+          path: |
+            check-results/*.md
+            check-results/*.png
+            check-results/*.txt
+            check-results/jarvis/console.txt
+            check-results/jarvis/data/logs/

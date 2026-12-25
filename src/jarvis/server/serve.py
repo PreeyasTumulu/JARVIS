@@ -14,6 +14,7 @@ import faulthandler
 import logging
 import socket
 import sys
+import time
 from typing import TYPE_CHECKING, Any
 
 import uvicorn
@@ -34,6 +35,8 @@ from jarvis.bridge.service import (
 from jarvis.config import Settings
 from jarvis.console import ConsoleChannel, ConsoleRenderer
 from jarvis.core.channel import FirstAnswerChannel, UserChannel
+from jarvis.notch.model import NotchModel
+from jarvis.notch.presence import Notch, NotchChannel
 from jarvis.server import ui
 from jarvis.server.app import create_server
 from jarvis.server.hub import WebChannel, WebHub
@@ -101,6 +104,17 @@ def run_serve(
         channels.append(voice_channel)
     if sys.stdin is not None and sys.stdin.isatty():
         channels.append(ConsoleChannel(console))  # started from a terminal: y or n there too
+    notch: Notch | None = None
+    if settings.notch.enabled:
+        # `services` exists only once the app does, and nothing asks the model before then.
+        model = NotchModel(
+            time.monotonic,
+            locked=lambda: runtime.app.services.quiet_speech,
+            show_timers=settings.notch.timers,
+        )
+        notch_channel = NotchChannel(model)
+        channels.append(notch_channel)
+        notch = Notch(settings.notch, model, notch_channel)
     app = build_app(settings, FirstAnswerChannel(*channels))
     app.bus.subscribe(ConsoleRenderer(console, verbose=verbose))
     app.agent.warm_up_in_background()
@@ -115,6 +129,7 @@ def run_serve(
                 port=port,
                 wake=wake or settings.voice.wake_word_enabled,
                 tray=tray,
+                notch=notch,
             )
         )
     faulthandler.cancel_dump_traceback_later()
@@ -141,12 +156,26 @@ async def _serve(
     port: int,
     wake: bool,
     tray: bool = False,
+    notch: Notch | None = None,
 ) -> None:
     app = runtime.app
     voice = _Voice(runtime, console, voice_channel, wake=wake) if voice_channel else None
     icon: Tray | None = None
     background: list[asyncio.Task[Any]] = []
     try:
+        if notch is not None:
+            if await asyncio.to_thread(notch.start):
+                app.bus.subscribe(notch.on_event)
+                background.append(
+                    asyncio.create_task(
+                        notch.watch_timers(app.services.reminders.pending), name="notch-timers"
+                    )
+                )
+            else:
+                console.print(
+                    f"[yellow]The notch could not start ({escape(str(notch.error))}); Jarvis "
+                    "works without it.[/yellow]"
+                )
         warning = await app.llm.check()
         if warning:
             console.print(f"[yellow]{escape(warning)}[/yellow]")
@@ -192,6 +221,8 @@ async def _serve(
     finally:
         if icon is not None:
             icon.close()
+        if notch is not None:
+            await asyncio.to_thread(notch.close)
         for task in background:
             task.cancel()
         await asyncio.gather(*background, return_exceptions=True)

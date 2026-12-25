@@ -206,6 +206,15 @@ audit_keep_days = 365        # the audit log; 0 keeps it forever
 port = 8765                  # the local API on 127.0.0.1 (never reachable from the network)
 speak_replies = false        # also say the answers to commands sent through the local API
 
+[notch]
+# The panel at the top of the screen: what Jarvis hears and does, and Yes and No buttons.
+enabled = true
+timers = true                # running timers count down beside it
+hide_from_capture = true     # not in screenshots, recordings, or screen sharing
+hide_in_fullscreen = true    # over a game or a presentation, only questions appear
+fps = 30
+scale = 0                    # 0 follows Windows' display scaling; 1.25 makes it bigger
+
 [bridge]
 # Claude Code asks you through Jarvis (install once with: uv run jarvis claude-hook install).
 enabled = true

@@ -674,6 +674,14 @@ Yours, asked 2026-11-01, all as recommended.
 - **Why:** you approved the look, and asked for it to work for real. Serving the page from Jarvis itself keeps one origin that websites cannot read, frame, or imitate.
 - **Cost:** any program running as you can read the page and its token, as it can already read bridge.json. Browser extensions in your Brave profile run in the app window too (R75).
 
+### ADR-104: The notch, a native panel with the orb
+
+- **Decision (Phase 33):** `jarvis serve` shows a small dark panel at the top of the screen: what Jarvis hears, what it is doing, the reply, Yes and No for a confirmation, and a countdown for a running timer. An orb of 96 dots says the state by its shape: a sphere at rest and while listening, three crossing orbits while thinking or working, one ring while waiting for your yes. It is painted with Pillow and shown through a Win32 layered window (`platform/layered.py`), so it adds no dependency.
+- **Why:** since Phase 22 nothing on the desktop showed that Jarvis heard you unless the chat window was open. The idea of a notch comes from Gizmo and Nectar, which are GPL-3.0; the code, the look, and the orb's shapes here are written from scratch, so Jarvis stays MIT (see ADR-108). ADR-070 measured the alternatives: WebView2 stayed opaque and GLFW cost two packages.
+- **Safety:** a card's buttons ignore clicks for 0.6 s, so a click meant for the app underneath cannot approve something you have not read. The panel takes clicks only while a card is open, never takes the keyboard focus, shows no content and no buttons while the PC is locked, and is kept out of screen captures. A click goes through the same confirmation as every other channel (`notch` in the audit log).
+- **If it cannot start** Jarvis says so once and carries on; the channel drops out and voice, the chat window, and the terminal still ask.
+- **Cost:** painting takes about 5 ms a frame at 150 percent scaling on the machine it was built on, only while something shows. Text in scripts Segoe UI lacks (Devanagari, Telugu) shows as boxes for now (R73).
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

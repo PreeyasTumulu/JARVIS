@@ -11,7 +11,9 @@
 
 Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools to do it, and answers out loud. It opens apps, types and clicks in them, takes dictation into any app, controls your music, searches sites in your browser, reads your WhatsApp notifications and your email, tells you what's on your calendar, sends messages and email replies, places calls through your phone, answers data questions from free APIs, and remembers what you tell it. It can also answer Claude Code's questions for you by voice. Everything runs on your laptop by default; a free cloud model helps with hard public questions, and nothing private is ever sent to it.
 
-> **Status:** Phases 0 to 32 (v1.22.0) are on `main`; Phase 34 (Claude Code by voice and code runs in Docker, v1.23.0) is on `phase/34-claude-sessions`, stacked on the hands-on fixes in `phase/33-hands-on-fixes`, and Phase 35 (the model kept loaded, rewriting selected text, v1.24.0) on `phase/35-faster-local` above them. Phases 0 to 32 are hand tested and logged in [docs/HANDTESTS.md](docs/HANDTESTS.md); a few items still need hands-on checks (docs/RELEASING.md). The chat window in the GIF above is the real interface: `jarvis ui` opens it, and it shows your typed and spoken turns live. `jarvis chat` still works in a terminal. No release is tagged past v0.3.0 yet. See the [roadmap](docs/ROADMAP.md).
+> **New, waiting for its first real test:** Phases 36 to 39 (v1.28.0) add the notch with the orb, tasks worked through step by step inside an app, everyday controls and modes, and a first Android app. They pass their tests, but have not been tried on a real desktop or phone yet. The way to 2.0 is in [docs/PLAN.md](docs/PLAN.md).
+>
+> **Status:** Phases 33 to 35 (hands-on fixes, Claude Code by voice, code runs in Docker, the model kept loaded, rewriting selected text, v1.24.0) are on `phase/35-faster-local`, not merged. Phases 0 to 32 (v1.22.0) are on `main`, hand tested and logged in [docs/HANDTESTS.md](docs/HANDTESTS.md); a few items still need hands-on checks (docs/RELEASING.md). The chat window in the GIF above is the real interface: `jarvis ui` opens it, and it shows your typed and spoken turns live. `jarvis chat` still works in a terminal. No release is tagged past v0.3.0 yet. See the [roadmap](docs/ROADMAP.md).
 
 ## What you can say
 
@@ -22,6 +24,10 @@ Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools
 | Notes and sheets | "note that the plumber comes on Tuesday", "what did I note yesterday", "open my notes", "add groceries and 450 to my budget sheet" (asks first), "show 18 percent of 2400 in the calculator" |
 | Web | "search YouTube for lofi music", "look up Alan Turing on Wikipedia", "search the web for the latest Python release", "summarize https://..." |
 | Data | "what's the weather tomorrow in Bangalore", "price of Reliance shares", "bitcoin in rupees", "convert 100 dollars to rupees" |
+| A task in an app | "in Paint, make the canvas 800 by 600", "turn on night light in Settings": Jarvis works step by step while you watch; touch the mouse and it stops |
+| Windows and power | "put Chrome on the left half", "show me the desktop", "switch to dark mode", "how much battery do I have", "keep the PC awake for two hours", "restart the computer" (asks first) |
+| Modes | "start study mode" (apps, volume, brightness, theme, and focus together), "I'm done studying" |
+| Selected text | "make this more formal", "translate this to Hindi" (shows you the new text and pastes it over the old after your yes) |
 | Media | "play lofi beats on spotify", "pause the music", "next song", "resume", "what's playing" (instant, no model needed), in Spotify, YouTube, or any player |
 | Developer | "what changed in my shop repo", "commit it" (drafts the message, asks first), "push it" (asks first), "start the shop project" (compose, waits until ready), "run redis on port 6379", "connect to my pi" (opens a terminal) |
 | Dictation | hold `Ctrl+Alt+D` and speak: the text appears where your cursor is, in any app ("new line", "comma", "full stop" work) |
@@ -36,6 +42,18 @@ Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools
 | Thinking | "think harder: why did the Roman empire fall in the west but not in the east" (a free cloud model) |
 | GitHub (and any MCP server) | "any open issues on JARVIS", "read issue 12", "open an issue titled ..." (asks first), "find repos about wake words" |
 | Claude Code | Claude asks "Which database? one, PostgreSQL. two, SQLite." and you say "two" |
+
+## The notch and the orb
+
+A small panel at the top of the screen shows what Jarvis hears, does, and asks. The orb tells you the state before you read a word: a sphere while it listens, three orbits while it thinks, one ring while it waits for your yes ([how it is made](docs/ORB.md)).
+
+![The notch in eight states: listening, thinking, working, asking with Yes and No, speaking, an error, and with a timer](docs/notch.png)
+
+`uv run jarvis notch demo` plays every state without a running Jarvis.
+
+## On your phone
+
+[`android/`](android/README.md) is a first preview of Jarvis for Android: tap the orb, say "open YouTube and play lofi beats", and watch it happen. It thinks on your own PC or a server you choose, stays out of banking and password apps, and shows you a message before it is sent.
 
 ## What it could look like
 
@@ -80,9 +98,10 @@ flowchart LR
   T[Text: jarvis chat or the local API] --> A
   A <--> M[Router: Hermes 3 8B local, free cloud for public questions]
   A --> P[Policy gate: safe, confirm, blocked]
-  P --> R[52 typed tools + MCP servers]
+  P --> R[92 typed tools + MCP servers]
   R --> W[Apps, UI, files, web, Brave, data, WhatsApp, calls, notifications, system]
-  A --> E[Events: tray, voice, local API, audit log]
+  R <--> O[operate_app: look, one step, look again]
+  A --> E[Events: notch, tray, voice, local API, audit log]
   C[Claude Code hooks] --> B[Bridge] --> E
 ```
 
@@ -115,17 +134,20 @@ Copy `.env.example` to `.env` only for the services you want (all optional: a fr
 | Cloud (optional, public questions only) | Groq gpt-oss-120b, then OpenRouter's free Nemotron, both free tiers |
 | Voice | openWakeWord ("hey jarvis"), Silero VAD, faster-whisper on the GPU, Piper or Windows SAPI |
 | Automation | Windows UI Automation (comtypes), SendInput, Playwright driving your default browser (Brave, Chrome, or Edge) |
-| Interface | the chat window (served by Jarvis, shown in Brave's app mode), a rich CLI, a pystray tray icon, and a local FastAPI and WebSocket API |
+| Interface | the notch (Pillow on a Win32 layered window), the chat window (served by Jarvis, shown in Brave's app mode), a rich CLI, a pystray tray icon, and a local FastAPI and WebSocket API |
+| Phone | Kotlin with Android's accessibility service, no other libraries |
 | Storage | SQLite (local audit log, history, contacts, memories) |
 
 ## Quality
 
-About 1,170 tests run in CI on Windows. They include 54 end-to-end scenarios that drive the whole pipeline with Windows and the network faked, and the same scenarios run against the real local model with `pytest -m llm`. Hermes 3 8B picks the right first tool for 92% of 113 benchmark commands ([benchmark](docs/benchmarks/phase29.md)). CI also checks that the repository holds no em dashes and no personal data: home folder paths, home network addresses, real-looking phone numbers, real email addresses, or API keys (`scripts/check_personal.py`).
+About 1,340 tests run in CI on Windows, and 34 for the phone app's core. They include 58 end-to-end scenarios that drive the whole pipeline with Windows and the network faked, and the same scenarios run against the real local model with `pytest -m llm`. Hermes 3 8B picks the right first tool for 92% of 113 benchmark commands ([benchmark](docs/benchmarks/phase29.md), measured before the 14 commands of Phases 37 and 38 were added). CI also checks that the repository holds no em dashes and no personal data: home folder paths, home network addresses, real-looking phone numbers, real email addresses, or API keys (`scripts/check_personal.py`).
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
+| [Plan](docs/PLAN.md) | Where Jarvis is going: the notch, Skydive-style control, the phone, and the phases to 2.0 |
+| [Android](android/README.md) | The phone app: setup, what it never does, how to build it |
 | [Architecture](docs/ARCHITECTURE.md) | Components, agent loop, tool system, safety model, router, voice, the bridge, storage |
 | [Setup](docs/SETUP.md) | Install, keys, Windows settings, Brave, the Claude Code bridge, phone, calls |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | "Hey Jarvis" does not wake it, and everything else |

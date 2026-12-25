@@ -204,3 +204,49 @@ Each one becomes a task in the phase named.
 | A cursor that glides to what it clicks | none | for the new UI |
 
 **Two models on this laptop.** "Simple commands on Llama 3.2 3B, hard ones on Hermes" was measured first: with `OLLAMA_MAX_LOADED_MODELS=1` and 4 GB of VRAM only one fits, and each switch cost 6 to 10 s (Hermes after Llama 10.0 s, Llama after Hermes 5.9 s), more than the 2 to 3 s a small model saves. So the choice is one model for everything (ADR-109).
+
+## 8. Assistants that operate the screen (Phases 36 to 39)
+
+Looked up on 2026-12-25.
+
+### 8.1 ChatGPT's Skydive
+
+- **What it is:** a mode of the ChatGPT desktop app that sees the screen and works in your apps while you talk or type. It came out for macOS on 14 December 2026 and for Windows on 18 December ([OpenAI](https://openai.com/index/meet-skydive/)). There is no phone version ([Zapier](https://zapier.com/blog/openai-skydive/)).
+- **Why it feels fast:** the model gets a continuous video of the desktop and your voice as audio, instead of one screenshot per step. OpenAI reports replies 17 times faster than its earlier computer use, and OSWorld 2.1 tasks in about 2 minutes instead of 11.
+- **Control:** moving the mouse takes over, Esc twice ends it, and it pauses for a few seconds before sending or deleting.
+- **Known weak spots:** in OpenAI's own red teaming, 6 of 24 retested findings still reproduced ([NeuralTrust](https://neuraltrust.ai/blog/chatgpt-skydive)). It needs a paid plan and counts against its limits while it listens.
+- **What Jarvis takes:** one spoken task, visible steps, your input wins, asking before what cannot be undone. **What it does differently:** the screen stays on your hardware, a risky step waits for a yes instead of a countdown, and every step is in a log you can read.
+
+### 8.2 Phone agents
+
+| Project | How it works | Licence |
+|---|---|---|
+| Mobilerun (DroidRun) | a PC drives the phone; reads the control tree and screenshots | MIT |
+| mobile-use (minitap) | several agents: plan, act, check; reports 100 percent on AndroidWorld | Apache-2.0 |
+| Panda (blurr) | an app with an accessibility service and Gemini | MIT according to a listing |
+| OpenDroid | an app with an accessibility service and many model providers | Apache-2.0 |
+| Operit | a large agent platform with terminal and plugins | its own GPL-style terms |
+
+What they share: numbered controls from the accessibility tree work better than pixels alone, and a check after each step matters more than a clever plan. What few of them have: a gate in code. Most rely on the prompt to be careful.
+
+### 8.3 Android's own direction
+
+- Google Play forbids using the Accessibility API for apps that plan and act autonomously ([policy](https://support.google.com/googleplay/android-developer/answer/10964491)).
+- Android 17 with Advanced Protection blocks accessibility access for apps that are not accessibility tools ([Android Authority](https://www.androidauthority.com/android-17-beta-2-advanced-protection-mode-accessibility-apps-3648860)).
+- Developer verification reaches the rest of the world in 2027; ADB and an "advanced flow" stay open for unregistered apps ([Google](https://developer.android.com/developer-verification/guides)).
+- Google is building AppFunctions, through which apps offer actions to assistants, and an automation framework of its own, in preview with Gemini on some Pixel and Galaxy phones ([Android Developers](https://android-developers.googleblog.com/2026/02/the-intelligent-os-making-ai-agents.html)). If it opens to other assistants, Jarvis should use it.
+
+### 8.4 Models small enough for this laptop or a phone
+
+| Model | Size | Good for | Licence |
+|---|---|---|---|
+| Holo 3.1 4B | 4B | screens on PC, web, and phone | Apache-2.0 |
+| GUI-Owl 1.5 4B | 4B | screens on PC and phone | MIT |
+| Fara 1.5 4B | 4B | browser tasks | MIT |
+| Gemma 4 E2B | 2.6 GB file | on the phone with LiteRT-LM, about 52 tokens a second on a Galaxy S26 Ultra ([Google](https://developers.googleblog.com/en/blazing-fast-on-device-genai-with-litert-lm/)) | Apache-2.0 |
+
+None has been tried here yet. A 4B vision model at 4 bits should just fit in 4 GB of video memory, but not beside Hermes (R70).
+
+### 8.5 Gizmo
+
+[Gizmo](https://github.com/RudraSomaiya/gizmo) 1.2.2 by Rudra Somaiya is a Windows notch, dock, and voice assistant in Rust, React, and Python, built on Nectar and Bloom, under GPL-3.0. The feature comparison is in [PLAN.md](PLAN.md) section 4. Its strengths over Jarvis: a finished, beautiful notch, music with lyrics, progress for downloads and copies, and an installer. Jarvis's strengths over it: a policy gate, memory, mail, calendar, messaging, MCP, spoken replies, and working offline by default.

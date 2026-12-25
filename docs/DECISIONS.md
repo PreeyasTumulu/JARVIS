@@ -674,41 +674,6 @@ Yours, asked 2026-11-01, all as recommended.
 - **Why:** you approved the look, and asked for it to work for real. Serving the page from Jarvis itself keeps one origin that websites cannot read, frame, or imitate.
 - **Cost:** any program running as you can read the page and its token, as it can already read bridge.json. Browser extensions in your Brave profile run in the app window too (R75).
 
-### ADR-110: The notch, a native panel with the orb
-
-- **Decision (Phase 36):** `jarvis serve` shows a small dark panel at the top of the screen: what Jarvis hears, what it is doing, the reply, Yes and No for a confirmation, and a countdown for a running timer. An orb of 96 dots says the state by its shape: a sphere at rest and while listening, three crossing orbits while thinking or working, one ring while waiting for your yes. It is painted with Pillow and shown through a Win32 layered window (`platform/layered.py`), so it adds no dependency.
-- **Why:** since Phase 22 nothing on the desktop showed that Jarvis heard you unless the chat window was open. The idea of a notch comes from Gizmo and Nectar, which are GPL-3.0; the code, the look, and the orb's shapes here are written from scratch, so Jarvis stays MIT (see ADR-114). ADR-070 measured the alternatives: WebView2 stayed opaque and GLFW cost two packages.
-- **Safety:** a card's buttons ignore clicks for 0.6 s, so a click meant for the app underneath cannot approve something you have not read. The panel takes clicks only while a card is open, never takes the keyboard focus, shows no content and no buttons while the PC is locked, and is kept out of screen captures. A click goes through the same confirmation as every other channel (`notch` in the audit log).
-- **If it cannot start** Jarvis says so once and carries on; the channel drops out and voice, the chat window, and the terminal still ask.
-- **Cost:** painting takes about 5 ms a frame at 150 percent scaling on the machine it was built on, only while something shows. Text in scripts Segoe UI lacks (Devanagari, Telugu) shows as boxes for now (R79).
-
-### ADR-111: Working through a task in one app
-
-- **Decision (Phase 37):** `operate_app(app, task)` lets the local model look at a window (its text and named controls through UI Automation), choose one step, look again, and go on until the task is done. Steps are `click`, `type`, `keys`, `wait`, `ask`, `done`, and `stuck`, each written as one JSON object. The orb leaves the notch and shows where Jarvis is about to press.
-- **Why:** ChatGPT's Skydive (December 2026) showed what people want from this: say it, watch it, interrupt it. Jarvis had the hands (`click`, `type_text`, `press_keys`) but each call needed its own request and its own yes. Skydive streams video of the screen to a large cloud model; Jarvis keeps the screen on the laptop, so it reads controls instead of pixels and is slower.
-- **One yes, narrowly:** the yes at the start becomes a `UiGrant` on the context of that tool call only: one app, by name and by program, until the time limit. Ordinary clicks and typing there do not ask again. Sending, deleting, buying, closing, and submitting still ask; Enter in a browser asks, because it can send something Jarvis cannot see; password fields and blocked apps stay blocked; messaging apps and terminals cannot be operated at all.
-- **No side door:** each step is a normal tool call through `ToolExecutor.run`, so it meets the policy gate and lands in the audit log. The model never names the app, so text on the screen cannot send it elsewhere.
-- **Your input wins:** a key, a click, or moving the mouse more than 24 pixels stops it, also while the model is thinking (`platform/takeover.py`, no keyboard hook). It stops by itself after 15 steps, 150 seconds, three unusable replies, or three times the same step with nothing changed.
-- **Cost:** with Hermes 3 8B at about 3 s a step it is much slower than Skydive, and apps that name no controls cannot be operated. A small vision model made for screens is the planned next step (PLAN.md). How often Hermes finishes a real task has not been measured yet (R80).
-
-### ADR-112: Everyday controls, modes, and rewriting a selection
-
-- **Decision (Phase 38):** nine tools for what people ask a desktop assistant all day: `arrange_window` (halves, maximize, the other screen, show the desktop), `set_theme`, `keep_awake`, `pc_status`, `open_settings`, `power`, `start_mode` and `end_mode`, and `rewrite_selection`.
-- **Why:** comparing Jarvis with Gizmo feature by feature (PLAN.md section 4) showed these as the gaps in everyday use. They are written for Jarvis's tool system, not taken from Gizmo (ADR-114).
-- **Power** always asks and then waits 20 seconds, so "cancel the shutdown" still works. It never forces apps to close, so unsaved work can still stop a shutdown.
-- **Modes** run the ordinary tools through the executor one by one, so a mode cannot do anything you could not ask for directly, and closing an app that is not in `safe_to_close` still asks. Ending a mode puts back volume, brightness, theme, focus, and staying awake, and leaves apps alone.
-- **A rewritten selection goes on the clipboard**, not into the document: you see where it lands because you press Ctrl+V, and Ctrl+Z works as usual. Ctrl+C is never sent to a terminal, where it would stop the running program. Only the local model sees the text.
-- **Cost:** 92 built-in tools instead of 82, so tool routing matters more. Four new routing groups keep each of these requests to 16 tools or fewer; the benchmark has cases for all of them but has not been run with a real model yet (R80).
-
-## Open decisions
-
-These need you; nothing is blocked on them.
-
-1. **Phone escalation:** decided in ADR-098: KDE Connect by default, ntfy buttons once you set a topic. Twilio stays available but off.
-
-The Claude Code hooks (once open decision 1) were installed on 2026-10-20 after `jarvis claude-hook test` passed.
-The Ollama speed settings (once open decision 2) were found already set on this laptop on 2026-10-20 (`OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`, confirmed in Ollama's log); every Phase 13 measurement includes them.
-
 ### ADR-104: Phone reminders ring, then show the text, and also go to ntfy when a topic is set
 
 - **Context (2026-11-09 hands-on test):** a phone reminder pinged the text and then rang. KDE Connect's ring opens a full-screen ringer with only a "Found it" button, which covers the text, so the reminder looked like it said nothing.
@@ -762,3 +727,54 @@ The Ollama speed settings (once open decision 2) were found already set on this 
 - **Also decided:** the guard refuses a reply that writes an offered tool's name as text (any name with an underscore, or a one-word name followed by "(" or "{"): the model is asked once for a real call, and a second such reply ends the turn with "I couldn't work out how to do that". Without it, Hermes answered "format my disk" with "use the `open_app` function to open Notepad first, then the `type_text` function", which would have been read aloud.
 - **Not added:** a prompt line asking for all calls in one reply. Hermes already makes several calls in one step (weather plus bitcoin, currency plus ethereum, a timer plus weather), and with and without the line the same 4 cases came out the same, except a timer the model set to the reminder's 5 minutes in both.
 - **Cost:** a command stays at about 2.8 s per model call. A reply that mentions a tool name for a real reason ("I used open_app") is asked again once.
+
+### ADR-110: The notch, a native panel with the orb
+
+- **Decision (Phase 36):** `jarvis serve` shows a small dark panel at the top of the screen: what Jarvis hears, what it is doing, the reply, Yes and No for a confirmation, and a countdown for a running timer. An orb of 96 dots says the state by its shape: a sphere at rest and while listening, three crossing orbits while thinking or working, one ring while waiting for your yes. It is painted with Pillow and shown through a Win32 layered window (`platform/layered.py`), so it adds no dependency.
+- **Why:** since Phase 22 nothing on the desktop showed that Jarvis heard you unless the chat window was open. The idea of a notch comes from Gizmo and Nectar, which are GPL-3.0; the code, the look, and the orb's shapes here are written from scratch, so Jarvis stays MIT (see ADR-114). ADR-070 measured the alternatives: WebView2 stayed opaque and GLFW cost two packages.
+- **Safety:** a card's buttons ignore clicks for 0.6 s, so a click meant for the app underneath cannot approve something you have not read. The panel takes clicks only while a card is open, never takes the keyboard focus, shows no content and no buttons while the PC is locked, and is kept out of screen captures. A click goes through the same confirmation as every other channel (`notch` in the audit log).
+- **If it cannot start** Jarvis says so once and carries on; the channel drops out and voice, the chat window, and the terminal still ask.
+- **Cost:** painting takes about 5 ms a frame at 150 percent scaling on the machine it was built on, only while something shows. Text in scripts Segoe UI lacks (Devanagari, Telugu) shows as boxes for now (R79).
+
+### ADR-111: Working through a task in one app
+
+- **Decision (Phase 37):** `operate_app(app, task)` lets the local model look at a window (its text and named controls through UI Automation), choose one step, look again, and go on until the task is done. Steps are `click`, `type`, `keys`, `wait`, `ask`, `done`, and `stuck`, each written as one JSON object. The orb leaves the notch and shows where Jarvis is about to press.
+- **Why:** ChatGPT's Skydive (December 2026) showed what people want from this: say it, watch it, interrupt it. Jarvis had the hands (`click`, `type_text`, `press_keys`) but each call needed its own request and its own yes. Skydive streams video of the screen to a large cloud model; Jarvis keeps the screen on the laptop, so it reads controls instead of pixels and is slower.
+- **One yes, narrowly:** the yes at the start becomes a `UiGrant` on the context of that tool call only: one app, by name and by program, until the time limit. Ordinary clicks and typing there do not ask again. Sending, deleting, buying, closing, and submitting still ask; Enter in a browser asks, because it can send something Jarvis cannot see; password fields and blocked apps stay blocked; messaging apps and terminals cannot be operated at all.
+- **No side door:** each step is a normal tool call through `ToolExecutor.run`, so it meets the policy gate and lands in the audit log. The model never names the app, so text on the screen cannot send it elsewhere.
+- **Your input wins:** a key, a click, or moving the mouse more than 24 pixels stops it, also while the model is thinking (`platform/takeover.py`, no keyboard hook). It stops by itself after 15 steps, 150 seconds, three unusable replies, or three times the same step with nothing changed.
+- **Cost:** with Hermes 3 8B at about 3 s a step it is much slower than Skydive, and apps that name no controls cannot be operated. A small vision model made for screens is the planned next step (PLAN.md). How often Hermes finishes a real task has not been measured yet (R80).
+
+### ADR-112: Everyday controls and modes
+
+- **Decision (Phase 38):** eight tools for what people ask a desktop assistant all day: `arrange_window` (halves, maximize, the other screen, show the desktop), `set_theme`, `keep_awake`, `pc_status`, `open_settings`, `power`, and `start_mode` with `end_mode`. (Phase 35 already rewrites a selection, ADR-108.)
+- **Why:** comparing Jarvis with Gizmo feature by feature (PLAN.md section 4) showed these as the gaps in everyday use. They are written for Jarvis's tool system, not taken from Gizmo (ADR-114).
+- **Power** always asks and then waits 20 seconds, so "cancel the shutdown" still works. It never forces apps to close, so unsaved work can still stop a shutdown.
+- **Modes** run the ordinary tools through the executor one by one, so a mode cannot do anything you could not ask for directly, and closing an app that is not in `safe_to_close` still asks. Ending a mode puts back volume, brightness, theme, focus, and staying awake, and leaves apps alone.
+- **Cost:** 97 built-in tools instead of 88, so tool routing matters more. Four new routing groups keep each of these requests to 16 tools or fewer; the benchmark has cases for all of them but has not been run with a real model yet (R80).
+
+### ADR-113: The phone app is its own app with its own gate
+
+- **Decision (Phase 39):** `android/` holds a Kotlin app that works in your other apps through Android's accessibility service. The loop is the one from ADR-111: look, one step, look again. It has a floating orb, voice in and out, quick commands that need no model, and a safety gate of its own (`core/Policy.kt`). It uses no libraries beyond Kotlin's own.
+- **Why not control the phone from the PC with ADB:** that needs a cable or a paired PC nearby and developer options left on. An app works anywhere.
+- **Where it thinks:** any OpenAI-compatible server. An address on your own network is used without asking. Any other host is refused until you turn on a switch for that one host, and plain http is refused outside your own network. The check runs on every call (`core/Endpoint.kt`).
+- **What it asks about:** the command you gave covers ordinary taps. Sending, calling, buying, deleting, agreeing, and buttons with no name ask each time, and a Send shows the exact words. If the control you approved has changed by the time you answer, the yes is not used. Money, password, and permission apps are blocked before their screen is read into a prompt.
+- **How it is distributed:** as an APK from CI. Google Play forbids using the Accessibility API to plan and carry out actions autonomously, so the Play Store is not an option.
+- **Cost:** a second code base in a second language. The orb's numbers are checked against the PC's by a test; the safety rules are separate on purpose, because the risks on a phone are different.
+
+### ADR-114: Gizmo's features, not its code
+
+- **Decision:** Jarvis stays MIT. Features seen in Gizmo are written fresh; no Gizmo source, artwork, or text is copied.
+- **Why:** Gizmo is GPL-3.0, and so are Nectar and Bloom, which it builds on. Copying any of it into Jarvis would put all of Jarvis under the GPL. Shapes such as points spread evenly on a sphere are common mathematics, and Jarvis's own constellation demo (ADR-100) used them before.
+- **What it would take to change this:** relicense Jarvis as GPL-3.0 (yours to decide, as its only author), or get MIT permission for a specific file from everyone who wrote it.
+- **Running both** is fine: Gizmo accepts status from other programs through its local API.
+
+## Open decisions
+
+These need you; nothing is blocked on them.
+
+1. **Licence:** stay MIT or move to GPL-3.0 to use Gizmo's code (ADR-114, PLAN.md section 9). Built as MIT.
+2. **Phone escalation:** decided in ADR-098: KDE Connect by default, ntfy buttons once you set a topic. Twilio stays available but off.
+
+The Claude Code hooks (once open decision 1) were installed on 2026-10-20 after `jarvis claude-hook test` passed.
+The Ollama speed settings (once open decision 2) were found already set on this laptop on 2026-10-20 (`OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`, confirmed in Ollama's log); every Phase 13 measurement includes them.

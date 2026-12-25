@@ -371,6 +371,30 @@ The folder is read-only and the network is off by default, but the image itself 
 - **Focus:** the paste goes to the window that had the selection. If you click elsewhere while the card is up and Windows refuses to bring it back, nothing is pasted. In the live test, new processes started from a shell took the focus away from a scratch window; with your own app in front and a voice command, nothing starts.
 - **The model can change meaning:** a local 8B model rewrites the text, so the confirmation card shows the result first in untrusted apps. In trusted apps (Notepad) it pastes at once; Ctrl+Z undoes it.
 
+### R79. The notch
+
+Its window code is new Win32 work that was written and tested away from Windows: the pictures were checked, the window itself first runs in CI and on your desktop. Things to look at there: the position and sharpness at 125 and 150 percent scaling, a second screen (it stays on the main one), and whether Windows honours "keep out of screen captures" for this kind of window (if not, the log says so, and the notch then shows in screenshots and in what the vision tool sees). Text in scripts that Segoe UI does not cover, such as Devanagari and Telugu, shows as boxes. A few full-screen apps do not report themselves as full screen, and the notch then shows over them.
+
+### R80. How well the local model works through a task
+
+`operate_app` was tested with scripted replies. How often Hermes 3 8B finishes a real task is unknown and may be low: Phase 6 found it weak at chaining browser steps (R25). It works only where the app names its controls. The end message comes from the model, so "Done" can be wrong; the steps in the audit log are what really happened. The same goes for tool choice: Phase 38 added eight tools and the benchmark has not been run since.
+
+### R81. One yes for many steps
+
+The yes for `operate_app` covers ordinary clicks and typing in one app for one task. "Ordinary" is decided by names: a button that deletes something but is called "Continue" does not ask. Watch the first runs in any app that matters. Taking over is noticed by looking at the last input time every 0.1 s, so an action already under way finishes. A programmable mouse or a macro tool that sends input counts as you, and stops it.
+
+### R82. The Android app
+
+It compiles, and its rules are unit tested, but it has not run on a phone. Most likely to need work: noticing your touch (Android reports touches outside a window differently between versions), phones whose makers restrict background services (Xiaomi, Oppo, Vivo, Realme), apps that draw their own controls (games, some shopping apps), and speech recognition without a language pack. Blocked apps are matched by package and by words in the name, so a banking app with an unusual name is not recognised: do not give Jarvis tasks near money.
+
+### R83. The phone's way to the PC
+
+Until Phase 44 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
+
+### R84. Android's rules may tighten
+
+Google Play forbids this kind of app. Android 17 blocks accessibility access for it when Advanced Protection is on. From 2027, installing apps from outside the store asks for a registered developer, ADB, or a slower flow with a waiting period. ADB stays open for your own phone.
+
 ### R11. Cancellation
 
 Python cannot kill a thread. Tools running on worker threads (UI automation, file indexing) check the cancel token between steps and have timeouts. The agent returns control to you immediately on "stop", even if a background step takes a moment to wind down.

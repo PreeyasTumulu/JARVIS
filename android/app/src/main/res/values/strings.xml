@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Jarvis</string>
+    <string name="access_summary">Lets Jarvis read the screen and tap for you while it does a task</string>
+    <string name="access_description">Jarvis does tasks you ask for in other apps. To do that it reads the text and buttons on the screen, taps, scrolls, and types. It does this only while a task you started is running. The text on the screen is sent to the model you set up in the Jarvis app and nowhere else. It stays out of banking, payment, and password apps, and it asks before it sends, calls, buys, or deletes.</string>
+</resources>

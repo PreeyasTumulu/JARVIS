@@ -1,0 +1,88 @@
+name: Model check
+
+# The real local model on a machine without a GPU: does it pick the right tool for each command,
+# and does the notetaker write down what was agreed? Slow, so only when these files change.
+on:
+  push:
+    branches: ["phase/**"]
+    paths:
+      - "scripts/benchmark_tools.py"
+      - "scripts/benchmark_notes.py"
+      - "src/jarvis/core/meeting_notes.py"
+      - ".github/workflows/model-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: model-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  model:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [notes, 1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
+    env:
+      OLLAMA_KEEP_ALIVE: "-1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked --extra voice
+
+      - name: Ollama and the models
+        shell: pwsh
+        run: |
+          curl.exe -sSL --retry 5 -o ollama.zip https://ollama.com/download/ollama-windows-amd64.zip
+          Expand-Archive ollama.zip -DestinationPath C:\ollama
+          "C:\ollama" | Out-File -Append $env:GITHUB_PATH
+          Start-Process C:\ollama\ollama.exe serve -WindowStyle Hidden
+          for ($i = 0; $i -lt 60; $i++) {
+            try { Invoke-RestMethod http://localhost:11434/api/version; break } catch { Start-Sleep 1 }
+          }
+          for ($i = 0; $i -lt 5; $i++) {
+            C:\ollama\ollama.exe pull hermes3:8b
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep 10
+          }
+          C:\ollama\ollama.exe create jarvis-hermes3 -f config/ollama/hermes3-8b.Modelfile
+          C:\ollama\ollama.exe pull nomic-embed-text
+          C:\ollama\ollama.exe list
+          "[llm.providers.local]`ntimeout_s = 900" | Out-File -Encoding utf8NoBOM config/local.toml
+
+      - name: Run
+        shell: pwsh
+        env:
+          JOB: ${{ matrix.job }}
+          PYTHONUNBUFFERED: "1"
+          PYTHONUTF8: "1"
+        run: |
+          mkdir -Force results | Out-Null
+          if ($env:JOB -eq "notes") {
+            uv run --no-sync python scripts/benchmark_notes.py --rounds 2 --out results/notes.md
+          } else {
+            $name = $env:JOB.Replace("/", "-of-")
+            uv run --no-sync python scripts/benchmark_tools.py --models jarvis-hermes3 --part $env:JOB --out "results/tools-$name.md"
+          }
+
+      - name: A name for the results
+        id: name
+        if: always()
+        shell: bash
+        run: echo "name=model-$(echo '${{ matrix.job }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: results/

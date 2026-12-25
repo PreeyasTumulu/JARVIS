@@ -274,7 +274,13 @@ def unload_all_models() -> None:
         pass
 
 
-async def run_model(model: str, routing: str, mcp: bool = False, semantic: bool = True) -> Report:
+async def run_model(
+    model: str,
+    routing: str,
+    mcp: bool = False,
+    semantic: bool = True,
+    part: tuple[int, int] = (1, 1),
+) -> Report:
     unload_all_models()
     settings = load_settings()
     provider = settings.llm.active().model_copy(update={"model": model})
@@ -293,6 +299,7 @@ async def run_model(model: str, routing: str, mcp: bool = False, semantic: bool 
         added = register_all(registry, hub, await hub.start(), hub.configured())
         cases += [c for c in MCP_CASES if c.expected & set(added)]
         print(f"  MCP tools: {len(added)}")
+    cases = cases[part[0] - 1 :: part[1]]
     tools = registry.schemas()
     system = {"role": "system", "content": system_prompt()}
 
@@ -408,12 +415,17 @@ async def main() -> None:
     parser.add_argument(
         "--no-semantic", action="store_true", help="keywords only (no embedding routing)"
     )
+    parser.add_argument(
+        "--part", default="1/1", help="only every nth command, for several machines: 2/6"
+    )
     args = parser.parse_args()
+    number, _, of = args.part.partition("/")
+    part = (int(number), int(of))
 
     reports = []
     for model in args.models:
         print(f"== {model}")
-        reports.append(await run_model(model, args.routing, args.mcp, not args.no_semantic))
+        reports.append(await run_model(model, args.routing, args.mcp, not args.no_semantic, part))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render(reports, args.routing), encoding="utf-8")
     print(f"\nWrote {args.out}")

@@ -4,7 +4,7 @@ Each phase is tested by hand on the laptop, not only with unit tests. Every row 
 
 The harness that drives `jarvis chat` through pipes is `scripts/drive_chat.py`, described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-## Phase 40: not run by hand yet
+## Phase 40: run on real Windows, not by hand yet
 
 Built on 2026-12-25 on the same Linux machine, this time with the real `small.en` weights, the real Silero VAD, and Piper, and 110 synthetic clips (Indian and other accents, three noise levels).
 
@@ -19,7 +19,33 @@ Built on 2026-12-25 on the same Linux machine, this time with the real `small.en
 | 40.7 | long dictation with live words on a slow PC | **fail**: 13 s to wait, because pauses were missed while Whisper was busy; fixed, 0.5 s |
 | 40.8 | a call between two synthetic voices through the notetaker, with the speakers heard by the microphone | pass: every turn with the right person, nothing twice |
 
-**Needs your hands:** the six steps in ROADMAP.md, Phase 40. Nothing here has heard a real person, run on Windows, or recorded a real call, and the notes have not been written by Hermes yet.
+### On a real Windows desktop, without a person
+
+`scripts/windows_check.py` uses Jarvis the way you do, and the "Windows check" workflow runs it on Windows Server 2025 with a virtual sound cable: it presses the real keys, plays spoken sentences into the microphone, and reads what lands in Notepad and in the notes. The voice is Windows' own, so it says nothing about how well Jarvis hears you. The waits are for a cloud machine with four processor cores and no graphics card, where one look at a recording takes 0.7 s.
+
+| # | Check | Result |
+|---|---|---|
+| 40.9 | the notch in every state, on the screen and in a screenshot | pass: about 30,000 pixels when it may be captured, none when it may not |
+| 40.10 | `jarvis serve --wake` | pass: the server after 2.5 to 3.9 s, all speech models after 6 to 11 s |
+| 40.11 | hold to dictate into Notepad, let go right after the last word, three times | pass: every word, 0.7 to 1.3 s after letting go |
+| 40.12 | tap to dictate 15 seconds, tap to finish | pass: every word, 0.4 to 1.5 s after the tap |
+| 40.13 | your own words, a snippet, the clipboard afterwards | pass |
+| 40.14 | hold to talk, tap to talk, "Hey Jarvis, what's the date today?" in one breath, the stop key | pass, after a fix: a short question waited 3.7 s, now 0.9 s |
+| 40.15 | the notetaker with the microphone and the PC's sound both hearing everything | **fail**: the PC's sound could not be opened on any Windows PC (we started Windows' audio before SoundCard did); fixed, then every sentence once |
+| 40.16 | `jarvis serve` started twice in the same second | **fail**: one crashed while setting up the database; fixed in three places |
+| 40.17 | `jarvis shortcut enable`, then `Ctrl+Alt+O` with no Jarvis running | pass: Windows starts it |
+
+### With the real Hermes 3 8B
+
+The "Model check" workflow, on the same kind of machine:
+
+| # | Check | Result |
+|---|---|---|
+| 40.18 | notes of five made-up meetings, six times each ([notes.md](benchmarks/notes.md)) | pass: 50 of 54 to-dos, nothing false, an order hidden in the talk not followed; **fail**: right lines were marked "check this" for a capital letter or "15th", fixed |
+| 40.19 | `operate_app` in a real Notepad: write a line; switch word wrap in a menu; write a line and insert the date from a menu; replace a word through the Replace dialog | **fail**: 0 of 3 with the first version, which went in circles for up to ten minutes; pass after ADR-124: 4 of 4, in 1, 2, 3, and 5 steps, asking before "Replace All" |
+| 40.20 | the first tool for 131 commands ([phase40.md](benchmarks/phase40.md)) | **fail**: a request nothing recognized got all 101 tools, more than Hermes can read, so "hi jarvis" took six minutes there; fixed, and 92% right instead of 87% |
+
+**Needs your hands:** the six steps in ROADMAP.md, Phase 40. Nothing here has heard a real person or a real call.
 
 ## Phases 36 to 39: not run by hand yet
 

@@ -13,11 +13,11 @@ Cloud assistants can operate a computer faster than Jarvis can. Jarvis's reasons
 | Part | State |
 |---|---|
 | PC core: voice, tools, policy gate, memory, MCP, Claude Code by voice | Phases 0 to 32 merged, 33 to 35 on their branches; some hands-on checks open (RELEASING.md) |
-| The notch and the orb (Phase 36) | built and tested here; not yet seen on a real Windows desktop |
-| Working through a task in one app (Phase 37) | built and tested with fakes; not yet tried with Hermes |
+| The notch and the orb (Phase 36) | built, and shown on a real Windows desktop in CI; not yet on yours |
+| Working through a task in one app (Phase 37) | finishes short tasks in Notepad with the real Hermes, in CI; not yet tried in your apps |
 | Everyday controls, modes (Phase 38) | built and tested with fakes |
 | Android app (Phase 39) | core tested; the app compiles; not yet run on a phone |
-| Speed, dictation, and the notetaker (Phase 40) | measured with the real Whisper model on synthetic voices; not yet tried with your voice, a real call, or on Windows |
+| Speed, dictation, and the notetaker (Phase 40) | works end to end on real Windows in CI, with synthetic voices and the real Hermes; not yet tried with your voice or a real call |
 
 ## 3. What Skydive does, and Jarvis's answer
 
@@ -75,7 +75,7 @@ flowchart TB
     V[Voice, chat, tray] --> A[Agent graph]
     A --> G[Policy gate]
     G --> T[97 tools]
-    G --> O[operate_app: look, one step, look again]
+    G --> O[operate_app: look, plan, carry it out]
     O --> G
     A --> E[Events]
     E --> N[Notch: orb, words, Yes and No]
@@ -141,7 +141,7 @@ Licences checked on 2026-12-25 in package metadata or on the project's page.
 
 In this order. Each takes minutes.
 
-1. **Push the branches** and let CI run. It is the first time the notch's window code runs on real Windows, and it builds the APK.
+1. **Phase 40 with your own voice:** the six steps in [ROADMAP.md](ROADMAP.md). It already works on a Windows machine in the cloud, so this is about your microphone, your names, and one real call.
 2. **The notch:** `uv run jarvis notch demo`, then `uv run jarvis serve --wake` and one real command. Does it look right at your display scaling?
 3. **`operate_app`:** open Paint and say "in Paint, make the canvas 800 by 600". Then move the mouse halfway through: it should stop.
 4. **The benchmark:** `uv run python scripts/benchmark_tools.py`. There are 14 new commands. Below 90 percent, tool routing needs work before anything else.
@@ -174,7 +174,7 @@ In this order. Each takes minutes.
 |---|---|
 | README with a demo, quickstart, and an honest status | done; the notch and the phone need real screenshots |
 | MIT licence, contributing guide, security policy, issue templates | done |
-| CI: Windows tests, types, lint, no personal data; Android tests and APK | done; the Android workflow has not run yet |
+| CI: Windows tests, types, lint, no personal data; Android tests and APK; a real Windows desktop and the real model | done |
 | Tagged release with notes | waits for section 8 |
 | A two-minute video: one PC task, one phone task, one refusal | yours to record; the refusal is the interesting part |
 | "Good first issue" list | the Phase 41 rows are the right size |

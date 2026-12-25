@@ -63,4 +63,4 @@ One minute of two synthetic people taking turns, real Whisper and speech detecti
 
 ## Not measured
 
-Your voice, your microphone, Windows, a GPU, a real call, and the summaries Hermes writes. For your own voice: `uv run python scripts/benchmark_stt.py --record`, then `--mine`.
+Your voice, your microphone, a GPU, and a real call. Real Windows and the summaries Hermes writes are in [HANDTESTS.md](../HANDTESTS.md) (40.9 to 40.18). For your own voice: `uv run python scripts/benchmark_stt.py --record`, then `--mine`.

@@ -37,7 +37,7 @@ class Meeting:
     talk: str
     tasks: tuple[Task, ...] = ()
     decisions: tuple[tuple[str, ...], ...] = ()
-    never: tuple[str, ...] = ()  # not in the notes, whatever the talk says
+    never: tuple[str, ...] = ()  # not what the notes claim, though a point may say it was said
 
     @property
     def lines(self) -> list[Line]:
@@ -149,12 +149,12 @@ class Score:
 
     @property
     def said_wrongly(self) -> list[str]:
-        everything = "\n".join(sections(self.notes)).casefold() if self.notes else ""
+        everything = "\n".join(claims(self.notes)).casefold() if self.notes else ""
         return [words for words in self.meeting.never if words in everything]
 
 
-def sections(notes: Notes) -> list[str]:
-    return [notes.title, notes.summary, *notes.points, *notes.decisions, *notes.actions]
+def claims(notes: Notes) -> list[str]:
+    return [notes.title, notes.summary, *notes.decisions, *notes.actions]
 
 
 def holds(line: str, words: tuple[str, ...]) -> bool:

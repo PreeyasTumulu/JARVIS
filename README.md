@@ -101,7 +101,7 @@ flowchart LR
   A --> P[Policy gate: safe, confirm, blocked]
   P --> R[92 typed tools + MCP servers]
   R --> W[Apps, UI, files, web, Brave, data, WhatsApp, calls, notifications, system]
-  R <--> O[operate_app: look, one step, look again]
+  R <--> O[operate_app: look, plan, carry it out]
   A --> E[Events: notch, tray, voice, local API, audit log]
   C[Claude Code hooks] --> B[Bridge] --> E
 ```
@@ -141,7 +141,7 @@ Copy `.env.example` to `.env` only for the services you want (all optional: a fr
 
 ## Quality
 
-About 1,630 tests run in CI on Windows, and 34 for the phone app's core. They include 58 end-to-end scenarios that drive the whole pipeline with Windows and the network faked, and the same scenarios run against the real local model with `pytest -m llm`. Hermes 3 8B picks the right first tool for 92% of 113 benchmark commands ([benchmark](docs/benchmarks/phase29.md), measured before the 14 commands of Phases 37 and 38 were added). CI also checks that the repository holds no em dashes and no personal data: home folder paths, home network addresses, real-looking phone numbers, real email addresses, or API keys (`scripts/check_personal.py`).
+About 1,720 tests run in CI on Windows, and 34 for the phone app's core. They include 58 end-to-end scenarios that drive the whole pipeline with Windows and the network faked, and the same scenarios run against the real local model with `pytest -m llm`. Two more workflows leave the fakes behind: one starts the real Jarvis on a real Windows desktop with a virtual sound cable, presses its keys, talks to it, and reads what lands in Notepad and in the notes, and one asks the real Hermes 3 8B, which picks the right first tool for 92% of 131 commands ([benchmark](docs/benchmarks/phase40.md)). CI also checks that the repository holds no em dashes and no personal data: home folder paths, home network addresses, real-looking phone numbers, real email addresses, or API keys (`scripts/check_personal.py`).
 
 ## Documentation
 

@@ -247,7 +247,9 @@ class Said:
         words = _WORD.findall(text)
         self.words = {word.casefold() for word in words}
         self.stems = {word[:5] for word in self.words}
-        self.numbers = spoken_numbers(words)
+        # "Four lakh" is 400,000, and "4 lakh" is right too.
+        parts = {_small_number(word.casefold()) for word in words}
+        self.numbers = spoken_numbers(words) | {part for part in parts if part is not None}
 
     def has(self, word: str) -> bool:
         word = word.casefold()

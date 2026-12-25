@@ -150,7 +150,7 @@ A short log of decisions that shape the project. Each one says what was decided,
 
 ### ADR-025: Keyword tool routing
 
-- **Decision:** each request gets only the tool groups its words point to (apps, files, docker, web), or every tool when nothing matches (`core/tool_routing.py`, `agent.tool_routing`).
+- **Decision:** each request gets only the tool groups its words point to (apps, files, docker, web), or every tool when nothing matches (`core/tool_routing.py`, `agent.tool_routing`). The second half is replaced by ADR-123.
 - **Why:** measured on 30 commands with Hermes 3 8B, first-call accuracy was 80% with all 16 tools and 87% with routing, and the median call got slightly faster.
 - **Cost:** a request phrased with none of the keywords sees all tools (the old behaviour). Embedding-based retrieval is the next step if needed.
 
@@ -743,7 +743,7 @@ Yours, asked 2026-11-01, all as recommended.
 - **One yes, narrowly:** the yes at the start becomes a `UiGrant` on the context of that tool call only: one app, by name and by program, until the time limit. Ordinary clicks and typing there do not ask again. Sending, deleting, buying, closing, and submitting still ask; Enter in a browser asks, because it can send something Jarvis cannot see; password fields and blocked apps stay blocked; messaging apps and terminals cannot be operated at all.
 - **No side door:** each step is a normal tool call through `ToolExecutor.run`, so it meets the policy gate and lands in the audit log. The model never names the app, so text on the screen cannot send it elsewhere.
 - **Your input wins:** a key, a click, or moving the mouse more than 24 pixels stops it, also while the model is thinking (`platform/takeover.py`, no keyboard hook). It stops by itself after 15 steps, 150 seconds, three unusable replies, or three times the same step with nothing changed.
-- **Cost:** with Hermes 3 8B at about 3 s a step it is much slower than Skydive, and apps that name no controls cannot be operated. A small vision model made for screens is the planned next step (PLAN.md). How often Hermes finishes a real task has not been measured yet (R80).
+- **Cost:** apps that name no controls cannot be operated. A small vision model made for screens is the planned next step (PLAN.md). "Choose one step, look again" did not survive the first run with the real model: see ADR-124.
 
 ### ADR-112: Everyday controls and modes
 
@@ -775,6 +775,7 @@ Yours, asked 2026-11-01, all as recommended.
 - **Decision:** `ShortWindow` (`voice/stt.py`) hands the encoder only the clip plus silence: `[voice] stt_window_s` (10 s), or the clip plus 3 s when that is longer. One try at temperature 0. When Whisper is unsure of the result (average log probability under -0.3 for a command, -0.5 for dictation) or repeats itself, the clip gets a second, careful pass over the full window with beam 5.
 - **Why not shorter still:** with 1 to 2 seconds of padding `small.en` went into loops ("What's the weather tomorrow? What's the weather tomorrow? ...") and the word error rate on 64 commands went from 18% to 50 to 69%. From 8 seconds up it did not. The setting cannot go below 8.
 - **Also:** both passes have a limit on tokens and at most two temperatures. faster-whisper's own six temperatures took over a minute on some 25 second clips it could not make sense of.
+- **No second look at a fixed phrase:** Whisper is never sure of a few words, even when it has them right. When the first pass gives, word for word, a command with nothing in it to mishear ("what time is it", "next song"), that is not chance, and it stands. A number, a name, or a yes still gets the second look.
 - **Tried and left out:** `large-v3-turbo` was slower and less accurate than `small.en` on the test voices (Indian English among them). Beam 5 on the quick pass cost time and gained nothing once the careful pass was there.
 - **Measured:** [benchmarks/voice.md](benchmarks/voice.md). `stt_window_s = 30` is the old way.
 - **Cost:** a clip it is unsure of takes as long as before plus the quick pass.
@@ -785,12 +786,14 @@ Yours, asked 2026-11-01, all as recommended.
 - **Knowing when you pause:** Silero VAD, the copy that ships inside faster-whisper (`voice/vad.py`), now for every way of talking and not only the wake word. It needs 0.4 ms a frame, found the end of 110 test clips within a frame or two, and does not take Jarvis's beep for speech, so recording starts with the key and no longer after the beep.
 - **Ending early:** a command that needs no model ("next song") ends after 0.48 s of quiet instead of 0.8 s. Commands that can go on ("note that ...", "set a timer for an hour ...") wait for the full pause.
 - **Privacy:** live words of a dictation go to the notch on this screen (`DictationDraft`) and never to API clients.
+- **Live words stay out of the way:** they start after 0.7 s, or after three times what one look costs on this PC when that is longer. On a slow one a short command otherwise waited behind words that were only for show.
+- **The last word:** after you let go, recording goes on for one frame plus the delay the sound driver reports.
 - **Rejected:** cutting at every pause. Whisper does better with context, and short pauses are often in the middle of a sentence.
 - **Cost:** the processor works while you talk. Live words run with the lowest priority.
 
 ### ADR-117: One key, held or tapped, and a key that works when Jarvis is off
 
-- **Decision:** a hold key that is let go within 0.3 s was tapped. A tapped command ends when you pause (or tap again), a tapped dictation when you tap again. A forgotten one ends after 45 s of quiet. `Ctrl+Alt+N` starts and stops the notetaker.
+- **Decision:** a hold key that is let go within 0.3 s was tapped, measured where Windows reports the key and not after the microphone has opened. A tapped command ends when you pause (or tap again), a tapped dictation when you tap again. A forgotten one ends after 45 s of quiet. `Ctrl+Alt+N` starts and stops the notetaker.
 - **A key for when Jarvis is not running:** `jarvis shortcut enable` puts a shortcut with `Ctrl+Alt+O` in the Start menu. Windows itself listens for it; it runs `jarvis open`, which starts Jarvis if needed and opens the chat window.
 - **Rejected:** a key like Wispr Flow's Ctrl+Win. It needs a hook on every key you press, which ADR-054 ruled out, and it would clash with Wispr Flow when both run. Double tap: it makes a single tap wait to see whether a second one comes.
 
@@ -799,8 +802,9 @@ Yours, asked 2026-11-01, all as recommended.
 - **Decision:** `voice/notetaker.py` listens to the microphone ("You") and to what the PC plays ("Them") apart from each other, so the notes know who spoke without recognizing voices. Each is cut at its pauses and transcribed behind your commands. The text goes into `Jarvis Notes\Meetings` as it is said. At the end the local model writes a title, a summary, points, decisions, and action items on top. Up to 60 words said by you alone are a note for today and not a meeting.
 - **What it does not do:** no sound is stored. No cloud model sees a transcript, whatever the router settings say. Locking the PC pauses it. It is always shown while it listens (notch, tray), whatever `[notch] timers` says. It stops after 15 minutes of silence or `max_hours`.
 - **Small models make things up:** each line is held against the transcript. One that shares almost no words with it is dropped, and one with a number or name nobody said is marked "(check this: it is not in the transcript)". The full transcript stays below the notes.
-- **Speakers into the microphone:** without headphones the other side is heard twice. Lines that match the PC's sound within 6 seconds are left out of yours.
-- **The PC's sound:** SoundCard (BSD-3-Clause) in the `voice` extra, because PortAudio, which records the microphone, cannot do WASAPI loopback.
+- **Speakers into the microphone:** without headphones the other side is heard twice. What your microphone heard while the PC played the same words is taken out, and your own words before or after it stay. The first version went by the words alone, within 6 seconds, and would have dropped "I can do Friday" after "can you do Friday?".
+- **The PC's sound:** SoundCard (BSD-3-Clause) in the `voice` extra, because PortAudio, which records the microphone, cannot do WASAPI loopback. It has to be imported before anything else starts Windows' COM on that thread, or it refuses to work. Every two seconds Jarvis looks whether Windows plays through other speakers now, and follows.
+- **When something is missing:** without a microphone the other side is still written, and the other way round, and the notes say so. Closing Jarvis in a meeting leaves a clean transcript without a summary.
 - **Rejected:** recording to a file and transcribing afterwards (other people's voices on disk, and a wait at the end); writing the summary during the meeting (the model would be busy when you ask Jarvis something).
 
 ### ADR-119: Your own words, and snippets, in dictation
@@ -816,6 +820,7 @@ Yours, asked 2026-11-01, all as recommended.
 - **Context:** `jarvis serve` checked Ollama, then loaded Whisper, the voice, the wake word, and the detector one after another, listened to the microphone for 0.6 s, and only then registered the hotkeys and opened the server.
 - **Decision:** the speech detector (0.3 s) and the hotkeys come first, then the server. Whisper and the wake word load behind them, then the voice, then LangGraph, ChromaDB, and the language model. A key pressed meanwhile records at once and is transcribed when Whisper is there. The OpenAI client is imported when a model is first asked, which was a third of the import time. The warm-up also has Ollama read the system prompt.
 - **Measured** on the same machine before and after: keys after 5.1 s and now 0.6 to 1.1 s, server after 5.5 s and now 1.4 to 2.1 s, Whisper after 2.9 s and now 2.9 to 3.9 s.
+- **One Jarvis:** the port is taken in the first moment and served later, so a second one started at the same time leaves at once. Setting up the database waits for another Jarvis instead of failing.
 - **Cost:** a model that cannot load shows up after voice has started. It is logged, voice is closed, and it is tried again like a missing microphone.
 
 ### ADR-121: Everyday requests without the model
@@ -825,6 +830,35 @@ Yours, asked 2026-11-01, all as recommended.
 - **What does not change:** it only proposes a call. The policy gate rates it, what needs a yes asks, and the audit log has it.
 - **Measured:** 46 of the 127 benchmark commands no longer need the model, against 8 before, in under 0.1 ms. 44 of the 46 are what the benchmark expects. The other two are "bring up the calculator", which goes to `focus_app` (it opens an app that is not running), and "what is 15 times 12", which goes to the calculator tool as it already did.
 - **Left to the model on purpose:** "tell Mom that she should rest" (it has to become "you should rest"), reminders that repeat, and anything with a second request in it.
+
+### ADR-122: A person's hands and ears, in CI
+
+- **Context (2026-12-25):** the unit tests use a fake microphone, a fake Windows, and a scripted model, and all of them passed while the notetaker could not record the other side of a call on any real PC.
+- **Decision:** `scripts/windows_check.py` starts the real `jarvis serve` with folders of its own, presses the real hotkeys, plays spoken sentences into the microphone, and looks at Notepad, the notes, the audit log, and the screen. The "Windows check" workflow runs it with a virtual sound cable when the voice, the notch, or the Windows code changes. "Model check" pulls Hermes 3 8B and runs the tool benchmark, made-up meetings with a known outcome, and `operate_app` in a real Notepad.
+- **The cable:** `LABSN/sound-ci-helpers`, pinned to one commit, on GitHub's throwaway machine only. Nothing is installed on yours.
+- **Cost:** about 5 minutes for the one and up to 40 for the other, free for a public repository. Hermes runs there without a graphics card, so its times say nothing about your laptop.
+- **What it cannot tell:** how well Jarvis hears you, your drivers, your screens, and your apps.
+
+### ADR-123: Never more tools than the model can read
+
+- **Context (2026-12-25):** a request that matched no keyword and no example was offered every tool. With 16 tools that was fine. With 101 it is about 11,000 tokens, and Hermes reads 8,192, so Ollama cut the prompt. In the first run with the real model on GitHub's machines, "find reviews of the RTX 3050 laptop GPU" and "it's too loud, bring it down" took over six minutes and picked no tool. On a laptop with semantic routing (ADR-063) this was mostly small talk and unclear requests: "tell me a joke" made the model read a full context first.
+- **Decision:** such a request gets 14 everyday tools (web search, volume, weather, calendar, messages, ...), up to 8 of the request before it, so that "yes" and "make it ten" still work, and up to 5 whose own description shares its rarer words. Greetings, thanks, and jokes get none. That is at most about 2,900 tokens.
+- **Also:** past conversation is limited to `[agent] history_chars` (10,000) besides 8 turns. A few long emails could push the system prompt out the same way.
+- **Kept honest by a test:** `test_the_tools_always_fit_into_what_the_model_can_read` fails when a new tool or group makes any benchmark command too big.
+- **Rejected:** a larger context. On 4 GB of video memory it moves more of the model to the processor, and every answer gets slower.
+- **Cost:** a request in unusual words for a rare tool may not find it. Saying the tool's own word helps, and so does a new example in `core/semantic_routing.py`.
+
+### ADR-124: The model plans once, and code carries the plan out
+
+- **Context (2026-12-25):** `operate_app` had passed its tests with scripted replies. With the real Hermes 3 8B in a real Notepad it failed three tasks of three. Asked for the next step again and again, it typed "Dear team," eight times, clicked a menu open and shut, and never said it was done. The Windows side worked.
+- **Decision:** the model looks at the window once and writes the whole plan as a short JSON list. Code carries it out step by step, each still a tool call through the policy gate. When every step worked and the app has no dialog open, that was it. When a step does not fit the window, or a dialog is open at the end, the model looks and chooses one step at a time as before, with one more rule: a step that worked is not done again.
+- **Forms:** the plan cannot name the boxes of a dialog that is not open yet, so a second text in a row goes to the next box. A menu left open counts as unfinished, like a dialog.
+- **No chance involved:** plans are written at temperature 0. At 0.2 the same task got a good plan three times and a silly one the fourth.
+- **Names:** the model has to guess what a menu holds before it is open. "Insert Date and Time" finds "Time/Date" by the words they share, when only one entry fits.
+- **No second opinion at the end:** asking the model "is something missing?" after a finished plan was tried. It typed the date a second time and opened "Save as".
+- **Dialogs:** they belong to their window and were missing from the window list, so nothing could be clicked in a classic "Save as". `windows.with_dialog` finds the app's own. A sign-in or administrator prompt belongs to Windows and stays out of reach.
+- **Measured** in the "Model check" workflow: before, none of three tasks finished, after up to 15 steps and ten minutes. After, four of four did, in 1, 2, 3, and 5 steps, with one or a few calls to the model instead of one for every step.
+- **Cost:** "Done" means that every step worked, not that the result is what you wanted. A plan can be wrong; the steps are in the audit log.
 
 ## Open decisions
 

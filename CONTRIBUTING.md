@@ -26,6 +26,8 @@ uv run python scripts/check_personal.py
 
 Optional, on a machine with Ollama: `uv run pytest tests/e2e -m llm` (the scripted scenarios against the real model) and `uv run python scripts/benchmark_tools.py` (tool-choice accuracy). Real-browser tests: `uv run pytest -m browser`.
 
+On a real Windows desktop, with the real keys, sound, and screen (ADR-122): `uv run python scripts/windows_check.py`. Quit Jarvis first; it uses folders of its own. The "Windows check" workflow runs it with a virtual sound cable when the voice, the notch, or the Windows code changes, and "Model check" runs the benchmarks with the real Hermes 3 8B.
+
 Hand tests (see [docs/HANDTESTS.md](docs/HANDTESTS.md)): `uv run python scripts/drive_chat.py steps.json <scratch folder>` runs a real `jarvis chat` from a list of steps, with its own data folder and a config copy in `<scratch folder>\cfg`, so your own history and contacts are never touched.
 
 ## Rules for changes

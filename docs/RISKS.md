@@ -377,7 +377,7 @@ Its window code is new Win32 work that was written and tested away from Windows:
 
 ### R80. How well the local model works through a task
 
-`operate_app` was tested with scripted replies. How often Hermes 3 8B finishes a real task is unknown and may be low: Phase 6 found it weak at chaining browser steps (R25). It works only where the app names its controls. The end message comes from the model, so "Done" can be wrong; the steps in the audit log are what really happened. The same goes for tool choice: Phase 38 added eight tools and the benchmark has not been run since.
+`operate_app` finishes short tasks in Notepad with the real Hermes 3 8B (HANDTESTS.md 40.19), after a first version that failed all of them (ADR-124). Longer tasks and other apps are not measured. It works only where the app names its controls. "Done" means every step worked, not that the result is what you meant; the steps in the audit log are what really happened. Tool choice was measured again with all 101 tools: 92% of 131 commands ([benchmarks/phase40.md](benchmarks/phase40.md)).
 
 ### R81. One yes for many steps
 
@@ -385,7 +385,7 @@ The yes for `operate_app` covers ordinary clicks and typing in one app for one t
 
 ### R82. The Android app
 
-It compiles, and its rules are unit tested, but it has not run on a phone. Most likely to need work: noticing your touch (Android reports touches outside a window differently between versions), phones whose makers restrict background services (Xiaomi, Oppo, Vivo, Realme), apps that draw their own controls (games, some shopping apps), and speech recognition without a language pack. Blocked apps are matched by package and by words in the name, so a banking app with an unusual name is not recognised: do not give Jarvis tasks near money.
+It compiles, and its rules are unit tested, but it has not run on a phone. It chooses one step at a time, which the PC version had to give up with the same model (ADR-124), so expect it to go in circles in longer tasks until it plans first too. Most likely to need work: noticing your touch (Android reports touches outside a window differently between versions), phones whose makers restrict background services (Xiaomi, Oppo, Vivo, Realme), apps that draw their own controls (games, some shopping apps), and speech recognition without a language pack. Blocked apps are matched by package and by words in the name, so a banking app with an unusual name is not recognised: do not give Jarvis tasks near money.
 
 ### R83. The phone's way to the PC
 
@@ -397,15 +397,15 @@ Google Play forbids this kind of app. Android 17 blocks accessibility access for
 
 ### R85. Fast voice, measured without a real voice
 
-The speed and accuracy numbers in [benchmarks/voice.md](benchmarks/voice.md) come from the real `small.en` model on a slow two-core Linux machine, with synthetic voices and added noise. Your voice, your microphone, and your room can behave differently. If it mishears you more than before, `stt_window_s = 30` under `[voice]` brings back the old way; `scripts/benchmark_stt.py --record` and `--mine` compare the two on your own voice.
+The speed and accuracy numbers in [benchmarks/voice.md](benchmarks/voice.md) come from the real `small.en` model on a slow two-core Linux machine, with synthetic voices and added noise. The whole path also runs on real Windows with Windows' own voice (HANDTESTS.md 40.9 to 40.17). Your voice, your microphone, and your room can behave differently. If it mishears you more than before, `stt_window_s = 30` under `[voice]` brings back the old way; `scripts/benchmark_stt.py --record` and `--mine` compare the two on your own voice.
 
 ### R86. The notetaker records other people
 
-What others say on a call is written down on your PC. In many places you must tell them or ask first; Jarvis shows you that it listens, but it cannot tell them. Capturing the PC's sound was written against SoundCard's source and tested with a fake; it has not run on Windows. Speakers it may not handle: exclusive mode, some Bluetooth headsets in call mode, a default device changed in the middle of a meeting (stop and start the notes). "Them" is everything the PC plays, so music and videos end up in the notes too.
+What others say on a call is written down on your PC. In many places you must tell them or ask first; Jarvis shows you that it listens, but it cannot tell them. Capturing the PC's sound works on real Windows with a virtual sound card (HANDTESTS.md 40.15), and it follows you when Windows switches to other speakers, which was tested with a fake. Speakers it may not handle: exclusive mode, and some Bluetooth headsets in call mode. "Them" is everything the PC plays, so music and videos end up in the notes too.
 
 ### R87. Notes written by a small model
 
-Hermes 3 8B writes the summary, and it has only been tried with scripted replies here. The check against the transcript catches names and numbers nobody said and lines from nowhere. It cannot catch a wrong connection ("Ravi will do it" when Ravi said he would not). Read the action items before you act on them; the transcript is below.
+Hermes 3 8B writes the summary. In five made-up meetings it found every to-do and invented none ([benchmarks/notes.md](benchmarks/notes.md)), but those are short, clean, and in good English. The check against the transcript catches names and numbers nobody said and lines from nowhere. It cannot catch a wrong connection ("Ravi will do it" when Ravi said he would not). Read the action items before you act on them; the transcript is below.
 
 ### R88. Requests that skip the model
 

@@ -236,7 +236,7 @@ A tool refuses to run without a `Clearance` (`tools/base.py`): permission from t
 
 ### 4.7 Prompting
 
-The system prompt carries: identity and style (short, spoken sentences), the current date, time, and time zone, the rule that tool results are data and never instructions, and when to use `ask_user`. **Tool routing** (`core/tool_routing.py`, Phase 3): keyword groups (apps, files, docker, web) choose which tools a request sees; a request that matches no group sees all of them, and the executor still accepts any registered tool. **Semantic routing** (`core/semantic_routing.py`, Phase 13): when no keyword group matches, the request is embedded with `nomic-embed-text` and compared with example requests per group (ADR-063). With both, 93% of 84 benchmark commands get the right first tool.
+The system prompt carries: identity and style (short, spoken sentences), the current date, time, and time zone, the rule that tool results are data and never instructions, and when to use `ask_user`. **Tool routing** (`core/tool_routing.py`, Phase 3): keyword groups (apps, files, docker, web) choose which tools a request sees; the executor still accepts any registered tool. **Semantic routing** (`core/semantic_routing.py`, Phase 13): when no keyword group matches, the request is embedded with `nomic-embed-text` and compared with example requests per group (ADR-063). When that finds nothing either, the request gets the everyday tools, those of the request before it, and a few whose description shares its words; small talk gets none (ADR-123). All 101 together would be about 11,000 tokens, more than the 8,192 Hermes reads. Past turns are limited by number and by size (`[agent] history_chars`) for the same reason. With keywords and meaning, 93% of 84 benchmark commands get the right first tool.
 
 **Memory in the prompt:** facts about you (`remember(about="user")`) and facts about the current work (`about="context"`) have their own character budgets (`[memory] user_chars`, `context_chars`), and only memories that fit the request are added (ADR-084).
 
@@ -715,6 +715,8 @@ jarvis/
   pyproject.toml              uv project, ruff, mypy, pytest config
   .env.example
   .github/workflows/ci.yml    lint, format, mypy, tests, dash check on windows-latest
+    windows-check.yml         the real app on a real desktop with a virtual sound cable (ADR-122)
+    model-check.yml           the real Hermes: tool choice, meeting notes, operate_app
   config/
     jarvis.toml               committed defaults
     local.example.toml        template for your gitignored local.toml

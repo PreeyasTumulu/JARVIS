@@ -584,13 +584,16 @@ def test_what_hermes_wrote_and_was_right_about_is_not_marked() -> None:
     said = Said(
         "Can you also tell the support team about the new date? Let's move the release from "
         "Wednesday to Friday. I will write the release notes. The assignment is on the course "
-        "page. It is due on the fifteenth of January. Everyone agreed to pay ten thousand euros."
+        "page. It is due on the fifteenth of January. Everyone agreed to pay ten thousand euros. "
+        "The budget is four lakh rupees."
     )
     for line in (
         "Them: Inform support team about new release date",
         "You will write the release notes. Decided to move the release from Wednesday to Friday.",
         "Complete the assignment due on January 15th",
         "They joked about everyone agreeing to pay 10,000 euros",
+        "The budget is 4 lakh rupees",
+        "The budget is 400,000 rupees",
     ):
         assert said.check(line) == line
     assert said.check("Complete the assignment by January 16th") != (

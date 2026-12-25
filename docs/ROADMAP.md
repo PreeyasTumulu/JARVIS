@@ -42,11 +42,11 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 33 | Hands-on fixes | On `phase/33-hands-on-fixes`, not merged | v1.22.0 |
 | 34 | Claude Code by voice, code runs in Docker | On `phase/34-claude-sessions`, not merged; the Claude sign-in needs you | v1.23.0 |
 | 35 | Faster local model, rewriting the selection | On `phase/35-faster-local`, not merged; a rewrite in your own app needs you | v1.24.0 |
-| 36 | The notch and the orb | On `phase/36-notch`, tested with fakes and pictures; needs a real Windows desktop | v1.25.0 |
+| 36 | The notch and the orb | On `phase/36-notch`, seen on a real Windows desktop in CI; needs yours | v1.25.0 |
 | 37 | Working through a task in one app | On `phase/37-live-control`, tested with fakes; needs Hermes and a real app | v1.26.0 |
 | 38 | Everyday controls and modes | On `phase/38-everyday-controls`, tested with fakes | v1.27.0 |
 | 39 | Jarvis for Android | On `phase/39-android`, core tested, app compiles; needs a phone | v1.28.0 |
-| 40 | Fast voice, dictation, and the notetaker | On `phase/40-fast-voice`, measured with the real Whisper on synthetic voices; needs your voice and a real call | v1.29.0 |
+| 40 | Fast voice, dictation, and the notetaker | On `phase/40-fast-voice`, works on real Windows in CI with synthetic voices and the real Hermes; needs your voice and a real call | v1.29.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
@@ -1276,7 +1276,7 @@ It was checked in all seven states, light and dark, at 1000 by 680 and 390 by 84
 
 ## Phase 40: Fast voice, dictation, and the notetaker
 
-**Goal:** Jarvis answers a key at once, writes what you say as you say it, and takes notes in your meetings (ADR-115 to ADR-121). Asked for on 2026-12-25.
+**Goal:** Jarvis answers a key at once, writes what you say as you say it, and takes notes in your meetings (ADR-115 to ADR-121). Asked for on 2026-12-25. Then the real thing on real Windows, with the real Hermes: what that broke, and the fixes (ADR-122 to ADR-124, HANDTESTS.md 40.9 to 40.20).
 
 **Scope:** Whisper in a short window with a careful second pass; transcription while you talk; tap or hold; `[dictation] words` and `snippets`, "scratch that"; the notetaker with the PC's sound; everyday requests without the model; the start in the order you need things; `jarvis shortcut` and `jarvis open`.
 

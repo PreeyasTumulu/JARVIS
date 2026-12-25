@@ -24,6 +24,7 @@ from jarvis.core.events import Event
 from jarvis.notch.draw import CANVAS_W, Box, Painter
 from jarvis.notch.model import NotchModel, Timer, View
 from jarvis.notch.orb import Orb
+from jarvis.notch.pointer import GLIDE_S, Pointer
 from jarvis.tools.system.reminders import Reminder
 
 log = logging.getLogger(__name__)
@@ -98,13 +99,14 @@ def _settle(future: asyncio.Future[str], value: str) -> None:
 
 
 def make_window(
-    size: tuple[int, int], on_click: Callable[[int, int], None], hide_from_capture: bool
+    name: str,
+    size: tuple[int, int],
+    on_click: Callable[[int, int], None] | None,
+    hide_from_capture: bool,
 ) -> Window:
     from jarvis.platform.layered import LayeredWindow
 
-    return LayeredWindow(
-        "JarvisNotch", *size, on_click=on_click, hide_from_capture=hide_from_capture
-    )
+    return LayeredWindow(name, *size, on_click=on_click, hide_from_capture=hide_from_capture)
 
 
 class Notch:
@@ -125,6 +127,9 @@ class Notch:
         self._screen = screen
         self._fullscreen = fullscreen
         self._boxes: dict[str, Box] = {}
+        self._pointer: Pointer | None = None
+        self._pointer_window: Window | None = None
+        self._going: tuple[int, int] | None = None  # where the pointer is asked to go next
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._ready = threading.Event()
@@ -144,6 +149,14 @@ class Notch:
         """Event bus subscriber."""
         self._model.on_event(event)
         self._wake.set()
+
+    async def point(self, x: int, y: int) -> None:
+        """Send the pointer to a place on the screen, and wait until it is there."""
+        if not self._channel.available:
+            return
+        self._going = (x, y)
+        self._wake.set()
+        await asyncio.sleep(GLIDE_S)
 
     async def watch_timers(self, pending: Callable[[], list[Reminder]]) -> None:
         """Keep the countdown bubble in step with the timers you have set."""
@@ -199,7 +212,10 @@ class Notch:
             scale = self._cfg.scale or scale
             scale = min(scale, width / CANVAS_W)  # a small screen: never wider than it
             painter = Painter(scale)
-            window = self._factory(painter.size, self._click, self._cfg.hide_from_capture)
+            window = self._factory(
+                "JarvisNotch", painter.size, self._click, self._cfg.hide_from_capture
+            )
+            self._pointer = Pointer((width // 2, round(34 * scale)), scale)
             self._channel.available = True
             log.info("The notch is showing")
             self._ready.set()
@@ -210,8 +226,9 @@ class Notch:
         finally:
             self._channel.available = False
             self._ready.set()
-            if window is not None:
-                window.close()
+            for item in (self._pointer_window, window):
+                if item is not None:
+                    item.close()
 
     def _loop(self, window: Window, painter: Painter, x: int) -> None:
         orb = Orb()
@@ -228,19 +245,39 @@ class Notch:
             if busy and not view.buttons:  # never over a game or a talk, except to ask you
                 view = View()
             orb.step(dt, view.state, view.level)
+            pointing = self._show_pointer(now, dt)
             if not view.visible and view.timer is None and painter.resting:
                 self._boxes = {}
                 window.set_clickable(False)
                 window.hide()
-                self._wait(IDLE_WAIT_S)
+                self._wait(frame_s if pointing else IDLE_WAIT_S)
                 continue
             image, self._boxes = painter.paint(view, orb, dt)
             window.set_clickable(bool(self._boxes))
             window.show(image, x, 0)
-            if not view.visible and painter.resting:
+            if not view.visible and painter.resting and not pointing:
                 self._wait(TIMER_ONLY_WAIT_S)
             else:
                 self._stop.wait(max(0.0, frame_s - (time.perf_counter() - now)))
+
+    def _show_pointer(self, now: float, dt: float) -> bool:
+        """Draw the pointer while it is out. Its window is made the first time it is needed."""
+        pointer = self._pointer
+        if pointer is None:
+            return False
+        if self._going is not None:
+            pointer.go(*self._going, now)
+            self._going = None
+        if not pointer.active(now):
+            if self._pointer_window is not None:
+                self._pointer_window.hide()
+            return False
+        if self._pointer_window is None:
+            self._pointer_window = self._factory(
+                "JarvisPointer", (pointer.side, pointer.side), None, self._cfg.hide_from_capture
+            )
+        self._pointer_window.show(pointer.paint(now, dt), *pointer.corner(now))
+        return True
 
     def _wait(self, seconds: float) -> None:
         self._wake.wait(seconds)

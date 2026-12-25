@@ -50,6 +50,7 @@ from jarvis.tools.system.reminders import (
     set_reminder,
     set_timer,
 )
+from jarvis.tools.ui.operate import operate_app
 from jarvis.tools.ui.tools import click, press_keys, read_screen, read_window_text, type_text
 from jarvis.tools.vision import look_at_screen
 from jarvis.tools.web.browser import open_url
@@ -124,6 +125,7 @@ def build_registry() -> Registry:
             type_text,
             click,
             press_keys,
+            operate_app,
             read_window_text,
             read_screen,
             browser_open,

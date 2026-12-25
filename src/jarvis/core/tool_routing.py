@@ -216,6 +216,14 @@ GROUPS: dict[str, Group] = {
             r"into notepad)\b"
         ),
     ),
+    "operate": Group(
+        ("operate_app", "open_app", "click", "type_text"),
+        re.compile(
+            r"\b(operate|take over|work in|do (it|this|that) for me|step by step|"
+            r"(turn|switch) (on|off) .{2,40} in \w+|in (the )?settings|"
+            r"in \w+( \w+)?,? (make|change|set|create|add|find|resize|draw|insert|turn|switch))\b"
+        ),
+    ),
     "sites": Group(
         ("search_site", "open_url", "browser_open"),
         re.compile(

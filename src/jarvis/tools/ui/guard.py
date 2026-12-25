@@ -51,6 +51,10 @@ BLOCKED = {
     "dashlane": "password managers",
 }
 
+# In a browser Enter can send a form, a post, or a chat message, and Jarvis cannot see which.
+BROWSERS = {"chrome", "msedge", "brave", "firefox", "opera", "vivaldi", "arc", "zen"}
+OWN_TOOLS = "messages and commands are only sent through their own tools, which read them back"
+
 DESTRUCTIVE = re.compile(
     r"\b(send|delete|remove|erase|discard|don'?t save|uninstall|format|reset|buy|pay|purchase|"
     r"order|checkout|check out|submit|transfer|empty|clear|close|exit|quit|sign out|log ?out|"
@@ -68,17 +72,37 @@ DESTRUCTIVE_KEYS = {
 }
 
 
-def app_ui_risk(app: str, exe: str, safety: SafetySettings) -> tuple[Risk, str | None]:
-    """How much permission generic UI actions in this app need, before looking at the target."""
+def app_ui_risk(
+    app: str, exe: str, safety: SafetySettings, *, granted: bool = False
+) -> tuple[Risk, str | None]:
+    """How much permission generic UI actions in this app need, before looking at the target.
+    `granted`: you said yes to working in this app for the task that is running (ADR-111)."""
     key = exe.casefold()
     if key in BLOCKED:
         return Risk.BLOCKED, f"UI automation is not allowed in {BLOCKED[key]}"
     if key in ALWAYS_ASK or app.casefold() in ALWAYS_ASK:
         return Risk.CONFIRM, f"{app} can send messages or run commands, so this always asks"
     trusted = {name.casefold() for name in safety.trusted_ui_apps}
-    if app.casefold() in trusted:
+    if granted or app.casefold() in trusted:
         return Risk.SAFE, None
     return Risk.CONFIRM, f"{app} is not in safety.trusted_ui_apps"
+
+
+def operate_risk(app: str, exe: str) -> tuple[Risk, str | None]:
+    """Whether Jarvis may work through a task in this app at all. It always asks first."""
+    key = exe.casefold()
+    if key in BLOCKED:
+        return Risk.BLOCKED, f"UI automation is not allowed in {BLOCKED[key]}"
+    if key in ALWAYS_ASK or app.casefold() in ALWAYS_ASK:
+        return Risk.BLOCKED, f"Jarvis does not work on its own in {app}: {OWN_TOOLS}"
+    return Risk.CONFIRM, "it will click and type there by itself, and ask before anything risky"
+
+
+def enter_risk(exe: str) -> tuple[Risk, str | None]:
+    """Pressing Enter while working through a task."""
+    if exe.casefold() in BROWSERS:
+        return Risk.CONFIRM, "Enter in a browser can send or submit something"
+    return Risk.SAFE, None
 
 
 def target_risk(label: str) -> tuple[Risk, str | None]:

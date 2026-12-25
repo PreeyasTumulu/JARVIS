@@ -229,6 +229,18 @@ def find_control(hwnd: int, wanted: Control) -> Any:
     raise UIAError(f"The {wanted.label} is no longer in that window.")
 
 
+def control_center(hwnd: int, wanted: Control) -> tuple[int, int] | None:
+    """The middle of a control on the screen, or None when it has no place there."""
+    try:
+        rect = find_control(hwnd, wanted).CachedBoundingRectangle
+    except Exception as exc:
+        log.debug("No place found for %s: %r", wanted.label, exc)
+        return None
+    if rect.right <= rect.left or rect.bottom <= rect.top:
+        return None
+    return (rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2
+
+
 def press(hwnd: int, wanted: Control) -> str:
     """Press a control the way the app expects, falling back to a mouse click. Returns how."""
     uia = _get()

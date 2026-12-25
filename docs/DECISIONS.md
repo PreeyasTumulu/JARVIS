@@ -680,7 +680,16 @@ Yours, asked 2026-11-01, all as recommended.
 - **Why:** since Phase 22 nothing on the desktop showed that Jarvis heard you unless the chat window was open. The idea of a notch comes from Gizmo and Nectar, which are GPL-3.0; the code, the look, and the orb's shapes here are written from scratch, so Jarvis stays MIT (see ADR-114). ADR-070 measured the alternatives: WebView2 stayed opaque and GLFW cost two packages.
 - **Safety:** a card's buttons ignore clicks for 0.6 s, so a click meant for the app underneath cannot approve something you have not read. The panel takes clicks only while a card is open, never takes the keyboard focus, shows no content and no buttons while the PC is locked, and is kept out of screen captures. A click goes through the same confirmation as every other channel (`notch` in the audit log).
 - **If it cannot start** Jarvis says so once and carries on; the channel drops out and voice, the chat window, and the terminal still ask.
-- **Cost:** painting takes about 5 ms a frame at 150 percent scaling on the machine it was built on, only while something shows. Text in scripts Segoe UI lacks (Devanagari, Telugu) shows as boxes for now (R73).
+- **Cost:** painting takes about 5 ms a frame at 150 percent scaling on the machine it was built on, only while something shows. Text in scripts Segoe UI lacks (Devanagari, Telugu) shows as boxes for now (R79).
+
+### ADR-111: Working through a task in one app
+
+- **Decision (Phase 37):** `operate_app(app, task)` lets the local model look at a window (its text and named controls through UI Automation), choose one step, look again, and go on until the task is done. Steps are `click`, `type`, `keys`, `wait`, `ask`, `done`, and `stuck`, each written as one JSON object. The orb leaves the notch and shows where Jarvis is about to press.
+- **Why:** ChatGPT's Skydive (December 2026) showed what people want from this: say it, watch it, interrupt it. Jarvis had the hands (`click`, `type_text`, `press_keys`) but each call needed its own request and its own yes. Skydive streams video of the screen to a large cloud model; Jarvis keeps the screen on the laptop, so it reads controls instead of pixels and is slower.
+- **One yes, narrowly:** the yes at the start becomes a `UiGrant` on the context of that tool call only: one app, by name and by program, until the time limit. Ordinary clicks and typing there do not ask again. Sending, deleting, buying, closing, and submitting still ask; Enter in a browser asks, because it can send something Jarvis cannot see; password fields and blocked apps stay blocked; messaging apps and terminals cannot be operated at all.
+- **No side door:** each step is a normal tool call through `ToolExecutor.run`, so it meets the policy gate and lands in the audit log. The model never names the app, so text on the screen cannot send it elsewhere.
+- **Your input wins:** a key, a click, or moving the mouse more than 24 pixels stops it, also while the model is thinking (`platform/takeover.py`, no keyboard hook). It stops by itself after 15 steps, 150 seconds, three unusable replies, or three times the same step with nothing changed.
+- **Cost:** with Hermes 3 8B at about 3 s a step it is much slower than Skydive, and apps that name no controls cannot be operated. A small vision model made for screens is the planned next step (PLAN.md). How often Hermes finishes a real task has not been measured yet (R80).
 
 ## Open decisions
 

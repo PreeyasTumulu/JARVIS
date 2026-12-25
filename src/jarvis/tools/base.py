@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
@@ -135,6 +136,26 @@ class ContextFlags:
     untrusted: bool = False  # outside content that could carry instructions: pages, file text
 
 
+@dataclass(frozen=True)
+class UiGrant:
+    """Your yes to working in one app for one task (`operate_app`, ADR-111).
+
+    While it lasts, ordinary clicks and typing in that app do not ask again. It covers nothing
+    else: the rules for risky targets, blocked apps, and password fields apply as always.
+    """
+
+    app: str
+    exe: str
+    until: float  # time.monotonic()
+
+    def covers(self, app: str, exe: str) -> bool:
+        return (
+            app.casefold() == self.app.casefold()
+            and exe.casefold() == self.exe.casefold()
+            and time.monotonic() < self.until
+        )
+
+
 @dataclass
 class ToolContext:
     settings: Settings
@@ -144,4 +165,5 @@ class ToolContext:
     turn_id: str
     flags: ContextFlags = ContextFlags()
     handled_by: str = "agent"  # the router stage that produced this turn's calls (ADR-083)
+    grant: UiGrant | None = None  # set only for the steps of operate_app
     requester: str | None = None  # another program asking (an MCP client), named in questions

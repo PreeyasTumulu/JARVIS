@@ -246,9 +246,12 @@ class Notepad:
         user32.SendMessageW(edit, 0x000D, size, buffer)
         return buffer.value
 
-    def clear(self) -> None:
+    def write(self, text: str) -> None:
         edit = user32.FindWindowExW(self.window, None, "Edit", None)
-        user32.SendMessageW(edit, 0x000C, 0, "")
+        user32.SendMessageW(edit, 0x000C, 0, text)
+
+    def clear(self) -> None:
+        self.write("")
 
     def close(self) -> None:
         self.clear()

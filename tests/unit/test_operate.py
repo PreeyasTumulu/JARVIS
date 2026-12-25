@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -291,14 +292,49 @@ async def test_a_plan_is_carried_out_without_asking_again(
             {"do": "click", "target": "Save (button)"},
             {"do": "keys", "keys": "ctrl+s"},
         ),
-        step(do="done", say="Saved it."),
     )
     assert desktop.typed == ["hello"]
     assert desktop.pressed == ["Save"]
     assert len(desktop.keys) == 1
     assert outcome(h)["ok"] == 1
-    assert len(h.llm.requests) == 4  # the request, the plan, one look at the end, the reply
-    assert "clicked 'Save'" in h.llm.requests[2][-1]["content"]
+    assert len(h.llm.requests) == 3  # the request, the plan, and the reply
+
+
+async def test_a_dialog_at_the_end_of_a_plan_is_looked_at(
+    make_app: MakeApp, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paint(desktop)
+
+    def opens_a_dialog(hwnd: int, control: Control) -> str:
+        how = desktop.press(hwnd, control)
+        if control.name == "Save":
+            dialog = replace(desktop.windows[0], hwnd=7, title="Save as")
+            desktop.controls[7] = [Control("button", "Yes")]
+            desktop.dialogs[hwnd] = dialog
+        return how
+
+    monkeypatch.setattr("jarvis.platform.uia.press", opens_a_dialog)
+    h = await operate(
+        make_app,
+        plan({"do": "click", "target": "Save"}),
+        step(do="click", target="Yes"),
+        step(do="done", say="Saved."),
+    )
+    assert desktop.pressed == ["Save", "Yes"]
+    assert "Save as" in h.llm.requests[2][-1]["content"]
+
+
+async def test_a_question_comes_before_the_plan(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    paint(desktop)
+    channel = FakeChannel(answers=["hello"])
+    h = await operate(
+        make_app,
+        plan({"do": "ask", "say": "What should I write?"}),
+        plan({"do": "type", "text": "hello"}),
+        channel=channel,
+    )
+    assert desktop.typed == ["hello"]
+    assert "the user said 'hello'" in h.llm.requests[2][-1]["content"]
 
 
 async def test_a_risky_step_in_a_plan_still_asks(make_app: MakeApp, desktop: FakeDesktop) -> None:
@@ -366,7 +402,9 @@ async def test_a_menu_entry_the_model_could_only_guess(
     ],
 )
 def test_parse_plan(text: str, wanted: list[str]) -> None:
-    assert [step.do for step in parse_plan(text)] == wanted
+    parsed = parse_plan(text)
+    assert [step.do for step in parsed.steps] == wanted
+    assert parsed.whole == ('"steps"' in text)
 
 
 @pytest.mark.parametrize(
@@ -374,7 +412,7 @@ def test_parse_plan(text: str, wanted: list[str]) -> None:
     [("Word Wrap (menu item)", "Word Wrap"), ("File menu item", "File"), ("New tab", "New tab")],
 )
 def test_a_name_copied_with_its_kind(target: str, name: str) -> None:
-    (step,) = parse_plan(json.dumps({"do": "click", "target": target}))
+    (step,) = parse_plan(json.dumps({"do": "click", "target": target})).steps
     assert step.name == name
 
 

@@ -36,16 +36,17 @@ GWL_STYLE, WS_HSCROLL = -16, 0x00100000
 
 
 class SaysYes:
-    """The person at the PC, who agreed to this task and is asked for nothing else in it."""
+    """The person at the PC, who agreed to this task and to what is named here."""
 
     name = "check"
 
-    def __init__(self) -> None:
+    def __init__(self, *also: str) -> None:
+        self.also = also
         self.asked: list[str] = []
 
     async def confirm(self, request: ConfirmationRequest) -> bool:
         self.asked.append(request.summary)
-        return len(self.asked) == 1
+        return len(self.asked) == 1 or any(name in request.summary for name in self.also)
 
     async def ask(self, question: str, options: Sequence[str] | None = None) -> str:
         self.asked.append(question)
@@ -71,6 +72,11 @@ TASKS: list[tuple[str, str, Callable[[Notepad], bool]]] = [
         lambda pad: (
             pad.text.casefold().count("dear team") == 1 and any(c.isdigit() for c in pad.text)
         ),
+    ),
+    (
+        "a dialog",
+        "replace cat with dog everywhere, using Replace in the Edit menu",
+        lambda pad: pad.text == "The dog sat. The dog ran.",
     ),
 ]
 
@@ -98,10 +104,12 @@ async def main() -> int:
     rows = ["| Task | Result | Steps | Time | What Jarvis did |", "|---|---|---|---|---|"]
     failed = 0
     for name, task, worked in TASKS:
-        channel = SaysYes()
+        channel = SaysYes("Replace All")
         app = build_app(settings, channel)
         pad = Notepad()
         wrapped = word_wrap(pad)
+        if name == "a dialog":
+            pad.write("The cat sat. The cat ran.")
         if name == TASKS[0][0]:
             print(await look(tool_context(app, channel), "notepad"), flush=True)
         began, started = time.perf_counter(), utc_now()

@@ -255,6 +255,7 @@ class FakeDesktop:
 
     def __init__(self) -> None:
         self.windows: list[WindowInfo] = []
+        self.dialogs: dict[int, WindowInfo] = {}  # the dialog a window has open
         self.focused: list[int] = []
         self.closed: list[int] = []
         self.opened_files: list[str] = []
@@ -360,6 +361,9 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     fake = FakeDesktop()
     monkeypatch.setattr("jarvis.platform.windows.list_windows", lambda: list(fake.windows))
     monkeypatch.setattr("jarvis.platform.windows.focus_window", fake.focus)
+    monkeypatch.setattr(
+        "jarvis.platform.windows.with_dialog", lambda window: fake.dialogs.get(window.hwnd, window)
+    )
     monkeypatch.setattr("jarvis.platform.windows.foreground_window", lambda: fake.foreground)
     monkeypatch.setattr("jarvis.platform.windows.is_minimized", lambda hwnd: False)
     monkeypatch.setattr("jarvis.platform.uia.read_window", fake.read_window)

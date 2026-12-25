@@ -1,13 +1,14 @@
 """Work through a task inside one open app, step by step, while you watch (ADR-111).
 
 The other UI tools do one thing each. For `operate_app` the local model looks at the window and
-writes a short plan, and the plan is carried out without asking it again. Then it looks once more
-and says whether something is missing. When a step does not fit the window (a dialog nobody could
-foresee), the model looks and chooses one step at a time.
+writes a short plan, code carries it out, and when every step worked, that was it. When a step does
+not fit the window, or a dialog nobody could foresee is open at the end, the model looks and
+chooses one step at a time.
 
 Why a plan: the first version chose every step anew. With the real Hermes 3 8B in a real Notepad
-it typed the same line eight times, because a small model cannot tell when it is finished. It can
-write a list, and code can tell when a list is done (ADR-124).
+it typed the same line eight times, and asked "is something missing?" after a finished plan, it
+invented more to do. A small model cannot tell when it is finished. It can write a list, and code
+can tell when a list is done (ADR-124).
 
 It is the live control that ChatGPT's Skydive offers, built from Jarvis's own parts and rules:
 
@@ -69,6 +70,7 @@ LISTED = 45  # controls shown to the model
 TEXT_CHARS = 2200
 BAD_REPLIES = 2  # replies in a row that are not a step before giving up
 MAX_PLAN = 12
+MAX_ASKED = 2
 REPEATS = 2  # the same step with nothing changed in the window, before giving up
 
 STEPS = """\
@@ -185,10 +187,16 @@ def parse_step(reply: str) -> Step | None:
     return next(iter(_steps_in(reply)), None)
 
 
-def parse_plan(reply: str) -> list[Step]:
+@dataclass
+class Plan:
+    steps: deque[Step] = field(default_factory=deque)
+    whole: bool = False  # everything the task needs, and not only a first step
+
+
+def parse_plan(reply: str) -> Plan:
     """The steps of a plan. What only makes sense while looking (wait, done) is left out."""
     steps = [step for step in _steps_in(reply) if step.do not in ("wait", "done")]
-    return steps[:MAX_PLAN]
+    return Plan(deque(steps[:MAX_PLAN]), whole='"steps"' in reply and len(steps) <= MAX_PLAN)
 
 
 @dataclass
@@ -200,6 +208,7 @@ class Session:
     seen: str = ""  # the window as of the last step
     last: Step | None = None
     repeats: int = 0
+    asked: int = 0  # questions before the first step
     worked: set[tuple[str, str]] = field(default_factory=set)  # steps that did what they should
 
 
@@ -224,13 +233,15 @@ async def look(ctx: ToolContext, app: str) -> str:
     return f"Window: {window.title}\nText:\n{shown}\nControls:\n{listed}"
 
 
-async def make_plan(ctx: ToolContext, session: Session, screen: str) -> list[Step]:
+async def make_plan(ctx: ToolContext, session: Session, screen: str) -> Plan:
     window = wrap_untrusted("window", screen)
+    so_far = "".join(f"{line}\n" for line in session.done)
     return parse_plan(
         await _ask_model(
             ctx,
             PLAN_RULES,
-            f"App: {session.app}\n{window}\n\nTask from the user: {session.task}\n\nThe plan:",
+            f"App: {session.app}\n{window}\n\nTask from the user: {session.task}\n"
+            f"{so_far}\nThe plan:",
         )
     )
 
@@ -318,7 +329,7 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
     bad = 0
     try:
         screen = await look(ctx, app)
-        plan = deque(await watched(make_plan(ctx, session, screen), watch))
+        plan = await watched(make_plan(ctx, session, screen), watch)
         while session.steps < cfg.max_steps:
             if time.monotonic() > ends:
                 return finish(
@@ -327,16 +338,21 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
                     "not be finished.",
                     ok=False,
                 )
-            planned = bool(plan)
+            if plan.whole and not plan.steps:
+                now = await live_window(ctx, app)
+                if now.hwnd == window.hwnd:
+                    return finish(session, f"Done in {app}.")
+                plan.whole = False  # a dialog is open: something still has to happen there
+            planned = bool(plan.steps)
             step: Step | None
             if planned:
-                step = plan.popleft()
+                step = plan.steps.popleft()
                 if step.do == "click":
                     there = await name_there(ctx, app, step.name)
                     if there is None:
                         # The window is not what the plan expected: look, then decide.
                         session.done.append(f"wanted to click '{step.name}', but it is not there")
-                        plan.clear()
+                        plan = Plan()
                         continue
                     step = step.model_copy(update={"target": there})
             else:
@@ -367,6 +383,11 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
                 answer = await ctx.channel.ask(step.say)
                 session.done.append(f"asked '{step.say}', the user said '{answer}'")
                 await settle(watch, GRACE_S)
+                if planned and not session.steps:  # now it knows enough for a real plan
+                    plan = await watched(make_plan(ctx, session, await look(ctx, app)), watch)
+                    session.asked += 1
+                    if session.asked > MAX_ASKED:
+                        return finish(session, "I still don't know what to do there.", ok=False)
                 continue
             if step.do == "wait":
                 session.done.append("waited")
@@ -384,7 +405,7 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
             if outcome.result.ok:
                 session.worked.add(step.key)
             else:
-                plan.clear()
+                plan = Plan()
             if outcome.decision in ("denied", "timeout"):
                 return finish(
                     session,

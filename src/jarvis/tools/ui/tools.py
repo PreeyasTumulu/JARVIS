@@ -49,7 +49,7 @@ async def find_target(ctx: ToolContext, spoken: str, *, may_start: bool) -> Targ
     windows = await app_windows(ctx, entry, spoken)
     display = entry.name if entry else spoken
     if windows:
-        return Target(display, windows[0], entry)
+        return Target(display, await asyncio.to_thread(win.with_dialog, windows[0]), entry)
     if entry is None:
         raise error or ToolError(f"{spoken} is not open.")
     if not may_start:
@@ -69,11 +69,12 @@ def ui_rating(ctx: ToolContext, target: Target) -> tuple[Risk, str | None]:
 
 
 async def live_window(ctx: ToolContext, app: str, *, start: bool = False) -> win.WindowInfo:
-    """The app's front-most window at run time (it may have changed since the confirmation)."""
+    """The app's front-most window at run time (it may have changed since the confirmation), or
+    the dialog it has open."""
     entry = await ctx.services.apps.get(app)
     windows = await app_windows(ctx, entry, app)
     if windows:
-        return windows[0]
+        return await asyncio.to_thread(win.with_dialog, windows[0])
     if start and entry is not None:
         return await start_and_wait(ctx, entry, app, ctx.settings.ui.window_wait_s)
     raise ToolError(f"{app} is no longer open.")

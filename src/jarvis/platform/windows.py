@@ -38,6 +38,9 @@ user32.GetForegroundWindow.restype = wintypes.HWND
 user32.SetForegroundWindow.argtypes = [wintypes.HWND]
 user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.IsIconic.argtypes = [wintypes.HWND]
+user32.GetLastActivePopup.argtypes = [wintypes.HWND]
+user32.GetLastActivePopup.restype = wintypes.HWND
+user32.IsWindowEnabled.argtypes = [wintypes.HWND]
 user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 user32.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_size_t]
 kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
@@ -164,6 +167,25 @@ def focus_window(hwnd: int) -> bool:
     user32.SetForegroundWindow(hwnd)
     time.sleep(0.05)
     return foreground_window() == hwnd
+
+
+def with_dialog(window: WindowInfo) -> WindowInfo:
+    """The dialog that belongs to this window ("Save as", "Replace"), when it is what you see: the
+    window behind it waits for an answer, or the dialog is in front. Otherwise the window.
+
+    Only the app's own. A sign-in or administrator prompt may sit on a window too, but it belongs
+    to Windows, and is none of Jarvis's business."""
+    popup = int(user32.GetLastActivePopup(window.hwnd) or 0)
+    if popup in (0, window.hwnd) or not user32.IsWindowVisible(popup):
+        return window
+    waiting = not user32.IsWindowEnabled(window.hwnd)
+    if window_pid(popup) != window.pid or not (waiting or foreground_window() == popup):
+        return window
+    title = ctypes.create_unicode_buffer(256)
+    user32.GetWindowTextW(popup, title, 256)
+    class_name = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(popup, class_name, 256)
+    return WindowInfo(popup, title.value, window.pid, window.exe, class_name.value)
 
 
 def is_minimized(hwnd: int) -> bool:

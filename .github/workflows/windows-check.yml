@@ -43,7 +43,12 @@ jobs:
       - name: Results
         if: always()
         shell: bash
-        run: cat check-results/results.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: |
+          cat check-results/results.md >> "$GITHUB_STEP_SUMMARY" || true
+          for file in check-results/jarvis/console.txt check-results/twice-*.txt \
+              check-results/jarvis/data/logs/* check-results/notes.md; do
+            echo "::group::$file"; tail -n 400 "$file" || true; echo "::endgroup::"
+          done
 
       - name: Upload the results
         if: always()

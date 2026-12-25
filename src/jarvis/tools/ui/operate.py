@@ -18,7 +18,6 @@ import asyncio
 import contextlib
 import json
 import logging
-import re
 import time
 import uuid
 from collections.abc import Coroutine
@@ -98,14 +97,12 @@ class Step(BaseModel):
         return bool(needs.get(self.do, "ok").strip())
 
 
-_JSON = re.compile(r"\{.*?\}", re.DOTALL)
-
-
 def parse_step(reply: str) -> Step | None:
     """The first usable step in a reply. Small models add a sentence or a code fence around it."""
-    for match in _JSON.finditer(reply):
+    decoder = json.JSONDecoder()
+    for start in (index for index, letter in enumerate(reply) if letter == "{"):
         try:
-            step = Step.model_validate(json.loads(match.group(0)))
+            step = Step.model_validate(decoder.raw_decode(reply, start)[0])
         except (json.JSONDecodeError, ValidationError):
             continue
         if step.complete:

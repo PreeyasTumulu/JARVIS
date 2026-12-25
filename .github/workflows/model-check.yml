@@ -1,13 +1,15 @@
 name: Model check
 
 # The real local model on a machine without a GPU: does it pick the right tool for each command,
-# and does the notetaker write down what was agreed? Slow, so only when these files change.
+# does the notetaker write down what was agreed, and can it work in a real app? Slow, so only when these files change.
 on:
   push:
     branches: ["phase/**"]
     paths:
       - "scripts/benchmark_tools.py"
       - "scripts/benchmark_notes.py"
+      - "scripts/windows_operate.py"
+      - "src/jarvis/tools/ui/operate.py"
       - "src/jarvis/core/meeting_notes.py"
       - ".github/workflows/model-check.yml"
   workflow_dispatch:
@@ -26,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [notes, 1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
+        job: [notes, operate, 1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
     env:
       OLLAMA_KEEP_ALIVE: "-1"
     steps:
@@ -69,6 +71,8 @@ jobs:
           mkdir -Force results | Out-Null
           if ($env:JOB -eq "notes") {
             uv run --no-sync python scripts/benchmark_notes.py --rounds 2 --out results/notes.md
+          } elseif ($env:JOB -eq "operate") {
+            uv run --no-sync python scripts/windows_operate.py --out results/operate.md
           } else {
             $name = $env:JOB.Replace("/", "-of-")
             uv run --no-sync python scripts/benchmark_tools.py --models jarvis-hermes3 --part $env:JOB --out "results/tools-$name.md"

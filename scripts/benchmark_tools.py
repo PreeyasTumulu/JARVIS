@@ -51,7 +51,7 @@ CASES = [
     case("can you launch vs code", "open_app", arg=("name", "code")),
     case("start docker", "open_app", arg=("name", "docker")),
     case("open whatsapp please", "open_app", arg=("name", "whatsapp")),
-    case("bring up the calculator", "open_app", arg=("name", "calc")),
+    case("bring up the calculator", "open_app", "focus_app", arg=("name", "calc")),
     case("open chrome", "open_app", arg=("name", "chrome")),
     case("search the web for the latest python release", "web_search"),
     case("who won the most recent cricket world cup", "web_search"),

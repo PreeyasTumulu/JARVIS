@@ -305,7 +305,7 @@ GROUPS: dict[str, Group] = {
         re.compile(
             r"\b(calendar|schedule|agenda|appointments?|busy|am i free|"
             r"free (today|tomorrow|on|this|next|at)|what('s| is|s) on(?! (my |the )?screen)|"
-            r"plans? (for|today|tomorrow)|"
+            r"plans? (for|today|tomorrow)|lined up|on my plate|"
             r"stand-?up|(my|next|any|first) (meetings?|events?|calls?)|"
             r"(meetings?|events?) (today|tonight|tomorrow|this|next|on|at))\b"
         ),

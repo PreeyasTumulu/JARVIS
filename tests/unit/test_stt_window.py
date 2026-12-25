@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from jarvis.config import VoiceSettings
+from jarvis.core.everyday import fixed_phrase
 from jarvis.voice.stt import CAREFUL_TEMPERATURES, MAX_HINT_CHARS, ShortWindow, Transcriber, Turns
 
 
@@ -69,6 +70,25 @@ def test_a_clip_near_whispers_limit_gets_the_whole_window(tmp_path: Path) -> Non
     transcriber(model, tmp_path).transcribe(clip(28))
     assert model.seen == [3000]
     assert model.options[0]["seconds"] == 28
+
+
+@pytest.mark.parametrize(
+    ("heard", "sure", "looks"),
+    [
+        ("What time is it?", -0.6, 1),  # word for word a command: nothing to check
+        ("Next song.", -0.6, 1),
+        ("What time is it?", -1.3, 2),  # noise that happened to look like one
+        ("Set a timer for fifteen minutes.", -0.6, 2),  # or was it fifty?
+        ("Yes.", -0.6, 2),  # a yes has to be certain
+    ],
+)
+def test_a_fixed_phrase_needs_no_second_look(
+    tmp_path: Path, heard: str, sure: float, looks: int
+) -> None:
+    model = FakeModel((heard, sure, 1.0), (heard, -0.2, 1.0))
+    made = transcriber(model, tmp_path, fixed=fixed_phrase)
+    assert made.transcribe(clip(1)).text == heard
+    assert len(model.options) == looks
 
 
 def test_an_unsure_answer_is_checked_over_the_whole_window(tmp_path: Path) -> None:

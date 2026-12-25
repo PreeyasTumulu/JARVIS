@@ -19,13 +19,14 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
 
+from jarvis.core.fast_path import exact_call
 from jarvis.tools.base import ToolError
 from jarvis.tools.data.crypto import COIN_ALIASES
 from jarvis.tools.data.currency import currency_code
 from jarvis.tools.system.pc import SETTINGS_PAGES
 from jarvis.tools.system.reminders import parse_at
 from jarvis.tools.web.sites import ALIASES, SITES
-from jarvis.voice.phrases import plain, polite_start, strip_wake_word
+from jarvis.voice.phrases import is_stop_command, plain, polite_start, strip_wake_word
 
 Call = tuple[str, dict[str, Any]]
 
@@ -311,6 +312,17 @@ def _search(raw: str) -> Call | None:
             if site in SITES and site != "google":  # "search google for" wants an answer
                 return "search_site", {"site": site, "query": match["query"].strip()}
     return None
+
+
+def fixed_phrase(text: str) -> bool:
+    """Whether this is, word for word, something with one meaning and nothing in it to mishear: no
+    number, name, or time. Not a yes either: that has to be heard for certain."""
+    phrase = plain(text)
+    return (
+        is_stop_command(text)
+        or exact_call(text) is not None
+        or any(pattern.fullmatch(phrase) for pattern, _ in _EXACT)
+    )
 
 
 def everyday_call(text: str, now: datetime) -> Call | None:

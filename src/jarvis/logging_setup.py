@@ -18,6 +18,8 @@ NOISY_LOGGERS = (
     "ddgs",
     "trafilatura",
     "htmldate",
+    "faster_whisper",  # a line for every look at a recording
+    "piper",  # and one for every sound of every word
     "uvicorn",
 )
 

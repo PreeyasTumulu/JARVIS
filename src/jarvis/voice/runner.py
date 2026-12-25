@@ -16,6 +16,7 @@ from jarvis.app import App, build_app
 from jarvis.config import Settings
 from jarvis.console import ConsoleChannel, ConsoleRenderer
 from jarvis.core.channel import FirstAnswerChannel
+from jarvis.core.everyday import fixed_phrase
 from jarvis.core.meeting_notes import Line, Notes, write_notes
 from jarvis.platform.hotkeys import Hotkey, HotkeyListener, parse_hotkey
 from jarvis.platform.known_folders import expand_folder
@@ -125,7 +126,13 @@ def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> Voice
         """People you may name in a command. Whisper runs here, so they stay here."""
         return [contact.name for contact in app.services.contacts.all()][:MAX_NAMES]
 
-    stt = Transcriber(cfg, settings.models_dir, names=names, words=settings.dictation.words)
+    stt = Transcriber(
+        cfg,
+        settings.models_dir,
+        names=names,
+        words=settings.dictation.words,
+        fixed=fixed_phrase,
+    )
     session = VoiceSession(
         agent=app.agent,
         bus=app.bus,

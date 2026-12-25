@@ -39,6 +39,9 @@ FRAMES_PER_S = 100  # of Whisper's spectrogram
 # Average log probability below which the quick pass is checked again. A command is a few words
 # with nothing around them to help, so it is checked sooner than a dictated sentence.
 UNSURE_COMMAND, UNSURE_DICTATION = -0.3, -0.5
+# A few words are too few for Whisper to be sure of, even when it has them right. When they are
+# one of Jarvis's fixed phrases ("what time is it"), chance did not do that: no second look.
+FAIRLY_SURE = -1.0
 REPEATS = 2.4  # text that compresses better than this is Whisper repeating itself
 MAX_TOKENS_PER_S = 8  # no one speaks faster than this; stops a runaway early
 MAX_TOKENS = 220  # for one window; Whisper has room for 448 with the hint
@@ -128,12 +131,14 @@ class Transcriber:
         *,
         names: Callable[[], Sequence[str]] | None = None,
         words: Sequence[str] = (),
+        fixed: Callable[[str], bool] | None = None,
     ) -> None:
         self._cfg = cfg
         self._models_dir = models_dir
         self._model: Any = None
         self._lock = threading.Lock()
         self._names = names  # people and apps you may name in a command
+        self._fixed = fixed  # whether a text is, word for word, a command Jarvis knows
         self._words = tuple(words)  # your own vocabulary, for dictation and notes
         self._window: ShortWindow | None = None
         self._turns = Turns()
@@ -220,7 +225,8 @@ class Transcriber:
         with self._turns.take(urgent=urgent and not draft):
             text, sure = self._pass(samples, hint, quick=True, beam=1 if draft else None)
             unsure = UNSURE_DICTATION if dictation else UNSURE_COMMAND
-            if not draft and sure < unsure and self._window is not None:
+            known = not dictation and sure > FAIRLY_SURE and self._fixed and self._fixed(text)
+            if not draft and sure < unsure and not known and self._window is not None:
                 text = self._pass(samples, hint, quick=False)[0]
         text = clean_dictation(text) if dictation else clean_transcript(text)
         return Transcript(text, audio_ms, int((time.perf_counter() - started) * 1000))

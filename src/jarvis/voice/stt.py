@@ -142,6 +142,7 @@ class Transcriber:
         self._words = tuple(words)  # your own vocabulary, for dictation and notes
         self._window: ShortWindow | None = None
         self._turns = Turns()
+        self.look_s = 0.0  # what a quick look took lately; live words keep out of its way
         self.device = "cpu"  # where the model ended up after load()
         self._model_device = "cpu"
 
@@ -223,11 +224,24 @@ class Transcriber:
         samples = audio.astype(np.float32) / 32768.0
         hint = self._hint(dictation)
         with self._turns.take(urgent=urgent and not draft):
+            began = time.perf_counter()
             text, sure = self._pass(samples, hint, quick=True, beam=1 if draft else None)
+            self.look_s = time.perf_counter() - began
             unsure = UNSURE_DICTATION if dictation else UNSURE_COMMAND
             known = not dictation and sure > FAIRLY_SURE and self._fixed and self._fixed(text)
-            if not draft and sure < unsure and not known and self._window is not None:
+            again = not draft and sure < unsure and not known and self._window is not None
+            if again:
                 text = self._pass(samples, hint, quick=False)[0]
+        log.debug(
+            "Looked at %.1f s in %.2f s, sure %.2f%s%s",
+            audio_ms / 1000,
+            self.look_s,
+            sure,
+            ", for show" if draft else "",
+            f"; a second look took {time.perf_counter() - began - self.look_s:.2f} s"
+            if again
+            else "",
+        )
         text = clean_dictation(text) if dictation else clean_transcript(text)
         return Transcript(text, audio_ms, int((time.perf_counter() - started) * 1000))
 

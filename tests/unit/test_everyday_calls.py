@@ -50,6 +50,7 @@ def test_durations(text: str, minutes: float | None) -> None:
         ("How much battery do I have?", "pc_status", {}),
         ("what time is it", "tell_time", {}),
         ("what day is it today", "tell_time", {"date": True}),
+        ("read my screen to me", "read_screen", {}),
         ("what's the day today", "tell_time", {"date": True}),
         ("read my notifications", "read_notifications", {}),
         ("any new email", "read_mail", {}),

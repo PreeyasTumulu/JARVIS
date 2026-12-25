@@ -277,3 +277,27 @@ async def test_a_failure_with_nothing_kept_is_reported() -> None:
     await say(recording, TALK, 1.6)
     with pytest.raises(RuntimeError):
         await recording.finish()
+
+
+async def test_live_words_wait_longer_on_a_slow_pc() -> None:
+    now = [0.0]
+    seen: list[str] = []
+
+    async def show(text: str) -> None:
+        seen.append(text)
+
+    async def drafts_after(look_s: float, seconds: float) -> int:
+        stt = CountingSTT()
+        stt.look_s = look_s  # type: ignore[attr-defined]
+        now[0] = 0.0
+        recording = LiveTranscript(stt, on_draft=show, clock=lambda: now[0])
+        for _ in range(round(seconds * 1000 / FRAME_MS)):
+            now[0] += FRAME_MS / 1000
+            recording.feed(frame(TALK), TALK)
+            await asyncio.sleep(0.002)
+        recording.cancel()
+        return stt.drafts
+
+    assert await drafts_after(0.1, 1.2) >= 1
+    assert await drafts_after(0.9, 2.4) == 0  # a short command has nothing to wait for
+    assert await drafts_after(0.9, 3.2) >= 1  # and dictation still shows its words

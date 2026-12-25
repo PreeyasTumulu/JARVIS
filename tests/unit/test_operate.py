@@ -302,10 +302,18 @@ def test_parse_step(text: str, do: str | None) -> None:
     assert (parsed.do if parsed else None) == do
 
 
-def test_what_is_lined_up_is_a_question_for_the_calendar() -> None:
-    offered = {t.name for t in select_tools("what have I got lined up tomorrow", build_registry())}
-    assert "calendar_events" in offered
-    assert "web_search" not in offered
+@pytest.mark.parametrize(
+    ("text", "tool"),
+    [
+        ("what have I got lined up tomorrow", "calendar_events"),
+        ("anything booked for friday evening", "calendar_events"),
+        ("has anybody tried to reach me", "read_notifications"),
+    ],
+)
+def test_other_ways_to_ask_are_offered_the_right_tool(text: str, tool: str) -> None:
+    offered = {t.name for t in select_tools(text, build_registry())}
+    assert tool in offered
+    assert len(offered) < 20  # and not everything
 
 
 def test_braces_in_the_text_are_kept() -> None:

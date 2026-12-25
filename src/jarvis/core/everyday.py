@@ -113,6 +113,7 @@ _EXACT: list[tuple[re.Pattern[str], Call]] = [
          ("tell_time", {"date": True})),
         (r"(?:read|check|show)(?: me)? my (?:new )?(?:notifications|messages)|(?:are there |do i "
          r"have )?any (?:new |unread )?(?:notifications|messages)", ("read_notifications", {})),
+        (r"read(?: out)? (?:my|the) screen(?: to me| out| aloud| out loud)?", ("read_screen", {})),
         (r"(?:check|read) my (?:e ?mail|mail|inbox)|(?:do i have |is there )?any (?:new |unread )?"
          r"(?:e ?mails?|mail)", ("read_mail", {})),
         (r"(?:what's|what is|when's|when is) my next (?:meeting|event|call|appointment)",

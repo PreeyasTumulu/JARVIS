@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Literal
+from typing import Annotated, Any, Literal
+
+from pydantic import BeforeValidator
 
 from jarvis.platform import media
 from jarvis.tools.base import Risk, Sensitivity, ToolContext, ToolError, ToolResult
@@ -20,13 +22,34 @@ _DONE = {
 }
 
 
+# What the model writes instead of the word it was given (seen with Hermes: "resume").
+_ACTIONS = {
+    "resume": "play",
+    "unpause": "play",
+    "continue": "play",
+    "start": "play",
+    "stop": "pause",
+    "skip": "next",
+    "forward": "next",
+    "back": "previous",
+    "last": "previous",
+}
+
+
+def as_action(value: Any) -> Any:
+    return _ACTIONS.get(value.strip().casefold(), value) if isinstance(value, str) else value
+
+
 def _in(app: str) -> str:
     return f" in {app}" if app else ""
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=10)
 async def media_control(
-    ctx: ToolContext, action: Literal["play", "pause", "toggle", "next", "previous"]
+    ctx: ToolContext,
+    action: Annotated[
+        Literal["play", "pause", "toggle", "next", "previous"], BeforeValidator(as_action)
+    ],
 ) -> ToolResult:
     """Play, pause, or skip the music or video that is playing in any app (Spotify, YouTube in
     the browser, the Media Player), for "pause the music", "next song", or "resume".

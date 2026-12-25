@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -98,6 +99,16 @@ async def test_media_control(
     assert player.pressed == [action]
     assert player.keys == []
     assert "Lofi" not in str(result.data)  # the public tool never carries the title
+
+
+async def test_the_models_own_words_for_an_action_are_understood(
+    make_app: MakeApp, player: FakeMedia
+) -> None:
+    h = make_app([reply("", ("media_control", {"action": "resume"})), reply("Playing.")])
+    await h.app.agent.run_turn("carry on with that song from before")
+    (row,) = h.audit()
+    assert json.loads(row["args_json"]) == {"action": "play"}
+    assert row["ok"] == 1
 
 
 async def test_pause_with_nothing_playing_presses_nothing(

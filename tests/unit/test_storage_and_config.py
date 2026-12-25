@@ -42,6 +42,21 @@ def test_two_jarvises_can_set_up_the_database_at_once(tmp_path: Path) -> None:
     assert healthy(path)
 
 
+def test_starting_waits_while_another_jarvis_writes(tmp_path: Path) -> None:
+    path = tmp_path / "j.db"
+    Database(path).close()
+    other = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+    other.execute("PRAGMA journal_mode=truncate")  # so that starting wants to change it
+    other.execute("BEGIN EXCLUSIVE")
+    done = threading.Timer(0.3, lambda: other.execute("COMMIT"))
+    done.start()
+    db = Database(path)
+    done.join()
+    assert db.version == len(MIGRATIONS)
+    db.close()
+    other.close()
+
+
 def test_a_database_someone_is_writing_to_is_not_damaged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

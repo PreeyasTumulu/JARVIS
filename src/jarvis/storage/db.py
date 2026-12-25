@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 import threading
+import time
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
@@ -243,7 +244,19 @@ class Database:
         holds it open, the mode it has stays until the next start.
         """
         wanted = "wal" if wal_is_safe(sqlite3.sqlite_version_info) else "delete"
-        mode = str(self.conn.execute(f"PRAGMA journal_mode={wanted}").fetchone()[0]).lower()
+        mode = "the mode it has"
+        ends = time.monotonic() + CHECK_WAIT_S
+        while True:  # SQLite does not wait by itself for this one
+            try:
+                row = self.conn.execute(f"PRAGMA journal_mode={wanted}").fetchone()
+                mode = str(row[0]).lower()
+                break
+            except sqlite3.OperationalError as exc:
+                if not _busy(exc):
+                    raise
+                if time.monotonic() > ends:
+                    break
+                time.sleep(0.02)
         if mode != wanted:
             log.warning("Could not switch the database to %s mode; it stays in %s", wanted, mode)
         return mode
@@ -315,6 +328,12 @@ SALVAGE_TABLES = (
 )
 
 
+def _busy(exc: sqlite3.Error) -> bool:
+    """Someone else is using the database right now, and nothing is wrong with it."""
+    code = getattr(exc, "sqlite_errorcode", 0) & 0xFF
+    return code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
 def healthy(path: Path) -> bool:
     """Whether SQLite can read every page of the file (a quick check takes milliseconds).
 
@@ -326,8 +345,7 @@ def healthy(path: Path) -> bool:
         finally:
             conn.close()
     except sqlite3.OperationalError as exc:
-        code = getattr(exc, "sqlite_errorcode", 0) & 0xFF
-        return code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+        return _busy(exc)
     except sqlite3.DatabaseError:
         return False
 

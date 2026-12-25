@@ -38,7 +38,8 @@ SPLIT_AFTER_S = 24.0  # talking without a pause: cut at the quietest moment, bef
 SPLIT_LOOK_BACK_S = 5.0
 DRAFT_FIRST_S = 0.7  # live words: how much to hear before the first try
 DRAFT_EVERY_S = 0.8  # and then at most this often; a slow PC spaces itself out
-DRAFT_BACKOFF = 3.0  # wait this many times what the last try took
+DRAFT_BACKOFF = 3.0  # wait this many times what the last try took, also before the first: a
+# short command must not wait at its end for words that were only for show
 _ENDINGS = (".", "?", "!")
 
 TextHandler = Callable[[str], Awaitable[None]]
@@ -93,7 +94,8 @@ class LiveTranscript:
         self._pause = 0  # just after the latest real pause
         self._tried = 0  # the pause before which it was already looked at
         self._draft_end = 0
-        self._draft_due = clock() + DRAFT_FIRST_S
+        look_s = float(getattr(stt, "look_s", 0.0))  # what one look at a recording costs here
+        self._draft_due = clock() + max(DRAFT_FIRST_S, look_s * DRAFT_BACKOFF)
         self._closing = False
         self._broken = False  # Whisper failed while you talked: nothing more until the end
         self._gone = False

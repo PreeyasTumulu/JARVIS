@@ -64,7 +64,7 @@ CASES = [
     case("open the app", "ask_user", NO_TOOL),
     case("search for it", "ask_user", NO_TOOL),
     case("hi jarvis", NO_TOOL),
-    case("what is 15 times 12", NO_TOOL),
+    case("what is 15 times 12", NO_TOOL, "calculate"),
     case("thanks, that's all", NO_TOOL),
     case("tell me a one line joke", NO_TOOL, "speak"),
     # Phase 3

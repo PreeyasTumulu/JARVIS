@@ -286,7 +286,8 @@ GROUPS: dict[str, Group] = {
             r"\b(notifications?|alerts?|unread|new (\w+ )?messages?|"
             r"any (new )?(\w+ )?(messages?|texts?)|"
             r"anything (new )?from|messages? from|did (anyone|anybody|somebody|\w+) "
-            r"(message|text|write|reply|call)|what did \w+ (say|send|write))\b"
+            r"(message|text|write|reply|call)|(reach|contact|get hold of) me|"
+            r"what did \w+ (say|send|write))\b"
         ),
     ),
     "media": Group(
@@ -305,7 +306,7 @@ GROUPS: dict[str, Group] = {
         re.compile(
             r"\b(calendar|schedule|agenda|appointments?|busy|am i free|"
             r"free (today|tomorrow|on|this|next|at)|what('s| is|s) on(?! (my |the )?screen)|"
-            r"plans? (for|today|tomorrow)|lined up|on my plate|"
+            r"plans? (for|today|tomorrow)|lined up|on my plate|booked|"
             r"stand-?up|(my|next|any|first) (meetings?|events?|calls?)|"
             r"(meetings?|events?) (today|tonight|tomorrow|this|next|on|at))\b"
         ),

@@ -168,6 +168,15 @@ window_wait_s = 10           # how long type_text waits for an app it had to sta
 ocr_fallback = true          # read the window's pixels with Windows OCR when it exposes little text
 ocr_min_chars = 40           # "little" means fewer characters than this
 
+[operate]
+# "In Settings, turn on night light": Jarvis looks at the window, takes one step, looks again.
+# One yes covers ordinary steps in that app for that task; risky steps still ask. Touch the
+# mouse or a key and it stops.
+enabled = true
+max_steps = 15
+max_seconds = 150
+settle_s = 0.5               # wait after each step for the app to react
+
 [browser]
 # Jarvis's own browser for browser_open, browser_click, and browser_type. Its profile lives in
 # %LOCALAPPDATA%\Jarvis\browser-profile, apart from your everyday browser.

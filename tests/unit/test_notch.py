@@ -353,7 +353,7 @@ class FakeWindow:
         assert image.size == self.size
         self.shown += 1
         self.visible = True
-        self.x = x
+        self.x, self.y = x, y
 
     def hide(self) -> None:
         self.visible = False
@@ -376,7 +376,7 @@ class Stage:
         self.channel = NotchChannel(self.model)
         self.windows: list[FakeWindow] = []
 
-        def factory(size: tuple[int, int], click: object, hide: bool) -> FakeWindow:
+        def factory(name: str, size: tuple[int, int], click: object, hide: bool) -> FakeWindow:
             self.windows.append(FakeWindow(size, click, hide))
             return self.windows[-1]
 
@@ -466,6 +466,27 @@ async def test_over_a_full_screen_game_only_questions_show() -> None:
         await stage.until(lambda: stage.window.visible)
     finally:
         await asyncio.to_thread(stage.notch.close)
+
+
+async def test_the_pointer_travels_to_the_control_and_goes_away() -> None:
+    stage = Stage()
+    await asyncio.to_thread(stage.notch.start)
+    try:
+        await stage.notch.point(400, 300)
+        await stage.until(lambda: len(stage.windows) == 2 and stage.windows[1].shown > 3)
+        pointer = stage.windows[1]
+        await stage.until(lambda: abs(pointer.x + pointer.size[0] / 2 - 400) <= 1)
+        assert abs(pointer.y + pointer.size[1] / 2 - 300) <= 1
+        assert not pointer.clickable
+        await stage.until(lambda: not pointer.visible)
+    finally:
+        await asyncio.to_thread(stage.notch.close)
+    assert pointer.closed
+
+
+async def test_pointing_without_a_window_does_nothing() -> None:
+    model = NotchModel(time.monotonic)
+    await Notch(NotchSettings(), model, NotchChannel(model)).point(1, 1)
 
 
 def test_a_desktop_that_cannot_show_it_is_not_an_error() -> None:

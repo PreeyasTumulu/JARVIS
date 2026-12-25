@@ -4,6 +4,7 @@ servers)."""
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -32,8 +33,10 @@ from jarvis.voice.tts.base import TTSEngine
 from jarvis.voice.tts.factory import build_tts
 
 if TYPE_CHECKING:
+    from jarvis.core.executor import CallOutcome
     from jarvis.llm.router import Router
-    from jarvis.llm.types import ChatModel
+    from jarvis.llm.types import ChatModel, ToolCall
+    from jarvis.tools.base import ToolContext
 
 
 @dataclass
@@ -62,6 +65,11 @@ class Services:
     cloud: Router | None = None  # cloud models for public work, such as the news digest
     local_model: ChatModel | None = None  # the local model, for tools that write text
     phone: Phone | None = None  # your phone through KDE Connect or ntfy (ADR-098)
+    # A tool that works in steps runs each one through the executor: the same gate, the same
+    # questions, the same audit log (operate_app and modes, ADR-105). Set by build_app.
+    run_call: Callable[[ToolCall, ToolContext], Awaitable[CallOutcome]] | None = None
+    # Shows where Jarvis is about to press (the notch's pointer). None without the notch.
+    pointer: Callable[[int, int], Awaitable[None]] | None = None
 
     async def aclose(self) -> None:
         await self.mcp.aclose()

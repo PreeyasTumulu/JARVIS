@@ -61,7 +61,8 @@ def ui_rating(ctx: ToolContext, target: Target) -> tuple[Risk, str | None]:
     exe = target.window.exe if target.window else ""
     if not exe and target.entry is not None:
         exe = ctx.services.apps.process_name(target.entry, target.app) or ""
-    rating = guard.app_ui_risk(target.app, exe, ctx.settings.safety)
+    granted = ctx.grant is not None and ctx.grant.covers(target.app, exe)
+    rating = guard.app_ui_risk(target.app, exe, ctx.settings.safety, granted=granted)
     if target.window is None:
         rating = guard.combine(rating, app_risk(target.app, ctx.settings.safety))
     return rating
@@ -90,6 +91,21 @@ async def bring_forward(window: win.WindowInfo, app: str) -> None:
 async def still_in_front(window: win.WindowInfo, app: str, done: str) -> None:
     if await asyncio.to_thread(win.foreground_window) != window.hwnd:
         raise ToolError(f"{app} stopped being the active window{done}, so I stopped there.")
+
+
+async def read_window_lines(ctx: ToolContext, window: win.WindowInfo) -> list[str]:
+    try:
+        content, _ = await run_com(uia.read_window, window.hwnd, ctx.settings.ui.read_max_chars)
+    except uia.UIAError as exc:
+        raise ToolError(str(exc)) from exc
+    return content.lines
+
+
+def step_risk(ctx: ToolContext, target: Target, *, enter: bool) -> tuple[Risk, str | None]:
+    """An extra check for the steps of operate_app: an Enter that could submit something."""
+    if ctx.grant is None or not enter or target.window is None:
+        return Risk.SAFE, None
+    return guard.enter_risk(target.window.exe)
 
 
 async def read_controls(ctx: ToolContext, window: win.WindowInfo) -> list[uia.Control]:
@@ -209,7 +225,9 @@ async def _prepare_type_text(ctx: ToolContext, args: dict[str, Any]) -> Prepared
     if len(text) > MAX_TEXT_CHARS:
         raise ToolError(f"That is more than {MAX_TEXT_CHARS} characters to type.")
     target = await find_target(ctx, args["app"], may_start=True)
-    risk, reason = ui_rating(ctx, target)
+    risk, reason = guard.combine(
+        ui_rating(ctx, target), step_risk(ctx, target, enter="\n" in text or "\r" in text)
+    )
     field = args.get("field") or None
     if target.window is not None:
         try:
@@ -255,6 +273,11 @@ async def click(ctx: ToolContext, app: str, target: str) -> ToolResult:
         )
     control = match_control(await read_controls(ctx, window), target, app)
     await bring_forward(window, app)
+    if ctx.services.pointer is not None:
+        # Show where Jarvis is about to press. Only a picture: your own mouse stays put.
+        place = await run_com(uia.control_center, window.hwnd, control)
+        if place is not None:
+            await ctx.services.pointer(*place)
     try:
         how = await run_com(uia.press, window.hwnd, control)
     except uia.UIAError as exc:
@@ -324,7 +347,10 @@ async def press_keys(ctx: ToolContext, app: str, keys: str) -> ToolResult:
 async def _prepare_press_keys(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     combos = parse_keys(args["keys"])
     found = await find_target(ctx, args["app"], may_start=False)
-    risk, reason = guard.combine(ui_rating(ctx, found), guard.keys_risk(combos))
+    enter = any(combo.vk == sendinput.VK_RETURN for combo in combos)
+    risk, reason = guard.combine(
+        ui_rating(ctx, found), guard.keys_risk(combos), step_risk(ctx, found, enter=enter)
+    )
     return Prepared(
         args={"app": found.app, "keys": describe(combos)},
         summary=f"Press {describe(combos)} in {found.app}",

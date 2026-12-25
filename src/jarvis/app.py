@@ -142,6 +142,7 @@ def build_app(
         audit=audit,
         bus=bus,
     )
+    services.run_call = executor.run
     agent = Agent(
         settings=settings,
         llm=llm,

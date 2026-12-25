@@ -75,6 +75,10 @@ EXAMPLES: dict[str, tuple[str, ...]] = {
         "keep in mind that my car is a swift",
         "what do you know about my family",
     ),
+    "operate": (
+        "sort out the page margins in word for me",
+        "get the dark theme going in this program",
+    ),
     "ui": ("put hello in the text box", "hit save in paint"),
 }
 

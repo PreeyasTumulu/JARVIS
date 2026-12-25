@@ -97,6 +97,9 @@ CASES = [
     # Phase 6
     case("type hello world in notepad", "type_text", arg=("text", "hello world")),
     case("click the File menu in notepad", "click", arg=("target", "file")),
+    case("turn on night light in settings", "operate_app", arg=("app", "settings")),
+    case("in paint, make the canvas 800 by 600", "operate_app", arg=("app", "paint")),
+    case("in word, change the page margins to narrow", "operate_app", arg=("app", "word")),
     case("press ctrl s in notepad", "press_keys", arg=("keys", "s")),
     case("what does the notepad window say", "read_window_text", arg=("app", "notepad")),
     case("message mom that I'll be late", "send_whatsapp", arg=("contact", "mom")),

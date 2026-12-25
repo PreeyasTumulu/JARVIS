@@ -190,6 +190,15 @@ class UISettings(_Section):
     ocr_min_chars: int = Field(default=40, ge=0)
 
 
+class OperateSettings(_Section):
+    """Working through a task inside one app, step by step (ADR-105)."""
+
+    enabled: bool = True
+    max_steps: int = Field(default=15, ge=1, le=60)
+    max_seconds: float = Field(default=150, ge=10, le=600)
+    settle_s: float = Field(default=0.5, ge=0, le=5)  # for the app to react before looking
+
+
 class BrowserSettings(_Section):
     # auto: your Windows default browser when it is Brave, Chrome, or Edge, else Edge (ADR-049).
     # brave, chrome, msedge: that browser. chromium: Playwright's own build, after
@@ -519,6 +528,7 @@ class Settings(_Section):
     weather: WeatherSettings = WeatherSettings()
     system: SystemSettings = SystemSettings()
     ui: UISettings = UISettings()
+    operate: OperateSettings = OperateSettings()
     browser: BrowserSettings = BrowserSettings()
     contacts: ContactsSettings = ContactsSettings()
     whatsapp: WhatsAppSettings = WhatsAppSettings()

@@ -166,6 +166,7 @@ async def _serve(
         if notch is not None:
             if await asyncio.to_thread(notch.start):
                 app.bus.subscribe(notch.on_event)
+                app.services.pointer = notch.point
                 background.append(
                     asyncio.create_task(
                         notch.watch_timers(app.services.reminders.pending), name="notch-timers"

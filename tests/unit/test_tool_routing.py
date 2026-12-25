@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import json
+import sys
+
 import pytest
 
-from jarvis.core.tool_routing import select_tools
+from jarvis.core.tool_routing import ALWAYS, GENERAL, select_tools
 from jarvis.tools.catalog import build_registry
-from tests.conftest import MakeApp, reply
+from tests.conftest import REPO, MakeApp, reply
 
 REGISTRY = build_registry()
 
@@ -25,9 +28,44 @@ def test_file_requests_get_file_tools() -> None:
     assert "docker_stop" not in chosen
 
 
-@pytest.mark.parametrize("text", ["hi jarvis", "thanks", "tell me a joke"])
-def test_unmatched_requests_get_every_tool(text: str) -> None:
-    assert names(text) == set(REGISTRY.names())
+@pytest.mark.parametrize(
+    "text", ["hi jarvis", "thanks", "thanks, that's all", "tell me a one line joke", "good night!"]
+)
+def test_small_talk_needs_no_tools(text: str) -> None:
+    assert names(text) == set(ALWAYS)
+
+
+@pytest.mark.parametrize(
+    ("text", "tool"),
+    [
+        ("it's too loud, bring it down", "set_volume"),
+        ("find reviews of the RTX 3050 laptop GPU", "web_search"),
+        ("is it going to pour in mumbai later", "weather"),
+        ("drop my sister a line saying I'm home", "send_whatsapp"),
+        ("I want the processor load", "pc_status"),  # only its description says so
+        ("blorp zing", "open_app"),
+    ],
+)
+def test_a_request_nothing_recognizes_gets_the_everyday_tools(text: str, tool: str) -> None:
+    chosen = names(text)
+    assert tool in chosen
+    assert len(chosen) <= len(GENERAL) + len(ALWAYS) + 6
+
+
+def test_every_everyday_tool_exists() -> None:
+    assert set(GENERAL) <= set(REGISTRY.names())
+
+
+def test_the_tools_always_fit_into_what_the_model_can_read() -> None:
+    """Hermes reads 8,192 tokens: about 800 are the system prompt, 2,500 the conversation, and it
+    needs room for a tool's result and the answer. A character is a little over a quarter token."""
+    sys.path.insert(0, str(REPO / "scripts"))
+    from benchmark_tools import CASES
+
+    texts = [case.text for case in CASES]
+    sizes = {t: len(json.dumps([x.schema() for x in select_tools(t, REGISTRY)])) for t in texts}
+    largest = max(sizes, key=lambda text: sizes[text])
+    assert sizes[largest] < 11_500, f"{sizes[largest]} characters for {largest!r}"
 
 
 def test_open_by_name_gets_apps_and_files() -> None:

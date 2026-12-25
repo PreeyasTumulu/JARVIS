@@ -9,6 +9,7 @@ briefing offer); the graph decides what happens within one.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import threading
 import time
@@ -28,7 +29,7 @@ from jarvis.core.guard import Guard
 from jarvis.core.pipeline import AGENT, FAST_STAGES, OPEN_ENDED, RouteRequest, route
 from jarvis.core.prompts import system_prompt
 from jarvis.core.speech import SpeechStream
-from jarvis.core.tool_routing import ALWAYS, matched_groups, needs_meaning, select_tools
+from jarvis.core.tool_routing import ALWAYS, GROUPS, matched_groups, needs_meaning, select_tools
 from jarvis.llm.router import Router
 from jarvis.llm.types import ChatModel, LLMError, ToolCall
 from jarvis.services import Services
@@ -395,7 +396,19 @@ class Agent:
             meant = await semantic.groups(request)
             if meant:
                 log.info("Routed by meaning to %s", ", ".join(meant))
-        return [tool.schema() for tool in select_tools(request, self.registry, meant)]
+        chosen = select_tools(request, self.registry, meant, self._recent_tools())
+        return [tool.schema() for tool in chosen]
+
+    def _recent_tools(self) -> list[str]:
+        """The tools of the request before this one: first those it used, then those it could
+        have. "Yes" and "make it ten" mean nothing without them."""
+        starts = [i for i, m in enumerate(self.conversation) if m["role"] == "user"]
+        if len(starts) < 2:
+            return []
+        before = self.conversation[starts[-2] : starts[-1]]
+        used = [call["function"]["name"] for m in before for call in m.get("tool_calls") or []]
+        groups = matched_groups(str(before[0]["content"]))
+        return [*used, *(name for group in groups for name in GROUPS[group].tools)]
 
     def context_flags(self) -> ContextFlags:
         """Whether private or outside content is in the context the model is working from.
@@ -430,11 +443,17 @@ class Agent:
         return messages
 
     def _trim_history(self) -> None:
-        """Keep the last N user turns. Cuts only at user messages so tool exchanges stay whole."""
+        """Keep the last N user turns, and of those what fits: a few long emails would push the
+        system prompt out of the model's context. Cuts only at user messages, so tool exchanges
+        stay whole, and never the latest turn."""
+        starts = [i for i, m in enumerate(self.conversation) if m["role"] == "user"]
+        if not starts:
+            return
         keep = self.settings.agent.history_turns + 1  # past turns plus the current one
-        user_indexes = [i for i, m in enumerate(self.conversation) if m["role"] == "user"]
-        if len(user_indexes) > keep:
-            del self.conversation[: user_indexes[-keep]]
+        sizes = [len(json.dumps(m, ensure_ascii=False, default=str)) for m in self.conversation]
+        limit = self.settings.agent.history_chars
+        fits = (start for start in starts[-keep:] if sum(sizes[start:]) <= limit)
+        del self.conversation[: next(fits, starts[-1])]
         live = {m["tool_call_id"] for m in self.conversation if m["role"] == "tool"}
         self.call_flags = {k: v for k, v in self.call_flags.items() if k in live}
 

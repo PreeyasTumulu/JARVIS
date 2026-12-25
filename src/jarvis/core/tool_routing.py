@@ -12,12 +12,41 @@ the weather" sees the weather tool rather than web search as well.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from jarvis.tools.registry import Registry, Tool
 
 ALWAYS = ("ask_user", "speak")
+# When neither keywords nor meaning point anywhere. One or two tools of each everyday kind, and
+# not everything: a hundred schemas are about 11,000 tokens, more than the model can read at all
+# (8,192), so Ollama cut the list and the model chose from what was left (ADR-123).
+GENERAL = (
+    "web_search",
+    "open_app",
+    "media_control",
+    "set_volume",
+    "weather",
+    "set_reminder",
+    "calendar_events",
+    "read_notifications",
+    "read_mail",
+    "send_whatsapp",
+    "find_file",
+    "look_at_screen",
+    "remember",
+    "recall",
+)
+MAX_RECENT = 8  # of the request before this one: "yes", "the second one", "make it ten"
+MAX_ALIKE = 5  # and up to this many whose own description shares words with the request
+SMALL_TALK = re.compile(
+    r"^(?:(?:hi|hello|hey|yo|good (?:morning|afternoon|evening|night))(?: there| jarvis)*"
+    r"|(?:thanks|thank you|cheers|well done|good job)\b.{0,30}"
+    r"|how are you\b.{0,20}|who are you|what can you do\b.{0,20}"
+    r"|(?:tell|give|say) (?:me )?.{0,20}\b(?:joke|riddle|fun fact|story|poem)\b.{0,40}"
+    r"|(?:bye|goodbye|see you)\b.{0,20})[\s.!?]*$"
+)
 # A question about the user's own past requests: only recall, or an 8B model reaches for the
 # topic's tool instead ("when did I last ask about the weather" called weather).
 PAST_REQUEST = re.compile(
@@ -362,10 +391,47 @@ def needs_meaning(text: str, registry: Registry) -> bool:
     return not [name for name in matched_groups(text) if not GROUPS[name].fallback]
 
 
-def select_tools(text: str, registry: Registry, meant: Sequence[str] = ()) -> list[Tool]:
+_WORDS = re.compile(r"[a-z]{4,}")
+_COMMON = (
+    "about after again also anything back been before could does done down each from have here "
+    "into just like make more much need only open over please really should some something that "
+    "their them then there these they thing this user want what when where which will with work "
+    "would your"
+)
+
+
+def _stems(text: str) -> set[str]:
+    common = _COMMON.split()
+    return {word[:5] for word in _WORDS.findall(text.casefold()) if word not in common}
+
+
+def _general(text: str, registry: Registry, recent: Sequence[str]) -> list[Tool]:
+    """For a request nothing recognized: no tools for small talk, else the everyday ones, those of
+    the request before, and the few whose description is about the same thing."""
+    if SMALL_TALK.match(text.strip()):
+        return [tool for tool in registry if tool.name in ALWAYS]
+    built_in = [tool for tool in registry if tool.route is None]
+    said = _stems(text)
+    shared = {
+        tool.name: said & _stems(f"{tool.name.replace('_', ' ')} {tool.description}")
+        for tool in built_in
+    }
+    # A word that few tools have says more about what is meant.
+    common = Counter(stem for stems in shared.values() for stem in stems)
+    scores = {name: sum(1 / common[stem] for stem in stems) for name, stems in shared.items()}
+    wanted = {*GENERAL, *ALWAYS, *list(dict.fromkeys(recent))[:MAX_RECENT]}
+    alike = sorted((name for name in scores if name not in wanted), key=lambda name: -scores[name])
+    wanted.update(name for name in alike[:MAX_ALIKE] if scores[name] > 0)
+    return [tool for tool in built_in if tool.name in wanted]
+
+
+def select_tools(
+    text: str, registry: Registry, meant: Sequence[str] = (), recent: Sequence[str] = ()
+) -> list[Tool]:
     """Tools for a request. MCP tools are offered only when their server's keywords match,
     never as part of "everything", so a big server cannot crowd out the built-in tools.
-    `meant` are groups semantic routing found when keywords found none."""
+    `meant` are groups semantic routing found when keywords found none, and `recent` the tools of
+    the request before, for a follow-up that has no words of its own."""
     lowered = text.casefold()
     if FOCUS_SESSION.search(lowered):
         wanted = {"focus_start", "focus_end", "focus_status", *ALWAYS}
@@ -386,7 +452,7 @@ def select_tools(text: str, registry: Registry, meant: Sequence[str] = ()) -> li
     specific += [GROUPS[name] for name in meant if name in GROUPS]
     chosen = specific or ([] if keyed else matched)
     if not chosen and not keyed:
-        return [tool for tool in registry if tool.route is None]
+        return _general(lowered, registry, recent)
     wanted = {name for group in chosen for name in group.tools}
     wanted.update(ALWAYS)
     return [tool for tool in registry if tool.name in wanted and tool.route is None] + keyed

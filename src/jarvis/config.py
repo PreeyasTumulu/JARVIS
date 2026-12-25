@@ -36,6 +36,7 @@ class AgentSettings(_Section):
     max_tool_calls_per_step: int = Field(default=4, ge=1)
     max_tool_calls_per_turn: int = Field(default=8, ge=1, le=40)  # the guard's step cap
     history_turns: int = Field(default=8, ge=0)
+    history_chars: int = Field(default=10_000, ge=1000)  # and at most this much of them
     max_tool_result_chars: int = Field(default=4000, ge=200)
     tool_routing: Literal["keywords", "all"] = "keywords"
     # When no keyword matches, pick tool groups by meaning with an embedding model (ADR-063).

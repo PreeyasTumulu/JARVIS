@@ -8,6 +8,7 @@ turn_timeout_s = 180         # hard ceiling for one command (a first WhatsApp We
 tool_timeout_s = 20          # default per tool call, tools can override
 max_tool_calls_per_step = 4  # parallel tool calls accepted from one model reply
 history_turns = 8            # past commands kept in the conversation
+history_chars = 10000        # and at most this much of them (about 2,500 tokens)
 max_tool_result_chars = 4000 # tool output is truncated to this before the model sees it
 
 [llm]

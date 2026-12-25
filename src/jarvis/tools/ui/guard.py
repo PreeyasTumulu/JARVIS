@@ -55,6 +55,7 @@ BLOCKED = {
 
 # In a browser Enter can send a form, a post, or a chat message, and Jarvis cannot see which.
 BROWSERS = {"chrome", "msedge", "brave", "firefox", "opera", "vivaldi", "arc", "zen"}
+FILE_MANAGERS = {"", "explorer", "totalcmd64", "files", "dopus"}  # "Format" erases a drive there
 OWN_TOOLS = "messages and commands are only sent through their own tools, which read them back"
 
 DESTRUCTIVE = re.compile(
@@ -107,7 +108,10 @@ def enter_risk(exe: str) -> tuple[Risk, str | None]:
     return Risk.SAFE, None
 
 
-def target_risk(label: str) -> tuple[Risk, str | None]:
+def target_risk(label: str, *, kind: str = "", exe: str = "") -> tuple[Risk, str | None]:
+    """`kind` and `exe` say what it is and where, when that is known."""
+    if kind == "menu item" and label.strip() == "Format" and exe.casefold() not in FILE_MANAGERS:
+        return Risk.SAFE, None  # opens the menu with fonts and word wrap
     if DESTRUCTIVE.search(label):
         return Risk.CONFIRM, f"'{label}' looks like it sends, deletes, buys, or closes something"
     return Risk.SAFE, None

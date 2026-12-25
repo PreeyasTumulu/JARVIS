@@ -50,10 +50,34 @@ async def test_tool_call_then_answer_is_audited(make_app: MakeApp, launched: lis
 
 async def test_every_request_sends_system_prompt_and_tools(make_app: MakeApp) -> None:
     h = make_app([reply("ok")])
-    await h.app.agent.run_turn("hi")
+    await h.app.agent.run_turn("blorp zing")
     assert h.llm.requests[0][0]["role"] == "system"
     names = {t["function"]["name"] for t in h.llm.tools_seen[0] or []}
     assert {"open_app", "web_search", "speak", "ask_user", "find_file"} <= names
+
+
+async def test_a_follow_up_has_the_tools_of_the_request_before(make_app: MakeApp) -> None:
+    h = make_app([reply("Which container?"), reply("Okay."), reply("You're welcome.")])
+    await h.app.agent.run_turn("stop the container")
+    await h.app.agent.run_turn("the second one")
+    await h.app.agent.run_turn("thanks")
+    seen = [{t["function"]["name"] for t in tools or []} for tools in h.llm.tools_seen]
+    assert "docker_stop" in seen[0]
+    assert "docker_stop" in seen[1]
+    assert seen[2] == {"speak", "ask_user"}
+
+
+async def test_long_results_do_not_push_the_system_prompt_out(make_app: MakeApp) -> None:
+    h = make_app(
+        [reply("word " * 500) for _ in range(6)], overrides={"agent": {"history_chars": 6000}}
+    )
+    for number in range(6):
+        await h.app.agent.run_turn(f"tell me about topic {number}")
+    sent = h.llm.requests[-1]
+    assert sent[0]["role"] == "system"
+    assert sent[-1]["content"] == "tell me about topic 5"
+    assert sum(len(str(m["content"])) for m in sent[1:]) < 6500
+    assert any(m["content"] == "tell me about topic 4" for m in sent)  # the latest stays whole
 
 
 async def test_unlisted_app_needs_confirmation_yes(make_app: MakeApp, launched: list) -> None:

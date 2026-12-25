@@ -201,7 +201,7 @@ async def test_mcp_tools_are_offered_only_by_their_keywords(
     assert "notes_add_note" in offered
     assert "open_app" not in offered
     assert not {t.name for t in select_tools("open notepad", registry)} & {"notes_add_note"}
-    unmatched = {t.name for t in select_tools("blorp zing", registry)}  # everything built in
+    unmatched = {t.name for t in select_tools("blorp zing", registry)}
     assert "open_app" in unmatched
     assert "notes_add_note" not in unmatched
     await h.app.services.mcp.aclose()

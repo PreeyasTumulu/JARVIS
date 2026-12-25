@@ -18,10 +18,12 @@ import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from jarvis.app import build_app
+from jarvis.app import App, build_app
 from jarvis.config import load_settings
 from jarvis.core.channel import ConfirmationRequest
 from jarvis.llm.types import ToolCall
+from jarvis.tools.base import ToolContext
+from jarvis.tools.ui.operate import look
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -70,6 +72,17 @@ TASKS: list[tuple[str, str, Callable[[Notepad], bool]]] = [
 ]
 
 
+def tool_context(app: App, channel: SaysYes) -> ToolContext:
+    return ToolContext(
+        settings=app.settings,
+        channel=channel,
+        services=app.services,
+        session_id="check",
+        turn_id="check",
+        handled_by="check",
+    )
+
+
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=Path("results") / "operate.md")
@@ -82,6 +95,8 @@ async def main() -> int:
         app = build_app(settings, channel)
         pad = Notepad()
         wrapped = word_wrap(pad)
+        if name == TASKS[0][0]:
+            print(await look(tool_context(app, channel), "notepad"), flush=True)
         began = time.perf_counter()
         call = ToolCall("check", "operate_app", json.dumps({"app": "notepad", "task": task}))
         outcome = await app.agent.run_call(call, channel, "check")
@@ -100,6 +115,9 @@ async def main() -> int:
         )
         print(rows[-1], flush=True)
         print("   in Notepad:", repr(pad.text), "asked:", channel.asked, flush=True)
+        for step in app.audit.recent(40):
+            print("   step:", step["tool"], step["args_json"], step["decision"], end=" ")
+            print("ok" if step["ok"] else step["error"], (step["result_json"] or "")[:200])
         pad.close()
         kill = ["taskkill", "/F", "/IM", "notepad.exe"]
         await asyncio.to_thread(subprocess.run, kill, capture_output=True, check=False)

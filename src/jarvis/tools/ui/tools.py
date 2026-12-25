@@ -299,7 +299,8 @@ async def _prepare_click(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
         if not ctx.settings.ui.ocr_fallback:
             raise
         return await _prepare_ocr_click(ctx, found, wanted)
-    risk, reason = guard.combine(ui_rating(ctx, found), guard.target_risk(control.name))
+    rating = guard.target_risk(control.name, kind=control.kind, exe=found.window.exe)
+    risk, reason = guard.combine(ui_rating(ctx, found), rating)
     return Prepared(
         args={"app": found.app, "target": control.name},
         summary=f"Click the {control.label} in {found.app}",

@@ -331,10 +331,14 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
             step: Step | None
             if planned:
                 step = plan.popleft()
-                if step.do == "click" and not await is_there(ctx, app, step.name):
-                    session.done.append(f"wanted to click '{step.name}', but it is not there")
-                    plan.clear()  # the window is not what the plan expected: look, then decide
-                    continue
+                if step.do == "click":
+                    there = await name_there(ctx, app, step.name)
+                    if there is None:
+                        # The window is not what the plan expected: look, then decide.
+                        session.done.append(f"wanted to click '{step.name}', but it is not there")
+                        plan.clear()
+                        continue
+                    step = step.model_copy(update={"target": there})
             else:
                 screen = await look(ctx, app)
                 step = await watched(next_step(ctx, session, screen), watch)
@@ -403,14 +407,24 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
     )
 
 
-async def is_there(ctx: ToolContext, app: str, name: str) -> bool:
-    """Whether the window has something of this name right now."""
+async def name_there(ctx: ToolContext, app: str, name: str) -> str | None:
+    """What the window calls this right now, or None. The plan was written before the menu was
+    open, so the model could only guess: "Insert Date and Time" is "Time/Date" in Notepad."""
     window = await live_window(ctx, app)
-    try:
-        match_control(await read_controls(ctx, window), name, app)
-    except ToolError:
-        return False
-    return True
+    controls = await read_controls(ctx, window)
+    with contextlib.suppress(ToolError):
+        return match_control(controls, name, app).name
+    wanted = _words(name)
+    close = {
+        control.name
+        for control in controls
+        if len(theirs := _words(control.name)) >= 2 and (theirs <= wanted or wanted <= theirs)
+    }
+    return close.pop() if len(close) == 1 and len(wanted) >= 2 else None
+
+
+def _words(name: str) -> set[str]:
+    return {word for word in re.findall(r"\w+", name.casefold()) if word not in ("and", "the")}
 
 
 def stuck_in_place(session: Session, step: Step, screen: str) -> bool:

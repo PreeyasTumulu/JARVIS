@@ -336,6 +336,25 @@ async def test_a_plan_that_does_not_fit_the_window_is_dropped(
 
 
 @pytest.mark.parametrize(
+    ("planned", "pressed"),
+    [
+        ("Insert Date and Time", ["Time/Date"]),
+        ("Time and date", ["Time/Date"]),
+        ("Page setup dialog", ["Page setup"]),
+        ("Delete the time", []),
+        ("Print", []),
+    ],
+)
+async def test_a_menu_entry_the_model_could_only_guess(
+    make_app: MakeApp, desktop: FakeDesktop, planned: str, pressed: list[str]
+) -> None:
+    names = ("Time/Date", "Page setup", "Undo")
+    paint(desktop, *(Control("menu item", name) for name in names))
+    await operate(make_app, plan({"do": "click", "target": planned}), step(do="done", say="ok"))
+    assert desktop.pressed == pressed
+
+
+@pytest.mark.parametrize(
     ("text", "wanted"),
     [
         ('{"steps": [{"do": "keys", "keys": "f5"}]}', ["keys"]),

@@ -246,14 +246,15 @@ class Database:
         wanted = "wal" if wal_is_safe(sqlite3.sqlite_version_info) else "delete"
         mode = "the mode it has"
         ends = time.monotonic() + CHECK_WAIT_S
-        while True:  # SQLite does not wait by itself for this one
+        # SQLite does not wait by itself for this one. While another Jarvis has the journal open it
+        # says "locked", or on Windows "disk I/O error", because the file cannot be deleted. If
+        # the disk is really broken, the next statement says so.
+        while True:
             try:
                 row = self.conn.execute(f"PRAGMA journal_mode={wanted}").fetchone()
                 mode = str(row[0]).lower()
                 break
-            except sqlite3.OperationalError as exc:
-                if not _busy(exc):
-                    raise
+            except sqlite3.OperationalError:
                 if time.monotonic() > ends:
                     break
                 time.sleep(0.02)

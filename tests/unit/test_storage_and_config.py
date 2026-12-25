@@ -42,6 +42,36 @@ def test_two_jarvises_can_set_up_the_database_at_once(tmp_path: Path) -> None:
     assert healthy(path)
 
 
+def test_a_journal_that_cannot_be_deleted_is_not_a_broken_disk(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db = Database(":memory:")
+    tries: list[str] = []
+
+    class Windows:
+        """The connection, while another Jarvis has the journal file open."""
+
+        def execute(self, sql: str) -> sqlite3.Cursor:
+            tries.append(sql)
+            if len(tries) < 3:
+                raise sqlite3.OperationalError("disk I/O error")
+            return real.execute(sql)
+
+    real = db.conn
+    monkeypatch.setattr(db, "conn", Windows())
+    assert db._set_journal_mode() in ("memory", "wal", "delete")
+    assert len(tries) == 3
+    monkeypatch.setattr("jarvis.storage.db.CHECK_WAIT_S", 0.05)
+    tries.clear()
+    monkeypatch.setattr(Windows, "execute", lambda self, sql: _broken())
+    assert db._set_journal_mode() == "the mode it has"
+    real.close()
+
+
+def _broken() -> sqlite3.Cursor:
+    raise sqlite3.OperationalError("disk I/O error")
+
+
 def test_starting_waits_while_another_jarvis_writes(tmp_path: Path) -> None:
     path = tmp_path / "j.db"
     Database(path).close()

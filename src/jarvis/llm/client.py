@@ -153,13 +153,17 @@ class LLMClient:
         tools: list[dict[str, Any]] | None = None,
         *,
         max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> LLMReply:
+        """`temperature` replaces the configured one: 0 for work with one right answer."""
         import openai
 
         started = time.perf_counter()
         kwargs = self._kwargs(messages, tools)
         if max_tokens:
             kwargs["max_tokens"] = max_tokens
+        if temperature is not None:
+            kwargs["temperature"] = temperature
         try:
             response = await self._client.chat.completions.create(**kwargs)
         except openai.APIError as exc:

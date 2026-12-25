@@ -80,6 +80,7 @@ class FakeLLM:
         tools: list[dict[str, Any]] | None = None,
         *,
         max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> LLMReply:
         self.requests.append([dict(m) for m in messages])
         self.tools_seen.append(tools)

@@ -47,6 +47,7 @@ class ChatModel(Protocol):
         tools: list[dict[str, Any]] | None = None,
         *,
         max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> LLMReply: ...
 
     async def check(self) -> str | None: ...

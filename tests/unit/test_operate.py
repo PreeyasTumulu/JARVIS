@@ -346,6 +346,27 @@ async def test_a_menu_left_open_is_not_the_end(
     assert len(h.llm.requests) == 4  # the request, the plan, one look at the menu, the reply
 
 
+async def test_two_texts_in_a_form_go_into_two_boxes(
+    make_app: MakeApp, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The plan is written before the dialog is open, so it cannot name the boxes.
+    find, put = Control("field", "Find what:"), Control("field", "Replace with:")
+    paint(desktop, find, put, Control("button", "Replace all"))
+    into: list[str] = []
+
+    def focus(hwnd: int, field: Control | None = None) -> Control:
+        into.append((field or find).name)
+        return field or find
+
+    monkeypatch.setattr("jarvis.platform.uia.focus_field", focus)
+    await operate(
+        make_app,
+        plan({"do": "type", "text": "cat"}, {"do": "type", "text": "dog"}),
+    )
+    assert desktop.typed == ["cat", "dog"]
+    assert into == ["Find what:", "Replace with:"]
+
+
 async def test_a_question_comes_before_the_plan(make_app: MakeApp, desktop: FakeDesktop) -> None:
     paint(desktop)
     channel = FakeChannel(answers=["hello"])

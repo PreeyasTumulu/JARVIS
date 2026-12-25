@@ -209,6 +209,7 @@ class Session:
     seen: str = ""  # the window as of the last step
     last: Step | None = None
     repeats: int = 0
+    typed_into: str = ""  # the box the last step typed into
     asked: int = 0  # questions before the first step
     worked: set[tuple[str, str]] = field(default_factory=set)  # steps that did what they should
 
@@ -266,7 +267,7 @@ async def _ask_model(ctx: ToolContext, rules: str, question: str) -> str:
         raise ToolError("The local model is not available, and only it may see your screen.")
     messages = [{"role": "system", "content": rules}, {"role": "user", "content": question}]
     try:
-        return (await model.complete(messages)).text
+        return (await model.complete(messages, temperature=0)).text
     except LLMError as exc:
         raise ToolError(f"The local model stopped answering: {exc}") from exc
 
@@ -395,14 +396,20 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
                 continue
             if watch.taken():
                 raise Interrupted
+            if step.do == "type" and not step.field and session.typed_into:
+                box = await next_box(ctx, app, session.typed_into)
+                step = step.model_copy(update={"field": box})
             name, args = step.call(app)
             outcome = await run(
                 ToolCall(f"op_{uuid.uuid4().hex[:8]}", name, json.dumps(args)), inner
             )
             session.steps += 1
             session.done.append(f"{describe(step)}: {outcome.summary()}")
+            session.typed_into = ""
             if outcome.result.ok:
                 session.worked.add(step.key)
+                if step.do == "type" and isinstance(outcome.result.data, dict):
+                    session.typed_into = str(outcome.result.data.get("into", ""))
             else:
                 plan = Plan()
             if outcome.decision in ("denied", "timeout"):
@@ -437,6 +444,16 @@ async def left_open(ctx: ToolContext, app: str, window: WindowInfo, before: set[
     chosen in it, whatever the plan says."""
     now = await live_window(ctx, app)
     return now.hwnd != window.hwnd or bool(await menu_items(ctx, now) - before)
+
+
+async def next_box(ctx: ToolContext, app: str, last: str) -> str:
+    """Two texts one after the other in a form belong in two boxes: "Find what", then "Replace
+    with". The name of the next one, or nothing when this was the only box."""
+    controls = await read_controls(ctx, await live_window(ctx, app))
+    boxes = [c for c in controls if c.kind == "field" and c.name and c.enabled and not c.password]
+    labels = [box.label for box in boxes]
+    after = boxes[labels.index(last) + 1 :] if last in labels else []
+    return after[0].name if after else ""
 
 
 async def name_there(ctx: ToolContext, app: str, name: str) -> str | None:

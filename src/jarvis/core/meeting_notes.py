@@ -333,7 +333,8 @@ async def _ask(model: ChatModel, prompt: str, text: str) -> str:
         {"role": "system", "content": prompt},
         {"role": "user", "content": f"<transcript>\n{safe}\n</transcript>"},
     ]
-    return (await model.complete(messages, None, max_tokens=MAX_REPLY_TOKENS)).text
+    reply = await model.complete(messages, None, max_tokens=MAX_REPLY_TOKENS, temperature=0)
+    return reply.text
 
 
 def render(

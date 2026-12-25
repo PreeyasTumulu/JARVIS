@@ -12,7 +12,6 @@ import argparse
 import asyncio
 import ctypes
 import json
-import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -22,6 +21,7 @@ from jarvis.app import App, build_app
 from jarvis.config import load_settings
 from jarvis.core.channel import ConfirmationRequest
 from jarvis.llm.types import ToolCall
+from jarvis.storage.repositories import utc_now
 from jarvis.tools.base import ToolContext
 from jarvis.tools.ui.operate import look
 
@@ -93,11 +93,11 @@ async def main() -> int:
     for name, task, worked in TASKS:
         channel = SaysYes()
         app = build_app(settings, channel)
-        pad = Notepad()
+        pad = Notepad(as_user=True)
         wrapped = word_wrap(pad)
         if name == TASKS[0][0]:
             print(await look(tool_context(app, channel), "notepad"), flush=True)
-        began = time.perf_counter()
+        began, started = time.perf_counter(), utc_now()
         call = ToolCall("check", "operate_app", json.dumps({"app": "notepad", "task": task}))
         outcome = await app.agent.run_call(call, channel, "check")
         took = time.perf_counter() - began
@@ -115,12 +115,11 @@ async def main() -> int:
         )
         print(rows[-1], flush=True)
         print("   in Notepad:", repr(pad.text), "asked:", channel.asked, flush=True)
-        for step in app.audit.recent(40):
+        steps = [row for row in app.audit.recent(40) if row["ts"] >= started]
+        for step in sorted(steps, key=lambda row: row["id"]):
             print("   step:", step["tool"], step["args_json"], step["decision"], end=" ")
             print("ok" if step["ok"] else step["error"], (step["result_json"] or "")[:200])
         pad.close()
-        kill = ["taskkill", "/F", "/IM", "notepad.exe"]
-        await asyncio.to_thread(subprocess.run, kill, capture_output=True, check=False)
         await app.aclose()
         await asyncio.sleep(1)
     args.out.parent.mkdir(parents=True, exist_ok=True)

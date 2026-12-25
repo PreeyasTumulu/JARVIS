@@ -16,7 +16,18 @@ from jarvis.tools.base import Risk
 from jarvis.tools.ui.keys import KeyCombo
 
 # Executable names (without .exe, compared case-insensitively).
-ALWAYS_ASK = {
+TERMINALS = {
+    "windowsterminal",
+    "wt",
+    "openconsole",
+    "conhost",
+    "cmd",
+    "powershell",
+    "pwsh",
+    "wsl",
+    "mintty",
+}
+ALWAYS_ASK = TERMINALS | {
     "whatsapp",
     "whatsapp.root",
     "telegram",
@@ -28,15 +39,6 @@ ALWAYS_ASK = {
     "outlook",
     "olk",
     "thunderbird",
-    "windowsterminal",
-    "wt",
-    "openconsole",
-    "conhost",
-    "cmd",
-    "powershell",
-    "pwsh",
-    "wsl",
-    "mintty",
 }
 BLOCKED = {
     "regedit": "Registry Editor",

@@ -691,6 +691,15 @@ Yours, asked 2026-11-01, all as recommended.
 - **Your input wins:** a key, a click, or moving the mouse more than 24 pixels stops it, also while the model is thinking (`platform/takeover.py`, no keyboard hook). It stops by itself after 15 steps, 150 seconds, three unusable replies, or three times the same step with nothing changed.
 - **Cost:** with Hermes 3 8B at about 3 s a step it is much slower than Skydive, and apps that name no controls cannot be operated. A small vision model made for screens is the planned next step (PLAN.md). How often Hermes finishes a real task has not been measured yet (R80).
 
+### ADR-112: Everyday controls, modes, and rewriting a selection
+
+- **Decision (Phase 38):** nine tools for what people ask a desktop assistant all day: `arrange_window` (halves, maximize, the other screen, show the desktop), `set_theme`, `keep_awake`, `pc_status`, `open_settings`, `power`, `start_mode` and `end_mode`, and `rewrite_selection`.
+- **Why:** comparing Jarvis with Gizmo feature by feature (PLAN.md section 4) showed these as the gaps in everyday use. They are written for Jarvis's tool system, not taken from Gizmo (ADR-114).
+- **Power** always asks and then waits 20 seconds, so "cancel the shutdown" still works. It never forces apps to close, so unsaved work can still stop a shutdown.
+- **Modes** run the ordinary tools through the executor one by one, so a mode cannot do anything you could not ask for directly, and closing an app that is not in `safe_to_close` still asks. Ending a mode puts back volume, brightness, theme, focus, and staying awake, and leaves apps alone.
+- **A rewritten selection goes on the clipboard**, not into the document: you see where it lands because you press Ctrl+V, and Ctrl+Z works as usual. Ctrl+C is never sent to a terminal, where it would stop the running program. Only the local model sees the text.
+- **Cost:** 92 built-in tools instead of 82, so tool routing matters more. Four new routing groups keep each of these requests to 16 tools or fewer; the benchmark has cases for all of them but has not been run with a real model yet (R80).
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

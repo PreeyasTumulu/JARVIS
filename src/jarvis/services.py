@@ -5,13 +5,14 @@ servers)."""
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from jarvis.adapters.phone import Phone
 from jarvis.config import Settings
 from jarvis.core.meaning import Embedder, MeaningIndex
 from jarvis.core.semantic_routing import SemanticRouter
+from jarvis.platform.pc import KeepAwake
 from jarvis.storage.db import Database
 from jarvis.storage.repositories import HistoryLog, Preferences
 from jarvis.tools.apps.index import AppIndex, AppStore
@@ -28,6 +29,7 @@ from jarvis.tools.messaging.whatsapp import WhatsApp, WhatsAppDesktop, WhatsAppW
 from jarvis.tools.notifications.store import Notifications
 from jarvis.tools.system.clipboard import ClipboardHistory
 from jarvis.tools.system.focus import Focus
+from jarvis.tools.system.modes import Modes
 from jarvis.tools.system.reminders import Reminders
 from jarvis.tools.web.search import DuckDuckGoSearch, SearchBackend
 from jarvis.voice.tts.base import TTSEngine
@@ -67,6 +69,8 @@ class Services:
     local_model: ChatModel | None = None  # the local model, for tools that write text
     phone: Phone | None = None  # your phone through KDE Connect or ntfy (ADR-098)
     claude: ClaudeRuns | None = None  # Claude Code runs started by voice (ADR-105)
+    awake: KeepAwake = field(default_factory=KeepAwake)
+    modes: Modes = field(default_factory=Modes)
     # A tool that works in steps runs each one through the executor: the same gate, the same
     # questions, the same audit log (operate_app and modes, ADR-111). Set by build_app.
     run_call: Callable[[ToolCall, ToolContext], Awaitable[CallOutcome]] | None = None
@@ -74,6 +78,7 @@ class Services:
     pointer: Callable[[int, int], Awaitable[None]] | None = None
 
     async def aclose(self) -> None:
+        self.awake.stop()
         await self.mcp.aclose()
         await self.browser.aclose()
         await self.data.aclose()

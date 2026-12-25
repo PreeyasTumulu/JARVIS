@@ -109,6 +109,9 @@ def make_window(
     return LayeredWindow(name, *size, on_click=on_click, hide_from_capture=hide_from_capture)
 
 
+REOPEN_S = 2.0  # after Windows refused to draw it
+
+
 class Notch:
     def __init__(
         self,
@@ -206,31 +209,47 @@ class Notch:
         return layered.fullscreen_app()
 
     def _run(self) -> None:
-        window: Window | None = None
+        """Show it, and again on a new screen: a monitor plugged in, or another scaling."""
+        worked = False
+        while not self._stop.is_set():
+            try:
+                self._show_on_this_screen()
+                worked = True
+            except Exception as exc:
+                if not worked and not self._ready.is_set():
+                    self.error = exc
+                    log.warning("The notch could not start: %s", exc, exc_info=True)
+                    self._ready.set()
+                    return
+                log.warning("The notch stopped (%s); showing it again", exc, exc_info=True)
+                self._stop.wait(REOPEN_S)
+
+    def _show_on_this_screen(self) -> None:
+        """Until it is stopped, or the screen is another one."""
+        windows: list[Window] = []
+        self._pointer_window = None
         try:
-            width, scale = self._look()
+            look = self._look()
+            width, scale = look
             scale = self._cfg.scale or scale
             scale = min(scale, width / CANVAS_W)  # a small screen: never wider than it
             painter = Painter(scale)
             window = self._factory(
                 "JarvisNotch", painter.size, self._click, self._cfg.hide_from_capture
             )
+            windows.append(window)
             self._pointer = Pointer((width // 2, round(34 * scale)), scale)
             self._channel.available = True
             log.info("The notch is showing")
             self._ready.set()
-            self._loop(window, painter, (width - painter.size[0]) // 2)
-        except Exception as exc:
-            self.error = exc
-            log.warning("The notch stopped: %s", exc, exc_info=True)
+            self._loop(window, painter, (width - painter.size[0]) // 2, look)
         finally:
             self._channel.available = False
-            self._ready.set()
-            for item in (self._pointer_window, window):
+            for item in (self._pointer_window, *windows):
                 if item is not None:
                     item.close()
 
-    def _loop(self, window: Window, painter: Painter, x: int) -> None:
+    def _loop(self, window: Window, painter: Painter, x: int, look: tuple[int, float]) -> None:
         orb = Orb()
         frame_s = 1 / self._cfg.fps
         last = time.perf_counter()
@@ -241,6 +260,9 @@ class Notch:
             window.pump()
             if now - checked > 1.0:
                 checked, busy = now, self._busy_screen()
+                if self._look() != look:
+                    log.info("The screen changed; the notch moves with it")
+                    return
             view = self._model.view(time.time())
             if busy and not view.buttons:  # never over a game or a talk, except to ask you
                 view = View()

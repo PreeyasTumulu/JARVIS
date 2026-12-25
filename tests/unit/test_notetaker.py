@@ -24,6 +24,7 @@ from jarvis.core.meeting_notes import (
     parse,
     parts,
     render,
+    spoken_numbers,
     without_echoes,
     write_notes,
 )
@@ -557,6 +558,54 @@ def test_a_number_counts_however_it_was_said() -> None:
     assert said.check("It costs 1,500 rupees") == "It costs 1,500 rupees"
     assert said.check("Give the laptops to Shrinivas") == "Give the laptops to Shrinivas"
     assert said.check("Buy 7 laptops for Srinivas") == f"Buy 7 laptops for Srinivas {CHECK}"
+
+
+@pytest.mark.parametrize(
+    ("words", "numbers"),
+    [
+        ("pay ten thousand euros", {10_000}),
+        ("the budget is four lakh rupees not five", {400_000, 5}),
+        ("the fifteenth of January", {15}),
+        ("on the twenty fifth at eleven", {25, 11}),
+        ("two hundred and fifty people", {250}),
+        ("twelve hundred", {1_200}),
+        ("one million two hundred thousand and five", {1_200_005}),
+        ("seven eight nine", {7, 8, 9}),
+        ("the twentieth and the thirtieth", {20, 30}),
+        ("nothing to count here", set()),
+    ],
+)
+def test_numbers_said_in_words(words: str, numbers: set[int]) -> None:
+    assert spoken_numbers(words.split()) == numbers
+
+
+def test_what_hermes_wrote_and_was_right_about_is_not_marked() -> None:
+    # Lines from the real model (docs/benchmarks/notes.md) that the first version marked.
+    said = Said(
+        "Can you also tell the support team about the new date? Let's move the release from "
+        "Wednesday to Friday. I will write the release notes. The assignment is on the course "
+        "page. It is due on the fifteenth of January. Everyone agreed to pay ten thousand euros."
+    )
+    for line in (
+        "Them: Inform support team about new release date",
+        "You will write the release notes. Decided to move the release from Wednesday to Friday.",
+        "Complete the assignment due on January 15th",
+        "They joked about everyone agreeing to pay 10,000 euros",
+    ):
+        assert said.check(line) == line
+    assert said.check("Complete the assignment by January 16th") != (
+        "Complete the assignment by January 16th"
+    )
+
+
+def test_one_wrong_sentence_does_not_spoil_the_summary() -> None:
+    said = Said("The launch moves to Friday because the site is ready.")
+    summary = "The launch moves to Friday. Elephants juggled purple umbrellas yesterday."
+    assert said.check(summary) == "The launch moves to Friday."
+
+
+def test_they_are_them() -> None:
+    assert parse("ACTIONS:\n- They: call the vendor").actions == ["Them: call the vendor"]
 
 
 async def test_a_long_meeting_is_read_in_parts(monkeypatch: pytest.MonkeyPatch) -> None:

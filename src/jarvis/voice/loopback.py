@@ -29,19 +29,32 @@ LOOK_EVERY = 25  # frames (2 s): are these still the speakers Windows uses?
 REOPEN_S = 1.0
 
 
-def _open_default() -> Any:
-    """A recorder for whatever the PC plays through its default speakers."""
+_windows_audio = threading.local()
+
+
+def _soundcard() -> Any:
+    """SoundCard, ready to use on this thread.
+
+    The order matters. SoundCard sets Windows' COM up on the thread that imports it, and takes it
+    for an error when that was done already; every later thread has to do it by itself."""
     import soundcard
 
+    if sys.platform == "win32" and not getattr(_windows_audio, "ready", False):
+        ctypes.windll.ole32.CoInitializeEx(None, 0)
+        _windows_audio.ready = True
+    return soundcard
+
+
+def _open_default() -> Any:
+    """A recorder for whatever the PC plays through its default speakers."""
+    soundcard = _soundcard()
     speaker = soundcard.default_speaker()
     source = soundcard.get_microphone(str(speaker.id), include_loopback=True)
     return source.recorder(samplerate=SAMPLE_RATE, channels=1, blocksize=FRAME_SAMPLES)
 
 
 def _default_id() -> str:
-    import soundcard
-
-    return str(soundcard.default_speaker().id)
+    return str(_soundcard().default_speaker().id)
 
 
 class SystemAudio:
@@ -74,8 +87,6 @@ class SystemAudio:
 
     def _run(self, on_frame: Callable[[Audio], None]) -> None:
         try:
-            if sys.platform == "win32":
-                ctypes.windll.ole32.CoInitializeEx(None, 0)  # for this thread
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")  # "data discontinuity": a gap, not a problem
                 while not self._stop.is_set():

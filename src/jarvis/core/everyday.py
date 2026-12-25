@@ -107,8 +107,9 @@ _EXACT: list[tuple[re.Pattern[str], Call]] = [
          ("pc_status", {})),
         (r"(?:what time is it|what's the time|what is the time|tell me the time|the time)",
          ("tell_time", {})),
-        (r"(?:what(?:'s| is) (?:the date(?: today)?|today's date|today)|what day is (?:it|today)"
-         r"(?: today)?|what date is it(?: today)?)", ("tell_time", {"date": True})),
+        (r"(?:what(?:'s| is) (?:the (?:date|day)(?: today)?|today's (?:date|day)|today)|"
+         r"what day is (?:it|today)(?: today)?|what date is it(?: today)?)",
+         ("tell_time", {"date": True})),
         (r"(?:read|check|show)(?: me)? my (?:new )?(?:notifications|messages)|(?:are there |do i "
          r"have )?any (?:new |unread )?(?:notifications|messages)", ("read_notifications", {})),
         (r"(?:check|read) my (?:e ?mail|mail|inbox)|(?:do i have |is there )?any (?:new |unread )?"

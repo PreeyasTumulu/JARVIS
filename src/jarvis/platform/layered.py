@@ -43,6 +43,7 @@ AC_SRC_OVER, AC_SRC_ALPHA = 0, 1
 WDA_NONE, WDA_EXCLUDEFROMCAPTURE = 0x00, 0x11
 IDC_ARROW = 32512
 SM_CXSCREEN = 0
+MONITOR_DEFAULTTOPRIMARY = 1
 DPI_PER_MONITOR_V2 = -4
 # SHQueryUserNotificationState: a full-screen game or a presentation is running.
 QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE = 3, 4
@@ -124,6 +125,8 @@ user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.GetWindowLongW.restype = wintypes.LONG
 user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.LONG]
 user32.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
+user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+user32.MonitorFromPoint.restype = wintypes.HMONITOR
 user32.GetDC.argtypes = [wintypes.HWND]
 user32.GetDC.restype = wintypes.HDC
 user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
@@ -180,10 +183,19 @@ def make_thread_dpi_aware() -> None:
 
 
 def screen_scale() -> float:
-    """1.0 at 100 percent scaling, 1.5 at 150."""
+    """1.0 at 100 percent scaling, 1.5 at 150, for the main screen as it is now.
+
+    GetDpiForSystem would keep the value from when you signed in, whatever screen you plug in."""
     try:
+        across, down = wintypes.UINT(), wintypes.UINT()
+        main = wintypes.HMONITOR(
+            user32.MonitorFromPoint(wintypes.POINT(0, 0), MONITOR_DEFAULTTOPRIMARY)
+        )
+        shcore = ctypes.windll.shcore
+        if shcore.GetDpiForMonitor(main, 0, ctypes.byref(across), ctypes.byref(down)) == 0:
+            return max(0.5, int(across.value) / 96)
         return max(0.5, int(user32.GetDpiForSystem()) / 96)
-    except (AttributeError, TypeError, ValueError):
+    except (AttributeError, OSError, TypeError, ValueError):
         return 1.0
 
 

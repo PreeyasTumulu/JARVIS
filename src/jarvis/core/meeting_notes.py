@@ -23,6 +23,7 @@ from jarvis.llm.types import ChatModel, LLMError
 log = logging.getLogger(__name__)
 
 YOU, THEM = "You", "Them"
+_PEOPLE = {YOU, THEM, "They"}
 PART_CHARS = 12_000  # of transcript per model call: about 3,000 of Hermes's 8,192 tokens
 MAX_REPLY_TOKENS = 700
 SAME_LINE = 85  # two points this alike are one
@@ -184,55 +185,103 @@ def parse(reply: str) -> Notes:
     def many(name: str) -> list[str]:
         return [t for t in texts.get(name, []) if t and not _NOTHING.match(t)]
 
+    actions = [re.sub(r"^they(?=\s*:)", THEM, action, flags=re.I) for action in many("actions")]
     return Notes(
         title=" ".join(texts.get("title", [])).strip(" \"'*."),
         summary=" ".join(texts.get("summary", [])).strip(),
         points=many("points"),
         decisions=many("decisions"),
-        actions=many("actions"),
+        actions=actions,
     )
 
 
 _WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)?|\d[\d,.:]*\d|\d")
-_SMALL = (
-    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-    "eleven", "twelve",
-)  # fmt: skip
-_NUMBER_WORDS = {str(n): word for n, word in enumerate(_SMALL)} | {
-    "15": "fifteen", "20": "twenty", "30": "thirty", "40": "forty", "50": "fifty",
-    "60": "sixty", "70": "seventy", "80": "eighty", "90": "ninety", "100": "hundred",
-}  # fmt: skip
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+_ONES += "fifteen sixteen seventeen eighteen nineteen"
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety"
+_SMALL = {word: n for n, word in enumerate(_ONES.split())}
+_SMALL |= {word: n * 10 for n, word in enumerate(_TENS.split(), 2)}
+_LARGE = {"hundred": 100, "thousand": 1_000, "lakh": 100_000, "million": 1_000_000}
+_LARGE |= {"crore": 10_000_000, "billion": 1_000_000_000}
+_ORDINALS = {"first": 1, "second": 2, "third": 3, "fifth": 5, "eighth": 8, "ninth": 9}
+_ORDINALS |= {f"{word[:-1]}ieth": n * 10 for n, word in enumerate(_TENS.split(), 2)}
+_ORDINALS["twelfth"] = 12
+
+
+def _small_number(word: str) -> int | None:
+    """ "seven", "seventh", or "twenty" as a number."""
+    ordinal = _ORDINALS.get(word, _SMALL.get(word.removesuffix("th")))
+    return _SMALL.get(word, ordinal)
+
+
+def spoken_numbers(words: Sequence[str]) -> set[int]:
+    """The numbers in words said one after another: "ten thousand", "four lakh", "twenty fifth"."""
+    found: set[int] = set()
+    total = current = 0
+    before = ""  # what came before in this number: "ones", "tens", or "scale"
+    for word in [*(word.casefold().removesuffix("s") for word in words), ""]:
+        value = _small_number(word)
+        if before == "scale" and word == "and":
+            continue  # "two hundred and fifty"
+        goes_on = before == "scale" or (before == "tens" and value is not None and 0 < value < 10)
+        if before and word not in _LARGE and not (goes_on and value is not None):
+            found.add(total + current)
+            total = current = 0
+            before = ""
+        if value is not None:
+            current += value
+            before = "tens" if value >= 20 else "ones"
+        elif before and word in _LARGE:
+            current = max(current, 1) * _LARGE[word]
+            if _LARGE[word] >= 1_000:
+                total, current = total + current, 0
+            before = "scale"
+    return found
 
 
 class Said:
     """Everything that was said, to hold the notes against."""
 
     def __init__(self, text: str) -> None:
-        self.words = {word.casefold() for word in _WORD.findall(text)}
+        words = _WORD.findall(text)
+        self.words = {word.casefold() for word in words}
         self.stems = {word[:5] for word in self.words}
+        self.numbers = spoken_numbers(words)
 
     def has(self, word: str) -> bool:
         word = word.casefold()
-        return (
-            word in self.words
-            or _NUMBER_WORDS.get(word, "") in self.words
-            or (not word[0].isdigit() and word[:5] in self.stems)
-        )
+        if word[0].isdigit():
+            plain = word.replace(",", "")
+            return (
+                word in self.words
+                or plain in {said.replace(",", "") for said in self.words}
+                or (plain.isdigit() and int(plain) in self.numbers)
+            )
+        return word in self.words or word[:5] in self.stems
 
     def sounds_like(self, name: str) -> bool:
         """Whisper spells one name several ways, and the model may pick another."""
         return self.has(name) or any(fuzz.ratio(name.casefold(), w) >= 75 for w in self.words)
 
-    def check(self, line: str) -> str | None:
-        """The line as it can stand: unchanged, marked, or None when nobody said that."""
-        words = _WORD.findall(line)
-        longer = [word for word in words if len(word) >= 4 and not word[0].isdigit()]
+    def check(self, text: str) -> str | None:
+        """What can stand of it: each sentence unchanged or marked, and None when nobody said any
+        of that."""
+        kept = [checked for part in _SENTENCE.split(text) if (checked := self._check(part))]
+        return " ".join(kept) or None
+
+    def _check(self, line: str) -> str | None:
+        words = list(_WORD.finditer(line))
+        longer = [m.group() for m in words if len(m.group()) >= 4 and not m.group()[0].isdigit()]
         if longer and sum(map(self.sounds_like, longer)) / len(longer) < MIN_SHARED:
             return None
-        for index, word in enumerate(words):
+        for match in words:
+            word = match.group()
             number = word[0].isdigit() and not self.has(word)
-            name = index > 0 and word[0].isupper() and len(word) >= 3
-            if number or (name and word not in (YOU, THEM) and not self.sounds_like(word)):
+            # The first word of a line, and of what follows "You:", has a capital anyway.
+            begins = re.search(r"(?:^|[:.!?])\W*$", line[: match.start()]) is not None
+            name = not begins and word[0].isupper() and len(word) >= 3
+            if number or (name and word not in _PEOPLE and not self.sounds_like(word)):
                 return f"{line} {CHECK}"
         return line
 

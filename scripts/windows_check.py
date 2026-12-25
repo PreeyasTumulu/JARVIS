@@ -112,6 +112,23 @@ def say(text: str, after: float = 0.0) -> None:
     sd.play(audio, RATE, blocking=True)
 
 
+def wait_for_silence(quiet_s: float = 1.2, timeout: float = 40) -> None:
+    """Until Jarvis has finished talking. It does not listen for its name while it speaks."""
+    levels: list[float] = []
+    with sd.InputStream(
+        samplerate=RATE,
+        channels=1,
+        dtype="int16",
+        blocksize=1600,
+        callback=lambda d, *_: levels.append(float(np.sqrt(np.mean(d.astype(float) ** 2)))),
+    ):
+        need = round(quiet_s * 10)
+        time.sleep(1.5)  # a reply takes a moment to begin
+        wait_until(
+            lambda: len(levels) > need and max(levels[-need:]) < 20, timeout, "Jarvis to be quiet"
+        )
+
+
 # Things to look at
 
 
@@ -422,15 +439,31 @@ class Checks:
             time.sleep(0.4)
             say("How much battery do I have?")
 
-        time.sleep(4)  # the reply to the one before
+        wait_for_silence()  # the reply to the one before
         return self._command("pc_status", act)
 
     def wake_word(self) -> str:
-        time.sleep(5)
-        return self._command("tell_time", lambda: say("Hey Jarvis, what's the date today?"), 30)
+        wait_for_silence()
+        since = self.jarvis.here()
+        try:
+            return self._command("tell_time", lambda: say("Hey Jarvis, what's the date today?"), 15)
+        except Failed as exc:
+            noticed = "Wake word detected" in self.jarvis.text()[since:]
+            raise Failed(f"{exc}; noticed its name: {noticed}; {self._wake_score()}") from None
+
+    @staticmethod
+    def _wake_score() -> str:
+        """What the model alone makes of this voice, without the microphone in between."""
+        from jarvis.voice.wake import WakeWordDetector
+
+        detector = WakeWordDetector("hey_jarvis", default_data_dir() / "models", verifier=False)
+        clip = _clips["Hey Jarvis, what's the date today?"]
+        audio = np.concatenate([silence(2.0), clip, silence(1.0)])
+        best = max(detector.score(audio[i : i + 1280]) for i in range(0, len(audio) - 1279, 1280))
+        return f"the model alone scores this voice {best:.2f}"
 
     def stop_key(self) -> str:
-        time.sleep(4)
+        wait_for_silence()
         since = self.jarvis.here()
         tap("J")
         time.sleep(0.5)
@@ -443,12 +476,16 @@ class Checks:
     # Notes
 
     def notes(self) -> str:
+        wait_for_silence()
         folder = self.jarvis.notes / "Meetings"
         before = set(folder.glob("*.md")) if folder.exists() else set()
         since = self.jarvis.here()
         tap("N")
         began = self.jarvis.wait_for(r"Taking notes \(the PC's sound: (yes|no)\)", 20, since)
-        time.sleep(0.5)
+        why = re.findall(r"The PC's sound cannot be recorded: .*", self.jarvis.text()[since:])
+        if began[1] != "yes":
+            tap("N")
+            raise Failed(f"the PC's sound was not recorded: {why}")
         for part in (*LONG, SENTENCE):
             say(part, after=1.2)
         time.sleep(1)
@@ -469,7 +506,6 @@ class Checks:
         path = path if path.exists() else max(folder.glob("*.md"), key=lambda p: p.stat().st_mtime)
         text = path.read_text("utf-8")
         (self.out / "notes.md").write_text(text, "utf-8")
-        check(began[1] == "yes", "the PC's sound was not recorded")
         for part in (*LONG, SENTENCE):
             piece = part.split(".")[0]
             count = sum(

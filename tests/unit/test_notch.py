@@ -6,7 +6,9 @@ import asyncio
 import math
 import re
 import sys
+import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -581,3 +583,58 @@ def test_pixels_are_premultiplied_blue_first() -> None:
     from jarvis.platform.layered import pixels
 
     assert pixels(Image.new("RGBA", (1, 1), (200, 100, 50, 128))) == bytes([25, 50, 100, 128])
+
+
+def test_the_notch_moves_to_a_new_screen_and_survives_a_hiccup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("jarvis.notch.presence.REOPEN_S", 0.01)
+    screen = [(1920, 1.0)]
+    windows: list[FakeWindow] = []
+    broken = threading.Event()
+
+    class Window(FakeWindow):
+        def show(self, image: Image.Image, x: int, y: int) -> None:
+            if broken.is_set():
+                broken.clear()
+                raise OSError("the desktop was switched")
+            super().show(image, x, y)
+
+    def factory(name: str, size: tuple[int, int], click: object, hide: bool) -> FakeWindow:
+        windows.append(Window(size, click, hide))
+        return windows[-1]
+
+    model = NotchModel(time.monotonic)
+    channel = NotchChannel(model)
+    notch = Notch(
+        NotchSettings(fps=60),
+        model,
+        channel,
+        window_factory=factory,
+        screen=lambda: screen[0],
+        fullscreen=lambda: False,
+    )
+    assert notch.start()
+    notch.on_event(VoiceStateChanged("listening"))
+
+    def soon(condition: Callable[[], bool]) -> None:
+        end = time.monotonic() + 5
+        while not condition():
+            assert time.monotonic() < end
+            time.sleep(0.01)
+
+    try:
+        soon(lambda: windows[0].shown > 0)
+        screen[0] = (2560, 1.5)  # an external monitor became the main one
+        soon(lambda: len(windows) == 2 and windows[1].shown > 0)
+        assert windows[0].closed
+        assert windows[1].size[0] > windows[0].size[0]
+        assert windows[1].x == (2560 - windows[1].size[0]) // 2
+        broken.set()
+        soon(lambda: len(windows) == 3 and windows[2].shown > 0)
+        assert windows[1].closed
+        assert channel.available
+    finally:
+        notch.close()
+    assert windows[2].closed
+    assert not channel.available

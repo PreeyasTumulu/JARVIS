@@ -6,6 +6,23 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
+Phases 33 to 36, on their own branches, not yet tried on a real desktop or phone (docs/PLAN.md section 8).
+
+### Added
+- **The notch:** a small panel at the top of the screen with what Jarvis hears and does, the reply, Yes and No for a confirmation, and a countdown for timers. The orb shows the state by its shape: a sphere, three orbits while thinking, a ring while waiting for you. `jarvis notch demo` plays every state, `[notch]` configures it (ADR-104).
+- **`operate_app`:** "in Paint, make the canvas 800 by 600". The local model looks at the window, takes one step, and looks again. One yes covers ordinary steps in that app; risky ones still ask. Touch the mouse or a key and it stops (ADR-105).
+- **Everyday controls:** arrange windows, dark mode, keep the PC awake, battery and load, Settings pages, sleep, restart, and shut down (ADR-106).
+- **Modes:** "start study mode" sets apps, volume, brightness, theme, and a focus session together, and "I'm done studying" puts them back (ADR-106).
+- **`rewrite_selection`:** "make this more formal" rewrites the selected text onto the clipboard (ADR-106).
+- **Jarvis for Android** (`android/`, 0.1.0 preview): a floating orb that does tasks in your apps by voice, with its own safety rules and a CI build of the APK (ADR-107).
+- `docs/PLAN.md`: the plan from here to 2.0, with Gizmo and Skydive compared feature by feature. `docs/ORB.md`: the orb's recipe.
+
+### Security
+- Pressing Enter in a browser while working through a task asks first.
+- Ctrl+C is never sent to a terminal when copying a selection.
+
+## [1.22.0] - merged 2026-11-07, not tagged: Phases 19 to 32
+
 ### Added
 - The chat window is live: `jarvis serve` serves it, and `jarvis ui`, the tray's "Open Jarvis", or saying "open Jarvis" opens it in Brave's app mode. It shows typed and spoken turns, confirmations, questions, Stop, push-to-talk, and the last 20 turns. Only that page may use the socket (ADR-103).
 - Open-source readiness: a demo GIF from the chat interface at the top of the README, a quickstart that starts with the offline demo pages, and a CI check that the repository holds no personal data (`scripts/check_personal.py`, ADR-102).

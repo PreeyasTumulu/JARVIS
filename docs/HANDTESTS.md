@@ -4,6 +4,19 @@ Each phase is tested by hand on the laptop, not only with unit tests. Every row 
 
 The harness that drives `jarvis chat` through pipes is `scripts/drive_chat.py`, described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Phases 33 to 36: not run by hand yet
+
+Built on 2026-12-25 on a Linux machine without Windows, Ollama, or a phone. What was really checked there:
+
+| # | Check | Result |
+|---|---|---|
+| 33.0 | every state of the notch painted at 100, 125, 150, and 200 percent and looked at ([notch.png](notch.png)) | pass, after fixes: the orbits first read as one flat ring, and the ring as a solid line |
+| 34.0 | whole tasks with a scripted model and a fake desktop, 36 tests | pass |
+| 35.0 | every new tool with fakes; starting a mode crashed on its first step | **fail**, fixed: an argument name clash |
+| 36.0 | the app's core run on a PC (34 tests), the rest compiled against Android's framework, and the manifest linked against Android 13 | pass |
+
+**Needs your hands:** everything in the first five rows of the list in [RELEASING.md](RELEASING.md).
+
 ## Phase 19: Privacy
 
 Run on 2026-11-05.

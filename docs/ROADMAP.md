@@ -39,6 +39,12 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 30 | UI demos, then the chosen chat | On `main` (merged 2026-11-07), not tagged; checked in the browser; the real microphone needs you | v1.20.0 |
 | 31 | Open-source readiness | On `main` (merged 2026-11-07), not tagged; the release is prepared for you to tag | v1.21.0 |
 | 32 | The chat window, live | On `main` (merged 2026-11-07), not tagged; hand tested with a real serve on scratch data; voice in the window needs you | v1.22.0 |
+| 33 | The notch and the orb | On `phase/33-notch`, tested with fakes and pictures; needs a real Windows desktop | v1.23.0 |
+| 34 | Working through a task in one app | On `phase/34-live-control`, tested with fakes; needs Hermes and a real app | v1.24.0 |
+| 35 | Everyday controls, modes, rewriting a selection | On `phase/35-everyday-controls`, tested with fakes | v1.25.0 |
+| 36 | Jarvis for Android | On `phase/36-android`, core tested, app compiles; needs a phone | v1.26.0 |
+
+What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
 ## How each phase runs
 
@@ -1146,6 +1152,72 @@ It was checked in all seven states, light and dark, at 1000 by 680 and 390 by 84
 - **Refusals:** a cross-site fetch got 403, and a foreign Host got 400.
 
 **Exit criteria:** no website can open the socket or read the page, and everything the terminal can do with a turn, the window can too.
+
+## Phase 33: The notch and the orb
+
+**Goal:** see at a glance that Jarvis heard you, what it is doing, and what it wants to ask (ADR-104).
+
+**Scope**
+
+- `notch/orb.py`: the 96-dot orb and its three arrangements ([ORB.md](ORB.md)). `notch/model.py`: events in, one view out. `notch/draw.py`: the painter. `platform/layered.py`: the transparent window. `notch/presence.py`: the thread that joins them, and Yes and No as a channel.
+- A countdown for running timers, nothing private while the PC is locked, only questions over a full-screen app.
+- `jarvis notch demo` and `jarvis notch preview`; `[notch]` in the config.
+
+**Test it**
+
+1. `uv run jarvis notch demo`: every state at the top of your screen. Click through it: the window below should get your clicks.
+2. `uv run jarvis serve --wake`, then "Hey Jarvis, set a timer for two minutes".
+3. "Hey Jarvis, open Paint", and answer with the mouse on the notch.
+
+**Exit criteria:** you can tell the five states apart without reading, and a question can be answered from the notch.
+
+## Phase 34: Working through a task in one app
+
+**Goal:** say a task once and watch it done, with your hand always able to stop it (ADR-105).
+
+**Scope:** `operate_app`, `UiGrant`, `platform/takeover.py`, the travelling orb (`notch/pointer.py`), `[operate]` in the config.
+
+**Test it**
+
+1. Open Paint. "In Paint, make the canvas 800 by 600." Say yes once.
+2. The same again, and move the mouse in the middle: "You took over, so I stopped".
+3. Open Notepad with some text. "In Notepad, close it without saving": the closing step must ask again.
+4. "In WhatsApp, tell Ravi hello": it must refuse and leave that to `send_whatsapp`.
+
+**Exit criteria:** three tasks of your own finish, and no risky step ran without its own yes (`jarvis audit`).
+
+## Phase 35: Everyday controls, modes, rewriting a selection
+
+**Goal:** the things people ask a desktop assistant all day (ADR-106).
+
+**Scope:** `arrange_window`, `set_theme`, `keep_awake`, `pc_status`, `open_settings`, `power`, `start_mode`, `end_mode`, `rewrite_selection`; `[modes]` in the config; four routing groups; 14 benchmark cases with Phase 34.
+
+**Test it**
+
+1. "Put Notepad on the left half", "maximize it", "show me the desktop".
+2. "How much battery do I have", "switch to dark mode", "open bluetooth settings".
+3. "Start study mode", then "I'm done studying": volume goes back.
+4. Select a sentence in Word. "Make this more formal", then Ctrl+V.
+5. "Restart the computer", say yes, then "cancel the shutdown" within 20 seconds.
+6. `uv run python scripts/benchmark_tools.py`
+
+**Exit criteria:** the benchmark stays at 90 percent or better.
+
+## Phase 36: Jarvis for Android
+
+**Goal:** the same assistant on the phone: say it, watch it, stop it (ADR-107, [android/README.md](../android/README.md)).
+
+**Scope:** `android/`: the session loop, safety rules, quick commands, and model client in plain Kotlin with 34 unit tests; the accessibility service, the overlay, voice, and the setup screen; a CI workflow that tests and builds the APK.
+
+**Test it**
+
+1. Install the APK from the Android workflow run and follow the three setup steps.
+2. "Torch on", "set a timer for one minute", "open YouTube".
+3. "Open YouTube and play lofi beats". Touch the screen halfway: it should stop.
+4. "Tell <a friend> on WhatsApp that this is a test". Check the words on the card, then say No.
+5. Open your banking app and ask for anything: it must refuse.
+
+**Exit criteria:** steps 2 to 5 behave as written on your phone.
 
 ## Beyond 1.0
 

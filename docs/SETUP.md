@@ -469,6 +469,28 @@ Free, no account needed (ADR-098):
 3. **Away from home (optional):** install the ntfy app, subscribe to a long random topic, and set it in `config/local.toml` as `[phone] ntfy_topic = "..."`. Alerts and Claude Code's questions (with answer buttons) then reach the phone anywhere. In ntfy's topic settings, "Keep alerting for highest priority" makes urgent pushes ring until you look.
 4. With several phones paired, set `[phone] device = "Pixel 8"` (the name KDE Connect shows). `[bridge] phone = ""` turns the phone off for Claude Code's questions.
 
+## 5t. The notch, working in an app, and modes (Phases 33 to 35)
+
+Nothing to install. After `git pull`, run `uv sync --extra voice --extra piper` and start Jarvis as usual.
+
+- **The notch** shows by itself while `jarvis serve` runs. See it first with `uv run jarvis notch demo`. Too small or too big: `[notch] scale = 1.25`. Off: `[notch] enabled = false`.
+- **Working in an app:** open the app, then say the whole task: "in Paint, make the canvas 800 by 600". Say yes once. Any key, click, or real mouse movement stops it. `[operate]` sets the limits. `jarvis audit` shows every step.
+- **Modes** live in the config. Add your own in `config/local.toml`:
+
+  ```toml
+  [modes.gaming]
+  names = ["valorant", "valo"]
+  open = ["Discord"]
+  close = ["Visual Studio Code"]      # asks unless it is in safety.safe_to_close
+  volume = 60
+  theme = "dark"
+  ```
+
+  Say "start gaming mode" and "exit this mode".
+- **Selected text:** select it, say "make this more formal", then press Ctrl+V.
+
+For the phone app, see [android/README.md](../android/README.md).
+
 ## 6. Windows settings
 
 | Setting | Path in Settings | Needed from |

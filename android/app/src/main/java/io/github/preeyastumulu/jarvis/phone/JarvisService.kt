@@ -1,0 +1,324 @@
+package io.github.preeyastumulu.jarvis.phone
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.Intent
+import android.graphics.Path
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import io.github.preeyastumulu.jarvis.core.Answer
+import io.github.preeyastumulu.jarvis.core.ChatBrain
+import io.github.preeyastumulu.jarvis.core.Hands
+import io.github.preeyastumulu.jarvis.core.OrbState
+import io.github.preeyastumulu.jarvis.core.Outcome
+import io.github.preeyastumulu.jarvis.core.Policy
+import io.github.preeyastumulu.jarvis.core.Quick
+import io.github.preeyastumulu.jarvis.core.Screen
+import io.github.preeyastumulu.jarvis.core.Session
+import io.github.preeyastumulu.jarvis.core.Step
+import io.github.preeyastumulu.jarvis.core.Talk
+import io.github.preeyastumulu.jarvis.core.Verdict
+import io.github.preeyastumulu.jarvis.ui.MainActivity
+import io.github.preeyastumulu.jarvis.ui.Overlay
+
+/**
+ * Jarvis on the phone. Android lets an accessibility service see and press what is on the screen,
+ * which is what an assistant that works in other apps needs, and why turning it on is your choice
+ * alone. It reads the screen only while a task you started is running.
+ */
+class JarvisService : AccessibilityService(), Overlay.Events {
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var overlay: Overlay
+    private lateinit var ears: Ears
+    private lateinit var mouth: Mouth
+    private lateinit var store: Store
+    private lateinit var apps: Apps
+    private lateinit var actions: Actions
+    private lateinit var eyes: Eyes
+
+    private var session: Session? = null
+    private var worker: Thread? = null
+    private var listening = false
+
+    /** The question on the card or the answer being listened for, so that Stop can end it. */
+    @Volatile
+    private var waiting: Answer<*>? = null
+
+    override fun onServiceConnected() {
+        overlay = Overlay(this, this)
+        ears = Ears(this)
+        mouth = Mouth(this) {
+            main.post { if (session == null && !listening) overlay.show(OrbState.IDLE, "", null) }
+        }
+        store = Store(this)
+        apps = Apps(this)
+        actions = Actions(this, apps)
+        eyes = Eyes(this)
+        overlay.attach()
+        running = this
+    }
+
+    /** Nothing: Jarvis looks when a task needs it and does not follow what you do. */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+
+    /** Android asks for quiet, not for an end to the task. */
+    override fun onInterrupt() {
+        if (running === this) mouth.hush()
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (running === this) { // set last, so everything below exists
+            running = null
+            session?.stop("Jarvis was turned off.")
+            session = null
+            waiting?.cancel()
+            worker?.interrupt()
+            ears.stop()
+            mouth.close()
+            overlay.detach()
+        }
+        return super.onUnbind(intent)
+    }
+
+    /** Volume down is a stop button you can find without looking. */
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN || session == null) return false
+        if (event.action == KeyEvent.ACTION_DOWN) halt("You pressed volume down.")
+        return true
+    }
+
+    // What you do with the orb and the card
+
+    override fun orbTapped() {
+        when {
+            session != null -> halt("You pressed stop.")
+            listening -> quiet()
+            else -> listen()
+        }
+    }
+
+    override fun orbHeld() = startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    override fun stopTapped() = halt("You pressed stop.")
+
+    override fun touchedOutside() {
+        if (session != null) halt("You touched the screen.")
+    }
+
+    // Commands
+
+    fun listen() {
+        if (session != null) return
+        mouth.hush()
+        hear("Listening") { said -> command(said) }
+    }
+
+    private fun quiet() {
+        listening = false
+        ears.stop()
+        overlay.level(0f)
+        overlay.show(OrbState.IDLE, "", null)
+    }
+
+    private fun hear(title: String, failed: (String) -> Unit = { reply(OrbState.ERROR, it) }, done: (String) -> Unit) {
+        listening = true
+        overlay.show(OrbState.LISTENING, title, "Speak now")
+        ears.listen(object : Ears.Heard {
+            override fun level(value: Float) = overlay.level(value)
+            override fun partial(text: String) = overlay.show(OrbState.LISTENING, title, text)
+            override fun done(text: String) = end { done(text) }
+            override fun failed(why: String) = end { failed(why) }
+
+            private fun end(then: () -> Unit) {
+                listening = false
+                overlay.level(0f)
+                then()
+            }
+        })
+    }
+
+    /** A command from your voice or from the app's text box. Main thread. */
+    fun command(text: String) {
+        if (session != null) return
+        val quick = Quick.parse(text)
+        if (quick != null) {
+            val say = actions.run(quick)
+            if (say.isEmpty()) overlay.show(OrbState.IDLE, "", null) else reply(OrbState.SPEAKING, say)
+            return
+        }
+        val endpoint = store.endpoint
+        endpoint.problem()?.let { return reply(OrbState.ERROR, "Set up the model in the Jarvis app first. $it") }
+        val phone = Phone()
+        val card = Card()
+        val made = Session(text, ChatBrain(endpoint, store.apiKey), phone, card, packageName)
+        phone.mine = made
+        card.mine = made
+        session = made
+        worker = Thread({
+            val out = made.run()
+            main.post { finished(made, out) }
+        }, "jarvis-session").apply { start() }
+    }
+
+    private fun finished(ended: Session, out: Outcome) {
+        if (session !== ended) return
+        session = null
+        worker = null
+        val good = out.kind in setOf(Outcome.Kind.DONE, Outcome.Kind.STOPPED, Outcome.Kind.REFUSED)
+        reply(if (good) OrbState.SPEAKING else OrbState.ERROR, out.say)
+    }
+
+    private fun halt(why: String) {
+        val ending = session ?: return
+        ending.stop(why)
+        waiting?.cancel()
+        worker?.interrupt()
+        // Said at once. The thread may still be waiting for the model's answer; when that comes,
+        // the session sees that it was stopped and ends without another step.
+        session = null
+        worker = null
+        ears.stop()
+        listening = false
+        reply(OrbState.SPEAKING, "$why I stopped.")
+    }
+
+    private fun reply(state: OrbState, text: String) {
+        val aloud = store.speak && mouth.say(text)
+        val read = (text.length * 60L).coerceIn(3_000, 12_000)
+        overlay.show(state, "Jarvis", text, hideAfter = if (aloud) 30_000 else read)
+    }
+
+    // The session's hands: these run on its own thread
+
+    private inner class Phone : Hands {
+        lateinit var mine: Session
+
+        override fun look(): Screen? = rootInActiveWindow?.let(eyes::read)
+
+        override fun pause(millis: Long) = try {
+            Thread.sleep(millis)
+        } catch (_: InterruptedException) {
+            // Stopped: the session notices before its next step.
+        }
+
+        override fun act(step: Step, screen: Screen): String? = when (step) {
+            is Step.Open -> open(step.app)
+            is Step.Tap -> press(step.id, AccessibilityNodeInfo.ACTION_CLICK, TAP_MILLIS)
+            is Step.Hold -> press(step.id, AccessibilityNodeInfo.ACTION_LONG_CLICK, HOLD_MILLIS)
+            is Step.Type -> type(step)
+            is Step.Scroll -> scroll(step)
+            Step.Back -> if (performGlobalAction(GLOBAL_ACTION_BACK)) null else "Android refused"
+            Step.Home -> if (performGlobalAction(GLOBAL_ACTION_HOME)) null else "Android refused"
+            else -> null
+        }
+
+        private fun open(name: String): String? {
+            val app = apps.find(name) ?: return "no app called $name is installed"
+            val rating = Policy.app(app.packageName, app.name)
+            if (rating.verdict == Verdict.BLOCK) return rating.reason
+            return if (apps.open(app)) null else "it would not open"
+        }
+
+        private fun fresh(id: Int): AccessibilityNodeInfo? = eyes.node(id)?.takeIf { it.refresh() && it.isVisibleToUser }
+
+        private fun press(id: Int, action: Int, millis: Long): String? {
+            val node = fresh(id) ?: return "it is no longer there"
+            if (!node.isEnabled) return "it is greyed out"
+            val middle = Eyes.center(node)
+            if (middle != null) {
+                main.post { overlay.point(middle.first, middle.second) }
+                pause(Overlay.POINT_MILLIS)
+                if (mine.isStopped) return "stopped"
+            }
+            if (node.performAction(action)) return null
+            // Some apps draw their own buttons and take only a real touch.
+            return if (middle != null && touch(middle.first, middle.second, millis)) null else "it did not react"
+        }
+
+        private fun type(step: Step.Type): String? {
+            val node = fresh(step.id) ?: return "the field is no longer there"
+            if (node.isPassword) return "it is a password field"
+            node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            val text = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, step.text)
+            }
+            if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, text)) return "the field did not take the text"
+            if (!step.enter) return null
+            if (Build.VERSION.SDK_INT < 30) return "typed, but this Android version can't press Enter"
+            return if (node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) null else "typed, but Enter did nothing"
+        }
+
+        private fun scroll(step: Step.Scroll): String? {
+            val action = if (step.down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            val named = step.id?.let(::fresh)
+            if (named != null && named.performAction(action)) return null
+            val size = resources.displayMetrics
+            val x = size.widthPixels / 2f
+            val high = size.heightPixels * 0.3f
+            val low = size.heightPixels * 0.7f
+            val path = Path().apply { moveTo(x, if (step.down) low else high); lineTo(x, if (step.down) high else low) }
+            return if (gesture(path, 350)) null else "it did not scroll"
+        }
+
+        private fun touch(x: Int, y: Int, millis: Long) = gesture(Path().apply { moveTo(x.toFloat(), y.toFloat()) }, millis)
+
+        private fun gesture(path: Path, millis: Long): Boolean {
+            overlay.ownGestureUntil = SystemClock.uptimeMillis() + millis + 500 // not your finger
+            val done = Answer<Boolean>()
+            val stroke = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, millis)).build()
+            val sent = dispatchGesture(stroke, object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) { done.give(true) }
+                override fun onCancelled(gestureDescription: GestureDescription?) { done.give(false) }
+            }, main)
+            return sent && done.await(millis + 2_000) == true
+        }
+    }
+
+    // How the session talks to you: also from its own thread
+
+    private inner class Card : Talk {
+        lateinit var mine: Session
+
+        /** Only the task that is running may draw: a stopped one can still be on its way out. */
+        private fun draw(what: () -> Unit) {
+            main.post { if (session === mine) what() }
+        }
+
+        override fun show(state: OrbState, text: String) {
+            draw {
+                overlay.show(state, if (state == OrbState.WORKING) "Working" else "Thinking", text, stop = true)
+            }
+        }
+
+        override fun confirm(question: String, why: String): Boolean {
+            val answer = Answer<Boolean>()
+            waiting = answer
+            draw { overlay.question(question, why) { answer.give(it) } }
+            return answer.await(ANSWER_MILLIS) == true // silence is a no
+        }
+
+        override fun ask(question: String): String? {
+            val answer = Answer<String>()
+            waiting = answer
+            draw { hear(question, failed = { answer.cancel() }) { answer.give(it) } }
+            return answer.await(ANSWER_MILLIS)
+        }
+    }
+
+    companion object {
+        private const val TAP_MILLIS = 60L
+        private const val HOLD_MILLIS = 650L
+        private const val ANSWER_MILLIS = 45_000L
+
+        /** The running service, or null while it is turned off. */
+        @Volatile
+        var running: JarvisService? = null
+            private set
+    }
+}

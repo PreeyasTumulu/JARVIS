@@ -700,11 +700,28 @@ Yours, asked 2026-11-01, all as recommended.
 - **A rewritten selection goes on the clipboard**, not into the document: you see where it lands because you press Ctrl+V, and Ctrl+Z works as usual. Ctrl+C is never sent to a terminal, where it would stop the running program. Only the local model sees the text.
 - **Cost:** 92 built-in tools instead of 82, so tool routing matters more. Four new routing groups keep each of these requests to 16 tools or fewer; the benchmark has cases for all of them but has not been run with a real model yet (R77).
 
+### ADR-107: The phone app is its own app with its own gate
+
+- **Decision (Phase 36):** `android/` holds a Kotlin app that works in your other apps through Android's accessibility service. The loop is the one from ADR-105: look, one step, look again. It has a floating orb, voice in and out, quick commands that need no model, and a safety gate of its own (`core/Policy.kt`). It uses no libraries beyond Kotlin's own.
+- **Why not control the phone from the PC with ADB:** that needs a cable or a paired PC nearby and developer options left on. An app works anywhere.
+- **Where it thinks:** any OpenAI-compatible server. An address on your own network is used without asking. Any other host is refused until you turn on a switch for that one host, and plain http is refused outside your own network. The check runs on every call (`core/Endpoint.kt`).
+- **What it asks about:** the command you gave covers ordinary taps. Sending, calling, buying, deleting, agreeing, and buttons with no name ask each time, and a Send shows the exact words. If the control you approved has changed by the time you answer, the yes is not used. Money, password, and permission apps are blocked before their screen is read into a prompt.
+- **How it is distributed:** as an APK from CI. Google Play forbids using the Accessibility API to plan and carry out actions autonomously, so the Play Store is not an option.
+- **Cost:** a second code base in a second language. The orb's numbers are checked against the PC's by a test; the safety rules are separate on purpose, because the risks on a phone are different.
+
+### ADR-108: Gizmo's features, not its code
+
+- **Decision:** Jarvis stays MIT. Features seen in Gizmo are written fresh; no Gizmo source, artwork, or text is copied.
+- **Why:** Gizmo is GPL-3.0, and so are Nectar and Bloom, which it builds on. Copying any of it into Jarvis would put all of Jarvis under the GPL. Shapes such as points spread evenly on a sphere are common mathematics, and Jarvis's own constellation demo (ADR-100) used them before.
+- **What it would take to change this:** relicense Jarvis as GPL-3.0 (yours to decide, as its only author), or get MIT permission for a specific file from everyone who wrote it.
+- **Running both** is fine: Gizmo accepts status from other programs through its local API.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.
 
-1. **Phone escalation:** decided in ADR-098: KDE Connect by default, ntfy buttons once you set a topic. Twilio stays available but off.
+1. **Licence:** stay MIT or move to GPL-3.0 to use Gizmo's code (ADR-108, PLAN.md section 9). Built as MIT.
+2. **Phone escalation:** decided in ADR-098: KDE Connect by default, ntfy buttons once you set a topic. Twilio stays available but off.
 
 The Claude Code hooks (once open decision 1) were installed on 2026-10-20 after `jarvis claude-hook test` passed.
 The Ollama speed settings (once open decision 2) were found already set on this laptop on 2026-10-20 (`OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`, confirmed in Ollama's log); every Phase 13 measurement includes them.

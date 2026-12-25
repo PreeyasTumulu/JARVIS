@@ -370,6 +370,11 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `focus_start(minutes?, label?)`, `focus_end()`, `focus_status()` | 20 | safe; holds Jarvis's reminders, not Windows' notifications | private |
 | `set_timer`, `set_reminder`, `list_reminders`, `cancel_reminder(which)` | 4 | safe; cancelling more than one confirms | private |
 | `type_text(app, text, field?)`, `click(app, target)`, `press_keys(app, keys)` | 6 | confirm, or safe inside trusted apps except destructive targets and closing keys; always confirm in messaging apps and terminals; blocked in Registry Editor, consoles, sign-in prompts, password managers, and password fields | public |
+| `operate_app(app, task)` | 34 | confirm (floor); then ordinary steps in that app run by themselves (section 6.6); blocked in messaging apps, terminals, and the apps above | private, untrusted |
+| `arrange_window(app, place)`, `set_theme(mode)`, `keep_awake(minutes?, stop?)`, `pc_status()`, `open_settings(page?)` | 35 | safe | public |
+| `power(action)` | 35 | confirm for sleep, restart, and shut down (which wait 20 s); cancelling is safe | public |
+| `start_mode(name)`, `end_mode()` | 35 | safe; each step inside is rated on its own | private |
+| `rewrite_selection(instruction)` | 35 | safe; the result goes to the clipboard, never into the document | private, untrusted |
 | `read_screen()` | 15 | safe; every screen read with Windows OCR | private, untrusted |
 | `read_window_text(app)` | 6 | safe (blocked for the apps above) | private, untrusted |
 | `browser_open(url, search?)`, `browser_read()`, `browser_click(target)`, `browser_type(text, target?, submit?)` | 6 | safe; submits, purchases, and deletes confirm (search boxes do not); passwords, card numbers, one-time codes, local addresses, and WhatsApp sites blocked; open and type are `egress` | private, untrusted |
@@ -430,6 +435,17 @@ Every outcome, including blocked and denied attempts, is written to the audit lo
 ### 6.5 Audit log
 
 Each tool call records: timestamp, session and turn ids, tool, full arguments, risk, decision (`auto`, `confirmed`, `denied`, `blocked`, `timeout`, `cancelled`), the confirming channel, success, a truncated result, error, and duration. The audit log is local only. `audit.redact_private = true` stores a hash and length instead of private argument text if you ever want that.
+
+### 6.6 A yes for one app and one task (Phase 34)
+
+`operate_app` turns your yes into a `UiGrant` (`tools/base.py`): the app's name, its program, and a time limit. It lives on the `ToolContext` of that call's steps and nowhere else. In `guard.app_ui_risk` it answers one question only, "is generic UI allowed in this app without asking", and it is asked after the checks for blocked and always-ask apps. The rules about targets, closing keys, password fields, and Enter in a browser apply on top, and the highest risk wins.
+
+```text
+look (UI Automation, secrets hidden) -> local model: one JSON step -> ToolExecutor.run -> look again
+        ^ your key, click, or mouse movement stops it here, also while the model thinks
+```
+
+Steps go through `Services.run_call`, which is `ToolExecutor.run`: the same check, gate, question, clearance, and audit row as any call. Modes use the same way in.
 
 ## 7. Model layer and router
 
@@ -581,6 +597,20 @@ sequenceDiagram
 ```
 
 `server/mcp_server.py` decides what is offered and runs calls; `server/mcp_stdio.py` is the command clients start. Only public tools listed in `[mcp_server] tools` are offered (ADR-085): an MCP client usually sends results to a cloud model. Calls run one at a time with voice and chat turns, and never enter the conversation. `/mcp/` sits behind the same checks as the rest of the local API (127.0.0.1, Host header, no Origin, the token).
+
+### 9.6 The notch (Phase 33)
+
+```text
+event bus -> NotchModel (lock) -> View -> Painter (Pillow) -> LayeredWindow (Win32)
+                                                                   | click
+NotchChannel <- FirstAnswerChannel race  <-  pressed(card, button) <-+
+```
+
+`NotchModel` holds no pixels and `Painter` knows no Windows, so both are tested anywhere. The window has its own thread, because a Windows window belongs to the thread that made it and painting must not hold up the microphone. When nothing shows, the thread only waits. The pointer for `operate_app` and `click` is a second small window on the same thread (`Services.pointer`).
+
+### 9.7 The phone app (Phase 36)
+
+A separate Kotlin app in `android/` with its own loop and rules (ADR-107). It shares ideas and the orb's numbers with the PC, and no code. It talks to a model server directly; a paired link to Jarvis on the PC is Phase 39 in [PLAN.md](PLAN.md).
 
 ## 10. Storage
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import re
 import sys
 import time
 from pathlib import Path
@@ -31,9 +32,20 @@ from jarvis.core.events import (
 from jarvis.notch import demo
 from jarvis.notch.draw import CANVAS_W, MAX_LINES, MAX_W, Painter, clock_text, font, layout, wrap
 from jarvis.notch.model import ARM_S, LOCKED_TEXT, Button, NotchModel, Timer, View
-from jarvis.notch.orb import DOTS, LOOKS, ORBITS, RING_STEP, Orb, orbit_point, sphere_point
+from jarvis.notch.orb import (
+    DOTS,
+    LOOKS,
+    ORBIT_LEAN,
+    ORBIT_SPEEDS,
+    ORBITS,
+    RING_STEP,
+    TILT,
+    Orb,
+    orbit_point,
+    sphere_point,
+)
 from jarvis.notch.presence import Notch, NotchChannel
-from tests.conftest import FakeChannel
+from tests.conftest import REPO, FakeChannel
 
 
 class Clock:
@@ -130,6 +142,44 @@ def test_a_stalled_frame_does_not_jump() -> None:
 def test_there_are_as_many_orbits_as_speeds() -> None:
     assert DOTS % ORBITS == 0
     assert DOTS % RING_STEP == 0
+
+
+def test_the_phone_draws_the_same_orb() -> None:
+    """The Android app has its own copy of the orb's numbers; they must not drift apart."""
+    source = (
+        REPO / "android/app/src/main/java/io/github/preeyastumulu/jarvis/core/Orb.kt"
+    ).read_text(encoding="utf-8")
+    names = {
+        "IDLE": "idle",
+        "LISTENING": "listening",
+        "THINKING": "thinking",
+        "WORKING": "tool",
+        "CONFIRM": "confirm",
+        "SPEAKING": "speaking",
+        "ERROR": "error",
+    }
+    rows = re.findall(r"^ {4}([A-Z]+)\(([^)]+)\)[,;]", source, re.MULTILINE)
+    assert {name for name, _ in rows} == set(names)
+    for name, values in rows:
+        sphere, orbits, ring, color, spin, size = (part.strip() for part in values.split(","))
+        look = LOOKS[names[name]]
+        number = int(color, 16)
+        assert (number >> 16, number >> 8 & 0xFF, number & 0xFF) == look.color, name
+        assert [float(v) for v in (sphere, orbits, ring, spin, size)] == [
+            look.sphere,
+            look.orbits,
+            look.ring,
+            look.spin,
+            look.size,
+        ], name
+    for line in (
+        f"DOTS = {DOTS}",
+        f"RING_STEP = {RING_STEP}",
+        f"LEAN = {ORBIT_LEAN}",
+        f"TILT = {TILT}",
+        f"doubleArrayOf({', '.join(str(s) for s in ORBIT_SPEEDS)})",
+    ):
+        assert line in source
 
 
 # What it shows

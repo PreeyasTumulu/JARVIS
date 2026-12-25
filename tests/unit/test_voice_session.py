@@ -791,7 +791,8 @@ async def test_a_command_jarvis_knows_does_not_wait_for_the_whole_pause(
     make_app: MakeApp, launched: list
 ) -> None:
     h = make_app()
-    h.app.settings.voice.end_silence_ms = 5000  # so that only the early end can finish it
+    h.app.settings.voice.end_silence_ms = 600_000  # so that only the early end can finish it
+    h.app.settings.voice.max_utterance_s = 600
     vad = Scripted([0.9] * 6)
     session, mic, _, _ = make_session(
         h,
@@ -804,10 +805,10 @@ async def test_a_command_jarvis_knows_does_not_wait_for_the_whole_pause(
     await until(lambda: mic.active)
     mic.push(1)
     await until(lambda: session.state is VoiceState.LISTENING)
-    for _ in range(20):
-        mic.push(1)
-        await asyncio.sleep(0.005)
-    await until(lambda: launched != [])
+    async with asyncio.timeout(10):
+        while not launched:  # a real microphone goes on sending, however slow the machine is
+            mic.push(1)
+            await asyncio.sleep(0.005)
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
 

@@ -6,7 +6,8 @@ from typing import Any
 
 import pytest
 
-from jarvis.core.events import Event, TranscriptPartial, VoiceLevel
+from jarvis.core.events import DictationDraft, Event, TranscriptPartial, VoiceLevel
+from jarvis.voice import live as live_module
 from jarvis.voice import session as session_module
 from jarvis.voice.session import VoiceState
 from jarvis.voice.stt import Transcript
@@ -21,7 +22,7 @@ class GrowingSTT(FakeSTT):
         super().__init__()
         self.words = words
 
-    def transcribe(self, audio: Any, *, dictation: bool = False) -> Transcript:
+    def transcribe(self, audio: Any, *, dictation: bool = False, draft: bool = False) -> Transcript:
         self.calls += 1
         self.dictation.append(dictation)
         text = " ".join(self.words[: self.calls])
@@ -30,8 +31,8 @@ class GrowingSTT(FakeSTT):
 
 @pytest.fixture(autouse=True)
 def immediate(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(session_module, "PARTIAL_FIRST_S", 0.0)
-    monkeypatch.setattr(session_module, "PARTIAL_EVERY_S", 0.0)
+    monkeypatch.setattr(live_module, "DRAFT_FIRST_S", 0.0)
+    monkeypatch.setattr(live_module, "DRAFT_EVERY_S", 0.0)
 
 
 def recorded(bus: Any) -> list[Event]:
@@ -43,7 +44,7 @@ def recorded(bus: Any) -> list[Event]:
 async def test_partials_are_published_and_only_the_final_text_runs(make_app: MakeApp) -> None:
     h = make_app([reply("Done.")])
     events = recorded(h.app.bus)
-    session, mic, _, tts = make_session(h, GrowingSTT("what", "time", "is it"))
+    session, mic, _, tts = make_session(h, GrowingSTT("tell", "me", "a joke"))
 
     await push_to_talk(session, mic, frames=4)
     await until(lambda: tts.spoken == ["Done."])
@@ -87,7 +88,7 @@ async def test_the_setting_turns_live_transcripts_off(make_app: MakeApp) -> None
     h = make_app([reply("Done.")])
     h.app.settings.voice.live_transcript = False
     events = recorded(h.app.bus)
-    stt = FakeSTT("what time is it")
+    stt = FakeSTT("tell me a joke")
     session, mic, _, tts = make_session(h, stt)
 
     await push_to_talk(session, mic, frames=6)
@@ -101,16 +102,46 @@ async def test_a_partial_from_an_old_recording_is_dropped(make_app: MakeApp) -> 
     h = make_app()
     events = recorded(h.app.bus)
     session, _, _, _ = make_session(h, GrowingSTT("late"))
+    session._begin_capture(session_module.Capture.PUSH_TO_TALK)
+    old = session._live
+    assert old is not None
+    assert old._on_draft is not None
+    session._begin_capture(session_module.Capture.PUSH_TO_TALK)
 
-    await session._transcribe_live(session_module.np.zeros(1600, dtype="int16"), capture_id=99)
+    await old._on_draft("late")
 
-    assert events == []
+    assert [e for e in events if isinstance(e, TranscriptPartial)] == []
+    session._drop_capture()
+
+
+async def test_dictated_words_are_shown_only_on_this_screen(make_app: MakeApp) -> None:
+    from jarvis.server.hub import WebHub
+
+    h = make_app()
+    events = recorded(h.app.bus)
+    hub = WebHub()
+    sent: list[Any] = []
+    hub.broadcast = sent.append  # type: ignore[method-assign]
+    h.app.bus.subscribe(hub.on_event)
+    typed = FakeDictation()
+    session, mic, _, _ = make_session(
+        h, GrowingSTT("my", "private", "note"), dictation=typed, show_dictation=True
+    )
+    session.on_hotkey("dictate", "down")
+    await until(lambda: session.state is VoiceState.LISTENING)
+    mic.push(4)
+    await until(lambda: any(isinstance(e, DictationDraft) for e in events))
+    session.on_hotkey("dictate", "up")
+    await until(lambda: typed.inserted != [])
+
+    assert "private" not in str(sent)
+    assert "my" not in [message.get("text") for message in sent]
 
 
 async def test_loudness_is_published_while_recording_and_not_at_rest(make_app: MakeApp) -> None:
     h = make_app([reply("Done.")])
     events = recorded(h.app.bus)
-    session, mic, _, tts = make_session(h, GrowingSTT("what", "time is it"))
+    session, mic, _, tts = make_session(h, GrowingSTT("tell", "me a joke"))
 
     await push_to_talk(session, mic, frames=3)
     await until(lambda: tts.spoken == ["Done."])

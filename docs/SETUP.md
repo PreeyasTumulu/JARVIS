@@ -114,13 +114,17 @@ uv run python scripts/voice_selftest.py --agent    # same, then runs the command
 
 | Key or phrase | What it does |
 |---|---|
-| Hold `Ctrl+Alt+J` | Push-to-talk: speak after the beep, release when done. Also interrupts Jarvis while it talks |
+| Hold `Ctrl+Alt+J` | Push-to-talk: speak, and release when done. Also interrupts Jarvis while it talks |
+| Tap `Ctrl+Alt+J` | The same without holding: Jarvis stops listening when you pause, or when you tap again |
+| Hold or tap `Ctrl+Alt+D` | Dictate into the app in front (section 5w) |
+| `Ctrl+Alt+N` | Start the notetaker, and stop it (section 5w) |
+| `Ctrl+Alt+O` | Open Jarvis, also when it is not running, after `uv run jarvis shortcut enable` |
 | `Ctrl+Alt+X` | Stop: cancels the running command, speech, and any pending question |
 | "Hey Jarvis" (with `--wake`) | Starts listening; Jarvis stops recording when you pause for 0.8 s |
 | "stop", "cancel", "never mind" | Same as the stop key, handled without the model |
 | "yes", "go ahead", "send it" | Approves a confirmation. Anything else, or silence, is a no. `y`/`n` on the keyboard also work |
 
-Hotkeys are registered system wide while Jarvis runs. If one is taken by another app (on this laptop `Ctrl+Alt+Space` was), Jarvis says so at startup; pick another under `[voice]` in `config/local.toml`.
+Hotkeys are registered system wide while Jarvis runs. If one is taken by another app (on this laptop `Ctrl+Alt+Space` was), Jarvis says so at startup; pick another in `config/local.toml` (`[voice]`, `[dictation]`, `[notes]`).
 
 ## 5c. Apps, files, and Docker (Phase 3)
 
@@ -308,7 +312,7 @@ uv run jarvis serve --wake
 ```toml
 [dictation]
 hotkey = "ctrl+alt+d"
-paste_over_chars = 200     # 0 always pastes; a big number always types
+paste_over_chars = 24      # 0 always pastes; a big number always types
 spoken_commands = true
 remove_fillers = true
 ```
@@ -539,6 +543,41 @@ Nothing to install. After `git pull`, run `uv sync --extra voice --extra piper` 
   Say "start gaming mode" and "exit this mode".
 
 For the phone app, see [android/README.md](../android/README.md).
+
+## 5w. Shortcut keys, dictation, and the notetaker (Phase 40)
+
+```powershell
+uv sync --extra voice --extra piper   # adds SoundCard, a pip package
+uv run jarvis shortcut enable         # once: Ctrl+Alt+O opens Jarvis from anywhere
+uv run jarvis serve --tray --wake
+```
+
+**Dictation, like Wispr Flow.** Hold `Ctrl+Alt+D`, talk, let go: the text is where your cursor is. Or tap it, talk with your hands free for as long as you like, and tap it again. The notch shows the words while you say them. Everything stays on this PC.
+
+- "New line", "comma", and "full stop" work as before. "Scratch that" takes back your last sentence.
+- **Teach it your words.** This makes the biggest difference to accuracy. List the names, products, and terms you use:
+
+  ```toml
+  [dictation]
+  words = ["LangGraph", "ChromaDB", "Supabase", "Hyderabad", "Srinivas"]
+
+  [dictation.snippets]
+  "my address" = "12 Main Road, Pune"
+  ```
+
+  Say "my address" in a sentence, or alone, and the text on the right is written. Put real ones in `config/local.toml`, which stays out of the repo.
+- **If you also run Wispr Flow,** the keys do not clash with its default Ctrl+Win.
+
+**The notetaker.** Press `Ctrl+Alt+N`, say "take notes", or use the tray. It hears your microphone and whatever the PC plays, so both sides of a call in any app are in the notes. The notch counts up while it listens. Press the key again (or say "stop taking notes") and the notes are written to `Documents\Jarvis Notes\Meetings`: a summary, action items, decisions, and the whole transcript with the time and "You" or "Them".
+
+- A short thought works too: press, say it, press. It goes into today's notes.
+- Afterwards ask: "what were the action items", "what did they say about the budget", "open my meeting notes from yesterday".
+- **Tell people that you are taking notes.** In many places the law asks for it, and it is fair anyway. The sound is never stored, but what they say is written down.
+- Headphones give cleaner notes: without them your microphone hears the others as well.
+
+**If your PC has an NVIDIA GPU,** `uv sync --extra voice --extra piper --extra gpu` puts Whisper on it, and it is several times faster again.
+
+**Measure it yourself.** Every dictation writes a line to the log: how long the sound was and how long you waited. `scripts/benchmark_stt.py --record` and `--mine` compare settings on your own voice.
 
 ## 6. Windows settings
 

@@ -78,6 +78,11 @@ EXAMPLES: dict[str, tuple[str, ...]] = {
         "when is my next call",
         "am I booked on friday afternoon",
     ),
+    "meetings": (
+        "write down what everyone says in here",
+        "what did we agree on this morning",
+        "who has to do what after that call",
+    ),
     "memory": (
         "what was that thing I asked you before",
         "remind me what we talked about this morning",

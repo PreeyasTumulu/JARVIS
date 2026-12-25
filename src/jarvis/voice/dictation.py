@@ -1,10 +1,13 @@
 """Dictation: hold a hotkey, speak, and the text appears where the cursor is, in any app (ADR-054).
 
 No model touches the text. Whisper already punctuates; rules then turn spoken commands into
-punctuation ("new line", "comma", "full stop") and drop fillers ("um", "uh"). Short text is
-typed as Unicode keystrokes, so the clipboard is untouched. Longer text is pasted, because
-typing is paced for slow apps (about 12 ms a character): the clipboard is borrowed, marked to
-stay out of Win+V history, and put back afterwards.
+punctuation ("new line", "comma", "full stop"), drop fillers ("um", "uh"), take back the last
+sentence ("scratch that"), spell your own words your way, and fill in your snippets (ADR-119).
+
+A few characters are typed as Unicode keystrokes, so the clipboard is untouched. Anything longer
+is pasted, because typing is paced for slow apps (about 12 ms a character, so a sentence would
+take a second) and a paste is there at once: the clipboard is borrowed, marked to stay out of
+Win+V history, and put back afterwards.
 
 Line breaks are Shift+Enter, never Enter, so a "new line" in a chat box cannot send the message.
 """
@@ -15,6 +18,9 @@ import logging
 import os
 import re
 import time
+from collections.abc import Mapping, Sequence
+
+from rapidfuzz import fuzz
 
 from jarvis.config import DictationSettings
 from jarvis.platform import clipboard, sendinput, windows
@@ -49,18 +55,106 @@ _FILLERS = re.compile(
 _SENTENCE_START = re.compile(r"(^|[.?!]\s+|\n\s*)([a-z])")
 
 
+# "I'll come at five. Scratch that. I'll come at six." Only as its own phrase, so "scratch that
+# itch" stays.
+_SCRATCH = re.compile(
+    r"[\s,.;:!?]*\b(?:scratch|strike) that\b(?=\s*(?:[,.;:!?]|$))[\s,.;:!?]*", re.I
+)
+_LAST_SENTENCE = re.compile(r"[^.?!\n]*$")
+_TOKEN = re.compile(r"\w+(?:[.'-]\w+)*")
+MAX_JOINED = 4  # "chroma d b" is three words Whisper made of one
+ALIKE = 82  # how close a heard word must be to one of yours
+FUZZY_FROM = 7  # letters; short words are too easily something else
+
+
 class DictationError(Exception):
     """Something to tell the user: the text could not be put anywhere."""
 
 
+def take_back(text: str) -> str:
+    """Drop each "scratch that", with the sentence before it."""
+    while (match := _SCRATCH.search(text)) is not None:
+        before = _LAST_SENTENCE.sub("", text[: match.start()])
+        text = f"{before.rstrip()} {text[match.end() :]}".strip()
+    return text
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text).casefold()
+
+
+def respell(text: str, words: Sequence[str]) -> str:
+    """Your own words, spelled your way: "lang graph" is LangGraph, and "superbase" Supabase.
+
+    Whisper splits or misspells names it does not know. A run of up to four words that is one of
+    yours without its spaces and capitals becomes yours; one or two that are nearly one of yours
+    do too, when they start with the same letter."""
+    wanted = {_plain(word): word for word in words if _plain(word)}
+    if not wanted:
+        return text
+    out: list[str] = []
+    tokens = list(_TOKEN.finditer(text))
+    at = index = 0
+    while index < len(tokens):
+        for size in range(min(MAX_JOINED, len(tokens) - index), 0, -1):
+            start, end = tokens[index].start(), tokens[index + size - 1].end()
+            heard = text[start:end]
+            if re.search(r"[,.;:!?\n]\s", heard):
+                continue  # not across a comma or a sentence
+            mine = wanted.get(_plain(heard)) or _nearly(tokens[index : index + size], wanted)
+            if mine is not None:
+                out += [text[at:start], mine]
+                at, index = end, index + size
+                break
+        else:
+            index += 1
+    return "".join(out) + text[at:]
+
+
+def _nearly(heard: Sequence[re.Match[str]], wanted: Mapping[str, str]) -> str | None:
+    """One of your words that one word, or two run together, almost is. Two only when neither is
+    yours by itself: "PyTorch for" is not a misspelled PyTorch, and the "for" must stay."""
+    if len(heard) > 2:
+        return None
+    if len(heard) == 2 and any(
+        _plain(word.group()) in wanted or _nearly([word], wanted) for word in heard
+    ):
+        return None
+    plain = _plain("".join(word.group() for word in heard))
+    if len(plain) < FUZZY_FROM:
+        return None
+    for mine, word in wanted.items():
+        close = len(mine) >= FUZZY_FROM and mine[0] == plain[0] and plain != f"{mine}s"
+        if close and abs(len(mine) - len(plain)) <= 1 and fuzz.ratio(mine, plain) >= ALIKE:
+            return word
+    return None
+
+
+def fill_snippets(text: str, snippets: Mapping[str, str]) -> str:
+    """Put your saved text where you say its name ("my work address")."""
+    for name, value in sorted(snippets.items(), key=lambda item: -len(item[0])):
+        spoken = r"[\s,-]+".join(re.escape(word) for word in name.split())
+        if re.fullmatch(rf"\s*{spoken}[\s.,!?]*", text, re.I):
+            return value  # nothing else was said: exactly the snippet
+        text = value.join(re.split(rf"\b{spoken}\b", text, flags=re.I))
+    return text
+
+
 def format_dictation(
-    text: str, *, spoken_commands: bool = True, remove_fillers: bool = True
+    text: str,
+    *,
+    spoken_commands: bool = True,
+    remove_fillers: bool = True,
+    words: Sequence[str] = (),
+    snippets: Mapping[str, str] | None = None,
 ) -> str:
     """Whisper's text as it should land in the document."""
     text = " ".join(text.split())
     if remove_fillers:
         text = _FILLERS.sub(" ", text)
+    text = respell(text, words)
     if spoken_commands:
+        text = take_back(text)
         for pattern, replacement in _COMMANDS:
             text = pattern.sub(replacement, text)
     text = re.sub(r"[ \t]*\n[ \t]*", "\n", text)
@@ -69,6 +163,10 @@ def format_dictation(
     if not re.search(r"\w", text):
         return ""  # only a filler and its punctuation
     text = _SENTENCE_START.sub(lambda m: m.group(1) + m.group(2).upper(), text)
+    if words:  # "npm" stays "npm" at the start of a sentence
+        text = respell(text, words)
+    if snippets:
+        text = fill_snippets(text, snippets)
     if text and text[-1] in ".?!,;:":
         text += " "  # the next dictation then starts a new word
     return text
@@ -86,6 +184,8 @@ class Inserter:
             text,
             spoken_commands=self._cfg.spoken_commands,
             remove_fillers=self._cfg.remove_fillers,
+            words=self._cfg.words,
+            snippets=self._cfg.snippets,
         )
         if not text.strip():
             return ""

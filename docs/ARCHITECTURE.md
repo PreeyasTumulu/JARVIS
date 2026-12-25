@@ -203,10 +203,10 @@ Taken from OpenVoiceOS's intent pipeline and Home Assistant's "prefer handling c
 |---|---|---|
 | `exact_phrase` | whole short commands, and "yes" to the briefing offer | "pause the music", "hang up" |
 | `arithmetic` | a request that is only a sum (ADR-082) | "what is 18 percent of 2400" |
-| `template` | one slot filled from this laptop: an app that is in the app index, a volume level, mute, a note | "open notepad", "volume 30", "note that the plumber comes on Tuesday" |
-| `agent` | everything else: the model | "message Mom that I'll be late" |
+| `template` | one slot filled from this laptop: an app that is in the app index, a volume level, mute, a note; and the everyday requests in `core/everyday.py` (ADR-121): the time, timers, reminders, windows, weather, calendar, site searches, currency, a message or call to an exact contact | "open notepad", "volume 30", "set a timer for ten minutes", "message Mom that I'll be late" |
+| `agent` | everything else: the model | "find reviews of the RTX 3050 laptop GPU" |
 
-A match is only a proposed call. It enters the graph at `guard` and passes the policy gate like any call the model makes, so a stage can never run a tool by itself. Every turn records which stage handled it as `handled_by` (`exact_phrase`, `arithmetic`, `template`, `agent`, or `cloud`) in `command_history` and in the audit log. "open my report" falls through to the model, because only exact app index names and aliases match the template ("open youtube" opens the YouTube app only if one is installed). On a fresh data folder the first Start menu scan takes longer than the stage limit, so that one request goes to the model while the index builds.
+A match is only a proposed call. It enters the graph at `guard` and passes the policy gate like any call the model makes, so a stage can never run a tool by itself. Every turn records which stage handled it as `handled_by` (`exact_phrase`, `arithmetic`, `template`, `agent`, or `cloud`) in `command_history` and in the audit log. "open my report" falls through to the model, because only exact app index names and aliases match the template. "Open youtube" opens the app if one is installed and the site otherwise. Words of politeness around a request ("can you ... for me, please") are ignored. When an MCP server's keywords match too, the everyday patterns stand back and the model decides. On a fresh data folder the first Start menu scan takes longer than the stage limit, so that one request goes to the model while the index builds.
 
 ### 4.4 Guard
 
@@ -265,7 +265,9 @@ Every turn stores its stage times in `command_history.timings_json`:
 
 ### 4.10 Startup
 
-LangGraph takes about 2.5 s to import on this laptop and ChromaDB about 1 s. Both are imported lazily, and `jarvis chat` and `jarvis serve` warm them up in a background thread at start (`Agent.warm_up_in_background`), so the prompt and the server are ready at once and the first request usually finds the graph built. A lock makes a first request that arrives during the warm-up wait for the same build instead of starting a second one.
+`jarvis serve` starts in the order you need things (ADR-120): the speech detector and the hotkeys, the server, Whisper and the wake word, Jarvis's voice, and last LangGraph, ChromaDB, and the language model. A key pressed before Whisper is loaded records at once; the text follows when Whisper is there.
+
+LangGraph takes about 2.5 s to import on this laptop and ChromaDB about 1 s. Both are imported lazily, and `jarvis chat` and `jarvis serve` warm them up in a background thread at start (`Agent.warm_up_in_background`; for `serve`, once the server answers), so the prompt and the server are ready at once and the first request usually finds the graph built. A lock makes a first request that arrives during the warm-up wait for the same build instead of starting a second one.
 
 ## 5. Tool system
 
@@ -374,6 +376,9 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `arrange_window(app, place)`, `set_theme(mode)`, `keep_awake(minutes?, stop?)`, `pc_status()`, `open_settings(page?)` | 38 | safe | public |
 | `power(action)` | 38 | confirm for sleep, restart, and shut down (which wait 20 s); cancelling is safe | public |
 | `start_mode(name)`, `end_mode()` | 38 | safe; each step inside is rated on its own | private |
+| `start_notes(title?)`, `stop_notes()` | 40 | safe; always shown while it listens | private |
+| `meeting_notes(which?, about?, show?)` | 40 | safe; the summary, or the lines about a topic | private, untrusted |
+| `tell_time(date?)` | 40 | safe | public |
 | `read_screen()` | 15 | safe; every screen read with Windows OCR | private, untrusted |
 | `read_window_text(app)` | 6 | safe (blocked for the apps above) | private, untrusted |
 | `browser_open(url, search?)`, `browser_read()`, `browser_click(target)`, `browser_type(text, target?, submit?)` | 6 | safe; submits, purchases, and deletes confirm (search boxes do not); passwords, card numbers, one-time codes, local addresses, and WhatsApp sites blocked; open and type are `egress` | private, untrusted |
@@ -513,19 +518,21 @@ stateDiagram-v2
 ```
 
 - **Capture:** sounddevice at 16 kHz mono in 80 ms frames, callback thread feeding an asyncio queue (`voice/audio.py`). Device names resolve to the MME entry, which accepts 16 kHz directly.
-- **One reader:** `VoiceSession._frame_loop` (`voice/session.py`) routes every frame to the push-to-talk buffer, the endpointer, or the wake word detector, depending on what the session is doing.
-- **Push-to-talk:** hold a hotkey, speak after the beep, release. The microphone is open only while the key is held. Hotkeys use Win32 `RegisterHotKey` on their own thread; releases are detected by polling the key (`platform/hotkeys.py`).
-- **Dictation (Phase 10):** hold `dictation.hotkey` (Ctrl+Alt+D), speak, release. The session records like push-to-talk (`Capture.DICTATION`), Whisper transcribes without the command hint, and `voice/dictation.py` formats the text by rules (spoken punctuation, fillers, capitals) and inserts it in the focused window: typed as Unicode when short, pasted through a borrowed clipboard (kept out of Win+V history, then restored) when long. The agent never sees dictated text; line breaks are Shift+Enter (ADR-054, RISKS.md R39).
+- **One reader:** `VoiceSession._frame_loop` (`voice/session.py`) routes every frame to the current recording, the endpointer, the notetaker, or the wake word detector, depending on what the session is doing.
+- **Push-to-talk:** hold a hotkey, speak, release; or tap it, speak, and pause (ADR-117). Recording starts with the key, not after the beep. The microphone is open only meanwhile. Hotkeys use Win32 `RegisterHotKey` on their own thread; releases are detected by polling the key (`platform/hotkeys.py`).
+- **Text while you talk (Phase 40):** every recording is a `LiveTranscript` (`voice/live.py`, ADR-116). It feeds Silero VAD's verdict on each frame, starts Whisper at each pause, keeps finished sentences of a long recording, and hands over the rest when you are done.
+- **Dictation (Phase 10):** hold `dictation.hotkey` (Ctrl+Alt+D), speak, release; or tap it and tap it again. The session records like push-to-talk (`Capture.DICTATION`), Whisper transcribes without the command hint, and `voice/dictation.py` formats the text by rules (spoken punctuation, fillers, capitals, "scratch that", your words and snippets, ADR-119) and inserts it in the focused window: typed as Unicode when short, pasted through a borrowed clipboard (kept out of Win+V history, then restored) when long. The agent never sees dictated text; line breaks are Shift+Enter (ADR-054, RISKS.md R39).
 - **Wake word (opt-in, `--wake`):** openWakeWord "hey jarvis" with the ONNX backend (TFLite is not supported on Windows). The microphone stays open in this mode.
-- **Endpointing:** Silero VAD probabilities per frame feed `Endpointer` (`voice/endpoint.py`), which ends the recording after 0.8 s of silence, after 12 s, or if nothing was said within 5 s.
-- **STT:** faster-whisper `small.en`, on the GPU (`int8_float16`, about 135 ms a command) when the `gpu` extra is installed and on the CPU (`int8`, 8 threads, about 1.4 s) otherwise, falling back to the CPU if CUDA fails (ADR-062); with a short vocabulary hint (app names). Silent or tiny clips are skipped, and Whisper's typical silence hallucinations ("Thank you.") are dropped.
+- **The notetaker (Phase 40):** `voice/notetaker.py` cuts the microphone's frames and the PC's own sound (`voice/loopback.py`, WASAPI loopback on its own thread) at their pauses, has them transcribed with low priority, and appends the text to a Markdown file. `core/meeting_notes.py` has the local model write the summary and checks it against the transcript (ADR-118).
+- **Endpointing:** Silero VAD probabilities per frame (`voice/vad.py`, the model inside faster-whisper) feed `Endpointer` (`voice/endpoint.py`), which ends the recording after 0.8 s of silence, after 12 s, or if nothing was said within 5 s. A command that needs no model ends after 0.48 s.
+- **STT:** faster-whisper `small.en`, on the GPU (`int8_float16`, about 135 ms a command) when the `gpu` extra is installed and on the CPU (`int8`, 8 threads, about 1.4 s) otherwise, falling back to the CPU if CUDA fails (ADR-062); with a short vocabulary hint (app names and your contacts). It looks at a 10 s window instead of 30 s and checks an unsure result over the full window (ADR-115). Silent or tiny clips are skipped, and Whisper's typical silence hallucinations ("Thank you.") are dropped.
 - **TTS:** Piper (optional extra, GPL-3.0) speaks sentence by sentence, synthesizing the next sentence while the current one plays; stop cuts it within about 50 ms. Windows SAPI is the fallback.
 - **Streamed replies (Phase 24):** with `[tts] stream = true` (the default) each voice turn gets a `SpeechStream`. The local model's reply is spoken sentence by sentence while it is still being written (`PiperTTS.speak_stream`; SAPI speaks each sentence as it arrives), so the first sound comes after the first sentence, not the whole reply. A reply already spoken this way is not spoken again; a fast path answer, a cloud answer, or a turn that went on to call a tool after speaking is spoken whole when the turn ends (4.8).
 - **Deterministic phrases** (`voice/phrases.py`): "stop" style commands and yes/no answers never go through the model.
 - **Confirmations by voice:** `VoiceChannel` speaks "Should I open Paint? Say yes or no." and waits for the next utterance. In voice mode the agent's channel is `FirstAnswerChannel(voice, keyboard)`, so typing y or n also works (ADR-022).
 - **Self-trigger:** without echo cancellation, speaker output can trigger the wake word. Wake word detection is paused while Jarvis speaks and for 0.4 s after. Barge-in uses the push-to-talk hotkey.
 - **Staying up (Phase 9):** voice that cannot start (no microphone yet at login, no network) is logged and retried by `jarvis serve` (10 s, 20 s, 40 s, 60 s, then every two minutes) with a fresh PortAudio device list; a crashed voice loop starts again; an open microphone that sends nothing for 3 s is reopened (sleep and resume, device changes); Whisper loads its downloaded copy without the network. `jarvis voice --wake-test` shows the level and the wake word score live (RISKS.md R33, R34).
-- **Live transcript (Phase 18):** while recording, Whisper also runs on what has been heard so far and `TranscriptPartial` shows it; `VoiceLevel` carries the loudness, never the audio. Only the final transcript is acted on (ADR-072).
+- **Live transcript (Phase 18):** while recording, Whisper also runs on what has been heard so far and `TranscriptPartial` shows it (`DictationDraft` for dictation, which only the notch gets); `VoiceLevel` carries the loudness, never the audio. Only the final transcript is acted on (ADR-072).
 - **Timings:** every voice command stores the stage times in 4.9, including `first_audio_ms` (end of your speech to the first sound of the answer), in `command_history.timings_json`; the session prints the median "end of speech to first action" when it exits.
 
 ## 9. Interfaces
@@ -559,7 +566,7 @@ The wake overlay (Phase 18) was removed along with the page.
 
 ### 9.3 Tray (Phase 8)
 
-`jarvis serve --tray` shows a pystray icon (its own thread) whose color and tooltip follow the voice state, with Microphone (on or off), Stop, and Quit. Menu clicks are handed to the asyncio loop. `jarvis startup enable` starts `serve --tray --wake` at login (an older shortcut's `--no-browser` is still accepted) through uvw, with no console window (ADR-047).
+`jarvis serve --tray` shows a pystray icon (its own thread) whose color and tooltip follow the voice state, with Microphone (on or off), Take notes, Open Jarvis, Stop, and Quit. Menu clicks are handed to the asyncio loop. `jarvis startup enable` starts `serve --tray --wake` at login (an older shortcut's `--no-browser` is still accepted) through uvw, with no console window (ADR-047).
 
 ### 9.4 The Claude Code bridge (Phase 9)
 
@@ -609,7 +616,7 @@ NotchChannel <- FirstAnswerChannel race  <-  pressed(card, button) <-+
 
 ### 9.7 The phone app (Phase 39)
 
-A separate Kotlin app in `android/` with its own loop and rules (ADR-113). It shares ideas and the orb's numbers with the PC, and no code. It talks to a model server directly; a paired link to Jarvis on the PC is Phase 44 in [PLAN.md](PLAN.md).
+A separate Kotlin app in `android/` with its own loop and rules (ADR-113). It shares ideas and the orb's numbers with the PC, and no code. It talks to a model server directly; a paired link to Jarvis on the PC is Phase 43 in [PLAN.md](PLAN.md).
 
 ## 10. Storage
 
@@ -649,7 +656,10 @@ At every start Jarvis runs SQLite's quick check. A damaged database is renamed t
 | COM (UI Automation, audio, Explorer selection) | One dedicated worker thread with COM initialized (`platform/com.py`); UI tools submit jobs to it |
 | Synthetic keys (`SendInput`) | Thread pool, in bursts of 24 characters with a foreground check before each, so a stop or a focus change ends typing between bursts |
 | Global hotkeys | Dedicated thread with a Win32 message loop (`RegisterHotKey`), handing events to asyncio with `call_soon_threadsafe` |
-| Wake word, VAD | Thread pool via `asyncio.to_thread`, one frame at a time (a few milliseconds each) |
+| Wake word | Thread pool via `asyncio.to_thread`, one frame at a time (a few milliseconds each) |
+| VAD | On the asyncio loop: 0.4 ms a frame, less than handing it to a thread |
+| The PC's sound for the notetaker | Its own thread, with COM initialized; frames go to asyncio with `call_soon_threadsafe` |
+| Whisper | One clip at a time. Commands and dictation go before live words and meeting notes (`Turns` in `voice/stt.py`) |
 | Notification watcher | Main asyncio loop: pywinrt awaitables, one poll every `notifications.poll_s` seconds |
 | Tray icon | pystray's own thread (Windows message loop); clicks go to asyncio with `run_coroutine_threadsafe` |
 
@@ -727,7 +737,8 @@ jarvis/
     core/                     agent.py (turns), graph.py (the LangGraph graph), pipeline.py (router stages),
                               guard.py, executor (gate + confirm + audit), speech.py (sentence stream),
                               meaning.py (vectors in ChromaDB or SQLite), tool and semantic routing,
-                              fast path phrases, events, channel, prompts
+                              fast path phrases, everyday.py (requests without the model),
+                              meeting_notes.py (the notetaker's summary), events, channel, prompts
     llm/                      OpenAI-compatible client, tool-call text parser, router and privacy guard
     tools/
       registry.py             @tool decorator, schema generation
@@ -736,6 +747,7 @@ jarvis/
       interaction.py          speak, ask_user
       memory.py               remember, list_memories, forget
       notes.py                take_note, read_notes, open_notes (a Markdown file per day, ADR-088)
+      meetings.py             start_notes, stop_notes, meeting_notes (ADR-118)
       vision.py               look_at_screen (gemma3 with the OCR text, then Hermes reloaded, ADR-096)
       phone.py                ring_phone, notify_phone, send_to_phone (your own phone, ADR-098)
       news.py                 ai_news (feeds, a cloud model writes it, saved with links, ADR-097)
@@ -769,7 +781,10 @@ jarvis/
       audio.py                microphone stream, player, earcons, device resolution, mic check
       session.py              the voice loop (states, frame routing, turns, confirmations)
       channel.py              VoiceChannel: spoken confirmations and questions
-      stt.py, wake.py         faster-whisper; openWakeWord and Silero VAD
+      stt.py, vad.py, wake.py faster-whisper in a short window; Silero VAD; openWakeWord
+      live.py                 text while you talk (ADR-116)
+      notetaker.py            meeting notes from the microphone and the PC (ADR-118)
+      loopback.py             what the PC plays, through SoundCard
       endpoint.py, phrases.py end-of-speech logic; stop words, yes/no, transcript cleanup
       dictation.py            dictation: text rules, typing or pasting into the focused app
       models.py, runner.py    model downloads; `jarvis voice` and `jarvis setup-voice`

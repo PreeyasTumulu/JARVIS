@@ -22,6 +22,7 @@ from jarvis.tools.files.tools import find_file, get_selected_file, open_file, re
 from jarvis.tools.interaction import ask_user, speak
 from jarvis.tools.mail.tools import read_email, read_mail, reply_email
 from jarvis.tools.media.spotify import play_spotify
+from jarvis.tools.meetings import meeting_notes, start_notes, stop_notes
 from jarvis.tools.memory import forget, list_memories, remember
 from jarvis.tools.messaging.calls import call_contact, hang_up
 from jarvis.tools.messaging.tools import send_whatsapp
@@ -41,6 +42,7 @@ from jarvis.tools.system.clipboard import (
     clipboard_restore,
     clipboard_write,
 )
+from jarvis.tools.system.clock import tell_time
 from jarvis.tools.system.controls import lock_screen, screenshot, set_brightness, set_volume
 from jarvis.tools.system.focus import focus_end, focus_start, focus_status
 from jarvis.tools.system.media import media_control, now_playing
@@ -77,6 +79,9 @@ def build_registry() -> Registry:
             close_app,
             schedule_app,
             take_note,
+            start_notes,
+            stop_notes,
+            meeting_notes,
             read_notes,
             open_notes,
             add_sheet_row,
@@ -117,6 +122,7 @@ def build_registry() -> Registry:
             media_control,
             now_playing,
             lock_screen,
+            tell_time,
             screenshot,
             arrange_window,
             set_theme,

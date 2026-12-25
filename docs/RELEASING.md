@@ -29,12 +29,13 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
-## The next release: v1.28.0 (Phases 36 to 39, on stacked branches)
+## The next release: v1.29.0 (Phases 33 to 40, on stacked branches)
 
-`phase/36-notch`, `phase/37-live-control`, `phase/38-everyday-controls`, and `phase/39-android` each start from the one before, on top of `phase/35-faster-local`, so the last one holds everything. `main` holds Phases 0 to 32 (v1.22.0, never tagged). Do the first five rows before merging: this is the first time that code meets a real desktop and a real phone.
+`phase/36-notch`, `phase/37-live-control`, `phase/38-everyday-controls`, `phase/39-android`, and `phase/40-fast-voice` each start from the one before, on top of `phase/35-faster-local`, so the last one holds everything. `main` holds Phases 0 to 32 (v1.22.0, never tagged). Do the first six rows before merging: this is the first time that code meets a real desktop and a real phone.
 
 | Phase | Item |
 |---|---|
+| 40 | The six steps in ROADMAP.md, Phase 40: the key that opens Jarvis, dictation, your own words, one real call with the notetaker |
 | 36 | `uv run jarvis notch demo`: position, sharpness, clicks reach the window below. Then one spoken command with `jarvis serve --wake` |
 | 36 | Take a screenshot while the notch shows: it should not be in it |
 | 37 | "In Paint, make the canvas 800 by 600", once to the end and once stopped with the mouse |
@@ -53,11 +54,11 @@ Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them a
 
 Passed on 2026-11-09 (docs/HANDTESTS.md, H.1 to H.6): the mic button with voice on and "open Jarvis" by voice (32), "stop" during a spoken reply (24), the microphone closing while locked (19.5), pairing the phone, "find my phone", and a phone reminder (29). The phone reminder fix (ADR-104) is on `phase/33-hands-on-fixes`.
 
-Then merge `phase/39-android` as in "After the review", move the `[Unreleased]` section of CHANGELOG.md under `## [1.28.0] - <date>`, commit, and:
+Then merge `phase/40-fast-voice` as in "After the review", move the `[Unreleased]` section of CHANGELOG.md under `## [1.29.0] - <date>`, commit, and:
 
 ```powershell
-git tag -a v1.28.0 -m "Jarvis 1.28.0"
-git push origin v1.28.0
+git tag -a v1.29.0 -m "Jarvis 1.29.0"
+git push origin v1.29.0
 ```
 
 Create the GitHub release from the tag, with that CHANGELOG section and the one for 1.22.0 as the notes, `docs/demo.gif` at the top, and the APK from the Android workflow attached and marked as a preview.

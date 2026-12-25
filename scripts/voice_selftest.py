@@ -26,7 +26,8 @@ from jarvis.config import load_settings
 from jarvis.voice.audio import FRAME_MS, FRAME_SAMPLES, SAMPLE_RATE
 from jarvis.voice.endpoint import Endpoint, Endpointer
 from jarvis.voice.stt import Transcriber
-from jarvis.voice.wake import SileroVAD, WakeWordDetector
+from jarvis.voice.vad import SpeechDetector
+from jarvis.voice.wake import WakeWordDetector
 
 _SAPI_TO_WAV = (
     "Add-Type -AssemblyName System.Speech; "
@@ -100,7 +101,7 @@ def main() -> None:
 
     started = time.perf_counter()
     wake = WakeWordDetector(cfg.wake_word, settings.models_dir)
-    vad = SileroVAD(settings.models_dir, cfg.wake_word)
+    vad = SpeechDetector()
     stt = Transcriber(cfg, settings.models_dir)
     wake.load()
     vad.load()

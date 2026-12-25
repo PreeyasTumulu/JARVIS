@@ -11,7 +11,7 @@
 
 Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools to do it, and answers out loud. It opens apps, types and clicks in them, takes dictation into any app, controls your music, searches sites in your browser, reads your WhatsApp notifications and your email, tells you what's on your calendar, sends messages and email replies, places calls through your phone, answers data questions from free APIs, and remembers what you tell it. It can also answer Claude Code's questions for you by voice. Everything runs on your laptop by default; a free cloud model helps with hard public questions, and nothing private is ever sent to it.
 
-> **New, waiting for its first real test:** Phases 36 to 39 (v1.28.0) add the notch with the orb, tasks worked through step by step inside an app, everyday controls and modes, and a first Android app. They pass their tests, but have not been tried on a real desktop or phone yet. The way to 2.0 is in [docs/PLAN.md](docs/PLAN.md).
+> **New, waiting for its first real test:** Phases 36 to 40 (v1.29.0) add the notch with the orb, tasks worked through step by step inside an app, everyday controls and modes, a first Android app, and much faster voice with hands-free dictation and a notetaker. They pass their tests, but have not been tried on a real desktop or phone yet. The way to 2.0 is in [docs/PLAN.md](docs/PLAN.md).
 >
 > **Status:** Phases 33 to 35 (hands-on fixes, Claude Code by voice, code runs in Docker, the model kept loaded, rewriting selected text, v1.24.0) are on `phase/35-faster-local`, not merged. Phases 0 to 32 (v1.22.0) are on `main`, hand tested and logged in [docs/HANDTESTS.md](docs/HANDTESTS.md); a few items still need hands-on checks (docs/RELEASING.md). The chat window in the GIF above is the real interface: `jarvis ui` opens it, and it shows your typed and spoken turns live. `jarvis chat` still works in a terminal. No release is tagged past v0.3.0 yet. See the [roadmap](docs/ROADMAP.md).
 
@@ -30,7 +30,8 @@ Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools
 | Selected text | "make this more formal", "translate this to Hindi" (shows you the new text and pastes it over the old after your yes) |
 | Media | "play lofi beats on spotify", "pause the music", "next song", "resume", "what's playing" (instant, no model needed), in Spotify, YouTube, or any player |
 | Developer | "what changed in my shop repo", "commit it" (drafts the message, asks first), "push it" (asks first), "start the shop project" (compose, waits until ready), "run redis on port 6379", "connect to my pi" (opens a terminal) |
-| Dictation | hold `Ctrl+Alt+D` and speak: the text appears where your cursor is, in any app ("new line", "comma", "full stop" work) |
+| Dictation | hold `Ctrl+Alt+D` and speak, or tap it and keep your hands free: the text appears where your cursor is, in any app ("new line", "comma", "scratch that" work, and it learns your own words) |
+| Meetings | press `Ctrl+Alt+N` or say "take notes": both sides of a call become a summary, action items, and a transcript, all on your laptop. Then "what were the action items", "what did they say about the budget" |
 | System | "set the volume to 30", "dim the screen", "lock my computer", "take a screenshot", "set a timer for 10 minutes", "remind me to call the bank at 5" |
 | People | "message Mom that I'll be late", "call Mom", "read my notifications", "anything new from Ravi" |
 | Your phone | "find my phone" (rings it, even on silent), "send this file to my phone", "send the clipboard to my phone", "remind me on my phone at 7" (free, over your Wi-Fi with KDE Connect, or an ntfy push away from home) |
@@ -123,7 +124,7 @@ uv run jarvis ui                 # the chat window
 
 The installer asks before installing uv or Ollama with winget, uses the GPU for speech recognition when it finds an NVIDIA card, and never overwrites your `config/local.toml` or `.env`. The manual steps are in [SETUP.md](docs/SETUP.md).
 
-Copy `.env.example` to `.env` only for the services you want (all optional: a free Groq key makes hard public questions better; the rest are listed there). Say "Hey Jarvis" (or hold `Ctrl+Alt+J`) and try "open notepad" or "what's the weather". No voice? `uv run jarvis chat` types instead. Hold `Ctrl+Alt+D` to dictate into the app you are typing in. `Ctrl+Alt+X` or "stop" cancels. `uv run jarvis startup enable` starts it at every login in the tray. Add contacts with `uv run jarvis contacts add "Amma" "+91 98765 43210" --alias Mom`.
+Copy `.env.example` to `.env` only for the services you want (all optional: a free Groq key makes hard public questions better; the rest are listed there). Say "Hey Jarvis" (or hold or tap `Ctrl+Alt+J`) and try "open notepad" or "what's the weather". No voice? `uv run jarvis chat` types instead. Hold `Ctrl+Alt+D` to dictate into the app you are typing in. `Ctrl+Alt+X` or "stop" cancels. `uv run jarvis startup enable` starts it at every login in the tray. Add contacts with `uv run jarvis contacts add "Amma" "+91 98765 43210" --alias Mom`.
 
 ## Tech stack
 
@@ -140,7 +141,7 @@ Copy `.env.example` to `.env` only for the services you want (all optional: a fr
 
 ## Quality
 
-About 1,340 tests run in CI on Windows, and 34 for the phone app's core. They include 58 end-to-end scenarios that drive the whole pipeline with Windows and the network faked, and the same scenarios run against the real local model with `pytest -m llm`. Hermes 3 8B picks the right first tool for 92% of 113 benchmark commands ([benchmark](docs/benchmarks/phase29.md), measured before the 14 commands of Phases 37 and 38 were added). CI also checks that the repository holds no em dashes and no personal data: home folder paths, home network addresses, real-looking phone numbers, real email addresses, or API keys (`scripts/check_personal.py`).
+About 1,630 tests run in CI on Windows, and 34 for the phone app's core. They include 58 end-to-end scenarios that drive the whole pipeline with Windows and the network faked, and the same scenarios run against the real local model with `pytest -m llm`. Hermes 3 8B picks the right first tool for 92% of 113 benchmark commands ([benchmark](docs/benchmarks/phase29.md), measured before the 14 commands of Phases 37 and 38 were added). CI also checks that the repository holds no em dashes and no personal data: home folder paths, home network addresses, real-looking phone numbers, real email addresses, or API keys (`scripts/check_personal.py`).
 
 ## Documentation
 

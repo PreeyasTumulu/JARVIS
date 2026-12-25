@@ -7,14 +7,15 @@ import logging
 import time
 import uuid
 from collections.abc import Callable
-from typing import Any, cast
-
-import openai
-from openai import AsyncOpenAI
+from typing import TYPE_CHECKING, Any, cast
 
 from jarvis.config import ProviderSettings
 from jarvis.llm.toolcall_parser import parse_text_tool_calls
 from jarvis.llm.types import LLMError, LLMReply, ToolCall
+
+if TYPE_CHECKING:
+    import openai
+    from openai import AsyncOpenAI
 
 log = logging.getLogger(__name__)
 
@@ -22,12 +23,22 @@ log = logging.getLogger(__name__)
 class LLMClient:
     def __init__(self, provider: ProviderSettings, client: AsyncOpenAI | None = None) -> None:
         self._provider = provider
-        self._client = client or AsyncOpenAI(
-            base_url=provider.base_url,
-            api_key=provider.api_key(),
-            timeout=provider.timeout_s,
-            max_retries=0,
-        )
+        self._made = client
+
+    @property
+    def _client(self) -> AsyncOpenAI:
+        """Made when a model is first asked something. The import alone was a third of the time
+        it took to start Jarvis, and the warm-up thread does it while you can already talk."""
+        if self._made is None:
+            from openai import AsyncOpenAI
+
+            self._made = AsyncOpenAI(
+                base_url=self._provider.base_url,
+                api_key=self._provider.api_key(),
+                timeout=self._provider.timeout_s,
+                max_retries=0,
+            )
+        return self._made
 
     @property
     def model(self) -> str:
@@ -50,6 +61,8 @@ class LLMClient:
         return kwargs
 
     def _error(self, exc: openai.APIError) -> LLMError:
+        import openai
+
         if isinstance(exc, openai.APIConnectionError):
             return LLMError(
                 f"I can't reach the model server at {self._provider.base_url}. Is Ollama running?"
@@ -77,6 +90,8 @@ class LLMClient:
         from a "<" on (Hermes writes `<tool_call>` in the text when Ollama does not parse it).
         Held text that turns out not to be a call is handed over when the reply is complete.
         """
+        import openai
+
         started = time.perf_counter()
         kwargs = self._kwargs(messages, tools)
         kwargs["stream"] = True
@@ -139,6 +154,8 @@ class LLMClient:
         *,
         max_tokens: int | None = None,
     ) -> LLMReply:
+        import openai
+
         started = time.perf_counter()
         kwargs = self._kwargs(messages, tools)
         if max_tokens:
@@ -182,6 +199,8 @@ class LLMClient:
 
     async def check(self) -> str | None:
         """Return a warning if the server is down or the model is missing, else None."""
+        import openai
+
         try:
             models = await self._client.models.list()
         except openai.APIConnectionError:
@@ -194,18 +213,29 @@ class LLMClient:
             return f"Model '{wanted}' is not installed. See docs/SETUP.md (ollama create ...)."
         return None
 
-    def preload(self) -> bool:
+    def preload(self, prompt: str = "") -> bool:
         """Load the model into memory now (Ollama only), so the first command does not wait for
-        it: a cold Hermes 3 8B takes about 15 s on this laptop. Blocking; returns success."""
+        it: a cold Hermes 3 8B takes about 15 s on this laptop. Blocking; returns success.
+
+        With the system prompt, Ollama reads that too and remembers it. Every request starts with
+        the same thousand tokens, and reading them is part of the wait for the first answer."""
         if not self._provider.keep_alive:
             return False
-        return _ollama_generate(
-            self._provider.base_url,
-            {
-                "model": self._provider.model,
-                "keep_alive": keep_alive_value(self._provider.keep_alive),
-            },
-        )
+        payload: dict[str, Any] = {
+            "model": self._provider.model,
+            "keep_alive": keep_alive_value(self._provider.keep_alive),
+        }
+        if prompt:
+            payload |= {
+                "messages": [
+                    {"role": "system", "content": prompt},
+                    {"role": "user", "content": "Hi"},
+                ],
+                "options": {"num_predict": 1},
+                "stream": False,
+            }
+            return _ollama_generate(self._provider.base_url, payload, "chat")
+        return _ollama_generate(self._provider.base_url, payload)
 
     def release(self) -> bool:
         """Unload a model kept loaded forever ("-1"), so it does not outlive Jarvis."""
@@ -216,7 +246,8 @@ class LLMClient:
         )
 
     async def aclose(self) -> None:
-        await self._client.close()
+        if self._made is not None:
+            await self._made.close()
 
 
 def keep_alive_value(text: str) -> str | int:
@@ -231,13 +262,13 @@ def ollama_root(base_url: str) -> str:
     return base_url.rstrip("/").removesuffix("/v1")
 
 
-def _ollama_generate(base_url: str, payload: dict[str, Any]) -> bool:
+def _ollama_generate(base_url: str, payload: dict[str, Any], call: str = "generate") -> bool:
     import httpx
 
     try:
-        response = httpx.post(f"{ollama_root(base_url)}/api/generate", json=payload, timeout=120)
+        response = httpx.post(f"{ollama_root(base_url)}/api/{call}", json=payload, timeout=120)
     except httpx.HTTPError as exc:
-        log.info("Ollama did not take %s: %s", payload, exc)
+        log.info("Ollama did not take a %s for %s: %s", call, payload.get("model"), exc)
         return False
     return response.status_code < 400
 

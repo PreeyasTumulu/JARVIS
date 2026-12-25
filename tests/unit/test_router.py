@@ -120,7 +120,7 @@ async def test_private_history_and_memories_never_reach_the_cloud(
     groq = FakeCloud([reply("An answer.")])
     h = make_app([reply("", ("read_notifications", {})), reply(SECRET)], cloud={"groq": groq})
     h.app.services.memory.add(f"The user's code word is {SECRET}")
-    await h.app.agent.run_turn("read my notifications")
+    await h.app.agent.run_turn("go through my notifications")
     await h.app.agent.run_turn(HEAVY)
     assert groq.requests, "the heavy question should have gone to the cloud"
     assert SECRET not in groq.everything_sent()

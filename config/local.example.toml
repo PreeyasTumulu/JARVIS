@@ -32,7 +32,17 @@
 # ptt_hotkey = "ctrl+alt+j"
 # stop_hotkey = "ctrl+alt+x"
 # wake_word_enabled = true            # same as: uv run jarvis voice --wake
+# stt_window_s = 30                   # Whisper's old, slow window, if the quick one mishears you
 # stt_model = "base.en"               # about 3x faster than small.en, a little less accurate
+
+# [dictation]
+# hotkey = "ctrl+alt+d"
+# words = ["LangGraph", "Supabase", "Hyderabad"]   # names Whisper gets wrong, spelled your way
+# [dictation.snippets]
+# "my address" = "12 Main Road, Pune"
+# [notes]
+# hotkey = "f9"                       # any key other apps do not need
+# system_audio = false                # only the microphone, not the other side of a call
 
 # [weather]
 # home = "Hyderabad"                  # used when you ask without naming a place

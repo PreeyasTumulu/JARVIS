@@ -362,11 +362,25 @@ poll_s = 1
 
 [dictation]
 # Hold the hotkey, speak, release: the text appears where the cursor is, in any app (ADR-054).
+# Or tap it, talk with your hands free, and tap it again (ADR-117).
 enabled = true
 hotkey = "ctrl+alt+d"
-paste_over_chars = 200       # longer text is pasted (clipboard restored, kept out of Win+V history); 0 always pastes
+paste_over_chars = 24        # longer text is pasted (clipboard restored, kept out of Win+V history); 0 always pastes
 spoken_commands = true       # "new line", "new paragraph", "comma", "full stop", "question mark"
 remove_fillers = true        # drop "um" and "uh"
+words = []                   # names and terms you use, spelled your way: ["LangGraph", "Hyderabad"]
+
+[dictation.snippets]
+# What you say = what is written: "my address" = "12 Main Road". Put yours in local.toml.
+
+[notes]
+# "Note that ..." goes into one Markdown file a day. The hotkey starts the notetaker: it listens
+# until you press it again, then writes a summary and the action items (ADR-118).
+folder = "{documents}/Jarvis Notes"
+hotkey = "ctrl+alt+n"        # "" for none
+system_audio = true          # also what the PC plays, so both sides of a call are there
+summary = true               # by the local model; false keeps only the transcript
+max_hours = 4                # notes nobody stops end by themselves
 
 [tts]
 engine = "piper"            # "piper", or "sapi" (built-in Windows voice); falls back to sapi if Piper is not installed

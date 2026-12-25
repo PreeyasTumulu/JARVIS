@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
+from collections.abc import Callable
+from datetime import datetime
 
 import numpy as np
 from rich.console import Console
@@ -13,8 +16,12 @@ from jarvis.app import App, build_app
 from jarvis.config import Settings
 from jarvis.console import ConsoleChannel, ConsoleRenderer
 from jarvis.core.channel import FirstAnswerChannel
+from jarvis.core.meeting_notes import Line, Notes, write_notes
 from jarvis.platform.hotkeys import Hotkey, HotkeyListener, parse_hotkey
+from jarvis.platform.known_folders import expand_folder
 from jarvis.platform.windows import session_locked
+from jarvis.tools.meetings import meetings_folder
+from jarvis.tools.notes import write_note
 from jarvis.voice.audio import (
     SILENT_RMS,
     AudioPlayer,
@@ -27,10 +34,19 @@ from jarvis.voice.audio import (
 )
 from jarvis.voice.channel import VoiceChannel
 from jarvis.voice.dictation import Inserter
+from jarvis.voice.loopback import SystemAudio
 from jarvis.voice.models import ensure_piper_voice, ensure_wake_models
-from jarvis.voice.session import VoiceSession
+from jarvis.voice.notetaker import NoteTaker
+from jarvis.voice.session import VoiceSession, VoiceState
 from jarvis.voice.stt import Transcriber
-from jarvis.voice.wake import SileroVAD, WakeWordDetector
+from jarvis.voice.vad import SpeechDetector
+from jarvis.voice.wake import WakeWordDetector
+
+SECTIONS = {"dictate": "dictation", "notes": "notes"}  # where a hotkey is set
+MAX_NAMES = 25  # contacts Whisper is told about; more would crowd out the command words
+
+
+log = logging.getLogger(__name__)
 
 
 def run_voice(settings: Settings, console: Console, *, wake: bool, verbose: bool) -> int:
@@ -54,8 +70,10 @@ def run_voice(settings: Settings, console: Console, *, wake: bool, verbose: bool
             warning = runner.run(app.llm.check())
             if warning:
                 console.print(f"[yellow]{escape(warning)}[/yellow]")
-            runner.run(prepare(session, settings, console))
+            runner.run(prepare(session, settings))
             hotkeys = start_hotkeys(settings, session, runner.get_loop(), console)
+            loading = runner.get_loop().create_task(load_models(session, settings, console))
+            loading.add_done_callback(_report_loading(console))
             _print_banner(console, settings, wake_enabled)
             runner.run(app.start_background(session.announce))
             runner.run(session.run())
@@ -64,6 +82,8 @@ def run_voice(settings: Settings, console: Console, *, wake: bool, verbose: bool
         finally:
             if hotkeys is not None:
                 hotkeys.stop()
+            if app.services.notetaker is not None:
+                runner.run(app.services.notetaker.close())
             runner.run(session.close())
             summary = session.latency_summary()
             if summary:
@@ -73,11 +93,18 @@ def run_voice(settings: Settings, console: Console, *, wake: bool, verbose: bool
 
 
 def hotkey_bindings(settings: Settings) -> dict[str, Hotkey]:
-    """Push-to-talk, stop, and dictation hotkeys from config. Raises ValueError for a bad one."""
+    """Every hotkey from config. Raises ValueError for a bad one, or one used twice."""
     cfg = settings.voice
     bindings = {"ptt": parse_hotkey(cfg.ptt_hotkey), "stop": parse_hotkey(cfg.stop_hotkey)}
     if settings.dictation.enabled:
         bindings["dictate"] = parse_hotkey(settings.dictation.hotkey)
+    if settings.notes.hotkey:
+        bindings["notes"] = parse_hotkey(settings.notes.hotkey)
+    taken: dict[tuple[int, int], str] = {}
+    for name, hotkey in bindings.items():
+        other = taken.setdefault((hotkey.modifiers, hotkey.vk), name)
+        if other != name:
+            raise ValueError(f"'{hotkey.text}' is set for both {other} and {name}")
     return bindings
 
 
@@ -93,34 +120,98 @@ def wake_detector(settings: Settings) -> WakeWordDetector:
 
 def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> VoiceSession:
     cfg = settings.voice
-    return VoiceSession(
+
+    def names() -> list[str]:
+        """People you may name in a command. Whisper runs here, so they stay here."""
+        return [contact.name for contact in app.services.contacts.all()][:MAX_NAMES]
+
+    stt = Transcriber(cfg, settings.models_dir, names=names, words=settings.dictation.words)
+    session = VoiceSession(
         agent=app.agent,
         bus=app.bus,
         settings=settings,
         mic=MicStream(cfg.input_device),
-        stt=Transcriber(cfg, settings.models_dir),
+        stt=stt,
         tts=app.services.tts,
         cues=Earcons(AudioPlayer(), enabled=cfg.earcons),
         wake=wake_detector(settings) if wake_enabled else None,
-        vad=SileroVAD(settings.models_dir, cfg.wake_word) if wake_enabled else None,
+        vad=SpeechDetector(),
         dictation=Inserter(settings.dictation) if settings.dictation.enabled else None,
         is_locked=session_locked,
-        on_locked=lambda locked: setattr(app.services, "quiet_speech", locked),
+        on_locked=lambda locked: _on_locked(app, locked),
+        is_instant=app.agent.is_instant,
+        show_dictation=settings.notch.enabled,
     )
+    notes = create_notetaker(settings, app, session, stt)
+    app.services.notetaker = notes
+    session.attach_notes(notes)
+    return session
 
 
-async def prepare(session: VoiceSession, settings: Settings, console: Console) -> None:
-    """Load every speech model up front and warn about a silent microphone.
+def _on_locked(app: App, locked: bool) -> None:
+    app.services.quiet_speech = locked
+    if app.services.notetaker is not None:
+        app.services.notetaker.paused = locked
 
-    Raises ValueError first, before any model loads, when the configured microphone is not
-    there (at login it can show up late; `jarvis serve` then tries again).
+
+def create_notetaker(
+    settings: Settings, app: App, session: VoiceSession, stt: Transcriber
+) -> NoteTaker:
+    """The notetaker shares the session's microphone and Whisper (ADR-118)."""
+
+    async def summarize(lines: list[Line]) -> Notes | None:
+        model = app.services.local_model  # never a cloud one: these are other people's words
+        return None if model is None else await write_notes(model, lines)
+
+    async def save_memo(text: str) -> None:
+        folder = expand_folder(settings.notes.folder)
+        await asyncio.to_thread(write_note, folder, datetime.now(), text)
+
+    notes = NoteTaker(
+        settings.notes,
+        stt,
+        app.bus,
+        folder=lambda: meetings_folder(settings.notes.folder),
+        summarize=summarize,
+        save_memo=save_memo,
+        say=session.announce,
+        detector=SpeechDetector,
+        system_audio=SystemAudio,
+    )
+    notes.on_change = session.notes_changed
+    notes.is_jarvis_talking = lambda: session.state is VoiceState.SPEAKING
+    return notes
+
+
+async def prepare(session: VoiceSession, settings: Settings) -> None:
+    """What the first key press needs, and nothing else: a fraction of a second (ADR-120).
+
+    Raises ValueError first when the configured microphone is not there (at login it can show up
+    late; `jarvis serve` then tries again).
     """
     await asyncio.to_thread(resolve_input_device, settings.voice.input_device)
+    await session.load_detector()
+
+
+async def load_models(session: VoiceSession, settings: Settings, console: Console) -> None:
+    """The rest, while Jarvis already listens for its keys: Whisper, the voice, the wake word.
+    Then a look at whether the microphone hears anything at all."""
     started = time.perf_counter()
-    with console.status("Loading speech models (the first run downloads them)..."):
-        await session.load()
-    console.print(f"[dim]Models ready in {time.perf_counter() - started:.1f}s[/dim]")
-    await _check_microphone(settings, console)
+    await session.load()
+    took = time.perf_counter() - started
+    log.info("Speech models ready in %.1f s", took)
+    console.print(f"[dim]Speech models ready in {took:.1f}s[/dim]")
+    if session.state is VoiceState.IDLE:
+        await _check_microphone(settings, console)
+
+
+def _report_loading(console: Console) -> Callable[[asyncio.Task[None]], None]:
+    def done(task: asyncio.Task[None]) -> None:
+        if not task.cancelled() and task.exception() is not None:
+            log.error("Speech models could not load", exc_info=task.exception())
+            console.print(f"[red]Speech could not load: {escape(str(task.exception()))}[/red]")
+
+    return done
 
 
 def start_hotkeys(
@@ -140,8 +231,8 @@ def start_hotkeys(
     for name in hotkeys.failed:
         console.print(
             f"[yellow]Could not register {escape(bindings[name].text)} "
-            f"({name}); another app may own it. Change it under [voice] in "
-            "config/local.toml.[/yellow]"
+            f"({name}); another app may own it. Change it in config/local.toml "
+            f"under \\[{SECTIONS.get(name, 'voice')}].[/yellow]"
         )
     return hotkeys
 
@@ -158,6 +249,9 @@ def _print_banner(console: Console, settings: Settings, wake_enabled: bool) -> N
         lines.append(
             f"[bold]Hold {escape(settings.dictation.hotkey)}[/bold] to dictate into any app."
         )
+    if settings.notes.hotkey:
+        lines.append(f"[bold]Press {escape(settings.notes.hotkey)}[/bold] to take notes.")
+    lines.append("Tap a hold key instead of holding it to keep your hands free.")
     lines.append("Confirmations: say yes or no, or press y or n here. Ctrl+C quits.")
     console.print("\n".join(lines))
 

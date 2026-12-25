@@ -389,11 +389,27 @@ It compiles, and its rules are unit tested, but it has not run on a phone. Most 
 
 ### R83. The phone's way to the PC
 
-Until Phase 44 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
+Until Phase 43 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
 
 ### R84. Android's rules may tighten
 
 Google Play forbids this kind of app. Android 17 blocks accessibility access for it when Advanced Protection is on. From 2027, installing apps from outside the store asks for a registered developer, ADB, or a slower flow with a waiting period. ADB stays open for your own phone.
+
+### R85. Fast voice, measured without a real voice
+
+The speed and accuracy numbers in [benchmarks/voice.md](benchmarks/voice.md) come from the real `small.en` model on a slow two-core Linux machine, with synthetic voices and added noise. Your voice, your microphone, and your room can behave differently. If it mishears you more than before, `stt_window_s = 30` under `[voice]` brings back the old way; `scripts/benchmark_stt.py --record` and `--mine` compare the two on your own voice.
+
+### R86. The notetaker records other people
+
+What others say on a call is written down on your PC. In many places you must tell them or ask first; Jarvis shows you that it listens, but it cannot tell them. Capturing the PC's sound was written against SoundCard's source and tested with a fake; it has not run on Windows. Speakers it may not handle: exclusive mode, some Bluetooth headsets in call mode, a default device changed in the middle of a meeting (stop and start the notes). "Them" is everything the PC plays, so music and videos end up in the notes too.
+
+### R87. Notes written by a small model
+
+Hermes 3 8B writes the summary, and it has only been tried with scripted replies here. The check against the transcript catches names and numbers nobody said and lines from nowhere. It cannot catch a wrong connection ("Ravi will do it" when Ravi said he would not). Read the action items before you act on them; the transcript is below.
+
+### R88. Requests that skip the model
+
+The patterns in `core/everyday.py` are strict and tested both ways, but a sentence that fits one and means something else will do the wrong thing quickly. Nothing risky runs without a yes. `jarvis audit` shows such calls with `handled_by = template`.
 
 ### R11. Cancellation
 

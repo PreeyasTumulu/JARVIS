@@ -18,7 +18,12 @@ from dataclasses import asdict
 from typing import Any
 
 from jarvis.core.channel import ConfirmationRequest
-from jarvis.core.events import ConfirmationRequested, ConfirmationResolved, Event
+from jarvis.core.events import (
+    ConfirmationRequested,
+    ConfirmationResolved,
+    DictationDraft,
+    Event,
+)
 
 log = logging.getLogger(__name__)
 
@@ -79,6 +84,8 @@ class WebHub:
 
     def on_event(self, event: Event) -> None:
         """Event bus subscriber."""
+        if isinstance(event, DictationDraft):
+            return  # what you type into other apps is not for any client
         message = event_message(event)
         if isinstance(event, ConfirmationRequested):
             self._open[event.request.request_id] = message

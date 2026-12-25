@@ -30,6 +30,9 @@ class FakeSession:
         self.ran.set()
         await asyncio.Event().wait()
 
+    async def load(self) -> None:
+        return None
+
     async def close(self) -> None:
         self.closed = True
 
@@ -169,7 +172,7 @@ async def test_a_missing_microphone_fails_before_models_load(
     loaded: list[str] = []
 
     class Session:
-        async def load(self) -> None:
+        async def load_detector(self) -> None:
             loaded.append("models")
 
     def missing(spec: Any) -> Any:
@@ -178,5 +181,64 @@ async def test_a_missing_microphone_fails_before_models_load(
     monkeypatch.setattr(runner, "resolve_input_device", missing)
     h = make_app(overrides={"voice": {"input_device": "Nope"}})
     with pytest.raises(ValueError, match="Nope"):
-        await runner.prepare(Session(), h.app.settings, Console(quiet=True))  # type: ignore[arg-type]
+        await runner.prepare(Session(), h.app.settings)  # type: ignore[arg-type]
     assert loaded == []
+
+
+async def test_the_keys_work_before_whisper_is_loaded(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Loading takes seconds; pressing a key must not wait for it (ADR-120)."""
+    loading = asyncio.Event()
+
+    class SlowSession(FakeSession):
+        async def load(self) -> None:
+            loading.set()
+            await asyncio.Event().wait()
+
+    session = SlowSession()
+
+    async def start_voice(*args: Any, **kwargs: Any) -> tuple[Any, Any]:
+        return session, None
+
+    monkeypatch.setattr(serve, "_start_voice", start_voice)
+    h = make_app()
+    runtime = Runtime(h.app, WebHub())
+    voice = serve._Voice(runtime, Console(quiet=True), object(), wake=True)  # type: ignore[arg-type]
+    assert await asyncio.wait_for(voice.start(), timeout=1) is True
+    await asyncio.wait_for(loading.wait(), timeout=1)
+    assert runtime.voice is session
+    await voice.close()
+
+
+async def test_models_that_do_not_load_are_tried_again(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    class Offline(FakeSession):
+        async def load(self) -> None:
+            raise OSError("the first download needs a network")
+
+    sessions: list[FakeSession] = [Offline(), FakeSession()]
+    first = sessions[0]
+
+    async def start_voice(*args: Any, **kwargs: Any) -> tuple[Any, Any]:
+        return sessions.pop(0), None
+
+    monkeypatch.setattr(serve, "_start_voice", start_voice)
+    monkeypatch.setattr(serve, "VOICE_RETRY_S", (0.01,))
+    monkeypatch.setattr("jarvis.voice.audio.refresh_devices", lambda: None)
+    monkeypatch.setattr("jarvis.voice.runner._check_microphone", _nothing)
+    h = make_app()
+    runtime = Runtime(h.app, WebHub())
+    voice = serve._Voice(runtime, Console(quiet=True), object(), wake=True)  # type: ignore[arg-type]
+    await voice.start()
+    async with asyncio.timeout(3):
+        while sessions or runtime.voice is None:  # noqa: ASYNC110
+            await asyncio.sleep(0.01)
+    assert first.closed
+    assert "Voice could not load" in caplog.text
+    await voice.close()
+
+
+async def _nothing(*args: Any) -> None:
+    return None

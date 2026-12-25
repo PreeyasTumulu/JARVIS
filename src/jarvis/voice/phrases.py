@@ -51,6 +51,29 @@ def strip_wake_word(text: str) -> str:
     return _WAKE_PREFIX.sub("", text.strip()).strip()
 
 
+# What people put around a request to a person, and out of habit to a machine.
+_POLITE_START = re.compile(
+    r"^(?:(?:hey|hi|ok|okay|so|well)[\s,]+)*(?:jarvis[\s,]+)?"
+    r"(?:(?:can|could|would|will) you\s+)?(?:(?:please|kindly|just|quickly)[\s,]+)*",
+    re.IGNORECASE,
+)
+_POLITE_END = re.compile(
+    r"(?:\s+(?:please|for me|now|right now|quickly|real quick|thanks|thank you|jarvis))+$"
+)
+
+
+def polite_start(text: str) -> str:
+    """Without "can you please" in front, and otherwise exactly as it was said."""
+    return _POLITE_START.sub("", text, count=1)
+
+
+def plain(text: str) -> str:
+    """A request with nothing around it: "Hey, can you open Notepad for me, please?" is
+    "open notepad"."""
+    words = normalize(polite_start(strip_wake_word(text)))
+    return _POLITE_END.sub("", words) or words
+
+
 def is_stop_command(text: str) -> bool:
     words = normalize(strip_wake_word(text)).removesuffix(" please").removeprefix("please ")
     return words in _STOP or words.removeprefix("jarvis ") in _STOP

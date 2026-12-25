@@ -1,4 +1,4 @@
-"""Wake word detection (openWakeWord, ONNX backend) and voice activity detection (Silero VAD).
+"""Wake word detection (openWakeWord, ONNX backend).
 
 openWakeWord's TFLite backend does not support Windows, so models are loaded as ONNX with
 explicit paths under the Jarvis models folder.
@@ -67,24 +67,3 @@ class WakeWordDetector:
         """Clear the model's audio buffer so one utterance does not trigger twice."""
         if self._model is not None:
             self._model.reset()
-
-
-class SileroVAD:
-    """Probability that a frame contains speech."""
-
-    def __init__(self, models_dir: Path, wake_word: str) -> None:
-        self._models_dir = models_dir
-        self._wake_word = wake_word
-        self._vad: Any = None
-
-    def load(self) -> None:
-        if self._vad is not None:
-            return
-        from openwakeword.vad import VAD
-
-        paths = ensure_wake_models(self._models_dir, self._wake_word)
-        self._vad = VAD(model_path=str(paths["vad"]))
-
-    def probability(self, frame: Audio) -> float:
-        self.load()
-        return float(self._vad.predict(frame, frame_size=640))

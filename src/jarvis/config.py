@@ -334,6 +334,9 @@ class VoiceSettings(_Section):
     stt_compute_type: str = "int8"
     stt_cpu_threads: int = Field(default=8, ge=0)  # 0 lets CTranslate2 decide
     stt_beam_size: int = Field(default=1, ge=1, le=10)
+    # Whisper looks at 30 s however short the clip is. Padding to this instead is 4 to 5 times
+    # faster; below 8 it starts to repeat itself. 30 is the old, slow way (ADR-115).
+    stt_window_s: float = Field(default=10, ge=8, le=30)
     stt_language: str | None = "en"
     stt_hint: str = (
         "Jarvis, open, close, search, VS Code, Docker, WhatsApp, Notepad, Chrome, Calculator."
@@ -504,7 +507,13 @@ class NewsSettings(_Section):
 
 
 class NotesSettings(_Section):
-    folder: str = "{documents}/Jarvis Notes"  # one Markdown file per day (ADR-088)
+    """Notes by voice (ADR-088) and the notetaker (ADR-118)."""
+
+    folder: str = "{documents}/Jarvis Notes"
+    hotkey: str = "ctrl+alt+n"  # starts and stops the notetaker; "" for none
+    system_audio: bool = True  # also what the PC plays: the other side of a call
+    summary: bool = True  # the local model writes a summary and the action items at the end
+    max_hours: float = Field(default=4, gt=0, le=12)  # notes nobody stops end by themselves
 
 
 class MailSettings(_Section):
@@ -552,9 +561,13 @@ class DictationSettings(_Section):
 
     enabled: bool = True
     hotkey: str = "ctrl+alt+d"
-    paste_over_chars: int = Field(default=200, ge=0)  # longer text is pasted; 0 always pastes
+    paste_over_chars: int = Field(default=24, ge=0)  # longer text is pasted; 0 always pastes
     spoken_commands: bool = True  # "new line", "comma", "full stop", "question mark"
     remove_fillers: bool = True  # "um", "uh"
+    # Names and terms you use, spelled your way. Whisper is told to expect them, and what it
+    # still splits or misspells is put right (ADR-119). For dictation and the notetaker.
+    words: list[str] = Field(default_factory=list)
+    snippets: dict[str, str] = Field(default_factory=dict)  # what you say = what is written
 
 
 def default_data_dir() -> Path:

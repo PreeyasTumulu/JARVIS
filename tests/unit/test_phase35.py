@@ -50,9 +50,14 @@ def test_keep_alive_values() -> None:
 
 def test_preload_and_release_talk_to_ollama_itself(monkeypatch: pytest.MonkeyPatch) -> None:
     sent: list[tuple[str, dict[str, Any]]] = []
-    monkeypatch.setattr(
-        client_module, "_ollama_generate", lambda url, payload: sent.append((url, payload)) or True
-    )
+    calls: list[str] = []
+
+    def post(url: str, payload: dict[str, Any], call: str = "generate") -> bool:
+        sent.append((url, payload))
+        calls.append(call)
+        return True
+
+    monkeypatch.setattr(client_module, "_ollama_generate", post)
     llm = LLMClient(provider("-1"))
     assert llm.preload()
     assert llm.release()
@@ -60,6 +65,12 @@ def test_preload_and_release_talk_to_ollama_itself(monkeypatch: pytest.MonkeyPat
         ("http://localhost:11434/v1", {"model": "jarvis-hermes3", "keep_alive": -1}),
         ("http://localhost:11434/v1", {"model": "jarvis-hermes3", "keep_alive": 0}),
     ]
+
+    # With the system prompt, Ollama has read it before the first command needs it.
+    assert llm.preload("You are Jarvis.")
+    assert calls[-1] == "chat"
+    assert sent[-1][1]["messages"][0] == {"role": "system", "content": "You are Jarvis."}
+    assert sent[-1][1]["options"] == {"num_predict": 1}
 
 
 def test_a_timed_keep_alive_is_not_released_and_none_is_not_preloaded(
@@ -81,10 +92,11 @@ def test_the_shipped_local_model_stays_loaded() -> None:
 
 async def test_warm_up_loads_the_model(make_app: MakeApp) -> None:
     h = make_app()
-    loaded: list[bool] = []
-    h.llm.preload = lambda: loaded.append(True) or True  # type: ignore[attr-defined]
+    loaded: list[str] = []
+    h.llm.preload = lambda prompt: loaded.append(prompt) or True  # type: ignore[attr-defined]
     h.app.agent.warm_up()
-    assert loaded == [True]
+    (prompt,) = loaded
+    assert prompt.startswith("You are Jarvis")
 
 
 # Tool names written as speech

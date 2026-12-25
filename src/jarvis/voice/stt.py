@@ -1,14 +1,23 @@
 """Speech to text with faster-whisper. Runs on the CPU by default to leave the GPU for the LLM.
 
 `stt_device = "cuda"` needs the `gpu` extra (cuBLAS and cuDNN as pip packages, ADR-062).
+
+**Why it is quick.** Whisper always looks at 30 seconds: a two second command is padded with 28
+seconds of nothing, and looking at that nothing is most of the work. Here a clip is padded only to
+a short window (`stt_window_s`), which makes a command 4 to 5 times faster. The window has a
+floor for a reason: with less than about 8 seconds Whisper starts repeating itself. When the quick
+pass is unsure of what it heard, the clip gets a second, careful pass over the full 30 seconds, so
+the time saved does not cost accuracy (ADR-115, measured in docs/benchmarks/voice.md).
 """
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import threading
 import time
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -24,6 +33,21 @@ log = logging.getLogger(__name__)
 
 MIN_AUDIO_MS = 300
 MIN_RMS = 60.0  # below this the clip is effectively silence
+FULL_WINDOW_S = 30.0  # what Whisper was trained on
+WINDOW_MARGIN_S = 3.0  # silence after the clip, always
+FRAMES_PER_S = 100  # of Whisper's spectrogram
+# Average log probability below which the quick pass is checked again. A command is a few words
+# with nothing around them to help, so it is checked sooner than a dictated sentence.
+UNSURE_COMMAND, UNSURE_DICTATION = -0.3, -0.5
+REPEATS = 2.4  # text that compresses better than this is Whisper repeating itself
+MAX_TOKENS_PER_S = 8  # no one speaks faster than this; stops a runaway early
+MAX_TOKENS = 220  # for one window; Whisper has room for 448 with the hint
+MAX_HINT_CHARS = 600  # about 200 tokens
+HINT_STYLE = ". Here is the text, and it is for the report."
+CAREFUL_BEAM = 5
+# faster-whisper's own list has six temperatures. On a long clip it could not make sense of, that
+# took over a minute; two tries find what there is to find.
+CAREFUL_TEMPERATURES = (0.0, 0.4)
 
 
 def add_cuda_libraries() -> bool:
@@ -50,12 +74,69 @@ class Transcript:
     stt_ms: int
 
 
+def _clip(hint: str) -> str:
+    """As much of a list of words as Whisper reads, without half a word at the end."""
+    return hint if len(hint) <= MAX_HINT_CHARS else hint[:MAX_HINT_CHARS].rsplit(",", 1)[0]
+
+
+class ShortWindow:
+    """Stands in for the model's `encode`, and hands it only the part of the 30 seconds that
+    holds the clip. faster-whisper pads every clip to 30 seconds just before this call."""
+
+    def __init__(self, encode: Callable[[Any], Any]) -> None:
+        self._encode = encode
+        self.frames: int | None = None  # None: all of it
+
+    def __call__(self, features: Any) -> Any:
+        if self.frames is not None and features.shape[-1] > self.frames:
+            features = np.ascontiguousarray(features[..., : self.frames])
+        return self._encode(features)
+
+
+class Turns:
+    """Who may use Whisper next. It takes one clip at a time, and what you are waiting for (a
+    command, dictation) goes before what runs along by itself (live words, meeting notes)."""
+
+    def __init__(self) -> None:
+        self._free = threading.Condition()
+        self._busy = False
+        self._urgent = 0
+
+    @contextlib.contextmanager
+    def take(self, *, urgent: bool) -> Iterator[None]:
+        with self._free:
+            self._urgent += urgent
+            try:
+                while self._busy or (not urgent and self._urgent):
+                    self._free.wait()
+            finally:
+                self._urgent -= urgent
+            self._busy = True
+        try:
+            yield
+        finally:
+            with self._free:
+                self._busy = False
+                self._free.notify_all()
+
+
 class Transcriber:
-    def __init__(self, cfg: VoiceSettings, models_dir: Path) -> None:
+    def __init__(
+        self,
+        cfg: VoiceSettings,
+        models_dir: Path,
+        *,
+        names: Callable[[], Sequence[str]] | None = None,
+        words: Sequence[str] = (),
+    ) -> None:
         self._cfg = cfg
         self._models_dir = models_dir
         self._model: Any = None
         self._lock = threading.Lock()
+        self._names = names  # people and apps you may name in a command
+        self._words = tuple(words)  # your own vocabulary, for dictation and notes
+        self._window: ShortWindow | None = None
+        self._turns = Turns()
         self.device = "cpu"  # where the model ended up after load()
         self._model_device = "cpu"
 
@@ -85,6 +166,9 @@ class Transcriber:
                     self._model = None
             if self._model is None:
                 self._model = self._open("cpu")
+            encode = getattr(self._model, "encode", None)
+            if encode is not None:
+                self._window = self._model.encode = ShortWindow(encode)
             self.device = "cpu" if device == "cpu" or self._model_device == "cpu" else "cuda"
 
     def _open(self, device: str) -> Any:
@@ -116,30 +200,81 @@ class Transcriber:
         )
         return model
 
-    def transcribe(self, audio: Audio, *, dictation: bool = False) -> Transcript:
+    def transcribe(
+        self, audio: Audio, *, dictation: bool = False, draft: bool = False, urgent: bool = True
+    ) -> Transcript:
         """Blocking. Returns empty text for clips that are too short or silent.
 
-        Dictation skips the command vocabulary hint, which would pull ordinary sentences
-        toward app names, and keeps phrases a command would drop ("thank you", "Jarvis").
+        Dictation is hinted with your own vocabulary instead of the command words, which would
+        pull ordinary sentences toward app names, and keeps phrases a command would drop ("thank
+        you", "Jarvis"). A `draft` is only for showing: one quick pass. It waits its turn, and so
+        does anything that is not `urgent` (meeting notes).
         """
         audio_ms = len(audio) * 1000 // SAMPLE_RATE
         if audio_ms < MIN_AUDIO_MS or rms(audio) < MIN_RMS:
             return Transcript("", audio_ms, 0)
         self.load()
         started = time.perf_counter()
-        segments, _info = self._model.transcribe(
-            audio.astype(np.float32) / 32768.0,
-            language=self._cfg.stt_language,
-            beam_size=self._cfg.stt_beam_size,
-            initial_prompt=None if dictation else (self._cfg.stt_hint or None),
-            condition_on_previous_text=False,
-            without_timestamps=True,
-            vad_filter=False,  # endpointing already trimmed the clip
-        )
-        parts = [
-            segment.text
-            for segment in segments
-            if not (segment.no_speech_prob > 0.6 and segment.avg_logprob < -1.0)
-        ]
-        text = clean_dictation(" ".join(parts)) if dictation else clean_transcript(" ".join(parts))
+        samples = audio.astype(np.float32) / 32768.0
+        hint = self._hint(dictation)
+        with self._turns.take(urgent=urgent and not draft):
+            text, sure = self._pass(samples, hint, quick=True, beam=1 if draft else None)
+            unsure = UNSURE_DICTATION if dictation else UNSURE_COMMAND
+            if not draft and sure < unsure and self._window is not None:
+                text = self._pass(samples, hint, quick=False)[0]
+        text = clean_dictation(text) if dictation else clean_transcript(text)
         return Transcript(text, audio_ms, int((time.perf_counter() - started) * 1000))
+
+    def _hint(self, dictation: bool) -> str | None:
+        """Words Whisper should expect. It spells a name it was told about, and guesses others."""
+        if dictation:
+            # Whisper copies the hint's style: after a bare list it left out the full stops.
+            hint = _clip(", ".join(self._words)) + HINT_STYLE if self._words else ""
+        else:
+            names = self._names() if self._names is not None else ()
+            hint = _clip(" ".join(filter(None, (self._cfg.stt_hint, ", ".join(names)))))
+        return hint or None
+
+    def _pass(
+        self, samples: Any, hint: str | None, *, quick: bool, beam: int | None = None
+    ) -> tuple[str, float]:
+        """One go at the clip: the text, and how sure Whisper is of it (0 is certain, and
+        anything it said over and over is not sure at all)."""
+        seconds = len(samples) / SAMPLE_RATE
+        window = max(self._cfg.stt_window_s, seconds + WINDOW_MARGIN_S)
+        short = quick and self._window is not None and window < FULL_WINDOW_S
+        options: dict[str, Any] = {
+            "beam_size": beam or self._cfg.stt_beam_size,
+            "temperature": 0.0,  # one try: the careful pass is the second one
+            "max_new_tokens": min(MAX_TOKENS, int(12 + seconds * MAX_TOKENS_PER_S)),
+        }
+        if not quick or not short:
+            options["temperature"] = list(CAREFUL_TEMPERATURES)
+            options["beam_size"] = max(options["beam_size"], CAREFUL_BEAM if not quick else 1)
+        if short:
+            assert self._window is not None
+            silence = np.zeros(int(window * SAMPLE_RATE) - len(samples), dtype=np.float32)
+            samples = np.concatenate([samples, silence])
+            self._window.frames = int(window * FRAMES_PER_S) // 2 * 2
+        try:
+            segments, _info = self._model.transcribe(
+                samples,
+                language=self._cfg.stt_language,
+                initial_prompt=hint,
+                condition_on_previous_text=False,
+                without_timestamps=True,
+                vad_filter=False,  # endpointing already trimmed the clip
+                **options,
+            )
+            # Lazy: only consuming the segments does the work.
+            found = [
+                segment
+                for segment in segments
+                if not (segment.no_speech_prob > 0.6 and segment.avg_logprob < -1.0)
+            ]
+        finally:
+            if self._window is not None:
+                self._window.frames = None
+        repeats = any(segment.compression_ratio > REPEATS for segment in found)
+        sure = min((segment.avg_logprob for segment in found), default=0.0)
+        return " ".join(segment.text for segment in found), -10.0 if repeats else sure

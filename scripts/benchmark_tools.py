@@ -122,6 +122,13 @@ CASES = [
     case("what does the page in your browser say", "browser_read"),
     # Phase 7
     case("read my notifications", "read_notifications"),
+    # Phase 40
+    case("take notes of our budget meeting", "start_notes"),
+    case("what were the action items from the last meeting", "meeting_notes"),
+    case(
+        "what did they say about the price in the meeting", "meeting_notes", arg=("about", "price")
+    ),
+    case("what time is it", "tell_time"),
     case("anything new from Ravi", "read_notifications", arg=("person", "ravi")),
     case("did mom message me", "read_notifications", arg=("person", "mom")),
     # Phase 8

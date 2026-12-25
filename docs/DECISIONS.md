@@ -769,6 +769,63 @@ Yours, asked 2026-11-01, all as recommended.
 - **What it would take to change this:** relicense Jarvis as GPL-3.0 (yours to decide, as its only author), or get MIT permission for a specific file from everyone who wrote it.
 - **Running both** is fine: Gizmo accepts status from other programs through its local API.
 
+### ADR-115: Whisper looks at what you said, not at 30 seconds
+
+- **Context (2026-12-25, Phase 40):** Whisper was trained on 30 second windows, and faster-whisper pads every clip to that length. A two second command was therefore mostly 28 seconds of nothing, and the encoder's time does not depend on what is in the window. With `small.en` on a CPU that was most of the wait.
+- **Decision:** `ShortWindow` (`voice/stt.py`) hands the encoder only the clip plus silence: `[voice] stt_window_s` (10 s), or the clip plus 3 s when that is longer. One try at temperature 0. When Whisper is unsure of the result (average log probability under -0.3 for a command, -0.5 for dictation) or repeats itself, the clip gets a second, careful pass over the full window with beam 5.
+- **Why not shorter still:** with 1 to 2 seconds of padding `small.en` went into loops ("What's the weather tomorrow? What's the weather tomorrow? ...") and the word error rate on 64 commands went from 18% to 50 to 69%. From 8 seconds up it did not. The setting cannot go below 8.
+- **Also:** both passes have a limit on tokens and at most two temperatures. faster-whisper's own six temperatures took over a minute on some 25 second clips it could not make sense of.
+- **Tried and left out:** `large-v3-turbo` was slower and less accurate than `small.en` on the test voices (Indian English among them). Beam 5 on the quick pass cost time and gained nothing once the careful pass was there.
+- **Measured:** [benchmarks/voice.md](benchmarks/voice.md). `stt_window_s = 30` is the old way.
+- **Cost:** a clip it is unsure of takes as long as before plus the quick pass.
+
+### ADR-116: Transcribing while you talk
+
+- **Decision:** `LiveTranscript` (`voice/live.py`) is one recording that turns into text as it is made. After 240 ms of quiet Whisper starts on what there is. If you were done, the text is ready or nearly ready when you let go; if you carry on, that result is dropped. In a recording over 8 seconds, a part that ended with a finished sentence and a real pause is kept and never done again, so the wait at the end depends on the last sentence. A pause that passes while Whisper is busy is remembered and used as soon as it is free; without that, long dictations on a slow PC left everything for the end. Talking for 24 seconds without a pause is cut at the quietest moment.
+- **Knowing when you pause:** Silero VAD, the copy that ships inside faster-whisper (`voice/vad.py`), now for every way of talking and not only the wake word. It needs 0.4 ms a frame, found the end of 110 test clips within a frame or two, and does not take Jarvis's beep for speech, so recording starts with the key and no longer after the beep.
+- **Ending early:** a command that needs no model ("next song") ends after 0.48 s of quiet instead of 0.8 s. Commands that can go on ("note that ...", "set a timer for an hour ...") wait for the full pause.
+- **Privacy:** live words of a dictation go to the notch on this screen (`DictationDraft`) and never to API clients.
+- **Rejected:** cutting at every pause. Whisper does better with context, and short pauses are often in the middle of a sentence.
+- **Cost:** the processor works while you talk. Live words run with the lowest priority.
+
+### ADR-117: One key, held or tapped, and a key that works when Jarvis is off
+
+- **Decision:** a hold key that is let go within 0.3 s was tapped. A tapped command ends when you pause (or tap again), a tapped dictation when you tap again. A forgotten one ends after 45 s of quiet. `Ctrl+Alt+N` starts and stops the notetaker.
+- **A key for when Jarvis is not running:** `jarvis shortcut enable` puts a shortcut with `Ctrl+Alt+O` in the Start menu. Windows itself listens for it; it runs `jarvis open`, which starts Jarvis if needed and opens the chat window.
+- **Rejected:** a key like Wispr Flow's Ctrl+Win. It needs a hook on every key you press, which ADR-054 ruled out, and it would clash with Wispr Flow when both run. Double tap: it makes a single tap wait to see whether a second one comes.
+
+### ADR-118: The notetaker
+
+- **Decision:** `voice/notetaker.py` listens to the microphone ("You") and to what the PC plays ("Them") apart from each other, so the notes know who spoke without recognizing voices. Each is cut at its pauses and transcribed behind your commands. The text goes into `Jarvis Notes\Meetings` as it is said. At the end the local model writes a title, a summary, points, decisions, and action items on top. Up to 60 words said by you alone are a note for today and not a meeting.
+- **What it does not do:** no sound is stored. No cloud model sees a transcript, whatever the router settings say. Locking the PC pauses it. It is always shown while it listens (notch, tray), whatever `[notch] timers` says. It stops after 15 minutes of silence or `max_hours`.
+- **Small models make things up:** each line is held against the transcript. One that shares almost no words with it is dropped, and one with a number or name nobody said is marked "(check this: it is not in the transcript)". The full transcript stays below the notes.
+- **Speakers into the microphone:** without headphones the other side is heard twice. Lines that match the PC's sound within 6 seconds are left out of yours.
+- **The PC's sound:** SoundCard (BSD-3-Clause) in the `voice` extra, because PortAudio, which records the microphone, cannot do WASAPI loopback.
+- **Rejected:** recording to a file and transcribing afterwards (other people's voices on disk, and a wait at the end); writing the summary during the meeting (the model would be busy when you ask Jarvis something).
+
+### ADR-119: Your own words, and snippets, in dictation
+
+- **Decision:** `[dictation] words` are given to Whisper as words to expect, and what it still splits or misspells is put right by rules: a run of up to four words that is yours without its spaces ("lang graph"), or one or two long ones that are nearly yours ("super base"). `[dictation.snippets]` replace a phrase with your text. "Scratch that" takes back the last sentence. In commands, Whisper is told your contacts' names.
+- **Measured:** in 16 sentences with names and tools, 11 of 34 were right without the words and 31 of 34 with them. The word error rate went from 30.9% to 8.6%. Ordinary dictation stayed the same (3.6%).
+- **Two things that went wrong first:** a bare list of words made Whisper leave out full stops, because it copies the style of the hint, so the list is followed by a sentence. And the rule for two words swallowed small ones ("PyTorch for" became "PyTorch"), so it now leaves a word alone when one of the two is already yours.
+- **Also:** text over 24 characters is pasted instead of over 200, because typing is paced at 12 ms a character: 200 characters took 2.4 seconds.
+- **Rejected:** the language model cleaning up every dictation. It adds seconds, and it can change what you said. "Make this more formal" on a selection is there when you want it (ADR-108).
+
+### ADR-120: Start with the keys, then everything else
+
+- **Context:** `jarvis serve` checked Ollama, then loaded Whisper, the voice, the wake word, and the detector one after another, listened to the microphone for 0.6 s, and only then registered the hotkeys and opened the server.
+- **Decision:** the speech detector (0.3 s) and the hotkeys come first, then the server. Whisper and the wake word load behind them, then the voice, then LangGraph, ChromaDB, and the language model. A key pressed meanwhile records at once and is transcribed when Whisper is there. The OpenAI client is imported when a model is first asked, which was a third of the import time. The warm-up also has Ollama read the system prompt.
+- **Measured** on the same machine before and after: keys after 5.1 s and now 0.6 to 1.1 s, server after 5.5 s and now 1.4 to 2.1 s, Whisper after 2.9 s and now 2.9 to 3.9 s.
+- **Cost:** a model that cannot load shows up after voice has started. It is logged, voice is closed, and it is tried again like a missing microphone.
+
+### ADR-121: Everyday requests without the model
+
+- **Context:** a trip through Hermes takes about 2.8 s on the laptop this is built for (ADR-109), and most of what people ask all day has one obvious meaning.
+- **Decision:** `core/everyday.py` turns such requests into their tool call by strict patterns: the time, battery, volume, windows, timers, reminders, weather, calendar, site searches, currency, a message or call to an exact contact. "Can you", "please", and "for me" around a request are ignored. A pattern takes the whole request or nothing, a name must be exactly an app, site, or contact Jarvis knows, and when an MCP server's keywords fit too, the model decides.
+- **What does not change:** it only proposes a call. The policy gate rates it, what needs a yes asks, and the audit log has it.
+- **Measured:** 46 of the 127 benchmark commands no longer need the model, against 8 before, in under 0.1 ms. 44 of the 46 are what the benchmark expects. The other two are "bring up the calculator", which goes to `focus_app` (it opens an app that is not running), and "what is 15 times 12", which goes to the calculator tool as it already did.
+- **Left to the model on purpose:** "tell Mom that she should rest" (it has to become "you should rest"), reminders that repeat, and anything with a second request in it.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

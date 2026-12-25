@@ -17,6 +17,7 @@ Cloud assistants can operate a computer faster than Jarvis can. Jarvis's reasons
 | Working through a task in one app (Phase 37) | built and tested with fakes; not yet tried with Hermes |
 | Everyday controls, modes (Phase 38) | built and tested with fakes |
 | Android app (Phase 39) | core tested; the app compiles; not yet run on a phone |
+| Speed, dictation, and the notetaker (Phase 40) | measured with the real Whisper model on synthetic voices; not yet tried with your voice, a real call, or on Windows |
 
 ## 3. What Skydive does, and Jarvis's answer
 
@@ -24,13 +25,13 @@ Skydive launched on 14 December 2026 for ChatGPT on the Mac, and on Windows four
 
 | Skydive | Jarvis now | Next |
 |---|---|---|
-| You talk or type and watch it work | The same: notch on the PC, orb and card on the phone | Start while you are still speaking (Phase 45) |
-| Streams video of the screen to a cloud model | Reads named controls and text; the screen stays on your hardware | A small local vision model for apps that name nothing (Phase 43) |
-| Tasks take about 2 minutes on its own benchmark | About 3 s a step on this laptop | Fewer model calls (Phases 43 and 45) |
+| You talk or type and watch it work | The same: notch on the PC, orb and card on the phone | Start while you are still speaking (Phase 44) |
+| Streams video of the screen to a cloud model | Reads named controls and text; the screen stays on your hardware | A small local vision model for apps that name nothing (Phase 42) |
+| Tasks take about 2 minutes on its own benchmark | About 3 s a step on this laptop | Fewer model calls (Phases 42 and 44) |
 | Moving the mouse takes over; Esc twice stops it | A key, a click, or moving the mouse stops it; on the phone a touch or volume down | |
 | Pauses a few seconds before sending or deleting | Waits for your yes, with no time after which it goes ahead | |
-| Points at things and draws on the screen | The orb travels to what it presses | "Show me how" without pressing (Phase 45) |
-| Works across apps in one task | One app per task on the PC, all allowed apps on the phone | Tasks across apps (Phase 43) |
+| Points at things and draws on the screen | The orb travels to what it presses | "Show me how" without pressing (Phase 44) |
+| Works across apps in one task | One app per task on the PC, all allowed apps on the phone | Tasks across apps (Phase 42) |
 | No Android version | This is the gap the phone app fills | |
 
 Jarvis copies none of its design, name, or code. The ability is common to many projects; the look here is Jarvis's own.
@@ -48,19 +49,19 @@ Compared with Gizmo 1.2.2. Gizmo is GPL-3.0 and builds on Nectar and Bloom, and 
 | Cursor that glides to what it clicks | done | Phase 37 |
 | Open, close, and switch apps | had it | Phase 1 |
 | Window snap, theme, keep awake, status, Settings, power | done | Phase 38 |
-| Modes | done; opening a mode from the notch is planned | Phases 38, 42 |
+| Modes | done; opening a mode from the notch is planned | Phases 38, 41 |
 | Rewrite the selected text | had it: pastes after your yes | Phase 35 |
-| Dictation into any app | had it | Phase 10 |
+| Dictation into any app | had it; now text while you speak, hands-free, your own vocabulary and snippets | Phases 10, 40 |
 | Questions about the selected file | had it (`get_selected_file`, `read_file`) | Phase 3 |
 | Screen questions, OCR, click by name | had it | Phases 15, 28 |
 | Notifications in the notch | shows how many and from which app | Phase 36 |
 | Offline, balanced, and online engines | local by default, cloud for public questions only | Phase 8 |
-| Music in the notch, with lyrics | planned | Phase 42 |
-| Download, copy, and install progress | planned | Phase 42 |
-| Drop files on the notch | planned | Phase 42 |
-| Calendar in the notch | planned | Phase 42 |
-| Bluetooth, Wi-Fi, microphone switch, camera photo | planned | Phase 42 |
-| Browser tabs, YouTube "play the second one" | planned | Phase 43 |
+| Music in the notch, with lyrics | planned | Phase 41 |
+| Download, copy, and install progress | planned | Phase 41 |
+| Drop files on the notch | planned | Phase 41 |
+| Calendar in the notch | planned | Phase 41 |
+| Bluetooth, Wi-Fi, microphone switch, camera photo | planned | Phase 41 |
+| Browser tabs, YouTube "play the second one" | planned | Phase 42 |
 | Styles, seven languages | later, if people ask | |
 | A dock that replaces the taskbar | not planned: it is a different product, and Gizmo does it well | |
 
@@ -88,7 +89,7 @@ flowchart TB
     Q[Quick commands] --> H
   end
   S -. your own network .-> M
-  PH <-. Phase 44: paired link .-> PC
+  PH <-. Phase 43: paired link .-> PC
 ```
 
 Four rules hold everywhere:
@@ -105,14 +106,14 @@ Each one ends with your test, as before. Sizes: S is a day or two of building, M
 | Phase | Name | Size | Done when |
 |---|---|---|---|
 | now | **Your hands-on checks** (section 8) | S | the notch, `operate_app`, and the phone app have each done three real tasks |
-| 42 | The notch, complete: music with lyrics, download progress, file drop, today's calendar, modes, quick switches | M | every "planned, Phase 42" row above works, and an idle notch uses no measurable processor time |
-| 43 | Better eyes: a small vision model when controls have no names, tasks across apps, a 30-task benchmark | L | 20 of 30 tasks finish without help, and no private screen leaves the PC |
-| 44 | Phone and PC, linked: pair with a QR code, the phone uses the PC's model and memory, "open this on my PC" | L | the phone works away from home over your own encrypted link, with Ollama closed to the network again |
-| 45 | Feels live: act while you speak, spoken Yes and No on the phone, "show me how", "Hey Jarvis" on the phone | M | the first visible reaction comes within one second of the end of your sentence |
-| 46 | Offline on the phone: Gemma 4 E2B with LiteRT-LM | M | "open YouTube and play lofi" works in airplane mode, up to the point where YouTube needs the internet |
-| 47 | Release 2.0: signed builds, demo video, site, first contributors | M | a stranger installs it from the README in 15 minutes |
+| 41 | The notch, complete: music with lyrics, download progress, file drop, today's calendar, modes, quick switches | M | every "planned, Phase 41" row above works, and an idle notch uses no measurable processor time |
+| 42 | Better eyes: a small vision model when controls have no names, tasks across apps, a 30-task benchmark | L | 20 of 30 tasks finish without help, and no private screen leaves the PC |
+| 43 | Phone and PC, linked: pair with a QR code, the phone uses the PC's model and memory, "open this on my PC" | L | the phone works away from home over your own encrypted link, with Ollama closed to the network again |
+| 44 | Feels live: act while you speak, spoken Yes and No on the phone, "show me how", "Hey Jarvis" on the phone | M | the first visible reaction comes within one second of the end of your sentence |
+| 45 | Offline on the phone: Gemma 4 E2B with LiteRT-LM | M | "open YouTube and play lofi" works in airplane mode, up to the point where YouTube needs the internet |
+| 46 | Release 2.0: signed builds, demo video, site, first contributors | M | a stranger installs it from the README in 15 minutes |
 
-**Order:** 37 is what you will see every day. 38 decides whether Jarvis can really do "everything I ask". 39 should come before you use the phone app outside your home, because Ollama has no password.
+**Order:** 41 is what you will see every day. 42 decides whether Jarvis can really do "everything I ask". 43 should come before you use the phone app outside your home, because Ollama has no password.
 
 ## 7. Projects to build on
 
@@ -120,18 +121,18 @@ Licences checked on 2026-12-25 in package metadata or on the project's page.
 
 | Project | Licence | Use in Jarvis |
 |---|---|---|
-| [Mobilerun](https://github.com/droidrun/mobilerun) (was DroidRun) | MIT | reference for phone control; its benchmark tasks for Phase 43 |
+| [Mobilerun](https://github.com/droidrun/mobilerun) (was DroidRun) | MIT | reference for phone control; its benchmark tasks for Phase 42 |
 | [mobile-use](https://github.com/minitap-ai/mobile-use) | Apache-2.0 | reference: planner and checker split; it reports finishing all of AndroidWorld |
 | [Panda (blurr)](https://github.com/Ayush0Chaudhary/blurr) | MIT, by a third-party listing: check the file first | reference for a phone app with triggers |
-| [AndroidWorld](https://github.com/google-research/android_world) | Apache-2.0 | 116 repeatable phone tasks for Phase 43 |
+| [AndroidWorld](https://github.com/google-research/android_world) | Apache-2.0 | 116 repeatable phone tasks for Phase 42 |
 | [Holo 3.1 4B](https://huggingface.co/Hcompany/Holo-3.1-4B) | Apache-2.0 | first candidate for the vision step |
 | [GUI-Owl 1.5 4B](https://huggingface.co/mPLUG/GUI-Owl-1.5-4B-Instruct) | MIT | second candidate, trained on phones and PCs |
 | [Fara 1.5 4B](https://huggingface.co/microsoft/Fara1.5-4B) | MIT | browser tasks only |
 | [browser-use](https://github.com/browser-use/browser-use) | MIT | reference for multi-step browser work |
 | [Windows-MCP](https://github.com/CursorTouch/Windows-MCP) | MIT | compare its control reading with ours |
-| [LiteRT-LM](https://developers.google.com/edge/litert-lm/overview) and Gemma 4 E2B | Apache-2.0 (Gemma 4) | Phase 46 |
+| [LiteRT-LM](https://developers.google.com/edge/litert-lm/overview) and Gemma 4 E2B | Apache-2.0 (Gemma 4) | Phase 45 |
 | [openWakeWord](https://github.com/dscripka/openWakeWord) | Apache-2.0 | already used; "Hey Jarvis" on the phone |
-| [Pipecat](https://github.com/pipecat-ai/pipecat) | BSD-2-Clause | ideas for interruptions in Phase 45 |
+| [Pipecat](https://github.com/pipecat-ai/pipecat) | BSD-2-Clause | ideas for interruptions in Phase 44 |
 | [uiautomator2](https://github.com/openatx/uiautomator2) | MIT | automated tests of the phone app |
 | [Gizmo](https://github.com/RudraSomaiya/gizmo) | GPL-3.0 | features only, no code; optional companion through its local API |
 | [Operit](https://github.com/AAswordman/Operit) | its own GPL-style terms | ideas only |
@@ -153,14 +154,14 @@ In this order. Each takes minutes.
 | Decision | Suggested | Why |
 |---|---|---|
 | Stay MIT, or switch to GPL-3.0 to use Gizmo's code | stay MIT | MIT is easier for others to adopt, and most of Gizmo's voice features exist here already. Rudra could license parts he wrote himself to you under MIT, but not what comes from Nectar and Bloom |
-| Where the phone app thinks until Phase 44 | your PC over Tailscale | private, free, and works away from home |
+| Where the phone app thinks until Phase 43 | your PC over Tailscale | private, free, and works away from home |
 | The name in public | think about it before 2.0 | many projects are called Jarvis, and the character belongs to Marvel. A name of your own is easier to find and to keep |
 
 ## 10. What could go wrong
 
 | Risk | Likely | What we do |
 |---|---|---|
-| Hermes 3 8B is not good enough at multi-step tasks | yes | measure first (Phase 43), then a model trained for screens; the task log shows what really happened |
+| Hermes 3 8B is not good enough at multi-step tasks | yes | measure first (Phase 42), then a model trained for screens; the task log shows what really happened |
 | 4 GB of video memory cannot hold two models | yes | swap as the vision tool does today, or let one model do both |
 | Android closes this door further | possible | ADB install keeps working; watch AppFunctions and Google's own automation framework, which may open to other assistants |
 | A step does something you did not mean | sooner or later | risky steps wait for your yes, one app per grant, an audit log, a stop under your hand |
@@ -176,4 +177,4 @@ In this order. Each takes minutes.
 | CI: Windows tests, types, lint, no personal data; Android tests and APK | done; the Android workflow has not run yet |
 | Tagged release with notes | waits for section 8 |
 | A two-minute video: one PC task, one phone task, one refusal | yours to record; the refusal is the interesting part |
-| "Good first issue" list | the Phase 42 rows are the right size |
+| "Good first issue" list | the Phase 41 rows are the right size |

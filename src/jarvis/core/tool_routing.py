@@ -32,6 +32,12 @@ FORGET_PAST = re.compile(
     r"\b(history|commands?|requests?|what i (asked|said|told)|i asked|i said)\b"
 )
 # A focus session, not the focus_app tool that the word "focus" would otherwise offer.
+# Notes the notetaker wrote. "Open my meeting notes from yesterday" also sounds like an app, a
+# calendar, and a memory, and none of them is meant.
+MEETING_NOTES = re.compile(
+    r"\b(meeting notes|action items?|minutes of|notes (from|of) (the|my|our|that|this|last|"
+    r"yesterday'?s?) (\w+ )?(meeting|call))\b"
+)
 FOCUS_SESSION = re.compile(
     r"\bfocus (session|mode|time|timer)\b|\bpomodoro\b|\bdeep work\b|\bstop focusing\b"
     r"|\bend (my |the )?focus\b"
@@ -304,6 +310,15 @@ GROUPS: dict[str, Group] = {
             r"(meetings?|events?) (today|tonight|tomorrow|this|next|on|at))\b"
         ),
     ),
+    "meetings": Group(
+        ("start_notes", "stop_notes", "meeting_notes", "take_note"),
+        re.compile(
+            r"\b((take|taking|start|stop|end|finish) (the |some |meeting )?notes|note ?taker|"
+            r"meeting notes|notes (from|of|for) (the|my|this|that|yesterday|last)|minutes of|"
+            r"action items?|transcri(be|ption|pt)|(in|from) (the|my|that|our) (last |\w+ )?"
+            r"(meeting|call)|what (did|was) .+ (decide|decided|say|said) (in|about))\b"
+        ),
+    ),
     "briefing": Group(
         ("briefing",),
         re.compile(r"\b(brief(ing)?|good morning|my day|daily summary|morning update)\b"),
@@ -353,6 +368,9 @@ def select_tools(text: str, registry: Registry, meant: Sequence[str] = ()) -> li
     lowered = text.casefold()
     if FOCUS_SESSION.search(lowered):
         wanted = {"focus_start", "focus_end", "focus_status", *ALWAYS}
+        return [tool for tool in registry if tool.name in wanted]
+    if MEETING_NOTES.search(lowered):
+        wanted = {"meeting_notes", "start_notes", "stop_notes", *ALWAYS}
         return [tool for tool in registry if tool.name in wanted]
     if FORGET_PAST.search(lowered) and "clipboard" not in lowered:
         wanted = {"forget_history", *ALWAYS}

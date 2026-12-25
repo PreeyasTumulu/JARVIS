@@ -200,7 +200,7 @@ class StreamingLLM(FakeLLM):
 async def test_a_spoken_reply_streams_and_is_not_said_twice(make_app: MakeApp) -> None:
     text = "It is sunny in Hyderabad today. Expect a warm evening."
     h = make_app(llm=StreamingLLM([reply(text)]))
-    session, mic, _, tts = make_session(h, FakeSTT("what's the weather like"))
+    session, mic, _, tts = make_session(h, FakeSTT("do I need an umbrella"))
     await push_to_talk(session, mic)
     await until(lambda: len(tts.spoken) == 2)
     assert tts.spoken == ["It is sunny in Hyderabad today.", "Expect a warm evening."]

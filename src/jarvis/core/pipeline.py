@@ -16,19 +16,42 @@ import re
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
+from jarvis.core.everyday import (
+    app_request,
+    as_json,
+    everyday_call,
+    person_request,
+    site_address,
+)
 from jarvis.core.fast_path import exact_call
 from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND
 from jarvis.services import Services
 from jarvis.tools.registry import Registry
 from jarvis.tools.system.arithmetic import spoken_math
-from jarvis.voice.phrases import normalize, parse_yes, strip_wake_word
+from jarvis.voice.phrases import normalize, parse_yes, plain, strip_wake_word
 
 log = logging.getLogger(__name__)
 
 AGENT = "agent"
 CLOUD = "cloud"  # recorded as handled_by when a cloud model answered the agent stage
 FAST_STAGES = ("exact_phrase", "arithmetic", "template")
+# These can go on ("note that ..."), so a pause may only be you thinking of the next word.
+OPEN_ENDED = frozenset(
+    {
+        "take_note",
+        "calculate",
+        "rewrite_selection",
+        "search_site",
+        "play_spotify",
+        "send_whatsapp",
+        "set_reminder",
+        "set_timer",  # "an hour ... and ten minutes"
+        "weather",  # "what's the weather ... in Delhi"
+        "calendar_events",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -82,11 +105,6 @@ _NOTE = re.compile(
 )
 
 
-def _words(text: str) -> str:
-    phrase = normalize(strip_wake_word(text)).removeprefix("please ").removesuffix(" please")
-    return phrase.removesuffix(" jarvis").removesuffix(" now")
-
-
 async def template(request: RouteRequest) -> tuple[str, str] | None:
     """Commands with one slot, filled from what is on this laptop ("open {app}", "volume {n}").
 
@@ -94,12 +112,14 @@ async def template(request: RouteRequest) -> tuple[str, str] | None:
     "open my report" still goes to the model, which knows files and sites ("open youtube"
     opens the YouTube app only when one is installed). On a fresh data folder the first scan
     of the Start menu outlives the stage's time limit, and that one request goes to the model.
+
+    Everything else with one obvious meaning is in core/everyday.py.
     """
     # "note that ..." keeps the user's own words, case and punctuation, so it reads the raw text.
     note = _NOTE.match(strip_wake_word(request.text).strip())
     if note is not None:
         return "take_note", json.dumps({"text": note["text"].strip()}, ensure_ascii=False)
-    phrase = _words(request.text)
+    phrase = plain(request.text)
     if SELECTION_EDIT_COMMAND.match(phrase):  # "make this shorter": the instruction is the request
         instruction = strip_wake_word(request.text).strip()
         return "rewrite_selection", json.dumps({"instruction": instruction}, ensure_ascii=False)
@@ -119,7 +139,34 @@ async def template(request: RouteRequest) -> tuple[str, str] | None:
         entry = entries.get(normalize(apps.canonical(spoken)))
         if entry is not None:
             return "open_app", json.dumps({"name": entry.name})
-    return None
+        address = site_address(spoken)
+        if address is not None:  # "open youtube", with no YouTube app
+            return "open_url", json.dumps({"url": address})
+    about = app_request(phrase)
+    if about is not None:
+        spoken, call = about
+        entries = await asyncio.shield(request.services.apps.entries())
+        entry = entries.get(normalize(request.services.apps.canonical(spoken)))
+        if entry is not None:
+            return as_json(call(entry.name))
+    person = person_request(request.text)
+    if person is not None:
+        who, person_call = person
+        for contact in request.services.contacts.all():
+            if who.casefold() in (name.casefold() for name in (contact.name, *contact.aliases)):
+                return as_json(person_call(contact.name))
+    now = datetime.fromtimestamp(request.services.reminders.clock())
+    everyday = everyday_call(request.text, now)
+    if everyday is None or (everyday[0] != "open_url" and _for_another_server(request)):
+        return None
+    return as_json(everyday)
+
+
+def _for_another_server(request: RouteRequest) -> bool:
+    """An MCP server is named or meant ("read my notes" with a notes server connected), so it is
+    not clear whose notes, issues, or messages these are."""
+    words = request.text.casefold()
+    return any(tool.route is not None and tool.route.search(words) for tool in request.registry)
 
 
 STAGES: dict[str, StageFn] = {

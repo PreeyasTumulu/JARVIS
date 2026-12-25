@@ -236,7 +236,7 @@ async def test_history_is_trimmed_at_turn_boundaries(make_app: MakeApp) -> None:
 
 async def test_an_empty_reply_is_retried_once_with_a_nudge(make_app: MakeApp) -> None:
     h = make_app([reply(""), reply("", ("open_app", {"name": "notepad"})), reply("Opened.")])
-    result = await h.app.agent.run_turn("close the calculator")
+    result = await h.app.agent.run_turn("get the calculator going")
     assert result.text == "Opened."
     assert h.llm.requests[1][-1] == {"role": "user", "content": EMPTY_REPLY_NUDGE}
     assert EMPTY_REPLY_NUDGE not in json.dumps(h.app.agent.messages)  # never kept in history
@@ -244,7 +244,7 @@ async def test_an_empty_reply_is_retried_once_with_a_nudge(make_app: MakeApp) ->
 
 async def test_nothing_twice_is_not_reported_as_done(make_app: MakeApp) -> None:
     h = make_app([reply(""), reply("  ")])
-    result = await h.app.agent.run_turn("close the calculator")
+    result = await h.app.agent.run_turn("get the calculator going")
     assert result.text == NOT_UNDERSTOOD
     assert h.audit() == []
 

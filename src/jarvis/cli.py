@@ -9,6 +9,7 @@ import io
 import json
 import os
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -143,6 +144,14 @@ def build_parser() -> argparse.ArgumentParser:
     audit.add_argument("--last", type=int, default=20, help="how many entries (default 20)")
 
     sub.add_parser("ui", help="open the chat window (needs jarvis serve running)")
+    sub.add_parser("open", help="start Jarvis if it is not running, and open the chat window")
+    shortcut = sub.add_parser(
+        "shortcut", help="a key that starts Jarvis from anywhere, also when it is not running"
+    )
+    shortcut.add_argument(
+        "action", nargs="?", choices=["status", "enable", "disable"], default="status"
+    )
+    shortcut.add_argument("--key", default="", help="for example ctrl+alt+o (the default)")
     notch = sub.add_parser("notch", help="see the notch without a running Jarvis")
     notch.add_argument(
         "action",
@@ -195,6 +204,8 @@ def main(argv: list[str] | None = None) -> int:
             console.print(f"Saved {demo.preview(Path(args.out))}.")
             return 0
         return demo.run_demo(settings.notch, console)
+    if args.command == "open":
+        return open_jarvis(settings, console)
     if args.command == "mcp" and args.action == "serve":
         from jarvis.server.mcp_stdio import run_mcp_stdio
 
@@ -213,6 +224,8 @@ def main(argv: list[str] | None = None) -> int:
         return show_notifications(settings, args.action, console)
     if args.command == "startup":
         return manage_startup(args.action, console)
+    if args.command == "shortcut":
+        return manage_shortcut(settings, args.action, args.key, console)
     if args.command == "mail":
         return test_mail(settings, console)
     if args.command == "calendar":
@@ -627,6 +640,72 @@ def file_only_logging(data_dir: Path) -> None:
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(logging.INFO)
+
+
+START_WAIT_S = 60.0  # the first start after an update also installs what changed
+
+
+def open_jarvis(settings: Settings, console: Console, wait_s: float = START_WAIT_S) -> int:
+    """What the shortcut key runs: Jarvis on screen, started first if it was not running."""
+    from jarvis.platform import startup
+    from jarvis.server.ui import open_window, running_port
+
+    port = running_port(settings.data_dir)
+    if port is None:
+        console.print("Starting Jarvis...")
+        startup.start_detached(startup.launcher())
+        deadline = time.monotonic() + wait_s
+        while port is None and time.monotonic() < deadline:
+            time.sleep(0.1)
+            port = running_port(settings.data_dir)
+    if port is None:
+        console.print("[red]Jarvis did not start. Run `uv run jarvis serve` to see why.[/red]")
+        return 1
+    console.print(f"Opened the chat window in {open_window(port)}.")
+    return 0
+
+
+def manage_shortcut(
+    settings: Settings, action: str, key: str, console: Console, folder: Path | None = None
+) -> int:
+    from jarvis.platform import startup
+    from jarvis.platform.hotkeys import parse_hotkey
+
+    path = startup.start_menu_path(folder)
+    if action == "enable":
+        key = key or startup.OPEN_KEY
+        taken = {
+            "talking": settings.voice.ptt_hotkey,
+            "stopping": settings.voice.stop_hotkey,
+            "dictation": settings.dictation.hotkey,
+            "notes": settings.notes.hotkey,
+        }
+        try:
+            hotkey = startup.windows_hotkey(key)
+            wanted = parse_hotkey(key)
+            for use, other in taken.items():
+                same = parse_hotkey(other) if other else None
+                if same and (same.modifiers, same.vk) == (wanted.modifiers, wanted.vk):
+                    raise ValueError(f"'{key}' is already the key for {use}.")
+        except ValueError as exc:
+            console.print(f"[red]{escape(str(exc))}[/red]")
+            return 2
+        startup.write_shortcut(path, startup.launcher(args=startup.OPEN_ARGS, hotkey=hotkey))
+        console.print(
+            f"{hotkey} now opens Jarvis from anywhere, and starts it if it is not running. "
+            f"Windows may take a minute to notice the new key.\n[dim]{escape(str(path))}[/dim]"
+        )
+    elif action == "disable":
+        existed = path.exists()
+        path.unlink(missing_ok=True)
+        console.print("The key is gone." if existed else "There was no key.")
+    else:
+        current = startup.read_shortcut(path)
+        if current is None:
+            console.print("No key opens Jarvis yet. Add one: uv run jarvis shortcut enable")
+        else:
+            console.print(f"{current.hotkey or 'A Start menu shortcut'} opens Jarvis.")
+    return 0
 
 
 def manage_startup(action: str, console: Console, folder: Path | None = None) -> int:

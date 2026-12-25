@@ -25,7 +25,7 @@ from jarvis.core.events import AssistantMessage, EventBus, TurnFinished, TurnSta
 from jarvis.core.executor import CallOutcome, ToolExecutor
 from jarvis.core.graph import AgentGraph, TurnRuntime
 from jarvis.core.guard import Guard
-from jarvis.core.pipeline import AGENT, FAST_STAGES
+from jarvis.core.pipeline import AGENT, FAST_STAGES, OPEN_ENDED, RouteRequest, route
 from jarvis.core.prompts import system_prompt
 from jarvis.core.speech import SpeechStream
 from jarvis.core.tool_routing import ALWAYS, matched_groups, needs_meaning, select_tools
@@ -156,6 +156,16 @@ class Agent:
             return []
         return register_all(self.registry, hub, remotes, hub.configured())
 
+    async def is_instant(self, text: str) -> bool:
+        """Whether this is a whole command that needs no model and no more words.
+
+        Voice asks while you pause: "next song" can then start at once, instead of after the
+        silence that ends a longer sentence. Commands that end in your own words ("note that
+        ...", "search youtube for ...") are never whole."""
+        request = RouteRequest(text, self.registry, self.services, self._offer_pending)
+        routed, _ = await route(request, FAST_STAGES, self.settings.router.stage_timeout_ms)
+        return routed is not None and routed.name not in OPEN_ENDED
+
     def warm_up(self) -> None:
         """Build the graph and open the vector store now (LangGraph takes about 2.5 s to
         import and ChromaDB about 1 s), so the first request does not wait for them."""
@@ -167,7 +177,7 @@ class Agent:
         preload = getattr(self.llm, "preload", None)  # Ollama: load the model before it is needed
         if preload is not None:
             started = time.perf_counter()
-            if preload():
+            if preload(system_prompt(self.now())):
                 log.info("Model loaded in %d ms", (time.perf_counter() - started) * 1000)
 
     def warm_up_in_background(self) -> threading.Thread:

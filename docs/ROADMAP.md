@@ -46,6 +46,7 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 37 | Working through a task in one app | On `phase/37-live-control`, tested with fakes; needs Hermes and a real app | v1.26.0 |
 | 38 | Everyday controls and modes | On `phase/38-everyday-controls`, tested with fakes | v1.27.0 |
 | 39 | Jarvis for Android | On `phase/39-android`, core tested, app compiles; needs a phone | v1.28.0 |
+| 40 | Fast voice, dictation, and the notetaker | On `phase/40-fast-voice`, measured with the real Whisper on synthetic voices; needs your voice and a real call | v1.29.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
@@ -1272,6 +1273,25 @@ It was checked in all seven states, light and dark, at 1000 by 680 and 390 by 84
 5. Open your banking app and ask for anything: it must refuse.
 
 **Exit criteria:** steps 2 to 5 behave as written on your phone.
+
+## Phase 40: Fast voice, dictation, and the notetaker
+
+**Goal:** Jarvis answers a key at once, writes what you say as you say it, and takes notes in your meetings (ADR-115 to ADR-121). Asked for on 2026-12-25.
+
+**Scope:** Whisper in a short window with a careful second pass; transcription while you talk; tap or hold; `[dictation] words` and `snippets`, "scratch that"; the notetaker with the PC's sound; everyday requests without the model; the start in the order you need things; `jarvis shortcut` and `jarvis open`.
+
+**Test it**
+
+1. `uv sync --extra voice --extra piper`, then `uv run jarvis shortcut enable`, quit Jarvis, and press `Ctrl+Alt+O`.
+2. In Notepad hold `Ctrl+Alt+D` and say two sentences. Then tap it, talk for half a minute with pauses, and tap it again.
+3. Add five names you use to `[dictation] words`, restart, and dictate a sentence with them.
+4. "Hey Jarvis, set a timer for one minute" in one breath. "What time is it", "how much battery do I have", "open YouTube".
+5. Play a video or join a call, press `Ctrl+Alt+N`, talk now and then for two minutes, press it again, and open the notes. Then ask "what were the action items".
+6. `uv run python scripts/benchmark_stt.py --record`, then `--mine`.
+
+**Measured:** [benchmarks/voice.md](benchmarks/voice.md).
+
+**Exit criteria:** dictation of one sentence is on the screen within half a second of letting go, with fewer corrections than before; the notes of one real call are worth keeping.
 
 ## Beyond 1.0
 

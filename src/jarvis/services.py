@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from jarvis.llm.router import Router
     from jarvis.llm.types import ChatModel, ToolCall
     from jarvis.tools.base import ToolContext
+    from jarvis.voice.notetaker import NoteTaker
 
 
 @dataclass
@@ -69,6 +70,7 @@ class Services:
     local_model: ChatModel | None = None  # the local model, for tools that write text
     phone: Phone | None = None  # your phone through KDE Connect or ntfy (ADR-098)
     claude: ClaudeRuns | None = None  # Claude Code runs started by voice (ADR-105)
+    notetaker: NoteTaker | None = None  # while voice runs (ADR-118)
     awake: KeepAwake = field(default_factory=KeepAwake)
     modes: Modes = field(default_factory=Modes)
     # A tool that works in steps runs each one through the executor: the same gate, the same

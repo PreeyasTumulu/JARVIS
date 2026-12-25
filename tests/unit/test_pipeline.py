@@ -33,6 +33,21 @@ async def routed(h: Harness, text: str, stages: list[str] = STAGES) -> Any:
         ("note that the bin goes out", ("template", "take_note", {"text": "the bin goes out"})),
         ("jot down buy milk", ("template", "take_note", {"text": "buy milk"})),
         ("make a note: call the bank", ("template", "take_note", {"text": "call the bank"})),
+        ("open youtube", ("template", "open_url", {"url": "https://www.youtube.com"})),
+        (
+            "Hey, can you open Notepad for me, please?",
+            ("template", "open_app", {"name": "Notepad"}),
+        ),
+        (
+            "could you please pause the music",
+            ("exact_phrase", "media_control", {"action": "pause"}),
+        ),
+        ("close the calculator", ("template", "close_app", {"name": "Calculator"})),
+        ("switch to notepad", ("template", "focus_app", {"name": "Notepad"})),
+        (
+            "put notepad on the left half",
+            ("template", "arrange_window", {"app": "Notepad", "place": "left"}),
+        ),
     ],
 )
 async def test_stages_handle_their_commands(make_app: MakeApp, said: str, expected: Any) -> None:
@@ -43,12 +58,13 @@ async def test_stages_handle_their_commands(make_app: MakeApp, said: str, expect
     "said",
     [
         "open my report",
-        "open youtube",
         "volume 300",
         "message mom that I'm late",
         "hi",
         "add a note to call mom",
         "add a note to the meeting invite",
+        "close the deal with ravi",
+        "switch to the second tab",
     ],
 )
 async def test_everything_else_goes_to_the_model(make_app: MakeApp, said: str) -> None:

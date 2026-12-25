@@ -17,7 +17,9 @@ from jarvis.core.events import (
     AssistantMessage,
     ConfirmationRequested,
     ConfirmationResolved,
+    DictationDraft,
     Event,
+    NotesChanged,
     NotificationsArrived,
     ReminderDue,
     ToolCallFinished,
@@ -36,6 +38,7 @@ HOLD_MIN_S, HOLD_MAX_S, HOLD_PER_CHAR_S = 2.5, 12.0, 0.055  # long enough to rea
 NOTICE_S = 7.0
 TIMER_SHOWN_S = 3600.0  # timers ending within this long get a bubble
 MAX_TEXT = 220
+LATEST_TEXT = 120
 LOCKED_TEXT = "Unlock to see it."
 
 LABELS = {
@@ -124,6 +127,12 @@ def clip(text: str, limit: int = MAX_TEXT) -> str:
     return flat if len(flat) <= limit else flat[: limit - 3].rstrip() + "..."
 
 
+def latest(text: str, limit: int = LATEST_TEXT) -> str:
+    """The end of a text that keeps growing: what you are saying now, not how you began."""
+    flat = " ".join(text.split())
+    return flat if len(flat) <= limit else "..." + flat[-limit:].split(" ", 1)[-1]
+
+
 def hold_s(text: str) -> float:
     return min(HOLD_MAX_S, max(HOLD_MIN_S, len(text) * HOLD_PER_CHAR_S))
 
@@ -149,6 +158,7 @@ class NotchModel:
         self._turn: str | None = None
         self._cards: list[_Card] = []
         self._timers: tuple[Timer, ...] = ()
+        self._notes_since: float | None = None  # the notetaker is listening
 
     # In: events
 
@@ -172,7 +182,11 @@ class NotchModel:
                 self._level = min(1.0, max(0.0, level))
             case VoiceStateChanged(state=state):
                 self._voice_state(state)
-            case TranscriptPartial(text=text) | TranscriptHeard(text=text):
+            case (
+                TranscriptPartial(text=text)
+                | TranscriptHeard(text=text)
+                | DictationDraft(text=text)
+            ):
                 if self._state in ("listening", "thinking"):
                     self._text = clip(text)
             case TurnStarted(turn_id=turn, text=text):
@@ -212,6 +226,10 @@ class NotchModel:
                 self._show("done", text, kind.capitalize(), hold=NOTICE_S)
             case Announcement(text=text):
                 self._show("done", text, "Jarvis", hold=NOTICE_S)
+            case NotesChanged(active=active, since=since):
+                self._notes_since = since if active else None
+                if active:
+                    self._show("done", "I'm listening until you stop it.", "Taking notes", hold=3.0)
             case NotificationsArrived(count=count, apps=apps):
                 if self._turn is None and self._voice == "idle":
                     names = ", ".join(apps[:3])
@@ -317,6 +335,10 @@ class NotchModel:
             return view
 
     def _countdown(self, wall: float) -> Countdown | None:
+        if self._notes_since is not None:
+            # Before any timer, and whatever the settings say: a microphone that is taking notes
+            # is always shown.
+            return Countdown("Taking notes", max(0.0, wall - self._notes_since), 1.0)
         if not self._show_timers:
             return None
         for timer in self._timers:

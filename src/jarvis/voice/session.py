@@ -3,10 +3,15 @@
 Dictation shares the microphone and Whisper but not the agent: its hotkey records like
 push-to-talk, and the text goes to the focused app instead of to the model (ADR-054).
 
+Both keys work two ways. Hold one, talk, and let go; or tap it and take your hands off: a tapped
+command ends when you pause, a tapped dictation when you tap again (ADR-117). Whatever you say is
+transcribed while you say it (voice/live.py). While the notetaker runs, frames that are not part
+of a command or dictation go to it.
+
 Everything runs on the asyncio loop. Hotkeys arrive from their own thread through
 `loop.call_soon_threadsafe(session.on_hotkey, ...)`; blocking model calls (Whisper, openWakeWord,
 Silero) run in worker threads. The microphone has a single reader, `_frame_loop`, which routes
-each 80 ms frame to the push-to-talk buffer, the endpointer, or the wake word detector.
+each 80 ms frame to the recording, the endpointer, the notetaker, or the wake word detector.
 """
 
 from __future__ import annotations
@@ -15,7 +20,7 @@ import asyncio
 import logging
 import statistics
 import time
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from enum import StrEnum
 from typing import Any, Protocol
 
@@ -24,6 +29,7 @@ import numpy as np
 from jarvis.config import Settings
 from jarvis.core.agent import Agent, TurnStatus
 from jarvis.core.events import (
+    DictationDraft,
     EventBus,
     TranscriptHeard,
     TranscriptPartial,
@@ -34,7 +40,8 @@ from jarvis.core.speech import SpeechStream
 from jarvis.voice.audio import FRAME_MS, Audio
 from jarvis.voice.dictation import DictationError
 from jarvis.voice.endpoint import Endpoint, Endpointer
-from jarvis.voice.phrases import is_stop_command
+from jarvis.voice.live import LiveTranscript, SpeechToText
+from jarvis.voice.phrases import is_stop_command, parse_yes
 from jarvis.voice.stt import Transcript
 from jarvis.voice.tts.base import TTSEngine, speak_stream
 
@@ -47,9 +54,10 @@ MIC_RETRY_S = 5.0  # wait between attempts while the microphone cannot be reopen
 LOCK_CHECK_S = 1.0  # how often to ask Windows whether the PC is locked
 LOCKED_NOTICE = "I have something for you. Unlock the PC to hear it."
 MAX_HELD = 10  # things waiting to be said after unlocking; the oldest go first
-PARTIAL_FIRST_S = 0.7  # how much speech to hold before the first live transcript
-PARTIAL_EVERY_S = 0.8  # then at most this often; a slow Whisper (the CPU) spaces itself out
-PARTIAL_BACKOFF = 3.0  # wait this many times what the last live transcript took
+TAP_S = 0.3  # a key held shorter than this was tapped: carry on without it
+INSTANT_PAUSE_MS = 480  # a pause this long ends a command Jarvis already knows ("next song")
+HANDS_FREE_QUIET_S = 45.0  # a tapped dictation nobody is talking into any more ends by itself
+HANDS_FREE_MAX_S = 900.0
 LEVEL_GAIN = 2.3  # quiet speech is about 0.02 RMS and loud speech about 0.2
 
 
@@ -91,11 +99,6 @@ class AudioIn(Protocol):
     def drain(self) -> None: ...
 
 
-class SpeechToText(Protocol):
-    def load(self) -> None: ...
-    def transcribe(self, audio: Audio, *, dictation: bool = False) -> Transcript: ...
-
-
 class Dictation(Protocol):
     def insert(self, text: str) -> str: ...  # blocking; "typed", "pasted", or "" for nothing
 
@@ -109,6 +112,16 @@ class WakeWord(Protocol):
 class VoiceActivity(Protocol):
     def load(self) -> None: ...
     def probability(self, frame: Audio) -> float: ...
+    def reset(self) -> None: ...
+
+
+class Notes(Protocol):
+    """The notetaker, as far as the microphone is concerned (voice/notetaker.py)."""
+
+    @property
+    def active(self) -> bool: ...
+    def feed(self, frame: Audio, chance: float | None) -> None: ...
+    async def toggle(self) -> None: ...
 
 
 class Cues(Protocol):
@@ -132,9 +145,11 @@ class VoiceSession:
         dictation: Dictation | None = None,
         is_locked: Callable[[], bool] | None = None,
         on_locked: Callable[[bool], None] | None = None,
+        is_instant: Callable[[str], Awaitable[bool]] | None = None,
+        show_dictation: bool = False,
     ) -> None:
-        if (wake is None) != (vad is None):
-            raise ValueError("Wake word mode needs both a wake word detector and a VAD")
+        if wake is not None and vad is None:
+            raise ValueError("Wake word mode needs a VAD to hear when you have finished")
         self._agent = agent
         self._bus = bus
         self._cfg = settings.voice
@@ -156,18 +171,24 @@ class VoiceSession:
         self._idle = asyncio.Event()
         self._idle.set()
         self._capture = Capture.NONE
-        self._buffer: list[Audio] = []
+        self._live: LiveTranscript | None = None
         self._endpointer: Endpointer | None = None
+        self._is_instant = is_instant  # whether a command needs no model (ends a pause early)
+        self._instant = False
+        self._show_dictation = show_dictation  # something on this screen shows the live words
+        self._pressed_at = 0.0
+        self._hands_free = False  # the key was tapped, not held
+        self._ignore_up = False  # this press ended a hands-free recording; its release is nothing
+        self._notes: Notes | None = None
         self._frame_task: asyncio.Task[None] | None = None
         self._turn_task: asyncio.Task[None] | None = None
         self._pending_answer: asyncio.Future[str] | None = None
         self._ptt_lock = asyncio.Lock()
         self._wake_quiet_until = 0.0
         self._speech_end = 0.0
-        self._partial_task: asyncio.Task[None] | None = None
-        self._partial_due = 0.0
         self._capture_id = 0
         self._tasks: set[asyncio.Task[Any]] = set()
+        self._loading = False  # models still on their way; the wake word waits for them
         self.heard_to_action_ms: list[int] = []
 
     @property
@@ -181,6 +202,26 @@ class VoiceSession:
     @property
     def muted(self) -> bool:
         return self._muted
+
+    def attach_notes(self, notes: Notes) -> None:
+        self._notes = notes
+
+    @property
+    def _taking_notes(self) -> bool:
+        return self._notes is not None and self._notes.active
+
+    @property
+    def _mic_stays_open(self) -> bool:
+        return self.wake_enabled or self._taking_notes
+
+    async def notes_changed(self) -> None:
+        """The notetaker started or stopped: open the microphone for it, or let it go."""
+        if self._mic_off:
+            return
+        if self._taking_notes:
+            await self._open_mic()
+        elif not self._mic_stays_open and self._capture is Capture.NONE:
+            await self._close_mic()
 
     async def set_muted(self, muted: bool) -> None:
         """Turn the microphone off or on (the tray's Microphone item). Speaking still works."""
@@ -220,12 +261,11 @@ class VoiceSession:
         if self._mic_off == was_off:
             return
         if self._mic_off:
-            if self._capture is not Capture.NONE:
-                self._end_capture()
+            self._drop_capture()
             await self._close_mic()
             await self._set_state(VoiceState.MUTED, detail)
         else:
-            if self.wake_enabled:
+            if self._mic_stays_open:
                 await self._open_mic()
             await self._set_state(VoiceState.IDLE)
 
@@ -250,14 +290,24 @@ class VoiceSession:
     # Lifecycle
 
     async def load(self) -> None:
-        """Load every model up front so the first command is not slow. Blocking work in threads."""
-        loaders = [self._stt.load]
-        for component in (self._tts, self._wake, self._vad):
-            loader = getattr(component, "load", None)
-            if callable(loader):
-                loaders.append(loader)
-        for loader in loaders:
-            await asyncio.to_thread(loader)
+        """Load every model up front so the first command is not slow: first what hears you,
+        then the voice that answers."""
+        self._loading = True
+        try:
+            for parts in ((self._vad, self._stt, self._wake), (self._tts,)):
+                loaders = [getattr(part, "load", None) for part in parts]
+                await asyncio.gather(
+                    *(asyncio.to_thread(load) for load in loaders if callable(load))
+                )
+                self._loading = False  # it can listen
+        finally:
+            self._loading = False
+
+    async def load_detector(self) -> None:
+        """The only thing needed before the first key press. Recording can start while the rest
+        loads: Whisper then transcribes what you said as soon as it is there."""
+        if self._vad is not None:
+            await asyncio.to_thread(self._vad.load)
 
     async def run(self) -> None:
         """Run until cancelled. In wake word mode the microphone stays open."""
@@ -274,6 +324,7 @@ class VoiceSession:
 
     async def close(self) -> None:
         self._agent.cancel()
+        self._drop_capture()
         tasks = [t for t in (*self._tasks, self._frame_task) if t is not None and not t.done()]
         for task in tasks:
             task.cancel()
@@ -298,6 +349,8 @@ class VoiceSession:
             self._spawn(self._ptt_down() if phase == "down" else self._ptt_up())
         elif name == "dictate":
             self._spawn(self._dictate_down() if phase == "down" else self._dictate_up())
+        elif name == "notes" and phase == "down" and self._notes is not None:
+            self._spawn(self._notes.toggle())
         elif name == "stop" and phase == "down":
             self._spawn(self.stop())
 
@@ -305,8 +358,8 @@ class VoiceSession:
         """Stop everything: the running command, speech, listening, and any pending question."""
         self._agent.cancel()
         await self._tts.stop()
-        if self._capture is not Capture.NONE:
-            self._end_capture()
+        self._drop_capture()
+        await self._let_go_of_mic()  # a tapped recording has no key release to close it
         if self._pending_answer is not None and not self._pending_answer.done():
             self._pending_answer.set_result("")
         await self._cues.cancelled()
@@ -353,7 +406,7 @@ class VoiceSession:
                 )
                 await self._set_state(VoiceState.AWAITING_ANSWER, detail)
                 if self.wake_enabled and self._capture is Capture.NONE:
-                    await self._start_listening()
+                    await self._start_listening(after_speaking=True)
             return await future
         finally:
             answered_here = future.done() and not future.cancelled()
@@ -362,7 +415,7 @@ class VoiceSession:
             if not future.done():
                 future.cancel()
             if not answered_here and self._capture is Capture.ENDPOINT:
-                self._end_capture()  # another channel answered: stop recording the answer
+                self._drop_capture()  # another channel answered: stop recording the answer
             if resume is VoiceState.IDLE:
                 resume = self._rest_state  # the microphone may have gone off during the question
             if self._state is not resume and self._state is not VoiceState.SPEAKING:
@@ -374,22 +427,40 @@ class VoiceSession:
         if self._mic_off:
             return
         async with self._ptt_lock:
+            if self._capture is Capture.ENDPOINT and self._hands_free:
+                self._ignore_up = True  # tapped again: that was all, no need to wait for a pause
+                self._finish_command()
+                await self._let_go_of_mic()
+                return
             await self._interrupt()
             await self._open_mic()
-            await self._cues.listening()
+            # Recording starts before the beep, not after it: people talk as they press the key.
+            # The beep itself is not speech to Whisper or the speech detector (measured).
             self._begin_capture(Capture.PUSH_TO_TALK)
+            self._spawn(self._cues.listening())
             await self._set_state(VoiceState.LISTENING, "release the hotkey when done")
 
     async def _ptt_up(self) -> None:
         async with self._ptt_lock:
-            if self._capture is not Capture.PUSH_TO_TALK:
+            if self._ignored_up() or self._capture is not Capture.PUSH_TO_TALK:
+                return
+            if self._vad is not None and time.monotonic() - self._pressed_at < TAP_S:
+                self._hands_free = True
+                self._listen_for_the_end()
+                await self._set_state(VoiceState.LISTENING, "speak; I'll stop when you pause")
                 return
             await asyncio.sleep(FRAME_MS / 1000)  # let the last frame arrive
-            audio = self._end_capture()
-            self._speech_end = time.perf_counter()
-            if not self.wake_enabled:
-                await self._close_mic()
-        self._spawn(self._process(audio))
+            self._finish_command()
+            await self._let_go_of_mic()
+
+    def _finish_command(self) -> None:
+        live = self._end_capture()
+        self._speech_end = time.perf_counter()
+        self._spawn(self._process(live))
+
+    def _ignored_up(self) -> bool:
+        ignored, self._ignore_up = self._ignore_up, False
+        return ignored
 
     # Dictation
 
@@ -397,35 +468,44 @@ class VoiceSession:
         if self._mic_off or self._dictation is None:
             return
         async with self._ptt_lock:
+            if self._capture is Capture.DICTATION and self._hands_free:
+                self._ignore_up = True
+                await self._finish_dictation()
+                return
             if self._pending_answer is not None and not self._pending_answer.done():
                 await self._cues.cancelled()  # a question is waiting: answer it, not dictate
                 return
             if self._state is VoiceState.SPEAKING:
                 await self._tts.stop()
-            if self._capture is not Capture.NONE:
-                self._end_capture()
+            self._drop_capture()
             await self._open_mic()
-            await self._cues.listening()
             self._begin_capture(Capture.DICTATION)
+            self._spawn(self._cues.listening())
             await self._set_state(VoiceState.LISTENING, "dictating: release to type")
 
     async def _dictate_up(self) -> None:
         async with self._ptt_lock:
-            if self._capture is not Capture.DICTATION:
+            if self._ignored_up() or self._capture is not Capture.DICTATION:
+                return
+            if self._vad is not None and time.monotonic() - self._pressed_at < TAP_S:
+                self._hands_free = True
+                await self._set_state(VoiceState.LISTENING, "dictating: tap again to type")
                 return
             await asyncio.sleep(FRAME_MS / 1000)  # let the last frame arrive
-            audio = self._end_capture()
-            if not self.wake_enabled:
-                await self._close_mic()
-        self._spawn(self._dictate(audio))
+            await self._finish_dictation()
 
-    async def _dictate(self, audio: Audio) -> None:
-        """Transcribe and insert. The agent never sees dictated text, and nothing is spoken
-        unless the text could not be inserted."""
+    async def _finish_dictation(self) -> None:
+        live = self._end_capture()
+        self._spawn(self._dictate(live))
+        await self._let_go_of_mic()
+
+    async def _dictate(self, live: LiveTranscript) -> None:
+        """Transcribe what is left and insert the text. The agent never sees dictated text, and
+        nothing is spoken unless the text could not be inserted."""
         assert self._dictation is not None
+        started = time.perf_counter()
         await self._set_state(VoiceState.TRANSCRIBING, "dictation")
-        await self._live_transcript_done()
-        transcript = await asyncio.to_thread(self._stt.transcribe, audio, dictation=True)
+        transcript = await self._finished(live)
         text = transcript.text
         if not text or is_stop_command(text):
             await self._nothing_heard()
@@ -442,7 +522,13 @@ class VoiceSession:
             await self._speak("I couldn't type that. The details are in the log file.")
             return
         log.info(
-            "Dictation: %d characters %s in %d ms", len(text), how or "dropped", transcript.stt_ms
+            "Dictation: %d characters from %.1f s of audio %s; waited %d ms for the text, %d ms "
+            "with inserting it",
+            len(text),
+            transcript.audio_ms / 1000,
+            how or "dropped",
+            transcript.stt_ms,
+            (time.perf_counter() - started) * 1000,
         )
         if self._state is VoiceState.TRANSCRIBING:
             await self._set_state(self._rest_state)
@@ -457,6 +543,11 @@ class VoiceSession:
 
     async def _close_mic(self) -> None:
         await self._mic.stop()
+
+    async def _let_go_of_mic(self) -> None:
+        """A recording is over: the microphone closes, unless something else still needs it."""
+        if not self._mic_stays_open:
+            await self._close_mic()
 
     async def _frame_loop(self) -> None:
         while True:
@@ -479,7 +570,7 @@ class VoiceSession:
         """The stream went quiet without closing (sleep, a device change): open it again."""
         log.warning("The microphone sent no audio for %.0fs; reopening it", MIC_STALL_S)
         if self._capture is not Capture.NONE:
-            self._end_capture()
+            self._drop_capture()
             await self._set_state(self._rest_state, "microphone reconnected")
         try:
             await self._mic.restart()
@@ -490,15 +581,23 @@ class VoiceSession:
             log.info("Microphone reopened")
 
     async def _route(self, frame: Audio) -> None:
-        if self._capture is not Capture.NONE:
+        live = self._live
+        chance: float | None = None
+        if self._vad is not None and (live is not None or self._taking_notes):
+            chance = self._vad.probability(frame)  # under half a millisecond
+        if live is not None:
+            live.feed(frame, chance)
             await self._bus.publish(VoiceLevel(voice_level(frame)))
-        if self._capture in (Capture.PUSH_TO_TALK, Capture.DICTATION):
-            self._buffer.append(frame)
-            self._maybe_transcribe_live()
-        elif self._capture is Capture.ENDPOINT:
-            await self._feed_endpointer(frame)
-            self._maybe_transcribe_live()
-        elif self._wake is not None and self._wake_armed():
+            if self._live is not live:
+                return  # it ended while the level went out
+            if self._capture is Capture.ENDPOINT:
+                await self._check_endpoint(live, chance or 0.0)
+            elif self._capture is Capture.DICTATION and self._hands_free:
+                await self._check_hands_free(live)
+            return
+        if self._notes is not None and self._notes.active and self._state in RESTING:
+            self._notes.feed(frame, chance)  # not while Jarvis itself is talking
+        if self._wake is not None and self._wake_armed():
             score = await asyncio.to_thread(self._wake.score, frame)
             if score >= self._cfg.wake_threshold:
                 log.info("Wake word detected (%.2f)", score)
@@ -508,12 +607,27 @@ class VoiceSession:
                 await self._start_listening()
 
     def _wake_armed(self) -> bool:
-        listening_states = (VoiceState.IDLE, VoiceState.THINKING)
-        return self._state in listening_states and time.monotonic() >= self._wake_quiet_until
+        if self._loading or time.monotonic() < self._wake_quiet_until:
+            return False
+        return self._state in (VoiceState.IDLE, VoiceState.THINKING)
 
-    async def _start_listening(self) -> None:
-        await self._cues.listening()
-        self._mic.drain()  # drop audio recorded while the cue played
+    async def _start_listening(self, *, after_speaking: bool = False) -> None:
+        """Listen until the speaker pauses.
+
+        After the wake word this starts at once, so "Hey Jarvis, open Notepad" works in one
+        breath. After Jarvis has asked something it starts after the beep, because the end of its
+        own voice is still in the room."""
+        if after_speaking:
+            await self._cues.listening()
+            self._mic.drain()  # drop audio recorded while the cue played
+        else:
+            self._spawn(self._cues.listening())
+        self._begin_capture(Capture.ENDPOINT)
+        self._listen_for_the_end()
+        await self._set_state(VoiceState.LISTENING, "speak now")
+
+    def _listen_for_the_end(self) -> None:
+        self._capture = Capture.ENDPOINT
         self._endpointer = Endpointer(
             frame_ms=FRAME_MS,
             threshold=self._cfg.vad_threshold,
@@ -521,72 +635,98 @@ class VoiceSession:
             max_ms=int(self._cfg.max_utterance_s * 1000),
             no_speech_ms=int(self._cfg.no_speech_timeout_s * 1000),
         )
-        self._begin_capture(Capture.ENDPOINT)
-        await self._set_state(VoiceState.LISTENING, "speak now")
 
-    async def _feed_endpointer(self, frame: Audio) -> None:
-        assert self._vad is not None
+    async def _check_endpoint(self, live: LiveTranscript, chance: float) -> None:
         assert self._endpointer is not None
-        self._buffer.append(frame)
-        probability = await asyncio.to_thread(self._vad.probability, frame)
-        verdict = self._endpointer.feed(probability)
+        verdict = self._endpointer.feed(chance)
+        if (
+            verdict is Endpoint.CONTINUE
+            and self._instant
+            and live.quiet_ms >= INSTANT_PAUSE_MS
+            and live.settled_text
+        ):
+            verdict = Endpoint.DONE  # "pause the music" needs no more words: do it now
         if verdict is Endpoint.CONTINUE:
             return
-        audio = self._end_capture()
-        self._speech_end = time.perf_counter()
         if verdict in (Endpoint.DONE, Endpoint.TOO_LONG):
-            self._spawn(self._process(audio))
-        elif self._pending_answer is not None and not self._pending_answer.done():
+            self._finish_command()
+            await self._let_go_of_mic()
+            return
+        self._drop_capture()
+        await self._let_go_of_mic()
+        if self._pending_answer is not None and not self._pending_answer.done():
             self._pending_answer.set_result("")  # silence after a question counts as no
         else:
             await self._nothing_heard()
 
+    async def _check_hands_free(self, live: LiveTranscript) -> None:
+        if live.quiet_ms >= HANDS_FREE_QUIET_S * 1000 or live.seconds >= HANDS_FREE_MAX_S:
+            log.info("Hands-free dictation ended by itself after %.0f s", live.seconds)
+            await self._finish_dictation()
+
     def _begin_capture(self, mode: Capture) -> None:
-        self._buffer = []
+        self._drop_capture()
         self._capture = mode
         self._capture_id += 1
-        self._partial_due = time.monotonic() + PARTIAL_FIRST_S
+        self._pressed_at = time.monotonic()
+        self._hands_free = self._instant = False
+        if self._vad is not None and not self._taking_notes:
+            self._vad.reset()
+        dictating = mode is Capture.DICTATION
+        shown = self._cfg.live_transcript and (self._show_dictation or not dictating)
+        capture_id = self._capture_id
 
-    def _maybe_transcribe_live(self) -> None:
-        """While you speak, show what Whisper has so far. Only ever shown: the command that runs
-        comes from the final transcript. Dictation stays out, since its text is not for the page."""
-        if (
-            not self._cfg.live_transcript
-            or self._capture not in (Capture.PUSH_TO_TALK, Capture.ENDPOINT)
-            or time.monotonic() < self._partial_due
-            or (self._partial_task is not None and not self._partial_task.done())
-            or not self._buffer
-        ):
-            return
-        audio = np.concatenate(self._buffer)
-        self._partial_task = self._spawn(self._transcribe_live(audio, self._capture_id))
+        async def draft(text: str) -> None:
+            """Words to show while you speak, never to act on. Dictated words go only to this
+            screen: they are not Jarvis's business, so no other client gets them."""
+            if capture_id == self._capture_id and self._capture is not Capture.NONE:
+                event = DictationDraft(text) if dictating else TranscriptPartial(text)
+                await self._bus.publish(event)
 
-    async def _transcribe_live(self, audio: Audio, capture_id: int) -> None:
-        started = time.monotonic()
-        transcript = await asyncio.to_thread(self._stt.transcribe, audio)
-        took = time.monotonic() - started
-        self._partial_due = time.monotonic() + max(PARTIAL_EVERY_S, took * PARTIAL_BACKOFF)
-        if capture_id == self._capture_id and self._capture is not Capture.NONE and transcript.text:
-            await self._bus.publish(TranscriptPartial(transcript.text))
+        async def settled(text: str) -> None:
+            if capture_id == self._capture_id:
+                self._instant = await self._needs_nothing_more(text)
 
-    async def _live_transcript_done(self) -> None:
-        """Whisper takes one job at a time here: the final one must not race the last partial."""
-        task = self._partial_task
-        if task is not None and not task.done():
-            await asyncio.wait([task])
+        self._live = LiveTranscript(
+            self._stt,
+            dictation=dictating,
+            on_draft=draft if shown else None,
+            on_settled=None if dictating else settled,
+        )
 
-    def _end_capture(self) -> Audio:
-        frames, self._buffer = self._buffer, []
+    async def _needs_nothing_more(self, text: str) -> bool:
+        """Whether this is a whole command that Jarvis can do without thinking about it."""
+        if is_stop_command(text):
+            return True
+        if self._pending_answer is not None and not self._pending_answer.done():
+            return parse_yes(text)
+        return self._is_instant is not None and await self._is_instant(text)
+
+    def _end_capture(self) -> LiveTranscript:
+        """Stop recording. The caller gets the recording and finishes it."""
+        live, self._live = self._live, None
+        assert live is not None
         self._capture = Capture.NONE
         self._endpointer = None
-        return np.concatenate(frames) if frames else np.zeros(0, dtype=np.int16)
+        self._hands_free = False
+        return live
+
+    def _drop_capture(self) -> None:
+        if self._live is not None:
+            self._end_capture().cancel()
+
+    async def _finished(self, live: LiveTranscript) -> Transcript:
+        try:
+            return await live.finish()
+        except Exception:
+            log.exception("Speech recognition failed")
+            return Transcript("", int(live.seconds * 1000), 0)
 
     # Understanding and acting
 
-    async def _process(self, audio: Audio) -> None:
+    async def _process(self, live: LiveTranscript) -> None:
         await self._set_state(VoiceState.TRANSCRIBING)
-        await self._live_transcript_done()
-        transcript = await asyncio.to_thread(self._stt.transcribe, audio)
+        transcript = await self._finished(live)
         if transcript.text:
             await self._bus.publish(
                 TranscriptHeard(transcript.text, transcript.audio_ms, transcript.stt_ms)
@@ -600,7 +740,7 @@ class VoiceSession:
             if answering:
                 await self._set_state(VoiceState.AWAITING_ANSWER, "I didn't catch that")
                 if self.wake_enabled:
-                    await self._start_listening()
+                    await self._start_listening(after_speaking=True)
             else:
                 await self._nothing_heard()
             return

@@ -159,3 +159,63 @@ def test_dictation_hotkey_binding(settings: Any) -> None:
     assert hotkey_bindings(settings)["dictate"].text == "ctrl+alt+d"
     off = settings.model_copy(update={"dictation": DictationSettings(enabled=False)})
     assert "dictate" not in hotkey_bindings(off)
+
+
+WORDS = ["LangGraph", "ChromaDB", "Supabase", "PyTorch", "Srinivas", "npm"]
+
+
+@pytest.mark.parametrize(
+    ("heard", "written"),
+    [
+        ("we use lang graph and chroma DB", "We use LangGraph and ChromaDB"),
+        ("connect it to Superbase.", "Connect it to Supabase. "),
+        ("connect it to super base", "Connect it to Supabase"),
+        # The small words around a name are not part of it.
+        ("use PyTorch for training", "Use PyTorch for training"),
+        ("ask Srinivas and Ravi", "Ask Srinivas and Ravi"),
+        ("a PyTorch model", "A PyTorch model"),
+        ("lang, graph", "Lang, graph"),  # not across a comma
+        ("npm install", "npm install"),
+        ("the database is slow", "The database is slow"),
+        ("two PyTorchs", "Two PyTorchs"),
+    ],
+)
+def test_your_own_words_are_spelled_your_way(heard: str, written: str) -> None:
+    assert format_dictation(heard, words=WORDS) == written
+
+
+@pytest.mark.parametrize(
+    ("heard", "written"),
+    [
+        ("I'll come at five. Scratch that. I'll come at six.", "I'll come at six. "),
+        ("Dear team. We ship on Monday. Scratch that. We ship on Friday.",
+         "Dear team. We ship on Friday. "),
+        ("Hello there, scratch that.", ""),
+        ("Hello. New line. How are you? Strike that.", "Hello"),
+        ("You can scratch that itch.", "You can scratch that itch. "),
+    ],
+)  # fmt: skip
+def test_scratch_that(heard: str, written: str) -> None:
+    assert format_dictation(heard).rstrip("\n") == written
+
+
+def test_snippets() -> None:
+    snippets = {"my work address": "12 Main Road\nPune", "my address": "Home"}
+    assert format_dictation("My work address.", snippets=snippets) == "12 Main Road\nPune"
+    assert (
+        format_dictation("Send it to my work address, please.", snippets=snippets)
+        == "Send it to 12 Main Road\nPune, please. "
+    )
+    assert format_dictation("It is my address.", snippets=snippets) == "It is Home. "
+
+
+def test_two_uses_cannot_share_a_key(settings: Any) -> None:
+    from jarvis.voice.runner import hotkey_bindings
+
+    assert hotkey_bindings(settings)["notes"].text == "ctrl+alt+n"
+    clash = settings.model_copy(deep=True)
+    clash.notes.hotkey = "alt+ctrl+d"
+    with pytest.raises(ValueError, match="both dictate and notes"):
+        hotkey_bindings(clash)
+    clash.notes.hotkey = ""
+    assert "notes" not in hotkey_bindings(clash)

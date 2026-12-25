@@ -15,6 +15,7 @@ import logging
 import socket
 import sys
 import time
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
 import uvicorn
@@ -117,7 +118,6 @@ def run_serve(
         notch = Notch(settings.notch, model, notch_channel)
     app = build_app(settings, FirstAnswerChannel(*channels))
     app.bus.subscribe(ConsoleRenderer(console, verbose=verbose))
-    app.agent.warm_up_in_background()
     runtime = Runtime(app, hub)
     hang_report = _arm_hang_report(settings)
     with contextlib.suppress(KeyboardInterrupt):
@@ -163,26 +163,13 @@ async def _serve(
     icon: Tray | None = None
     background: list[asyncio.Task[Any]] = []
     try:
-        if notch is not None:
-            if await asyncio.to_thread(notch.start):
-                app.bus.subscribe(notch.on_event)
-                app.services.pointer = notch.point
-                background.append(
-                    asyncio.create_task(
-                        notch.watch_timers(app.services.reminders.pending), name="notch-timers"
-                    )
-                )
-            else:
-                console.print(
-                    f"[yellow]The notch could not start ({escape(str(notch.error))}); Jarvis "
-                    "works without it.[/yellow]"
-                )
-        warning = await app.llm.check()
-        if warning:
-            console.print(f"[yellow]{escape(warning)}[/yellow]")
+        # What you can press comes first, and everything slow happens behind it (ADR-120).
         voice_ready = await voice.start() if voice is not None else False
         session = voice.session if voice is not None else None
-        await app.start_background(session.announce if session else _speaker(app, console))
+        if notch is not None:
+            background.append(asyncio.create_task(_show_notch(app, notch, console), name="notch"))
+        await app.start_background(_announcer(runtime, console))
+        background.append(asyncio.create_task(_check_model(app, console), name="model-check"))
         # MCP servers (Docker) connect now, not on the first command.
         background.append(asyncio.create_task(app.agent.prepare_tools(), name="mcp"))
         if app.services.semantic is not None:
@@ -252,6 +239,7 @@ class _Voice:
         self.tray: Tray | None = None
         self._hotkeys: HotkeyListener | None = None
         self._task: asyncio.Task[None] | None = None
+        self._loading: asyncio.Task[None] | None = None
         self._retry: asyncio.Task[None] | None = None
         self._closing = False
 
@@ -265,10 +253,39 @@ class _Voice:
         self.runtime.voice = session
         self._task = asyncio.create_task(session.run(), name="voice")
         self._task.add_done_callback(self._voice_ended)
+        self._loading = asyncio.create_task(self._load(session), name="voice-models")
         if self.tray is not None:
             self.tray.attach_voice(session.set_muted)
             self.tray.show(session.state)
         return True
+
+    async def _load(self, session: VoiceSession) -> None:
+        """The big models, while the keys already work. Without them voice is no use, so a
+        failure (a first download with no network) counts as one and is tried again."""
+        from jarvis.voice.runner import load_models
+
+        try:
+            await load_models(session, self.runtime.app.settings, self.console)
+        except Exception as exc:
+            log.warning("Voice could not load: %s", exc, exc_info=True)
+            self.console.print(
+                f"[yellow]Voice could not load ({escape(str(exc))}); trying again soon.[/yellow]"
+            )
+            if self.session is session and not self._closing:
+                self._drop()
+                await session.close()
+                self._retry = asyncio.create_task(self.keep_trying(), name="voice-retry")
+
+    def _drop(self) -> None:
+        """Forget the session that failed."""
+        if self._hotkeys is not None:
+            self._hotkeys.stop()
+        if self._task is not None:
+            self._task.remove_done_callback(self._voice_ended)
+            self._task.cancel()
+        self.session = self._hotkeys = None
+        self.runtime.voice = None
+        self.runtime.app.services.notetaker = None
 
     async def keep_trying(self) -> None:
         from jarvis.voice.audio import refresh_devices
@@ -289,16 +306,17 @@ class _Voice:
         if task.cancelled() or task.exception() is None or self._closing:
             return
         log.error("Voice stopped working; starting it again", exc_info=task.exception())
-        if self._hotkeys is not None:
-            self._hotkeys.stop()
-        self.session = self._hotkeys = None
-        self.runtime.voice = None
+        self._drop()
         self._retry = asyncio.create_task(self.keep_trying(), name="voice-retry")
 
     async def close(self) -> None:
         self._closing = True
-        if self._retry is not None:
-            self._retry.cancel()
+        for task in (self._retry, self._loading):
+            if task is not None:
+                task.cancel()
+        notes = self.runtime.app.services.notetaker
+        if notes is not None:
+            await notes.close()
         if self._hotkeys is not None:
             self._hotkeys.stop()
         if self._task is not None:
@@ -308,6 +326,36 @@ class _Voice:
             await self.session.close()
 
 
+def _announcer(runtime: Runtime, console: Console) -> Callable[[str], Awaitable[None]]:
+    """Say things Jarvis brings up by itself. Voice can come and go (it is retried when the
+    microphone vanishes), so each time is a fresh look at who can speak."""
+    alone = _speaker(runtime.app, console)
+
+    async def announce(text: str) -> None:
+        await (runtime.voice.announce if runtime.voice is not None else alone)(text)
+
+    return announce
+
+
+async def _check_model(app: App, console: Console) -> None:
+    warning = await app.llm.check()
+    if warning:
+        log.warning("%s", warning)
+        console.print(f"[yellow]{escape(warning)}[/yellow]")
+
+
+async def _show_notch(app: App, notch: Notch, console: Console) -> None:
+    if not await asyncio.to_thread(notch.start):
+        console.print(
+            f"[yellow]The notch could not start ({escape(str(notch.error))}); Jarvis works "
+            "without it.[/yellow]"
+        )
+        return
+    app.bus.subscribe(notch.on_event)
+    app.services.pointer = notch.point
+    await notch.watch_timers(app.services.reminders.pending)
+
+
 async def _start_voice(
     app: App, console: Console, channel: VoiceChannel, *, wake: bool
 ) -> tuple[VoiceSession | None, HotkeyListener | None]:
@@ -315,7 +363,7 @@ async def _start_voice(
 
     session = runner.create_session(app.settings, app, wake_enabled=wake)
     try:
-        await runner.prepare(session, app.settings, console)
+        await runner.prepare(session, app.settings)
     except Exception as exc:  # a broken microphone or model must not take Jarvis down
         log.warning("Voice could not start: %s", exc, exc_info=True)
         console.print(
@@ -344,6 +392,8 @@ def _start_tray(
         quit=quit_jarvis,
         set_muted=session.set_muted if session is not None else None,
         open_chat=lambda: ui.open_window(server.config.port),
+        toggle_notes=lambda: _toggle_notes(runtime),
+        has_notes=lambda: runtime.app.services.notetaker is not None,
     )
     try:
         icon.start()
@@ -356,10 +406,15 @@ def _start_tray(
     return icon
 
 
+async def _toggle_notes(runtime: Runtime) -> None:
+    if runtime.app.services.notetaker is not None:
+        await runtime.app.services.notetaker.toggle()
+
+
 def _bridge(runtime: Runtime, console: Console) -> BridgeService:
     """Claude Code's questions reach you by voice and through every API client (ADR-051)."""
     web = WebChannel(runtime.hub)
-    speak = _speaker(runtime.app, console)
+    say = _announcer(runtime, console)
 
     async def on_page(request: BridgeRequest) -> str | None:
         question, options = page_question(request)
@@ -373,10 +428,7 @@ def _bridge(runtime: Runtime, console: Console) -> BridgeService:
 
     async def announce(text: str) -> None:
         log.info("Claude Code: %s", text)
-        if runtime.voice is not None:
-            await runtime.voice.announce(text)
-        else:
-            await speak(text)
+        await say(text)
 
     return BridgeService(
         runtime.app.settings.bridge,
@@ -400,6 +452,8 @@ async def _when_ready(server: uvicorn.Server, console: Console, runtime: Runtime
     while not server.started:  # noqa: ASYNC110 (uvicorn exposes no event for this)
         await asyncio.sleep(0.05)
     faulthandler.cancel_dump_traceback_later()
+    # Heavy imports and the language model. Any earlier, they would hold up everything above.
+    runtime.app.agent.warm_up_in_background()
     log.info("Jarvis %s is ready on port %s", __version__, server.config.port)
     lines = [
         f"[bold]Jarvis {__version__}[/bold] is running. Open the chat window with `jarvis ui`, "
@@ -416,6 +470,12 @@ async def _when_ready(server: uvicorn.Server, console: Console, runtime: Runtime
         lines.append(f"{talk}. {escape(cfg.stop_hotkey)} stops.")
         dictation = runtime.app.settings.dictation
         if dictation.enabled:
-            lines.append(f"Hold {escape(dictation.hotkey)} to dictate into any app.")
+            lines.append(
+                f"Hold {escape(dictation.hotkey)} to dictate into any app, or tap it to keep your "
+                "hands free."
+            )
+        notes = runtime.app.settings.notes.hotkey
+        if notes:
+            lines.append(f"Press {escape(notes)} to take notes, and again when you are done.")
     lines.append("Ctrl+C here quits.")
     console.print("\n".join(lines))

@@ -4,6 +4,23 @@ Each phase is tested by hand on the laptop, not only with unit tests. Every row 
 
 The harness that drives `jarvis chat` through pipes is `scripts/drive_chat.py`, described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Phase 40: not run by hand yet
+
+Built on 2026-12-25 on the same Linux machine, this time with the real `small.en` weights, the real Silero VAD, and Piper, and 110 synthetic clips (Indian and other accents, three noise levels).
+
+| # | Check | Result |
+|---|---|---|
+| 40.1 | the clips in real time through the whole path from key to text, old code and new | pass: [benchmarks/voice.md](benchmarks/voice.md) |
+| 40.2 | the first version of the short window (no padding) | **fail**: Whisper repeated itself; fixed with a floor of 8 seconds |
+| 40.3 | dictations of 25 seconds | **fail**: some took over a minute (five retries at random temperatures); fixed with a limit |
+| 40.4 | names and terms with `[dictation] words` | 31 of 34, after a **fail**: the rule swallowed small words |
+| 40.5 | time from starting `jarvis serve` to the hotkeys and the server | 0.6 to 1.1 s and 1.4 to 2.1 s (before: 5.1 s and 5.5 s) |
+| 40.6 | stopping the notes right after a pause | **fail**: it crashed before writing them up; fixed |
+| 40.7 | long dictation with live words on a slow PC | **fail**: 13 s to wait, because pauses were missed while Whisper was busy; fixed, 0.5 s |
+| 40.8 | a call between two synthetic voices through the notetaker, with the speakers heard by the microphone | pass: every turn with the right person, nothing twice |
+
+**Needs your hands:** the six steps in ROADMAP.md, Phase 40. Nothing here has heard a real person, run on Windows, or recorded a real call, and the notes have not been written by Hermes yet.
+
 ## Phases 36 to 39: not run by hand yet
 
 Built on 2026-12-25 on a Linux machine without Windows, Ollama, or a phone. What was really checked there:
@@ -15,7 +32,7 @@ Built on 2026-12-25 on a Linux machine without Windows, Ollama, or a phone. What
 | 38.0 | every new tool with fakes; starting a mode crashed on its first step | **fail**, fixed: an argument name clash |
 | 39.0 | the app's core run on a PC (34 tests), the rest compiled against Android's framework, and the manifest linked against Android 13 | pass |
 
-**Needs your hands:** everything in the first five rows of the list in [RELEASING.md](RELEASING.md).
+**Needs your hands:** the rows for Phases 36 to 39 in the list in [RELEASING.md](RELEASING.md).
 
 ## Hands-on pass for v1.22.0
 

@@ -6,15 +6,29 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
-Phases 36 to 39, on their own branches, not yet tried on a real desktop or phone (docs/PLAN.md section 8).
+Phases 36 to 40, on their own branches, not yet tried on a real desktop or phone (docs/PLAN.md section 8).
 
 ### Added
+- **The notetaker** (`Ctrl+Alt+N`, "take notes", the tray): both sides of a call or meeting become a summary, action items, and a transcript in your Documents folder, all on your laptop (ADR-118). Ask about them afterwards with `meeting_notes`.
+- **Hands-free dictation:** tap `Ctrl+Alt+D`, talk, tap it again. Live words in the notch. "Scratch that", your own vocabulary (`[dictation] words`), and snippets (ADR-117, ADR-119).
+- **`jarvis shortcut`:** `Ctrl+Alt+O` opens Jarvis from anywhere and starts it when it is not running.
+- **Everyday requests without the model:** the time, timers, reminders, windows, weather, calendar, currency, site searches, messages to your contacts (ADR-121).
 - **The notch:** a small panel at the top of the screen with what Jarvis hears and does, the reply, Yes and No for a confirmation, and a countdown for timers. The orb shows the state by its shape: a sphere, three orbits while thinking, a ring while waiting for you. `jarvis notch demo` plays every state, `[notch]` configures it (ADR-110).
 - **`operate_app`:** "in Paint, make the canvas 800 by 600". The local model looks at the window, takes one step, and looks again. One yes covers ordinary steps in that app; risky ones still ask. Touch the mouse or a key and it stops (ADR-111).
 - **Everyday controls:** arrange windows, dark mode, keep the PC awake, battery and load, Settings pages, sleep, restart, and shut down (ADR-112).
 - **Modes:** "start study mode" sets apps, volume, brightness, theme, and a focus session together, and "I'm done studying" puts them back (ADR-112).
 - **Jarvis for Android** (`android/`, 0.1.0 preview): a floating orb that does tasks in your apps by voice, with its own safety rules and a CI build of the APK (ADR-113).
 - `docs/PLAN.md`: the plan from here to 2.0, with Gizmo and Skydive compared feature by feature. `docs/ORB.md`: the orb's recipe.
+
+### Changed
+- **Speech recognition is several times faster** at the same accuracy: Whisper looks at what you said instead of a fixed 30 seconds, starts while you are still talking, and checks itself when it is unsure (ADR-115, ADR-116).
+- **Recording starts with the key,** not after the beep, and "Hey Jarvis, open Notepad" works in one breath.
+- **`jarvis serve` answers its keys first** and loads the models behind them (ADR-120).
+- Dictated text over 24 characters is pasted at once instead of typed letter by letter (before: over 200).
+
+### Fixed
+- Some long dictations took over a minute, because Whisper retried a clip it could not make sense of up to five times.
+- Reminders and Claude Code announcements use the voice that is running now, also after voice was restarted.
 
 ### Security
 - Pressing Enter in a browser while working through a task asks first.

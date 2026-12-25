@@ -240,6 +240,17 @@ class ServerSettings(_Section):
     speak_replies: bool = False  # also say the answers to commands sent through the local API
 
 
+class NotchSettings(_Section):
+    """The panel at the top of the screen that shows what Jarvis is doing (ADR-110)."""
+
+    enabled: bool = True
+    timers: bool = True  # a running timer counts down in a bubble beside it
+    hide_from_capture: bool = True  # not in screenshots, recordings, or screen sharing
+    hide_in_fullscreen: bool = True  # over a game or a presentation, only questions appear
+    fps: int = Field(default=30, ge=10, le=60)
+    scale: float = Field(default=0, ge=0, le=4)  # 0 follows Windows' display scaling
+
+
 class BridgeSettings(_Section):
     """Claude Code asks you through Jarvis: questions, permissions, notices (ADR-051)."""
 
@@ -561,6 +572,7 @@ class Settings(_Section):
     briefing: BriefingSettings = BriefingSettings()
     history: HistorySettings = HistorySettings()
     server: ServerSettings = ServerSettings()
+    notch: NotchSettings = NotchSettings()
     bridge: BridgeSettings = BridgeSettings()
     phone: PhoneSettings = PhoneSettings()
     calls: CallsSettings = CallsSettings()

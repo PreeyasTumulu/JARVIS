@@ -1,5 +1,5 @@
 """Command line entry point: chat, ask, voice, serve, setup-voice, index, contacts, whatsapp,
-notifications, mail, calendar, mcp, audit, version."""
+notifications, mail, calendar, mcp, audit, ui, notch, version."""
 
 from __future__ import annotations
 
@@ -143,6 +143,16 @@ def build_parser() -> argparse.ArgumentParser:
     audit.add_argument("--last", type=int, default=20, help="how many entries (default 20)")
 
     sub.add_parser("ui", help="open the chat window (needs jarvis serve running)")
+    notch = sub.add_parser("notch", help="see the notch without a running Jarvis")
+    notch.add_argument(
+        "action",
+        nargs="?",
+        choices=["demo", "preview"],
+        default="demo",
+        help="demo (the default): play every state at the top of your screen; preview: save "
+        "them all as one picture",
+    )
+    notch.add_argument("--out", default="notch-preview.png", help="where preview saves")
     sub.add_parser("version", help="print the version")
     return parser
 
@@ -178,6 +188,13 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         console.print(f"Opened the chat window in {open_window(port)}.")
         return 0
+    if args.command == "notch":
+        from jarvis.notch import demo
+
+        if args.action == "preview":
+            console.print(f"Saved {demo.preview(Path(args.out))}.")
+            return 0
+        return demo.run_demo(settings.notch, console)
     if args.command == "mcp" and args.action == "serve":
         from jarvis.server.mcp_stdio import run_mcp_stdio
 

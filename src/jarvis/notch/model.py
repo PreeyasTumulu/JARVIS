@@ -1,0 +1,327 @@
+"""What the notch shows: Jarvis's events in, one `View` out.
+
+The model holds no pixels and starts no threads. Events arrive on the asyncio loop and the
+window's thread asks for the view, so every access takes the lock. Time is passed in, which is
+how the tests run a whole conversation in no time at all.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+
+from jarvis.core.events import (
+    AgentStateChanged,
+    Announcement,
+    AssistantMessage,
+    ConfirmationRequested,
+    ConfirmationResolved,
+    Event,
+    NotificationsArrived,
+    ReminderDue,
+    ToolCallFinished,
+    ToolCallStarted,
+    TranscriptHeard,
+    TranscriptPartial,
+    TurnFinished,
+    TurnStarted,
+    VoiceLevel,
+    VoiceStateChanged,
+)
+
+ARM_S = 0.6  # a card's buttons ignore clicks this long, so a click meant for the app below
+# (the notch covers the top of whatever you are using) cannot approve something you never read
+HOLD_MIN_S, HOLD_MAX_S, HOLD_PER_CHAR_S = 2.5, 12.0, 0.055  # long enough to read the reply
+NOTICE_S = 7.0
+TIMER_SHOWN_S = 3600.0  # timers ending within this long get a bubble
+MAX_TEXT = 220
+LOCKED_TEXT = "Unlock to see it."
+
+LABELS = {
+    "idle": "Jarvis",
+    "listening": "Listening",
+    "thinking": "Thinking",
+    "tool": "Working",
+    "confirm": "Your OK?",
+    "speaking": "Jarvis",
+    "done": "Done",
+    "error": "Couldn't do that",
+}
+# Tool names as a person would say them; anything else is its own name with spaces.
+TOOL_WORDS = {
+    "look_at_screen": "Looking at your screen",
+    "read_screen": "Reading your screen",
+    "read_window_text": "Reading the window",
+    "web_search": "Searching the web",
+    "fetch_page": "Reading the page",
+    "open_app": "Opening the app",
+    "close_app": "Closing the app",
+    "operate_app": "Working in the app",
+    "send_whatsapp": "Sending the message",
+    "play_spotify": "Finding the music",
+    "type_text": "Typing",
+    "click": "Clicking",
+    "press_keys": "Pressing keys",
+    "find_file": "Looking for the file",
+}
+
+
+@dataclass(frozen=True)
+class Button:
+    id: str
+    label: str
+    primary: bool = False
+
+
+@dataclass(frozen=True)
+class Countdown:
+    label: str
+    left_s: float
+    share: float  # 1 at the start, 0 when it is over
+
+
+@dataclass(frozen=True)
+class View:
+    """One moment of the notch. `visible` False means there is nothing to show."""
+
+    state: str = "idle"
+    label: str = ""
+    text: str = ""
+    buttons: tuple[Button, ...] = ()
+    armed: bool = False  # whether the buttons take clicks yet
+    share: float | None = None  # time left to answer, 1 to 0
+    level: float = 0.0
+    timer: Countdown | None = None
+    visible: bool = False
+
+
+@dataclass(frozen=True)
+class _Card:
+    """A question on screen: a confirmation, or a question with options."""
+
+    id: str
+    text: str
+    reason: str
+    buttons: tuple[Button, ...]
+    shown_at: float
+    timeout_s: float | None
+
+
+@dataclass(frozen=True)
+class Timer:
+    label: str
+    started_at: float
+    due_at: float
+
+
+def tool_words(name: str) -> str:
+    return TOOL_WORDS.get(name) or name.replace("_", " ").capitalize()
+
+
+def clip(text: str, limit: int = MAX_TEXT) -> str:
+    flat = " ".join(text.split())
+    return flat if len(flat) <= limit else flat[: limit - 3].rstrip() + "..."
+
+
+def hold_s(text: str) -> float:
+    return min(HOLD_MAX_S, max(HOLD_MIN_S, len(text) * HOLD_PER_CHAR_S))
+
+
+class NotchModel:
+    def __init__(
+        self,
+        clock: Callable[[], float],
+        *,
+        locked: Callable[[], bool] = lambda: False,
+        show_timers: bool = True,
+    ) -> None:
+        self._clock = clock
+        self._locked = locked  # the PC is locked: show that something happened, not what
+        self._show_timers = show_timers
+        self._lock = threading.Lock()
+        self._state = "idle"
+        self._label = ""
+        self._text = ""
+        self._until: float | None = None  # hide after this; None keeps it while active
+        self._level = 0.0
+        self._voice = "idle"
+        self._turn: str | None = None
+        self._cards: list[_Card] = []
+        self._timers: tuple[Timer, ...] = ()
+
+    # In: events
+
+    def on_event(self, event: Event) -> None:
+        now = self._clock()
+        with self._lock:
+            self._apply(event, now)
+
+    def _show(self, state: str, text: str = "", label: str = "", hold: float | None = None) -> None:
+        self._state = state
+        self._label = label or LABELS.get(state, "Jarvis")
+        self._text = clip(text)
+        self._until = None if hold is None else self._clock() + hold
+
+    def _hide(self) -> None:
+        self._state, self._label, self._text, self._until = "idle", "", "", 0.0
+
+    def _apply(self, event: Event, now: float) -> None:
+        match event:
+            case VoiceLevel(level=level):
+                self._level = min(1.0, max(0.0, level))
+            case VoiceStateChanged(state=state):
+                self._voice_state(state)
+            case TranscriptPartial(text=text) | TranscriptHeard(text=text):
+                if self._state in ("listening", "thinking"):
+                    self._text = clip(text)
+            case TurnStarted(turn_id=turn, text=text):
+                self._turn = turn
+                self._show("thinking", text)
+            case AgentStateChanged(state=state):
+                if state == "thinking" and self._state != "thinking":
+                    self._show("thinking", self._text)
+            case ToolCallStarted(tool=tool):
+                self._show("tool", self._text, tool_words(tool))
+            case ToolCallFinished(ok=ok, summary=summary, decision=decision):
+                if not ok and decision not in ("denied", "timeout", "cancelled", "duplicate"):
+                    self._show("error", summary, hold=hold_s(summary))
+            case ConfirmationRequested(request=request):
+                self._cards.append(
+                    _Card(
+                        id=request.request_id,
+                        text=clip(request.summary),
+                        reason=clip(request.reason or "", 90),
+                        buttons=(Button("yes", "Yes", primary=True), Button("no", "No")),
+                        shown_at=now,
+                        timeout_s=request.timeout_s,
+                    )
+                )
+            case ConfirmationResolved(request_id=request_id):
+                self._drop(request_id)
+            case AssistantMessage(text=text):
+                state = "speaking" if self._voice == "speaking" else "done"
+                self._show(state, text, "Jarvis", hold=hold_s(text))
+            case TurnFinished(status=status):
+                self._turn = None
+                if status == "cancelled":
+                    self._show("done", "", "Stopped", hold=1.5)
+                elif self._until is None:  # the turn ended without a reply on screen
+                    self._hide()
+            case ReminderDue(kind=kind, text=text):
+                self._show("done", text, kind.capitalize(), hold=NOTICE_S)
+            case Announcement(text=text):
+                self._show("done", text, "Jarvis", hold=NOTICE_S)
+            case NotificationsArrived(count=count, apps=apps):
+                if self._turn is None and self._voice == "idle":
+                    names = ", ".join(apps[:3])
+                    self._show("done", f"{count} new from {names}", "Notifications", hold=4.0)
+
+    def _voice_state(self, state: str) -> None:
+        self._voice = state
+        if state in ("listening", "awaiting_answer"):
+            self._show("listening")
+        elif state in ("transcribing", "thinking"):
+            self._show("thinking", self._text)
+        elif state == "speaking":
+            if self._state == "done":
+                self._state = "speaking"
+            self._until = None
+        elif state in ("idle", "muted"):
+            self._level = 0.0
+            if self._state in ("speaking", "done", "error"):
+                self._until = self._clock() + 2.0  # said aloud already: leave soon after
+                if self._state == "speaking":
+                    self._state = "done"
+            elif self._turn is None:
+                self._hide()
+
+    # In: questions with options, and timers
+
+    def ask(self, question_id: str, question: str, options: Sequence[str]) -> None:
+        with self._lock:
+            self._cards.append(
+                _Card(
+                    id=question_id,
+                    text=clip(question),
+                    reason="",
+                    buttons=tuple(
+                        Button(str(i), clip(option, 24), primary=i == 0)
+                        for i, option in enumerate(options)
+                    ),
+                    shown_at=self._clock(),
+                    timeout_s=None,
+                )
+            )
+
+    def close(self, card_id: str) -> None:
+        with self._lock:
+            self._drop(card_id)
+
+    def _drop(self, card_id: str) -> None:
+        self._cards = [card for card in self._cards if card.id != card_id]
+
+    def set_timers(self, timers: Sequence[Timer]) -> None:
+        with self._lock:
+            self._timers = tuple(sorted(timers, key=lambda timer: timer.due_at))
+
+    # Out
+
+    def pressed(self, button_id: str) -> tuple[str, str] | None:
+        """A click on a button: (card id, button id), or None when it does not count (nothing is
+        asked, the PC is locked, or the card has only just appeared)."""
+        with self._lock:
+            if not self._cards or self._locked():
+                return None
+            card = self._cards[0]
+            if self._clock() - card.shown_at < ARM_S:
+                return None
+            if button_id not in {button.id for button in card.buttons}:
+                return None
+            return card.id, button_id
+
+    def view(self, wall: float) -> View:
+        """What to draw now. `wall` is the time of day in seconds, which timers are due by."""
+        now = self._clock()
+        with self._lock:
+            timer = self._countdown(wall)
+            locked = self._locked()
+            if self._cards:
+                card = self._cards[0]
+                share = None
+                if card.timeout_s:
+                    share = max(0.0, 1 - (now - card.shown_at) / card.timeout_s)
+                view = View(
+                    state="confirm",
+                    label=card.reason or LABELS["confirm"],
+                    text=card.text,
+                    buttons=card.buttons,
+                    armed=now - card.shown_at >= ARM_S,
+                    share=share,
+                    timer=timer,
+                    visible=True,
+                )
+                # No buttons while locked: nobody at the keyboard has proved who they are.
+                return replace(view, label="", text=LOCKED_TEXT, buttons=()) if locked else view
+            showing = self._until is None or now < self._until
+            view = View(
+                state=self._state if showing else "idle",
+                label=self._label if showing else "",
+                text=self._text if showing else "",
+                level=self._level if self._state in ("listening", "speaking") else 0.0,
+                timer=timer,
+                visible=showing and (self._state != "idle" or bool(self._text)),
+            )
+            if locked and view.text:
+                return replace(view, text=LOCKED_TEXT)
+            return view
+
+    def _countdown(self, wall: float) -> Countdown | None:
+        if not self._show_timers:
+            return None
+        for timer in self._timers:
+            left = timer.due_at - wall
+            if 0 < left <= TIMER_SHOWN_S:
+                whole = max(1.0, timer.due_at - timer.started_at)
+                return Countdown(clip(timer.label, 24), left, min(1.0, left / whole))
+        return None

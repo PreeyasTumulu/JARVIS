@@ -181,3 +181,134 @@ def _is_cloaked(hwnd: int) -> bool:
         hwnd, DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked)
     )
     return result == 0 and cloaked.value != 0
+
+
+# Moving windows
+
+
+class MONITORINFO(ctypes.Structure):
+    _fields_ = (
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),  # without the taskbar
+        ("dwFlags", wintypes.DWORD),
+    )
+
+
+_MonitorProc = ctypes.WINFUNCTYPE(
+    wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM
+)
+user32.EnumDisplayMonitors.argtypes = [
+    wintypes.HDC,
+    ctypes.c_void_p,
+    _MonitorProc,
+    wintypes.LPARAM,
+]
+user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MONITORINFO)]
+user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+user32.MonitorFromWindow.restype = wintypes.HMONITOR
+user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.SetWindowPos.argtypes = [
+    wintypes.HWND,
+    wintypes.HWND,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    wintypes.UINT,
+]
+SW_MAXIMIZE, SW_MINIMIZE = 3, 6
+SWP_NOZORDER, SWP_NOACTIVATE = 0x0004, 0x0010
+MONITOR_DEFAULTTONEAREST = 2
+DWMWA_EXTENDED_FRAME_BOUNDS = 9
+
+Area = tuple[int, int, int, int]  # left, top, right, bottom
+HALVES = ("left", "right", "top", "bottom")
+
+
+def half(work: Area, place: str) -> Area:
+    """The left, right, top, or bottom half of a screen's free area."""
+    left, top, right, bottom = work
+    middle_x, middle_y = (left + right) // 2, (top + bottom) // 2
+    return {
+        "left": (left, top, middle_x, bottom),
+        "right": (middle_x, top, right, bottom),
+        "top": (left, top, right, middle_y),
+        "bottom": (left, middle_y, right, bottom),
+    }[place]
+
+
+def carry_over(window: Area, old: Area, new: Area) -> Area:
+    """A window's place on another screen: the same spot and size, as shares of the screen."""
+    old_w, old_h = max(1, old[2] - old[0]), max(1, old[3] - old[1])
+    new_w, new_h = new[2] - new[0], new[3] - new[1]
+
+    def across(x: int) -> int:
+        return new[0] + round((x - old[0]) / old_w * new_w)
+
+    def down(y: int) -> int:
+        return new[1] + round((y - old[1]) / old_h * new_h)
+
+    return across(window[0]), down(window[1]), across(window[2]), down(window[3])
+
+
+def _monitors() -> list[tuple[int, Area]]:
+    found: list[tuple[int, Area]] = []
+
+    def visit(handle: int, _dc: int, _rect: object, _data: int) -> bool:
+        info = MONITORINFO(cbSize=ctypes.sizeof(MONITORINFO))
+        if user32.GetMonitorInfoW(handle, ctypes.byref(info)):
+            work = info.rcWork
+            found.append((int(handle), (work.left, work.top, work.right, work.bottom)))
+        return True
+
+    user32.EnumDisplayMonitors(None, None, _MonitorProc(visit), 0)
+    return found
+
+
+def _borders(hwnd: int) -> tuple[Area, Area]:
+    """The window's rectangle, and its invisible border on each side. Windows 10 and 11 count a
+    few see-through pixels as part of a window; ignoring them leaves gaps between halves."""
+    outer, seen = wintypes.RECT(), wintypes.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(outer))
+    rect = (outer.left, outer.top, outer.right, outer.bottom)
+    if dwmapi.DwmGetWindowAttribute(
+        hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(seen), ctypes.sizeof(seen)
+    ):
+        return rect, (0, 0, 0, 0)
+    return rect, (
+        seen.left - outer.left,
+        seen.top - outer.top,
+        outer.right - seen.right,
+        outer.bottom - seen.bottom,
+    )
+
+
+def _put(hwnd: int, area: Area) -> None:
+    user32.ShowWindow(hwnd, SW_RESTORE)
+    _, (left, top, right, bottom) = _borders(hwnd)
+    x, y = area[0] - left, area[1] - top
+    width, height = area[2] + right - x, area[3] + bottom - y
+    if not user32.SetWindowPos(hwnd, None, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE):
+        raise OSError("Windows did not move that window")
+
+
+def arrange(hwnd: int, place: str) -> None:
+    """minimize, maximize, restore, left, right, top, bottom, or next_screen."""
+    if place in ("minimize", "maximize", "restore"):
+        command = {"minimize": SW_MINIMIZE, "maximize": SW_MAXIMIZE, "restore": SW_RESTORE}[place]
+        user32.ShowWindow(hwnd, command)
+        return
+    screens = _monitors()
+    here = int(user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) or 0)
+    index = next((i for i, (handle, _) in enumerate(screens) if handle == here), 0)
+    if not screens:
+        raise OSError("Windows did not name any screens")
+    work = screens[index][1]
+    if place in HALVES:
+        _put(hwnd, half(work, place))
+        return
+    if len(screens) < 2:
+        raise OSError("There is only one screen")
+    rect, _ = _borders(hwnd)
+    _put(hwnd, carry_over(rect, work, screens[(index + 1) % len(screens)][1]))

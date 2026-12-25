@@ -224,6 +224,25 @@ hide_in_fullscreen = true    # over a game or a presentation, only questions app
 fps = 30
 scale = 0                    # 0 follows Windows' display scaling; 1.25 makes it bigger
 
+# Modes: "start study mode" sets several things at once, "I'm done studying" puts them back.
+# Change these or add your own in config/local.toml. Keys: names, open, close, urls, volume,
+# brightness, theme ("dark" or "light"), focus_minutes, keep_awake.
+[modes.study]
+names = ["reading"]
+volume = 20
+focus_minutes = 50
+
+[modes.presentation]
+names = ["demo", "meeting"]
+volume = 30
+keep_awake = true
+
+[modes.night]
+names = ["bedtime"]
+volume = 15
+brightness = 20
+theme = "dark"
+
 [bridge]
 # Claude Code asks you through Jarvis (install once with: uv run jarvis claude-hook install).
 enabled = true

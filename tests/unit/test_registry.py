@@ -92,7 +92,9 @@ def test_parse_docstring_without_args() -> None:
 
 
 ALL_TOOLS = {
-    "operate_app", "open_app", "focus_app", "close_app", "schedule_app", "take_note", "read_notes",
+    "arrange_window", "set_theme", "keep_awake", "pc_status", "open_settings", "power",
+    "start_mode", "end_mode", "rewrite_selection", "operate_app",
+    "open_app", "focus_app", "close_app", "schedule_app", "take_note", "read_notes",
     "open_notes", "add_sheet_row", "calculator_show", "find_file", "open_file", "read_file",
     "get_selected_file", "vscode_open", "docker_list", "docker_logs", "docker_start",
     "docker_stop", "docker_up", "git_changes", "git_commit", "git_push", "ssh_connect",

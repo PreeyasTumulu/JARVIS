@@ -246,6 +246,20 @@ class ServerSettings(_Section):
     speak_replies: bool = False  # also say the answers to commands sent through the local API
 
 
+class ModeSettings(_Section):
+    """Several things set at once by one phrase, such as "start study mode" (ADR-106)."""
+
+    names: list[str] = []  # other names for it, for example "valo" for "valorant"
+    open: list[str] = []  # apps
+    close: list[str] = []  # apps; ones not in safety.safe_to_close still ask
+    urls: list[str] = []
+    volume: int | None = Field(default=None, ge=0, le=100)
+    brightness: int | None = Field(default=None, ge=0, le=100)
+    theme: Literal["dark", "light", ""] = ""
+    focus_minutes: float | None = Field(default=None, gt=0, le=480)
+    keep_awake: bool = False
+
+
 class NotchSettings(_Section):
     """The panel at the top of the screen that shows what Jarvis is doing (ADR-104)."""
 
@@ -548,6 +562,7 @@ class Settings(_Section):
     history: HistorySettings = HistorySettings()
     server: ServerSettings = ServerSettings()
     notch: NotchSettings = NotchSettings()
+    modes: dict[str, ModeSettings] = Field(default_factory=dict)
     bridge: BridgeSettings = BridgeSettings()
     phone: PhoneSettings = PhoneSettings()
     calls: CallsSettings = CallsSettings()

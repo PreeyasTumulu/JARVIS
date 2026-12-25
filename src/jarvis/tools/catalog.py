@@ -42,12 +42,22 @@ from jarvis.tools.system.clipboard import (
 from jarvis.tools.system.controls import lock_screen, screenshot, set_brightness, set_volume
 from jarvis.tools.system.focus import focus_end, focus_start, focus_status
 from jarvis.tools.system.media import media_control, now_playing
+from jarvis.tools.system.modes import end_mode, start_mode
+from jarvis.tools.system.pc import (
+    arrange_window,
+    keep_awake,
+    open_settings,
+    pc_status,
+    power,
+    set_theme,
+)
 from jarvis.tools.system.reminders import (
     cancel_reminder,
     list_reminders,
     set_reminder,
     set_timer,
 )
+from jarvis.tools.system.selection import rewrite_selection
 from jarvis.tools.ui.operate import operate_app
 from jarvis.tools.ui.tools import click, press_keys, read_screen, read_window_text, type_text
 from jarvis.tools.vision import look_at_screen
@@ -100,6 +110,15 @@ def build_registry() -> Registry:
             now_playing,
             lock_screen,
             screenshot,
+            arrange_window,
+            set_theme,
+            keep_awake,
+            pc_status,
+            open_settings,
+            power,
+            start_mode,
+            end_mode,
+            rewrite_selection,
             clipboard_read,
             clipboard_write,
             clipboard_history,

@@ -135,6 +135,37 @@ GROUPS: dict[str, Group] = {
             r"brighter|dimmer|dim|screen|display|lock|screenshot|screen ?shot)\b"
         ),
     ),
+    "windows": Group(
+        ("arrange_window", "focus_app"),
+        re.compile(
+            r"\b(minimi[sz]e|maximi[sz]e|full ?screen|(show|see) (me )?(the |my )?desktop|snap|"
+            r"(to|on|onto) the (left|right|top|bottom)|(other|second|next) (screen|monitor)|"
+            r"(left|right|top|bottom) half|side by side)\b"
+        ),
+    ),
+    "pc": Group(
+        ("pc_status", "set_theme", "keep_awake", "open_settings", "power"),
+        re.compile(
+            r"\b(battery|charg(e|ing)|cpu|processor|ram|memory usage|disk( space)?|storage|"
+            r"(dark|light) (mode|theme)|theme|awake|(go to |from )sleep\w*|sleep|restart|reboot|"
+            r"shut ?down|turn off (the |my )?(pc|laptop|computer)|\w+ settings)\b"
+        ),
+    ),
+    "modes": Group(
+        ("start_mode", "end_mode"),
+        re.compile(
+            r"\b(?!(?:dark|light|focus|airplane|dnd)\b)\w+ mode\b|\bmodes\b"
+            r"|\bdone (studying|gaming|working)\b"
+        ),
+    ),
+    "selection": Group(
+        ("rewrite_selection", "get_selected_file"),
+        re.compile(
+            r"\b(rewrite|rephrase|reword|shorten|proofread|translate|(fix|correct) (the |my )?"
+            r"(grammar|spelling)|more (formal|casual|polite|friendly|concise)|selected text|"
+            r"selection|i('ve| have)? selected|(explain|summari[sz]e) (this|the selected))\b"
+        ),
+    ),
     "clipboard": Group(
         (
             "clipboard_read",

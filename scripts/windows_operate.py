@@ -62,13 +62,15 @@ TASKS: list[tuple[str, str, Callable[[Notepad], bool]]] = [
     (
         "write a line",
         "write the words Milk, eggs and bread",
-        lambda pad: "milk, eggs and bread" in pad.text.casefold(),
+        lambda pad: pad.text.strip().casefold().rstrip(".") == "milk, eggs and bread",
     ),
     ("use a menu", "change the word wrap setting in the Format menu", lambda pad: True),
     (
         "two things",
         "write Dear team, on the first line, and then insert the time and date from the Edit menu",
-        lambda pad: "dear team" in pad.text.casefold() and any(c.isdigit() for c in pad.text),
+        lambda pad: (
+            pad.text.casefold().count("dear team") == 1 and any(c.isdigit() for c in pad.text)
+        ),
     ),
 ]
 

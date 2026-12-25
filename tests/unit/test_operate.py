@@ -14,7 +14,7 @@ from jarvis.platform.uia import Control
 from jarvis.tools.base import Risk, UiGrant
 from jarvis.tools.catalog import build_registry
 from jarvis.tools.ui import guard
-from jarvis.tools.ui.operate import parse_step
+from jarvis.tools.ui.operate import parse_plan, parse_step
 from tests.conftest import FakeChannel, FakeDesktop, Hang, Harness, MakeApp, reply
 
 DOC = Control("document", "Text editor")
@@ -250,9 +250,111 @@ async def test_it_stops_at_its_step_limit(make_app: MakeApp, desktop: FakeDeskto
 
 async def test_it_notices_going_round_in_circles(make_app: MakeApp, desktop: FakeDesktop) -> None:
     paint(desktop)
-    h = await operate(make_app, *[step(do="click", target="Save")] * 6)
-    assert len(desktop.pressed) == 2
+    h = await operate(make_app, *[step(do="click", target="Print")] * 6)
+    assert desktop.pressed == []
     assert "nothing changed" in outcome(h)["error"]
+
+
+async def test_what_worked_is_never_done_twice(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    # The real Hermes typed "Dear team," eight times before this rule.
+    paint(desktop)
+    h = await operate(make_app, *[step(do="type", text="Dear team,", field="Text editor")] * 9)
+    assert desktop.typed == ["Dear team,"]
+    assert outcome(h)["ok"] == 1
+    assert "I think that's done" in str(h.llm.requests[-1])  # and it is said that way
+
+
+async def test_next_can_be_pressed_again(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    paint(desktop, Control("button", "Next"))
+    steps = [step(do="click", target="Next")] * 3
+    await operate(make_app, *steps, step(do="done", say="Through the pages."))
+    assert desktop.pressed.count("Next") >= 2
+
+
+# The plan (ADR-124)
+
+
+def plan(*steps: dict[str, str]) -> Any:
+    return reply("Here is the plan:\n```json\n" + json.dumps({"steps": list(steps)}) + "\n```")
+
+
+async def test_a_plan_is_carried_out_without_asking_again(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop)
+    h = await operate(
+        make_app,
+        plan(
+            {"do": "type", "text": "hello", "field": "Text editor"},
+            {"do": "click", "target": "Save (button)"},
+            {"do": "keys", "keys": "ctrl+s"},
+        ),
+        step(do="done", say="Saved it."),
+    )
+    assert desktop.typed == ["hello"]
+    assert desktop.pressed == ["Save"]
+    assert len(desktop.keys) == 1
+    assert outcome(h)["ok"] == 1
+    assert len(h.llm.requests) == 4  # the request, the plan, one look at the end, the reply
+    assert "clicked 'Save'" in h.llm.requests[2][-1]["content"]
+
+
+async def test_a_risky_step_in_a_plan_still_asks(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    paint(desktop)
+
+    class OnceThenNo(FakeChannel):
+        async def confirm(self, request: Any) -> bool:
+            await super().confirm(request)
+            return len(self.requests) == 1
+
+    channel = OnceThenNo()
+    h = await operate(
+        make_app,
+        plan({"do": "click", "target": "Delete all"}, {"do": "click", "target": "Save"}),
+        channel=channel,
+    )
+    assert [r.tool for r in channel.requests] == ["operate_app", "click"]
+    assert desktop.pressed == []  # and nothing after the no
+    assert "You didn't OK that step" in outcome(h)["error"]
+
+
+async def test_a_plan_that_does_not_fit_the_window_is_dropped(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop)
+    h = await operate(
+        make_app,
+        plan({"do": "click", "target": "Print"}, {"do": "type", "text": "to the wrong place"}),
+        step(do="click", target="Save"),
+        step(do="done", say="Saved it instead."),
+    )
+    assert desktop.typed == []
+    assert desktop.pressed == ["Save"]
+    assert "wanted to click 'Print', but it is not there" in h.llm.requests[2][-1]["content"]
+
+
+@pytest.mark.parametrize(
+    ("text", "wanted"),
+    [
+        ('{"steps": [{"do": "keys", "keys": "f5"}]}', ["keys"]),
+        ('{"do": "type", "text": "a"}\n{"do": "click", "target": "File"}', ["type", "click"]),
+        ('[{"do": "type", "text": "a"}, {"do": "done", "say": "ok"}]', ["type"]),
+        ('{"steps": [{"do": "fly"}, {"do": "click"}, {"do": "click", "target": "x"}]}', ["click"]),
+        ('{"steps": "none"}', []),
+        ("I would click Save.", []),
+    ],
+)
+def test_parse_plan(text: str, wanted: list[str]) -> None:
+    assert [step.do for step in parse_plan(text)] == wanted
+
+
+@pytest.mark.parametrize(
+    ("target", "name"),
+    [("Word Wrap (menu item)", "Word Wrap"), ("File menu item", "File"), ("New tab", "New tab")],
+)
+def test_a_name_copied_with_its_kind(target: str, name: str) -> None:
+    (step,) = parse_plan(json.dumps({"do": "click", "target": target}))
+    assert step.name == name
 
 
 async def test_replies_that_are_not_steps_get_two_more_tries(
@@ -278,7 +380,11 @@ async def test_it_can_ask_you_something(make_app: MakeApp, desktop: FakeDesktop)
 async def test_a_failed_step_is_told_to_the_model(make_app: MakeApp, desktop: FakeDesktop) -> None:
     paint(desktop)
     h = await operate(make_app, step(do="click", target="Print"), step(do="done", say="ok"))
-    assert "There is no control called 'Print'" in h.llm.requests[2][-1]["content"]
+    assert "wanted to click 'Print', but it is not there" in h.llm.requests[2][-1]["content"]
+    h = await operate(
+        make_app, step(do="wait"), step(do="click", target="Print"), step(do="done", say="ok")
+    )
+    assert "There is no control called 'Print'" in h.llm.requests[3][-1]["content"]
 
 
 async def test_the_app_has_to_be_open(make_app: MakeApp, desktop: FakeDesktop) -> None:

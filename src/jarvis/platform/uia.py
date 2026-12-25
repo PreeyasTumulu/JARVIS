@@ -146,7 +146,8 @@ def _cached(element: Any, prop: str) -> Any:
 def _control(element: Any, occurrence: int) -> Control:
     return Control(
         kind=KINDS.get(element.CachedControlType, "control"),
-        name=(element.CachedName or "").strip(),
+        # A menu item's name carries its shortcut after a tab: "Time/Date\tF5".
+        name=(element.CachedName or "").split("\t")[0].strip(),
         occurrence=occurrence,
         automation_id=element.CachedAutomationId or "",
         enabled=bool(element.CachedIsEnabled),

@@ -39,6 +39,7 @@ from pydantic import BaseModel, ValidationError
 from jarvis.core.prompts import wrap_untrusted
 from jarvis.llm.types import LLMError, ToolCall
 from jarvis.platform import takeover
+from jarvis.platform.windows import WindowInfo
 from jarvis.tools.base import (
     Prepared,
     Risk,
@@ -329,6 +330,7 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
     bad = 0
     try:
         screen = await look(ctx, app)
+        menus = await menu_items(ctx, window)
         plan = await watched(make_plan(ctx, session, screen), watch)
         while session.steps < cfg.max_steps:
             if time.monotonic() > ends:
@@ -338,11 +340,8 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
                     "not be finished.",
                     ok=False,
                 )
-            if plan.whole and not plan.steps:
-                now = await live_window(ctx, app)
-                if now.hwnd == window.hwnd:
-                    return finish(session, f"Done in {app}.")
-                plan.whole = False  # a dialog is open: something still has to happen there
+            if plan.whole and not plan.steps and not await left_open(ctx, app, window, menus):
+                return finish(session, f"Done in {app}.")
             planned = bool(plan.steps)
             step: Step | None
             if planned:
@@ -426,6 +425,18 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
         "finished.",
         ok=False,
     )
+
+
+async def menu_items(ctx: ToolContext, window: WindowInfo) -> set[str]:
+    controls = await read_controls(ctx, window)
+    return {control.name for control in controls if control.kind == "menu item"}
+
+
+async def left_open(ctx: ToolContext, app: str, window: WindowInfo, before: set[str]) -> bool:
+    """Whether a dialog or a menu that was not there before is open: something still has to be
+    chosen in it, whatever the plan says."""
+    now = await live_window(ctx, app)
+    return now.hwnd != window.hwnd or bool(await menu_items(ctx, now) - before)
 
 
 async def name_there(ctx: ToolContext, app: str, name: str) -> str | None:

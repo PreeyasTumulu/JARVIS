@@ -104,7 +104,7 @@ async def main() -> int:
     rows = ["| Task | Result | Steps | Time | What Jarvis did |", "|---|---|---|---|---|"]
     failed = 0
     for name, task, worked in TASKS:
-        channel = SaysYes("Replace All")
+        channel = SaysYes("Replace")
         app = build_app(settings, channel)
         pad = Notepad()
         wrapped = word_wrap(pad)

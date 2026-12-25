@@ -324,6 +324,28 @@ async def test_a_dialog_at_the_end_of_a_plan_is_looked_at(
     assert "Save as" in h.llm.requests[2][-1]["content"]
 
 
+async def test_a_menu_left_open_is_not_the_end(
+    make_app: MakeApp, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The real Hermes sometimes plans "open the Format menu" and stops there.
+    bar, wrap = Control("menu item", "Format"), Control("menu item", "Word Wrap")
+    hwnd = paint(desktop, bar)
+
+    def menu(window: int, control: Control) -> str:
+        desktop.controls[hwnd] = [bar, wrap] if control.name == "Format" else [bar]
+        return desktop.press(window, control)
+
+    monkeypatch.setattr("jarvis.platform.uia.press", menu)
+    h = await operate(
+        make_app,
+        plan({"do": "click", "target": "Format"}),
+        step(do="click", target="Word Wrap (menu item)"),
+    )
+    assert desktop.pressed == ["Format", "Word Wrap"]
+    assert outcome(h)["ok"] == 1
+    assert len(h.llm.requests) == 4  # the request, the plan, one look at the menu, the reply
+
+
 async def test_a_question_comes_before_the_plan(make_app: MakeApp, desktop: FakeDesktop) -> None:
     paint(desktop)
     channel = FakeChannel(answers=["hello"])

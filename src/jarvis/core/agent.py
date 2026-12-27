@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import threading
 import time
 import uuid
@@ -50,6 +51,7 @@ log = logging.getLogger(__name__)
 
 FAST_PATH = "fast path"  # the model name recorded for a turn no model answered
 BRIEFING_OFFER = "By the way, would you like your morning briefing?"
+_POINTS_BACK = re.compile(r"\b(he|she|they|him|her|them|his|their)\b")
 OFFERED_KEY = "briefing.offered_on"  # the day the briefing was last offered
 
 
@@ -268,6 +270,7 @@ class Agent:
             services=self.services,
             session_id=self.session_id,
             turn_id=turn_id,
+            said=self._said(),
         )
         rt = TurnRuntime(
             turn_id=turn_id,
@@ -392,6 +395,12 @@ class Agent:
             return None
         parts = look_first(self._request())
         return parts[1] if parts else None
+
+    def _said(self) -> str:
+        """The user's words a tool may check an argument against: this request, and the one
+        before when it points back ("did he write again")."""
+        requests = [str(m["content"]) for m in self.conversation if m["role"] == "user"][-2:]
+        return " ".join(requests if _POINTS_BACK.search(requests[-1].casefold()) else requests[-1:])
 
     def _request(self) -> str:
         return next(str(m["content"]) for m in reversed(self.conversation) if m["role"] == "user")

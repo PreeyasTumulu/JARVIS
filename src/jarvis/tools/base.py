@@ -167,3 +167,4 @@ class ToolContext:
     handled_by: str = "agent"  # the router stage that produced this turn's calls (ADR-083)
     grant: UiGrant | None = None  # set only for the steps of operate_app
     requester: str | None = None  # another program asking (an MCP client), named in questions
+    said: str = ""  # the user's own words for this turn; empty when no user said anything

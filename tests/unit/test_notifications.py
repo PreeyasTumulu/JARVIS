@@ -128,6 +128,63 @@ async def test_made_up_filters_are_ignored(
     assert speeches == ["Task done on Claude: Report ready", "No new notifications."]
 
 
+async def read_as(
+    make_app: MakeApp, *said: str, person: str, memory: str = "", contact: str = ""
+) -> list[str]:
+    """Whose messages come back when the model fills in `person` for the last of these requests."""
+    h = make_app([*[reply("Okay.")] * (len(said) - 1), reply("", (READ[0], {"person": person}))])
+    if memory:
+        h.app.services.memory.add(memory)
+    if contact:
+        h.app.services.contacts.add(contact, "+91 98765 43210", ["Mom"])
+    for text in said:
+        result = await h.app.agent.run_turn(text)
+    data = result.outcomes[0].result.data
+    return sorted(n["from"] for n in data.get("notifications", []))
+
+
+@pytest.mark.parametrize(
+    ("said", "person"),
+    [
+        (["go through my notifications and deal with them"], "Ravi"),
+        (["go through my notifications and deal with them"], "Priya"),
+        (["could you say hello to Ravi", "go through all my notifications please"], "Ravi"),
+    ],
+)
+async def test_a_name_the_user_never_said_hides_nothing(
+    make_app: MakeApp, notification_center: FakeNotificationCenter, said: list[str], person: str
+) -> None:
+    notification_center.add("WhatsApp", "Ravi Kumar", "Running late")
+    notification_center.add("WhatsApp", "Amma", "Call me when free")
+    assert await read_as(make_app, *said, person=person) == ["Amma", "Ravi Kumar"]
+
+
+@pytest.mark.parametrize(
+    ("said", "person", "sender"),
+    [
+        (["is there anything in there from Ravi"], "Ravi", "Ravi Kumar"),
+        (["go over Ravi's messages for me"], "Ravi Kumar", "Ravi Kumar"),
+        (["is there anything in there from raavi"], "Ravi", "Ravi Kumar"),
+        (["is there anything in there from mom"], "Amma", "Amma"),
+        (["is there anything in there from my manager"], "Ravi", "Ravi Kumar"),
+        (["could you say hello to Ravi", "has he sent me something by now"], "Ravi", "Ravi Kumar"),
+    ],
+)
+async def test_a_person_the_user_meant_is_still_the_only_one(
+    make_app: MakeApp,
+    notification_center: FakeNotificationCenter,
+    said: list[str],
+    person: str,
+    sender: str,
+) -> None:
+    notification_center.add("WhatsApp", "Ravi Kumar", "Running late")
+    notification_center.add("WhatsApp", "Amma", "Call me when free")
+    found = await read_as(
+        make_app, *said, person=person, memory="My manager is Ravi.", contact="Amma"
+    )
+    assert found == [sender]
+
+
 async def test_nothing_new_from_a_person_repeats_their_last_message(
     make_app: MakeApp, notification_center: FakeNotificationCenter
 ) -> None:

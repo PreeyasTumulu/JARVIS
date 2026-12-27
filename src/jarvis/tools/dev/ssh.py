@@ -18,6 +18,7 @@ from rapidfuzz import fuzz, process
 
 from jarvis.config import SshProfile
 from jarvis.platform.known_folders import expand_folder
+from jarvis.tools.apps import front
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
 
@@ -81,10 +82,13 @@ async def ssh_connect(ctx: ToolContext, profile: str) -> ToolResult:
     """
     settings = ctx.settings.ssh.profiles[profile]
     command = terminal_command(profile, ssh_command(settings))
+    before = await front.windows_now()
     await asyncio.to_thread(spawn, command)
+    shown = await front.show(before, lambda window: profile in window.title, any_new=True)
     target = f"{settings.user}@{settings.host}" if settings.user else settings.host
     return ToolResult.success(
-        data={"profile": profile, "target": target}, speech=f"Opening an SSH session to {profile}."
+        data={"profile": profile, "target": target},
+        speech=f"Opening an SSH session to {profile}.{front.said(shown)}",
     )
 
 

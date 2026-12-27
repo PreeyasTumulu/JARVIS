@@ -11,7 +11,7 @@ from rich.console import Console
 
 from jarvis.cli import manage_shortcut, manage_startup, open_jarvis
 from jarvis.config import Settings
-from jarvis.core.events import NotesChanged, VoiceStateChanged
+from jarvis.core.events import HandsFreeChanged, NotesChanged, VoiceStateChanged
 from jarvis.platform import startup
 from jarvis.tray import COLORS, LABELS, Tray, icon_image
 from tests.conftest import FakeDesktop
@@ -197,3 +197,7 @@ async def test_the_tray_takes_notes(desktop: FakeDesktop) -> None:
     assert tray._title().endswith("(taking notes)")
     tray.on_event(NotesChanged(False, 0.0))
     assert "taking notes" not in tray._title()
+    tray.on_event(HandsFreeChanged(True))  # a microphone that is always open is always shown
+    assert tray._title().endswith("(hands-free)")
+    tray.on_event(HandsFreeChanged(False))
+    assert "hands-free" not in tray._title()

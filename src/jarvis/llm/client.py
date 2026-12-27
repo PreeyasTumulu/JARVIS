@@ -4,6 +4,7 @@ OpenRouter in the cloud)."""
 from __future__ import annotations
 
 import logging
+import math
 import time
 import uuid
 from collections.abc import Callable
@@ -75,6 +76,30 @@ class LLMClient:
         if isinstance(exc, openai.APIStatusError):
             return LLMError(f"The model server returned an error ({exc.status_code}).")
         return LLMError(f"The model server failed ({type(exc).__name__}).")
+
+    async def chance_of_yes(self, messages: list[dict[str, Any]]) -> float:
+        """How likely the model's answer to a yes or no question is "yes", from 0 to 1. One word
+        is written, so this takes about half a second on a small GPU."""
+        import openai
+
+        kwargs = self._kwargs(messages, None)
+        kwargs |= {"max_tokens": 1, "temperature": 0.0, "logprobs": True, "top_logprobs": 8}
+        try:
+            response = await self._client.chat.completions.create(**kwargs)
+        except openai.APIError as exc:
+            raise self._error(exc) from exc
+        choice = response.choices[0] if response.choices else None
+        words = choice.logprobs.content if choice is not None and choice.logprobs else None
+        if not words:  # a server without probabilities: take the word it wrote
+            said = (choice.message.content or "") if choice is not None else ""
+            return float(said.strip().casefold().startswith("yes"))
+        chance = {"yes": 0.0, "no": 0.0}
+        for option in words[0].top_logprobs:
+            word = option.token.strip().casefold()
+            if word in chance:
+                chance[word] += math.exp(option.logprob)
+        total = chance["yes"] + chance["no"]
+        return chance["yes"] / total if total else 0.0
 
     async def stream(
         self,

@@ -217,6 +217,42 @@ Looked up on 2026-12-25.
 - **Known weak spots:** in OpenAI's own red teaming, 6 of 24 retested findings still reproduced ([NeuralTrust](https://neuraltrust.ai/blog/chatgpt-skydive)). It needs a paid plan and counts against its limits while it listens.
 - **What Jarvis takes:** one spoken task, visible steps, your input wins, asking before what cannot be undone. **What it does differently:** the screen stays on your hardware, a risky step waits for a yes instead of a countdown, and every step is in a log you can read.
 
+### 8.1a How Skydive is built, as far as anyone outside can know
+
+Looked up on 2026-12-27.
+
+| Part | What is known | Source |
+|---|---|---|
+| Input | live video of the whole desktop and your voice as audio go into one model, GPT-6.1 Terra; there is no separate speech-to-text step | [OpenAI](https://openai.com/index/meet-skydive/) |
+| Acting | it acts while you are still talking, and reports 17 times quicker replies than the older computer use (26 times in its fastest mode) | the same page |
+| Safety | a quick check on every action, then a slower reasoning check for the flagged ones; a pause before sending or deleting | [system card](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive) |
+| Training | only that it had the same data and training as GPT-6 Astra; no paper, no amounts, no method | the system card |
+| Whose words count | not published. A writer saw it leave background talk alone in the launch stream, and could not say how | [dev.to](https://dev.to/its-tahir/openai-hasnt-published-a-paper-on-skydive-so-i-pieced-together-how-it-works-from-the-livestream-19j2) |
+| Starting it | a shortcut (Control + Space); after that no name is needed. Listening uses up your allowance even in silence | [help page](https://help.openai.com/articles/20001745) |
+| What went wrong | opened private apps during a stream, published an article nobody had checked, moved 3 of 5 files | [dev.to](https://dev.to/kislay/skydive-is-openais-boldest-bet-yet-how-it-works-what-it-costs-where-it-breaks-4b97) |
+
+**What cannot be copied on this laptop:** one model that takes live video and audio. It runs in a data centre; 4 GB of video memory holds one 8B text model, and only in part.
+
+**What can:** the behaviour. Listening without a name, whole commands without a model, looking only at what changed, a quick check on every action, and steps carried out as they are written. Each is a small part that can be swapped when a better model fits.
+
+### 8.1b Telling a command from talk
+
+- **[SAS](https://arxiv.org/html/2604.08412)** (2026): what was said just before helps most; a television raises false triggers from 2.1 to 7.8 percent. The weights are not released.
+- **[Apple](https://arxiv.org/html/2411.00023v1)** (2024): an untrained language model judging the text alone took 46.7 percent of other talk for its own. Context and tuning help a lot.
+- **[Smart Turn v3](https://huggingface.co/pipecat-ai/smart-turn-v3)** (BSD-2, 8 MB, on the processor): whether you are done speaking, from the sound. For Phase 46.
+
+**What we took:** context (the last question and answer go to the judge for ten seconds), rules before the model, and the PC's own sound as a warning. Measured in [benchmarks/hands-free.md](benchmarks/hands-free.md).
+
+### 8.1c Open projects that do something similar
+
+| Project | Built with | Worth taking |
+|---|---|---|
+| [Freefall](https://github.com/walidboulanouar/freefall) (MIT) | Swift for the Mac, a Python brain; Windows in preview | instant commands without a model, only changed frames, steps carried out while the plan is still being written, a separate yes or no model |
+| [localdive](https://github.com/EschatiaLabs/localdive) (Apache-2.0) | Python, Ollama, UI Automation on Windows; has a Hermes 3 8B profile | its practice app for measuring; it reports 48 to 51 of 51 tasks there and 6.9 s each on a GTX 1080 |
+| [OpenSkydive's list](https://openskydive.ai/ecosystem/) | small models for finding a control on a screen: Dexter-1, Deixis, and Holo 3.1, each 0.8B | candidates for Phase 44; none is tested on 4 GB |
+
+These numbers are the projects' own.
+
 ### 8.2 Phone agents
 
 | Project | How it works | Licence |

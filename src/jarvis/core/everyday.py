@@ -135,6 +135,23 @@ _EXACT: list[tuple[re.Pattern[str], Call]] = [
     )
 ]  # fmt: skip
 
+_BROWSER = r"(?:google )?chrome|(?:microsoft )?edge|brave|firefox|(?:the |my )?(?:web )?browser"
+_WHERE = rf"(?: (?:in|on) (?:the |my )?(?P<b>{_BROWSER})(?: browser)?)?"
+_FIRST = rf"(?:(?:in|on|open|go to|switch to) (?P<a>{_BROWSER})(?: and(?: then)?)? )?"
+_TABS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(rf"^{_FIRST}(?:{shape}){_WHERE}$"), action)
+    for shape, action in (
+        (r"(?:(?:open|add|create|make|start|give me|get me)(?: up)? )?(?:a |one |the )?"
+         r"(?:(?:brand )?new|another|one more|blank|empty|fresh)(?: new| blank| empty)? tab|"
+         r"(?:open|add|create)(?: up)? (?:a )?tab", "new"),
+        (r"(?:(?:go|move|switch|change) to |show(?: me)? |open )?(?:the )?next tab", "next"),
+        (r"(?:(?:go|move|switch|change)(?: back)? to |show(?: me)? |open )?(?:the )?previous tab|"
+         r"go back (?:a|one) tab", "previous"),
+        (r"(?:re-?open|bring back|restore|open) (?:the |my )?(?:last )?closed tab(?: again)?|"
+         r"re-?open (?:the |that |my )?(?:last )?tab", "reopen"),
+        (r"close (?:(?:this|the|that|my) )?(?:current |open )?tab", "close"),
+    )
+]  # fmt: skip
 _DAY = r"today|tonight|tomorrow|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day"
 _TIMER = re.compile(
     r"^(?:(?:set|start)(?: me)? )?(?:a |an )?(?:timer (?:for )?(?P<a>.+)|(?P<b>.+?) timer)$"
@@ -315,6 +332,18 @@ def _search(raw: str) -> Call | None:
     return None
 
 
+def _tab(phrase: str) -> Call | None:
+    """ "open a new tab in brave", "go to chrome and open a new tab", "close this tab"."""
+    for pattern, action in _TABS:
+        match = pattern.match(phrase)
+        if match:
+            named = re.sub(r"^(?:the |my )", "", match["b"] or match["a"] or "")
+            if named and "browser" not in named:
+                return "browser_tab", {"action": action, "browser": named}
+            return "browser_tab", {"action": action}
+    return None
+
+
 def fixed_phrase(text: str) -> bool:
     """Whether this is, word for word, something with one meaning and nothing in it to mishear: no
     number, name, or time. Not a yes either: that has to be heard for certain."""
@@ -332,6 +361,9 @@ def everyday_call(text: str, now: datetime) -> Call | None:
     for pattern, call in _EXACT:
         if pattern.fullmatch(phrase):
             return call
+    tab = _tab(phrase)
+    if tab is not None:
+        return tab
     timer = _TIMER.match(phrase)
     if timer:
         minutes = spoken_minutes(timer["a"] or timer["b"])

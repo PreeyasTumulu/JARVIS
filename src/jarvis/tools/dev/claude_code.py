@@ -35,6 +35,7 @@ from rapidfuzz import fuzz, process
 
 from jarvis.config import REPO_ROOT, ClaudeSettings, Settings
 from jarvis.platform.known_folders import expand_folder
+from jarvis.tools.apps import front
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
 
@@ -461,11 +462,19 @@ async def claude_open(ctx: ToolContext, project: str = "", session: str = "") ->
     folder = project_folder(ctx.settings.claude, name)
     chosen = await asyncio.to_thread(_session_for, ctx, name, session)
     command = visible_command(claude_cli(ctx.settings.claude), chosen, "", name)
-    await asyncio.to_thread(open_console, command, folder)
+    shown = await _in_front(command, folder)
     return ToolResult.success(
         data={"project": name, "session": chosen.title if chosen else None},
-        speech=f"Opening Claude in {name}, {described(chosen)}.",
+        speech=f"Opening Claude in {name}, {described(chosen)}.{front.said(shown)}",
     )
+
+
+async def _in_front(command: list[str], folder: Path) -> bool | None:
+    """Open the console and show it. Only a new window is taken: the titles of the terminals you
+    have open change all the time while something works in them."""
+    before = await front.windows_now()
+    await asyncio.to_thread(open_console, command, folder)
+    return await front.show(before, lambda window: False, any_new=True)
 
 
 @claude_open.preparer
@@ -501,7 +510,7 @@ async def claude_ask(
     chosen = await asyncio.to_thread(_session_for, ctx, name, session)
     if visible:
         command = visible_command(claude_cli(ctx.settings.claude), chosen, prompt, name)
-        await asyncio.to_thread(open_console, command, folder)
+        await _in_front(command, folder)
         return ToolResult.success(
             data={"project": name, "visible": True},
             speech=f"Sent to Claude in {name}, in a new window.",

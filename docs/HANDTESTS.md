@@ -4,6 +4,25 @@ Each phase is tested by hand on the laptop, not only with unit tests. Every row 
 
 The harness that drives `jarvis chat` through pipes is `scripts/drive_chat.py`, described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Phase 43: on the laptop, without a person speaking
+
+Run on 2026-12-27 with Windows' own voice as the microphone, the real speech models, the real Hermes, and a scratch data folder. Numbers: [benchmarks/hands-free.md](benchmarks/hands-free.md).
+
+| # | Check | Result |
+|---|---|---|
+| 43.1 | six commands and five sentences to other people, mixed | pass: 11 of 11 |
+| 43.2 | the same while Hermes was not loaded | **fail**: every judged command was lost and the model never finished loading; fixed |
+| 43.3 | "open calculator", "ten plus ten", "close calculator" in the real app | pass: Calculator showed 20 |
+| 43.4 | "type", two sentences, "stop typing" in a Notepad that had just started | **fail**: the text never arrived; not fixed (R90) |
+| 43.5 | the same with Notepad already open | pass: word for word |
+| 43.6 | "improve my prompt" | **fail**: it described the prompt instead of improving it; fixed with two examples, then pass |
+| 43.7 | your own use on 2026-12-28: "open new tab in Brave", four times | **fail**: one question taken for a no, three times only a switch to Brave; fixed (ADR-132) |
+| 43.8 | your own use: "open File Explorer" | **fail**: it opened behind the window in use; fixed (ADR-131) |
+| 43.9 | the installed Jarvis, another app in front: File Explorer, Calculator, Bluetooth settings, example.com | pass: each in front, after 0.7, 1.1, 0.8, and 0.5 s |
+| 43.10 | the installed Jarvis: "open new tab in Brave" | pass: an empty tab in front after 0.3 s, no question |
+
+**Needs your hands:** the eight steps in ROADMAP.md, Phase 43. Above all step 3, talking to somebody for five minutes, and step 6, a film on the speakers.
+
 ## Phase 40: run on real Windows, not by hand yet
 
 Built on 2026-12-25 on the same Linux machine, this time with the real `small.en` weights, the real Silero VAD, and Piper, and 110 synthetic clips (Indian and other accents, three noise levels).

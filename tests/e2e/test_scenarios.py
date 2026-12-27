@@ -25,6 +25,7 @@ from jarvis.tools.apps import docker
 from jarvis.tools.browser.session import PageElement
 from jarvis.tools.mcp.hub import McpHub
 from tests.conftest import (
+    DEFAULT_APPS,
     FakeBrowser,
     FakeChannel,
     FakeDesktop,
@@ -34,6 +35,7 @@ from tests.conftest import (
     FakeWhatsApp,
     Harness,
     MakeApp,
+    fake_apps,
     reply,
 )
 from tests.unit import test_data_tools as data
@@ -139,6 +141,8 @@ class World:
                     Control("document", "Text editor"),
                     Control("button", "Delete"),
                 ]
+            elif name == "brave":
+                self.desktop.add("New Tab - Brave", "brave")
             elif name == "terminal":
                 self.desktop.add("Windows Terminal", "WindowsTerminal")
             elif name == "notifications":
@@ -213,6 +217,11 @@ class World:
         for name in scenario.get("setup") or []:
             if name == "contacts":
                 h.app.services.contacts.add("Amma", MOM, aliases=["mom"])
+            elif name == "brave":
+                cfg = h.app.settings.apps
+                h.app.services.apps = fake_apps(
+                    *DEFAULT_APPS, "Brave", aliases=cfg.aliases, process_names=cfg.process_names
+                )
             elif name == "mcp_notes":
                 notes = McpServerSettings(
                     command=sys.executable,

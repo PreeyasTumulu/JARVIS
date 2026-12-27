@@ -108,14 +108,14 @@ ALL_TOOLS = {
     "clipboard_read", "clipboard_write", "set_timer", "set_reminder", "list_reminders",
     "cancel_reminder", "type_text", "click", "press_keys", "read_window_text", "read_screen",
     "browser_open",
-    "browser_read", "browser_click", "browser_type", "send_whatsapp", "call_contact",
+    "browser_read", "browser_click", "browser_type", "browser_tab", "send_whatsapp", "call_contact",
     "hang_up", "ring_phone", "notify_phone", "send_to_phone", "open_chat",
     "media_control", "now_playing", "read_notifications", "read_mail", "read_email",
     "reply_email", "calendar_events",
     "remember", "list_memories", "forget", "recall", "briefing", "forget_history",
     "clipboard_history", "clipboard_restore", "clipboard_forget",
     "focus_start", "focus_end", "focus_status", "calculate",
-    "speak", "ask_user",
+    "speak", "ask_user", "hands_free", "improve_prompt",
 }  # fmt: skip
 
 

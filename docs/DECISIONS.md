@@ -876,6 +876,54 @@ Yours, asked 2026-11-01, all as recommended.
 - **Why not the description:** a better example would only change which name is invented.
 - **Cost:** a badly misheard name is not recognized, and you hear all notifications instead of one person's. Hearing too much is the safer mistake.
 
+### ADR-127: Hands-free listening, and who a sentence is for
+
+- **Context (2026-12-27):** you asked for what Skydive does: switch it on once, then "play the song" with no name in front, while talk with other people is left alone.
+- **Decision:** a third way to listen, next to the key and "Hey Jarvis". The speech detector finds each sentence, Whisper writes it down in memory, and `voice/addressee.py` decides, cheapest test first: your name for it; a whole command the router knows; talk by its shape ("did you ...", "we ...", "close the door"); and only what is left goes to Hermes as one yes or no question. It must be 90 percent sure. In doubt the answer is no.
+- **Why not the model alone:** by itself Hermes thought a laptop could switch off a fan and answer "where are my keys". Apple measured the same with a larger untrained model: it took 46.7 percent of other people's talk for its own (RESEARCH.md 8.1b).
+- **Privacy, in code:** a sentence that was not for Jarvis is not shown, logged, or stored. One taken without the name stays on the local model for the whole turn (`TurnRuntime.private`), because a wrong guess would otherwise send somebody's conversation to a cloud model.
+- **Commands wait for each other.** With a key, a new command ends the old one. Hands-free, the second waits, so you can ask for three things and go on working. "Stop" ends all of them.
+- **While the PC plays sound** nothing is guessed: only the name or a whole command counts, because a film speaks in sentences too.
+- **Off by default.** `[voice] hands_free = true`, the tray, or "start listening". The tray and the notch say when it is on.
+- **Cost:** about 1 in 7 commands has to be repeated or said with the name, and a judged one starts about half a second later. The microphone is open all the time.
+- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 45.
+
+### ADR-128: Typing by voice
+
+- **Context:** "open Claude", then "type", and everything you dictate should be written there.
+- **Decision:** "type" turns the same ear into a keyboard. Each sentence is written at its pause, by the rules dictation already has, until "stop typing", "stop", another window, or 20 quiet seconds. "Type buy a pen" writes only that. "Type buy a pen in Notepad" is the `type_text` tool, which brings Notepad to the front and passes the gate.
+- **Narrower than the dictation key.** A key press shows that you mean this window; words alone do not. So it refuses terminals, where a line can be a command, and every window Jarvis never touches (`Inserter.place`).
+- **It never presses Enter.** Sending stays yours.
+
+### ADR-129: "Improve my prompt"
+
+- **Decision:** a tool of its own next to `rewrite_selection`, because nothing needs to be selected: it takes the selection, or else the whole text box you are in. Hermes rewrites it on this laptop and it is pasted back. Ctrl+Z undoes it. It is never sent for you.
+- **Two worked examples** go with the instruction. Without them Hermes wrote about the prompt ("The user needs to ...") or did the task itself. With them, five of five rough prompts came back as good ones, in 4 to 5.5 seconds.
+- **Refused** in terminals and in folders, where "select everything and paste" would be harmful.
+
+### ADR-130: Stay with Python
+
+- **Question:** would another language make Jarvis as quick as Skydive?
+- **Decision:** no change. The waiting is in the models, and those already run as native code (CTranslate2, llama.cpp, ONNX). In one judged command Python's own share is a few milliseconds of more than a second. Both open projects closest to Skydive, Freefall and localdive, have a Python brain as well.
+- **What would change it:** an installer that must be small, or an overlay that must draw at 120 frames a second. That piece alone would move, behind the local API that exists already (ADR-081).
+- **What does make it quicker:** fewer and smaller model calls, a graphics card with more memory, and acting before the sentence is over.
+
+### ADR-131: What Jarvis opens comes to the front
+
+- **Context (2026-12-28):** "Open File Explorer" opened it behind the window in use, so you had to go and look for it. Windows does that to every window a background program opens, and Jarvis is always a background program.
+- **Decision:** one helper (`tools/apps/front.py`) for every tool that opens something. It notes the windows before, opens, looks for the new window, and brings it forward the way `focus_app` always did. An app, page, or file can also land in a window that is open already (a browser tab, an editor), so a window of that program that changed its title counts too.
+- **Only the right window.** A new window of another program is left alone, except for files, settings, and consoles whose program Windows does not name.
+- **It says so when it fails:** "Windows kept it behind your other windows." It never claims what it did not see.
+- **Cost:** the front window changes while you may be typing (R92). There is no switch for it: you asked for the thing, so you want to see it.
+
+### ADR-132: Tabs are a tool, and your browser is on the allowlist
+
+- **Context:** "open a new tab in Brave" failed four times in Jarvis's own log. Once it asked whether it may open Brave and took the answer for a no; three times the model switched to Brave and said "Switched to Brave". No tool could open a tab, and a small model takes the nearest one.
+- **Decision:** `browser_tab` with new, next, previous, reopen, and close. It brings the browser forward, presses the browser's own shortcut, and checks the window title. If nothing changed it says that instead of "done". The usual wordings skip the model, and for the others the model is not offered `open_app` or `focus_app` at all.
+- **Which browser:** the one you name, else the one in front, else your default. The chat window runs inside Brave but has no tabs, so it never counts.
+- **Risk:** safe, except close, which asks: what you typed on that page would be lost.
+- **Brave joins `app_allowlist`** next to Chrome and Edge. It does not join `trusted_ui_apps`: you are signed in to things there, so typing and clicking on a page still asks.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

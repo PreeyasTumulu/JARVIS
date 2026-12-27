@@ -15,7 +15,7 @@ max_tool_result_chars = 4000 # tool output is truncated to this before the model
 default = "local"
 
 [llm.providers.local]
-base_url = "http://localhost:11434/v1"
+base_url = "http://127.0.0.1:11434/v1"  # "localhost" tries IPv6 first: 0.25 s lost
 model = "jarvis-hermes3"     # created from config/ollama/hermes3-8b.Modelfile
 temperature = 0.2
 timeout_s = 120
@@ -59,6 +59,7 @@ app_allowlist = [
     "WhatsApp",
     "Google Chrome",
     "Microsoft Edge",
+    "Brave",
     "File Explorer",
     "Settings",
 ]

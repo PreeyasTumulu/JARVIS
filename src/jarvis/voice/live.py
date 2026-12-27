@@ -89,6 +89,7 @@ class LiveTranscript:
         self._heard = False  # the tail has something that surely is speech
         self._knows_pauses = False
         self._kept: list[str] = []
+        self._named = False  # some part of it called Jarvis by name
         self._tail_text = ""
         self._tail_end = 0  # what _tail_text covers, up to this frame
         self._pause = 0  # just after the latest real pause
@@ -156,7 +157,7 @@ class LiveTranscript:
                     raise
                 log.exception("The end of a recording could not be transcribed; keeping the rest")
         waited = int((time.perf_counter() - started) * 1000)
-        return Transcript(self._joined(), len(self._frames) * FRAME_MS, waited)
+        return Transcript(self._joined(), len(self._frames) * FRAME_MS, waited, self._named)
 
     def cancel(self) -> None:
         """Nobody wants the text any more. A job already running ends by itself, unread."""
@@ -269,6 +270,7 @@ class LiveTranscript:
             if not result.text.endswith(_ENDINGS) and long_s < KEEP_ANYWAY_S:
                 return  # in the middle of a sentence: leave it whole
         self._tail_text, self._tail_end = result.text, job.end
+        self._named = self._named or result.named
         if job.keep or job.part:
             self._keep(job.end)
             return

@@ -1,6 +1,7 @@
 """App control tools: open, focus (switch to), and close apps by spoken name, now or later.
 
-Opening waits for the app's window and says how long it took (`[apps] open_wait_s`).
+Opening waits for the app's window, brings it to the front, and says how long it took
+(`[apps] open_wait_s`).
 `schedule_app` opens or closes an app later ("close Spotify in 20 minutes"); the scheduler
 runs it through the policy gate when it falls due (ADR-087).
 """
@@ -16,6 +17,7 @@ from typing import Any, Literal
 from rapidfuzz import fuzz
 
 from jarvis.platform import windows as win
+from jarvis.tools.apps import front
 from jarvis.tools.apps.index import AppEntry, launch, looks_unsaved, normalize, title_parts
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.policy import app_risk
@@ -25,6 +27,7 @@ from jarvis.tools.system.reminders import parse_at, spoken_when
 ALREADY_OPEN_S = 2.0  # an app that shows no new window this soon was already running
 
 TITLE_MATCH = 90
+CHAT_TITLE = "Jarvis chat"  # of server/ui/chat.html, and the whole title when it runs as an app
 
 
 async def resolve_app(ctx: ToolContext, spoken: str) -> AppEntry:
@@ -44,10 +47,8 @@ async def resolve_app(ctx: ToolContext, spoken: str) -> AppEntry:
     return match.entry
 
 
-async def app_windows(
-    ctx: ToolContext, entry: AppEntry | None, spoken: str
-) -> list[win.WindowInfo]:
-    """Open windows that belong to the app, front to back."""
+def owns(ctx: ToolContext, entry: AppEntry | None, spoken: str) -> front.Belongs:
+    """Whether a window belongs to the app."""
     apps = ctx.services.apps
     exe = (apps.process_name(entry, spoken) or "").casefold()
     names = {normalize(n) for n in (spoken, apps.canonical(spoken), entry.name if entry else "")}
@@ -55,13 +56,21 @@ async def app_windows(
 
     def belongs(window: win.WindowInfo) -> bool:
         if exe and window.exe.casefold() == exe:
-            return True
+            return window.title != CHAT_TITLE  # it runs in your browser, but is not your browser
         return any(
             fuzz.ratio(part, name) >= TITLE_MATCH
             for part in title_parts(window.title)
             for name in names
         )
 
+    return belongs
+
+
+async def app_windows(
+    ctx: ToolContext, entry: AppEntry | None, spoken: str
+) -> list[win.WindowInfo]:
+    """Open windows that belong to the app, front to back."""
+    belongs = owns(ctx, entry, spoken)
     return [w for w in await asyncio.to_thread(win.list_windows) if belongs(w)]
 
 
@@ -103,18 +112,21 @@ async def open_app(ctx: ToolContext, name: str) -> ToolResult:
     await asyncio.to_thread(launch, entry)
     wait_s = ctx.settings.apps.open_wait_s
     while (elapsed := time.perf_counter() - started) < wait_s:
-        await asyncio.sleep(0.25)
+        await asyncio.sleep(front.POLL_S)
         windows = await app_windows(ctx, entry, name)
-        if any(w.hwnd not in before for w in windows):
+        new = next((w for w in windows if w.hwnd not in before), None)
+        if new is not None:
             seconds = round(time.perf_counter() - started, 1)
+            shown = await front.bring(new)
             return ToolResult.success(
-                data={"opened": entry.name, "seconds": seconds},
-                speech=f"{entry.name} is open, in {seconds:g} seconds.",
+                data={"opened": entry.name, "seconds": seconds, "in_front": shown},
+                speech=f"{entry.name} is open, in {seconds:g} seconds.{front.said(shown)}",
             )
         if before and windows and elapsed >= ALREADY_OPEN_S:
+            shown = await front.bring(windows[0])
             return ToolResult.success(
-                data={"opened": entry.name, "already_running": True},
-                speech=f"{entry.name} was already open.",
+                data={"opened": entry.name, "already_running": True, "in_front": shown},
+                speech=f"{entry.name} was already open.{front.said(shown)}",
             )
     if wait_s == 0:
         return ToolResult.success(data={"opened": entry.name}, speech=f"Opening {entry.name}.")
@@ -151,9 +163,12 @@ async def focus_app(ctx: ToolContext, name: str) -> ToolResult:
         raise ToolError(f"Windows did not let me bring {name} to the front.")
     if entry is None:
         raise ToolError(f"{name} is not open and is not an installed app I can start.")
+    before = await front.windows_now()
     await asyncio.to_thread(launch, entry)
+    shown = await front.show(before, owns(ctx, entry, name), wait_s=ctx.settings.apps.open_wait_s)
     return ToolResult.success(
-        data={"opened": entry.name}, speech=f"{entry.name} wasn't open, so I'm opening it."
+        data={"opened": entry.name, "in_front": bool(shown)},
+        speech=f"{entry.name} wasn't open, so I'm opening it.{front.said(shown)}",
     )
 
 

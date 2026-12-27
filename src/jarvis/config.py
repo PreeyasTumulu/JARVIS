@@ -348,6 +348,10 @@ class VoiceSettings(_Section):
     # Your trained verifier (jarvis voice --train-wake) decides once the model scores this.
     wake_verifier: bool = True  # use it when it exists
     wake_verifier_floor: float = Field(default=0.1, gt=0, lt=1)
+    # Hands-free: act on commands said without a key or "Hey Jarvis" (ADR-127). This is how it
+    # starts; "start listening", "stop listening", and the tray switch it while Jarvis runs.
+    hands_free: bool = False
+    follow_up_s: float = Field(default=10, ge=0, le=60)  # your next words may go on from the answer
     vad_threshold: float = Field(default=0.5, gt=0, lt=1)
     end_silence_ms: int = Field(default=800, ge=200)
     max_utterance_s: float = Field(default=12, gt=1)

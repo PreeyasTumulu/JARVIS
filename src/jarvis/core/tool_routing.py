@@ -97,6 +97,14 @@ SELECTION_EDIT_COMMAND = re.compile(
     rf")$"
 )
 
+# Tabs of the browser. Offered open_app and focus_app as well, Hermes switched to Brave three times
+# and called that a new tab (2026-12-28). "Press tab" is a key.
+TABS = re.compile(
+    r"\b(?:new|another|next|previous|closed|current|blank|empty|browser) tabs?\b"
+    r"|\b(?:open|close|reopen|add|create)\b[^.]{0,30}\btabs?\b"
+)
+OTHER_TABS = re.compile(r"\b(?:sheets?|excel|spreadsheet|notepad|terminal|explorer|code|editor)\b")
+
 # Several steps inside one app: "in notepad, clear everything and write a shopping list". Offered
 # the single-step tools too, Hermes typed into the window and said it had cleared it (ADR-125).
 _EDIT = (
@@ -254,8 +262,12 @@ GROUPS: dict[str, Group] = {
         ),
     ),
     "writing": Group(
-        ("rewrite_selection",),
-        re.compile(EDIT_SELECTION.pattern),
+        ("rewrite_selection", "improve_prompt"),
+        re.compile(EDIT_SELECTION.pattern + r"|\b(?:my|this|the) prompt\b"),
+    ),
+    "listening": Group(
+        ("hands_free",),
+        re.compile(r"\bhands[ -]?free\b|\b(?:start|stop|keep) listening\b"),
     ),
     "windows": Group(
         ("arrange_window", "focus_app"),
@@ -491,6 +503,9 @@ def select_tools(
         return [tool for tool in registry if tool.name in wanted]
     if PAST_REQUEST.search(lowered):
         wanted = {"recall", "list_memories", *ALWAYS}
+        return [tool for tool in registry if tool.name in wanted]
+    if TABS.search(lowered) and not OTHER_TABS.search(lowered):
+        wanted = {"browser_tab", "open_url", "search_site", *ALWAYS}
         return [tool for tool in registry if tool.name in wanted]
     routed = [tool for tool in registry if tool.route is not None]
     keyed = [tool for tool in routed if tool.route and tool.route.search(lowered)]

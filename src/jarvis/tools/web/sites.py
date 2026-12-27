@@ -8,15 +8,15 @@ you are signed in). Sites can be added or changed under [search] sites in config
 
 from __future__ import annotations
 
-import asyncio
-import webbrowser
 from typing import Any
 from urllib.parse import quote, quote_plus
 
 from rapidfuzz import fuzz, process
 
+from jarvis.tools.apps import front
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
+from jarvis.tools.web.tabs import open_page
 
 # {q} is the query, form encoded (spaces as +); {p} is the query path encoded (spaces as %20).
 SITES: dict[str, str] = {
@@ -84,9 +84,10 @@ async def search_site(ctx: ToolContext, site: str, query: str) -> ToolResult:
         site: The website, for example "youtube", "wikipedia", "amazon", "github", "maps".
         query: What to search for on that site, for example "lofi music".
     """
-    await asyncio.to_thread(webbrowser.open, ctx_url(ctx, site, query))
+    shown = await open_page(ctx_url(ctx, site, query))
     return ToolResult.success(
-        data={"site": site, "query": query}, speech=f"Here are the {site} results for {query}."
+        data={"site": site, "query": query},
+        speech=f"Here are the {site} results for {query}.{front.said(shown)}",
     )
 
 

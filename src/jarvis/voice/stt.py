@@ -27,7 +27,7 @@ import numpy as np
 from jarvis.config import VoiceSettings
 from jarvis.voice.audio import SAMPLE_RATE, Audio, rms
 from jarvis.voice.models import whisper_dir
-from jarvis.voice.phrases import clean_dictation, clean_transcript
+from jarvis.voice.phrases import clean_dictation, clean_transcript, is_named
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +75,7 @@ class Transcript:
     text: str
     audio_ms: int
     stt_ms: int
+    named: bool = False  # it called Jarvis by name; the name itself is no longer in the text
 
 
 def _clip(hint: str) -> str:
@@ -242,8 +243,9 @@ class Transcriber:
             if again
             else "",
         )
+        named = not dictation and is_named(text)
         text = clean_dictation(text) if dictation else clean_transcript(text)
-        return Transcript(text, audio_ms, int((time.perf_counter() - started) * 1000))
+        return Transcript(text, audio_ms, int((time.perf_counter() - started) * 1000), named)
 
     def _hint(self, dictation: bool) -> str | None:
         """Words Whisper should expect. It spells a name it was told about, and guesses others."""

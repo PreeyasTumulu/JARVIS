@@ -19,6 +19,7 @@ from jarvis.core.events import (
     ConfirmationResolved,
     DictationDraft,
     Event,
+    HandsFreeChanged,
     NotesChanged,
     NotificationsArrived,
     ReminderDue,
@@ -64,6 +65,7 @@ TOOL_WORDS = {
     "send_whatsapp": "Sending the message",
     "play_spotify": "Finding the music",
     "type_text": "Typing",
+    "improve_prompt": "Improving your prompt",
     "click": "Clicking",
     "press_keys": "Pressing keys",
     "find_file": "Looking for the file",
@@ -230,6 +232,9 @@ class NotchModel:
                 self._notes_since = since if active else None
                 if active:
                     self._show("done", "I'm listening until you stop it.", "Taking notes", hold=3.0)
+            case HandsFreeChanged(active=active):
+                text = 'Just say it. "Stop listening" ends it.' if active else ""
+                self._show("done", text, f"Hands-free {'on' if active else 'off'}", hold=3.0)
             case NotificationsArrived(count=count, apps=apps):
                 if self._turn is None and self._voice == "idle":
                     names = ", ".join(apps[:3])

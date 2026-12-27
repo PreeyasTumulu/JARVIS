@@ -149,6 +149,14 @@ class NotesChanged:
     since: float  # time of day it started
 
 
+@dataclass(frozen=True)
+class HandsFreeChanged:
+    """Hands-free listening went on or off (ADR-127). Shown wherever Jarvis shows anything, for
+    the same reason as the notetaker."""
+
+    active: bool
+
+
 Event = (
     TurnStarted
     | ModelReplied
@@ -168,6 +176,7 @@ Event = (
     | Announcement
     | NotificationsArrived
     | NotesChanged
+    | HandsFreeChanged
 )
 Handler = Callable[[Event], Awaitable[None] | None]
 

@@ -143,7 +143,7 @@ def test_local_overrides_merge(tmp_path: Path) -> None:
     )
     settings = load_settings(folder, env_file=tmp_path / "none.env")
     assert settings.llm.active().model == "small"
-    assert settings.llm.active().base_url.startswith("http://localhost")  # kept from defaults
+    assert settings.llm.active().base_url.startswith("http://127.0.0.1")  # kept from defaults
     assert settings.safety.app_allowlist == ["A"]  # lists replace
 
 

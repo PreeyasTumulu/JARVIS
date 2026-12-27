@@ -47,6 +47,17 @@ def normalize(text: str) -> str:
     return " ".join(text.split())
 
 
+# Called at the start or at the end. "I showed Jarvis to my friend" is talk about it.
+_CALLED = re.compile(
+    r"^(?:(?:hey|hi|ok|okay|so|and|now|please)[\s,]+)*jarvis\b|[\s,]jarvis[\s.!?]*$", re.IGNORECASE
+)
+
+
+def is_named(text: str) -> bool:
+    """Whether a sentence calls Jarvis by its name."""
+    return bool(_CALLED.search(text.strip()))
+
+
 def strip_wake_word(text: str) -> str:
     return _WAKE_PREFIX.sub("", text.strip()).strip()
 

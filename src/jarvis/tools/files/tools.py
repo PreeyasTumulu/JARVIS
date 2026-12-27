@@ -9,6 +9,8 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
 
+from jarvis.platform import windows as win
+from jarvis.tools.apps import front
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.files.index import query_words
 from jarvis.tools.files.readers import read_document
@@ -77,8 +79,19 @@ async def open_file(ctx: ToolContext, path: str) -> ToolResult:
         path: The file's name as the user said it ("my resume", "march invoice pdf"), or a
             full path from find_file or get_selected_file.
     """
+    before = await front.windows_now()
     await asyncio.to_thread(os.startfile, path)  # type: ignore[attr-defined,unused-ignore]
-    return ToolResult.success(data={"opened": path}, speech=f"Opening {Path(path).name}.")
+    shown = await front.show(before, await asyncio.to_thread(_shows, Path(path)), any_new=True)
+    return ToolResult.success(
+        data={"opened": path}, speech=f"Opening {Path(path).name}.{front.said(shown)}"
+    )
+
+
+def _shows(path: Path) -> front.Belongs:
+    """A window with the file's name in its title, or one of the app that opens such files."""
+    program = "explorer" if path.is_dir() else win.default_program(path.suffix)
+    named = re.compile(rf"(?<!\w){re.escape(path.stem)}(?!\w)", re.I)
+    return lambda w: bool(named.search(w.title)) or w.exe.casefold() == (program or None)
 
 
 @open_file.preparer

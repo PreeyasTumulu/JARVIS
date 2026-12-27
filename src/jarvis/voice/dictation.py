@@ -22,7 +22,7 @@ from collections.abc import Mapping, Sequence
 
 from rapidfuzz import fuzz
 
-from jarvis.config import DictationSettings
+from jarvis.config import DictationSettings, SafetySettings
 from jarvis.platform import clipboard, sendinput, windows
 
 log = logging.getLogger(__name__)
@@ -175,11 +175,31 @@ def format_dictation(
 class Inserter:
     """Puts dictated text into the focused window. Blocking: call it from a worker thread."""
 
-    def __init__(self, cfg: DictationSettings) -> None:
+    def __init__(self, cfg: DictationSettings, safety: SafetySettings | None = None) -> None:
         self._cfg = cfg
+        self._safety = safety or SafetySettings()
 
-    def insert(self, text: str) -> str:
-        """Format and insert. Returns "typed", "pasted", or "" when nothing was left to insert."""
+    def place(self) -> int:
+        """The window typing by voice would go to, or a DictationError that says why not.
+
+        A key press shows that you mean this window. Words alone do not, so a terminal, where a
+        line can be a command, and the windows Jarvis never touches are left out (ADR-128)."""
+        from jarvis.tools.base import Risk
+        from jarvis.tools.ui import guard
+
+        self._check_target()
+        hwnd = windows.foreground_window()
+        exe = windows.process_name(windows.window_pid(hwnd)).casefold().removesuffix(".exe")
+        if exe in guard.TERMINALS:
+            raise DictationError("I don't type into a terminal by voice. Use the dictation key.")
+        risk, reason = guard.app_ui_risk(exe, exe, self._safety)
+        if risk is Risk.BLOCKED:
+            raise DictationError(f"I don't type there: {reason}.")
+        return hwnd
+
+    def insert(self, text: str, window: int | None = None) -> str:
+        """Format and insert. Returns "typed", "pasted", or "" when nothing was left to insert.
+        With `window`, only while that window is still in front."""
         text = format_dictation(
             text,
             spoken_commands=self._cfg.spoken_commands,
@@ -190,6 +210,8 @@ class Inserter:
         if not text.strip():
             return ""
         try:
+            if window is not None and windows.foreground_window() != window:
+                raise DictationError("You switched windows, so I stopped typing.")
             return self._put(text)
         except (DictationError, OSError) as exc:
             raise DictationError(self._rescue(text, exc)) from exc

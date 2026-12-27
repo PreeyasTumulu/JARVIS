@@ -30,6 +30,7 @@ Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools
 | Selected text | "make this more formal", "translate this to Hindi" (shows you the new text and pastes it over the old after your yes) |
 | Media | "play lofi beats on spotify", "pause the music", "next song", "resume", "what's playing" (instant, no model needed), in Spotify, YouTube, or any player |
 | Developer | "what changed in my shop repo", "commit it" (drafts the message, asks first), "push it" (asks first), "start the shop project" (compose, waits until ready), "run redis on port 6379", "connect to my pi" (opens a terminal) |
+| Hands-free | "start listening" once, then "open calculator", "ten plus ten", "play the song", with no key and no name; talk between people is left alone and forgotten. "Open Claude", "type", dictate, "improve my prompt" |
 | Dictation | hold `Ctrl+Alt+D` and speak, or tap it and keep your hands free: the text appears where your cursor is, in any app ("new line", "comma", "scratch that" work, and it learns your own words) |
 | Meetings | press `Ctrl+Alt+N` or say "take notes": both sides of a call become a summary, action items, and a transcript, all on your laptop. Then "what were the action items", "what did they say about the budget" |
 | System | "set the volume to 30", "dim the screen", "lock my computer", "take a screenshot", "set a timer for 10 minutes", "remind me to call the bank at 5" |

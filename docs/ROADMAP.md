@@ -1293,6 +1293,27 @@ It was checked in all seven states, light and dark, at 1000 by 680 and 390 by 84
 
 **Exit criteria:** dictation of one sentence is on the screen within half a second of letting go, with fewer corrections than before; the notes of one real call are worth keeping.
 
+## Phase 43: Hands-free
+
+**Goal:** switch it on once and just talk: "play the song", "open calculator", "ten plus ten", "open Claude", "type", "improve my prompt". It leaves your talk with other people alone (ADR-127 to ADR-130). Asked for on 2026-12-27.
+
+**Scope:** `voice/addressee.py` (who a sentence is for), hands-free listening in the session, commands that wait for each other, typing by voice, `improve_prompt`, sums typed into an open Calculator, "type ... in Notepad", the tray switch, and the plan for the phases after this ([PLAN.md](PLAN.md) section 6). Added on 2026-12-28 from your first day with it: browser tabs, Brave without asking, and everything Jarvis opens comes to the front (ADR-131, ADR-132).
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu if it is running, then `uv run jarvis serve --tray`. Tick **Hands-free** in the tray menu, or hold `Ctrl+Alt+J` and say "start listening".
+2. "Open calculator." "Ten plus ten." "Play the song." "Next song."
+3. Talk to somebody, or on the phone, for five minutes. Nothing should happen. Then `uv run jarvis audit`: nothing of it may be there.
+4. "Open Claude." "Type." Say what you want from it, in two or three sentences. "Improve my prompt." Read it, then press Ctrl+Z.
+5. Three commands in a row without waiting: "set a timer for ten minutes", "what's the weather", "open Notepad".
+6. Play a film for a few minutes with the speakers on.
+7. From another window: "open File Explorer", "open a new tab in Brave", "next tab", "close this tab". Each must appear in front of you; only the last one asks.
+8. "Stop listening."
+
+**Measured:** [benchmarks/hands-free.md](benchmarks/hands-free.md).
+
+**Exit criteria:** an hour of normal use without a command nobody gave, and at most one in five that you have to say twice.
+
 ## Beyond 1.0
 
 Ideas from [RESEARCH.md](RESEARCH.md), in the order they would pay off. Each would be a phase of its own, with its decisions asked first.

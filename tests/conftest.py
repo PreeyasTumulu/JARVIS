@@ -383,6 +383,7 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     monkeypatch.setattr("jarvis.platform.sendinput.is_elevated", lambda pid: pid in fake.elevated)
     monkeypatch.setattr("jarvis.tools.ui.tools.run_com", _run_inline)
     monkeypatch.setattr("jarvis.tools.ui.tools.READBACK_DELAY_S", 0)
+    monkeypatch.setattr("jarvis.tools.apps.front.SHOW_S", 0)  # look once, wait for nothing
     monkeypatch.setattr("jarvis.tools.messaging.whatsapp.run_com", _run_inline)
     monkeypatch.setattr("jarvis.platform.windows.close_window", fake.close)
     monkeypatch.setattr("os.startfile", fake.opened_files.append, raising=False)

@@ -65,6 +65,7 @@ class Runtime:
             "voice": {
                 "enabled": self.voice is not None,
                 "wake_word": bool(self.voice and self.voice.wake_enabled),
+                "hands_free": bool(self.voice and self.voice.hands_free),
                 "state": self.voice.state if self.voice else "off",
                 "ptt_hotkey": settings.voice.ptt_hotkey,
                 "stop_hotkey": settings.voice.stop_hotkey,

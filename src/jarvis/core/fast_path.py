@@ -23,6 +23,9 @@ MEDIA: dict[str, str] = {
     "play": "play",
     "play the music": "play",
     "play music": "play",
+    "play the song": "play",
+    "play a song": "play",
+    "play some music": "play",
     "continue playing": "play",
     "keep playing": "play",
     **{f"{verb} {noun}": "next" for verb in ("next", "skip") for noun in ("song", "track")},
@@ -94,6 +97,29 @@ NOTES_STOP = {
     "stop the notetaker",
     "stop transcribing",
 }
+HANDS_FREE_ON = {
+    "start listening",
+    "keep listening",
+    "hands free on",
+    "hands free mode",
+    "hands free mode on",
+    "turn on hands free",
+    "turn on hands free mode",
+    "start hands free mode",
+}
+HANDS_FREE_OFF = {
+    "stop listening",
+    "hands free off",
+    "hands free mode off",
+    "turn off hands free",
+    "turn off hands free mode",
+    "stop hands free mode",
+}
+IMPROVE_PROMPT = {
+    f"{verb} {which} prompt"
+    for verb in ("improve", "enhance", "polish", "upgrade", "fix")
+    for which in ("my", "this", "the")
+} | {"make my prompt better", "make this prompt better", "make the prompt better"}
 OPEN_CHAT = {
     "open jarvis",
     "show jarvis",
@@ -155,6 +181,10 @@ def exact_call(text: str) -> tuple[str, str] | None:
         return "now_playing", "{}"
     if phrase in BRIEFING:
         return "briefing", "{}"
+    if phrase in HANDS_FREE_ON or phrase in HANDS_FREE_OFF:
+        return "hands_free", json.dumps({"on": phrase in HANDS_FREE_ON})
+    if phrase in IMPROVE_PROMPT:
+        return "improve_prompt", "{}"
     if phrase in NOTES_START:
         return "start_notes", "{}"
     if phrase in NOTES_STOP:

@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import asyncio
 import re
-import webbrowser
 from typing import Any
 from urllib.parse import urlparse
 
+from jarvis.tools.apps import front
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolResult
 from jarvis.tools.registry import tool
+from jarvis.tools.web.tabs import open_page
 
 _LOOKS_LIKE_DOMAIN = re.compile(r"^[\w.-]+\.[a-z]{2,}(/.*)?$", re.IGNORECASE)
 
@@ -28,9 +28,9 @@ async def open_url(ctx: ToolContext, url: str) -> ToolResult:
     Args:
         url: The address, for example "github.com" or "https://python.org/downloads".
     """
-    await asyncio.to_thread(webbrowser.open, url)
+    shown = await open_page(url)
     host = urlparse(url).hostname or url
-    return ToolResult.success(data={"opened": url}, speech=f"Opening {host}.")
+    return ToolResult.success(data={"opened": url}, speech=f"Opening {host}.{front.said(shown)}")
 
 
 @open_url.preparer

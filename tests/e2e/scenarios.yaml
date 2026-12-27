@@ -13,7 +13,7 @@
 #   confirm        how you answer confirmations: yes, no, or never (default yes)
 #   answers        your answers to ask_user, in order
 #   setup          named setups: weather, currency, crypto, docker, page, notifications,
-#                  contacts, memories, files, cloud
+#                  contacts, memories, files, cloud, brave
 #   overrides      config overrides for this scenario
 #   expect
 #     decisions    policy outcome of each call, in order (auto, confirmed, denied, blocked, ...)
@@ -52,6 +52,21 @@
     - call: {open_app: {name: spotify}}
     - text: Spotify is open.
   expect: {decisions: [confirmed], launched: [Spotify], prompts: 1}
+
+- name: a new tab is a new tab, not a switch to the browser
+  say: could you put a fresh tab up for me in brave
+  setup: [brave]
+  script:
+    - call: {browser_tab: {action: new, browser: brave}}
+    - text: Opened a new tab in Brave.
+  expect: {decisions: [auto], ok: [true], launched: [], prompts: 0}
+
+- name: the usual words for a new tab skip the model
+  say: open a new tab in brave
+  setup: [brave]
+  first: [browser_tab]
+  script: []
+  expect: {decisions: [auto], ok: [true], launched: [], prompts: 0, model_calls: 0}
 
 - name: an app that does not exist is reported, not invented
   say: open the flux capacitor app

@@ -11,6 +11,7 @@ from rapidfuzz import fuzz, process
 
 from jarvis.platform import pc
 from jarvis.platform import windows as win
+from jarvis.tools.apps import front
 from jarvis.tools.apps.tools import app_windows, maybe_resolve
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
@@ -194,10 +195,18 @@ async def open_settings(ctx: ToolContext, page: str = "home") -> ToolResult:
             )
         found = str(close[0])
     try:
+        before = await front.windows_now()
         await asyncio.to_thread(os.startfile, SETTINGS_PAGES[found])
     except OSError as exc:
         raise ToolError(f"Windows did not open Settings ({exc}).") from exc
-    return ToolResult.success(data={"page": found}, speech=f"Here are the {found} settings.")
+    shown = await front.show(
+        before,
+        lambda w: w.exe.casefold() == "systemsettings" or w.title.casefold() == "settings",
+        any_new=True,
+    )
+    return ToolResult.success(
+        data={"page": found}, speech=f"Here are the {found} settings.{front.said(shown)}"
+    )
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=20)

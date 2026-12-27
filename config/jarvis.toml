@@ -59,6 +59,7 @@ app_allowlist = [
     "WhatsApp",
     "Google Chrome",
     "Microsoft Edge",
+    "Brave",
     "File Explorer",
     "Settings",
 ]

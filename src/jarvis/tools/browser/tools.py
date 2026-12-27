@@ -18,11 +18,12 @@ from operator import attrgetter
 from typing import Any
 from urllib.parse import urlparse
 
+from jarvis.tools.apps import front
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.browser.session import BrowserPage, PageElement, PageSnapshot
 from jarvis.tools.naming import pick
 from jarvis.tools.registry import tool
-from jarvis.tools.ui.guard import target_risk
+from jarvis.tools.ui.guard import BROWSERS, target_risk
 from jarvis.tools.web.browser import normalize_url
 from jarvis.tools.web.fetch import check_url
 
@@ -147,6 +148,7 @@ async def browser_open(ctx: ToolContext, url: str, search: str | None = None) ->
         url: The address, for example "amazon.in" or "https://github.com/login".
         search: Only if the user wants to search that site: the words to search for.
     """
+    before = await front.windows_now()
     page = await ctx.services.browser.page("browser")
     await page.goto(url, ctx.settings.browser.navigation_timeout_s)
     if search:
@@ -156,7 +158,14 @@ async def browser_open(ctx: ToolContext, url: str, search: str | None = None) ->
         await page.fill(box.id, search, True)
     snap = await brief(ctx, page)
     done = f"Searched {_host(url)} for {search}." if search else f"Opened {snap.title or url}."
-    return ToolResult.success(data=page_data(snap, excerpt=True), speech=done, hint=NEXT_STEP_HINT)
+    shown = await front.show(
+        before,
+        lambda w: w.exe.casefold() in BROWSERS and (snap.title or _host(url)) in w.title,
+        any_new=True,
+    )
+    return ToolResult.success(
+        data=page_data(snap, excerpt=True), speech=done + front.said(shown), hint=NEXT_STEP_HINT
+    )
 
 
 @browser_open.preparer

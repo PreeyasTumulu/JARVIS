@@ -35,7 +35,7 @@ async def test_focus_app_opens_the_app_when_not_running(
     h = make_app([reply("", ("focus_app", {"name": "calculator"})), reply("Opening it.")])
     await h.app.agent.run_turn("go to calculator")
     assert [entry.name for entry in launched] == ["Calculator"]
-    assert desktop.focused == []
+    assert desktop.focused == [desktop.windows[-1].hwnd]  # and shows it
 
 
 async def test_close_safe_app_without_asking(make_app: MakeApp, desktop: FakeDesktop) -> None:

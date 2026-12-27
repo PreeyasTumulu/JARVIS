@@ -184,7 +184,9 @@ async def test_the_same_call_again_is_dropped_and_the_turn_stops(make_app: MakeA
 async def test_cancel_stops_turn_and_session_continues(make_app: MakeApp) -> None:
     h = make_app([Hang(), reply("Back again.")])
     task = asyncio.create_task(h.app.agent.run_turn("slow question"))
-    await asyncio.sleep(0.05)
+    async with asyncio.timeout(10):  # a fixed wait was too short on a busy PC
+        while not h.llm.requests:  # noqa: ASYNC110
+            await asyncio.sleep(0.01)
     assert h.app.agent.busy
     assert h.app.agent.cancel() is True
 

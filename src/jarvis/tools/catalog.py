@@ -69,6 +69,7 @@ from jarvis.tools.web.browser import open_url
 from jarvis.tools.web.fetch import fetch_page
 from jarvis.tools.web.search import web_search
 from jarvis.tools.web.sites import search_site
+from jarvis.tools.web.tabs import browser_tab
 from jarvis.tools.writing import improve_prompt, rewrite_selection
 
 
@@ -115,6 +116,7 @@ def build_registry() -> Registry:
             web_search,
             search_site,
             open_url,
+            browser_tab,
             fetch_page,
             market_data,
             crypto_price,

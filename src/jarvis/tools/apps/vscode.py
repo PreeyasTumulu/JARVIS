@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from jarvis.tools.apps import front
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
 
@@ -42,10 +43,13 @@ async def vscode_open(ctx: ToolContext, path: str, line: int | None = None) -> T
     if exe is None:
         raise ToolError("VS Code is not installed, or Code.exe could not be found.")
     args = [str(exe), "--goto", f"{path}:{line}"] if line else [str(exe), path]
+    before = await front.windows_now()
     await asyncio.to_thread(spawn, args)
+    shown = await front.show(before, lambda window: window.exe.casefold() == "code")
     where = f" at line {line}" if line else ""
     return ToolResult.success(
-        data={"opened": path, "line": line}, speech=f"Opening {Path(path).name} in VS Code{where}."
+        data={"opened": path, "line": line},
+        speech=f"Opening {Path(path).name} in VS Code{where}.{front.said(shown)}",
     )
 
 

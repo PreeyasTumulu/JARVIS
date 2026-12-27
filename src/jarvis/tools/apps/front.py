@@ -1,0 +1,65 @@
+"""Put what Jarvis just opened in front of the user (ADR-131).
+
+Windows keeps a window that a background program opens behind the one in use, and Jarvis is always
+a background program: "open File Explorer" opened it where nobody could see it. So every tool that
+opens something notes the windows before, opens it, and then brings the new one forward.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Callable
+
+from jarvis.platform import windows as win
+
+SHOW_S = 4.0  # how long to look for the window of what was opened
+SAME_S = 1.5  # nothing new or changed this soon: it was open already, so show that
+RENAMED_S = 0.4  # a new window counts at once, one with a new title only after this
+POLL_S = 0.1
+BEHIND = " Windows kept it behind your other windows."
+
+Belongs = Callable[[win.WindowInfo], bool]
+Before = dict[int, str]  # window handle to title
+
+
+async def windows_now() -> Before:
+    return {w.hwnd: w.title for w in await asyncio.to_thread(win.list_windows)}
+
+
+async def bring(window: win.WindowInfo) -> bool:
+    return await asyncio.to_thread(win.focus_window, window.hwnd)
+
+
+async def show(
+    before: Before, belongs: Belongs, *, any_new: bool = False, wait_s: float | None = None
+) -> bool | None:
+    """Find the window of what was just opened and bring it to the front. True when it is there,
+    False when Windows refused, None when no window appeared.
+
+    A browser or an editor opens a page or a file in a window it already has, so a window that
+    changed its title counts too. `any_new`: take any new window, for a file whose app is unknown.
+    """
+    started = time.perf_counter()
+    limit = SHOW_S if wait_s is None else wait_s
+    while True:
+        windows = await asyncio.to_thread(win.list_windows)
+        waited = time.perf_counter() - started
+        mine = [w for w in windows if belongs(w)]
+        new = [w for w in mine if w.hwnd not in before]
+        if not new and any_new:
+            new = [w for w in windows if w.hwnd not in before]
+        if not new and waited >= min(RENAMED_S, limit):
+            new = [w for w in mine if before.get(w.hwnd) != w.title]
+        if not new and waited >= min(SAME_S, limit):
+            new = mine
+        if new:
+            return await bring(new[0])
+        if waited >= limit:
+            return None
+        await asyncio.sleep(POLL_S)
+
+
+def said(shown: bool | None) -> str:
+    """What to add to the answer: nothing, unless Windows kept the window in the background."""
+    return BEHIND if shown is False else ""

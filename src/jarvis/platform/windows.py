@@ -11,12 +11,13 @@ import ctypes
 import time
 from ctypes import wintypes
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 dwmapi = ctypes.WinDLL("dwmapi")
 wtsapi32 = ctypes.WinDLL("wtsapi32", use_last_error=True)
+shlwapi = ctypes.WinDLL("shlwapi")
 
 WTS_CURRENT_SESSION = wintypes.DWORD(0xFFFFFFFF)
 WTS_SESSION_INFO_EX = 25
@@ -52,6 +53,14 @@ kernel32.QueryFullProcessImageNameW.argtypes = [
     ctypes.POINTER(wintypes.DWORD),
 ]
 kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+shlwapi.AssocQueryStringW.argtypes = [
+    wintypes.DWORD,
+    wintypes.DWORD,
+    wintypes.LPCWSTR,
+    wintypes.LPCWSTR,
+    wintypes.LPWSTR,
+    ctypes.POINTER(wintypes.DWORD),
+]
 dwmapi.DwmGetWindowAttribute.argtypes = [
     wintypes.HWND,
     wintypes.DWORD,
@@ -69,6 +78,8 @@ SW_SHOW = 5
 WM_CLOSE = 0x0010
 VK_MENU = 0x12
 KEYEVENTF_KEYUP = 0x0002
+ASSOCF_IGNORE_UNKNOWN = 0x400
+ASSOCSTR_EXECUTABLE = 2
 SHELL_CLASSES = {"Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"}
 
 
@@ -186,6 +197,17 @@ def with_dialog(window: WindowInfo) -> WindowInfo:
     class_name = ctypes.create_unicode_buffer(256)
     user32.GetClassNameW(popup, class_name, 256)
     return WindowInfo(popup, title.value, window.pid, window.exe, class_name.value)
+
+
+def default_program(suffix: str) -> str:
+    """The executable that opens files like ".pdf", lowercase and without .exe, or "" when Windows
+    does not say (Store apps have none)."""
+    path = ctypes.create_unicode_buffer(1024)
+    size = wintypes.DWORD(len(path))
+    found = shlwapi.AssocQueryStringW(
+        ASSOCF_IGNORE_UNKNOWN, ASSOCSTR_EXECUTABLE, suffix, None, path, ctypes.byref(size)
+    )
+    return PureWindowsPath(path.value).stem.casefold() if suffix and found == 0 else ""
 
 
 def is_minimized(hwnd: int) -> bool:

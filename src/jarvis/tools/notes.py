@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from jarvis.platform.known_folders import expand_folder
+from jarvis.tools.apps import front
 from jarvis.tools.base import Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
 
@@ -149,9 +150,12 @@ async def open_notes(ctx: ToolContext, day: str = "today") -> ToolResult:
             raise ToolError(f"There are no notes from {spoken_day(chosen, today)}.")
         heading = f"Notes, {today.day} {today:%B %Y}"
         await asyncio.to_thread(_append, path, heading, "")
+    before = await front.windows_now()
     await asyncio.to_thread(spawn_notepad, path)
+    shown = await front.show(before, lambda window: window.exe.casefold() == "notepad")
     return ToolResult.success(
-        data={"file": str(path)}, speech=f"Opening your notes from {spoken_day(chosen, today)}."
+        data={"file": str(path)},
+        speech=f"Opening your notes from {spoken_day(chosen, today)}.{front.said(shown)}",
     )
 
 

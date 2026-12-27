@@ -19,6 +19,7 @@ from typing import Any
 
 from jarvis.llm.types import LLMError
 from jarvis.platform import clipboard, sendinput, windows
+from jarvis.tools.apps.tools import CHAT_TITLE
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
 from jarvis.tools.ui import guard
@@ -40,7 +41,7 @@ REWRITE_PROMPT = (
 )
 TERMINALS = {"windowsterminal", "wt", "openconsole", "conhost", "cmd", "powershell", "pwsh",
              "wsl", "mintty"}  # fmt: skip
-OWN_WINDOW = "jarvis chat"  # the title of server/ui/chat.html
+OWN_WINDOW = CHAT_TITLE.casefold()
 NOT_HERE = (
     "Select the text in the app you want to change, then ask me by voice, so that app stays "
     "in front."

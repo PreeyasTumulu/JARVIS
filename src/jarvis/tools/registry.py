@@ -219,7 +219,7 @@ def parse_docstring(doc: str | None) -> tuple[str, dict[str, str]]:
 
 
 def _build_args_model(fn: ToolFn, arg_docs: dict[str, str]) -> type[BaseModel]:
-    hints = typing.get_type_hints(fn)
+    hints = typing.get_type_hints(fn, include_extras=True)
     params = list(inspect.signature(fn).parameters.values())[1:]  # first parameter is ctx
     fields: dict[str, Any] = {}
     for param in params:

@@ -455,7 +455,7 @@ async def test_note_that_is_answered_without_the_model(notes_app: Harness) -> No
 
 @pytest.mark.parametrize(
     "said",
-    ["notepad please", "notes", "note", "what did I note today", "open my notes"],
+    ["notepad please", "notes", "note", "what did I note about the plumber"],
 )
 async def test_other_note_words_still_go_to_the_model(notes_app: Harness, said: str) -> None:
     from jarvis.core.pipeline import RouteRequest, template

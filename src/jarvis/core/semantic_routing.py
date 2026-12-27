@@ -48,6 +48,15 @@ EXAMPLES: dict[str, tuple[str, ...]] = {
         "how hot is it outside",
     ),
     "system": ("I can't hear anything, turn it up", "it's too bright", "make it quieter"),
+    "windows": ("get this out of my way", "put the browser next to my notes"),
+    "pc": (
+        "how much juice is left",
+        "is my laptop struggling",
+        "it hurts my eyes, go dark",
+        "don't let the screen go off while I present",
+    ),
+    "modes": ("time to study", "I'm done studying for today"),
+    "writing": ("make this sound more professional", "say this in hindi"),
     "time": ("ping me in twenty minutes", "wake me at six", "nudge me to drink water later"),
     "messaging": ("let mom know I'm on my way", "text ravi I'll be late", "drop a line to dad"),
     "calls": ("ring my sister", "get dad on the line"),
@@ -69,11 +78,20 @@ EXAMPLES: dict[str, tuple[str, ...]] = {
         "when is my next call",
         "am I booked on friday afternoon",
     ),
+    "meetings": (
+        "write down what everyone says in here",
+        "what did we agree on this morning",
+        "who has to do what after that call",
+    ),
     "memory": (
         "what was that thing I asked you before",
         "remind me what we talked about this morning",
         "keep in mind that my car is a swift",
         "what do you know about my family",
+    ),
+    "operate": (
+        "sort out the page margins in word for me",
+        "get the dark theme going in this program",
     ),
     "ui": ("put hello in the text box", "hit save in paint"),
 }

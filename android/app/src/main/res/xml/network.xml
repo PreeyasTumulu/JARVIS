@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A model on your own Wi-Fi speaks plain http, and Android cannot limit that to private
+     addresses here. The code does (core/Endpoint.kt): http is refused for any other host. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

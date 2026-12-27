@@ -39,6 +39,16 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 30 | UI demos, then the chosen chat | On `main` (merged 2026-11-07), not tagged; checked in the browser; the real microphone needs you | v1.20.0 |
 | 31 | Open-source readiness | On `main` (merged 2026-11-07), not tagged; the release is prepared for you to tag | v1.21.0 |
 | 32 | The chat window, live | On `main` (merged 2026-11-07), not tagged; hand tested with a real serve on scratch data; voice in the window needs you | v1.22.0 |
+| 33 | Hands-on fixes | On `phase/33-hands-on-fixes`, not merged | v1.22.0 |
+| 34 | Claude Code by voice, code runs in Docker | On `phase/34-claude-sessions`, not merged; the Claude sign-in needs you | v1.23.0 |
+| 35 | Faster local model, rewriting the selection | On `phase/35-faster-local`, not merged; a rewrite in your own app needs you | v1.24.0 |
+| 36 | The notch and the orb | On `phase/36-notch`, seen on a real Windows desktop in CI; needs yours | v1.25.0 |
+| 37 | Working through a task in one app | On `phase/37-live-control`, tested with fakes; needs Hermes and a real app | v1.26.0 |
+| 38 | Everyday controls and modes | On `phase/38-everyday-controls`, tested with fakes | v1.27.0 |
+| 39 | Jarvis for Android | On `phase/39-android`, core tested, app compiles; needs a phone | v1.28.0 |
+| 40 | Fast voice, dictation, and the notetaker | On `phase/40-fast-voice`, works on real Windows in CI with synthetic voices and the real Hermes; needs your voice and a real call | v1.29.0 |
+
+What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
 ## How each phase runs
 
@@ -1146,6 +1156,142 @@ It was checked in all seven states, light and dark, at 1000 by 680 and 390 by 84
 - **Refusals:** a cross-site fetch got 403, and a foreign Host got 400.
 
 **Exit criteria:** no website can open the socket or read the page, and everything the terminal can do with a turn, the window can too.
+
+## Phase 34: Claude Code by voice, and code runs in Docker
+
+**Goal:** say which project and session, pass Claude Code a prompt, and run the result in a container (ADR-105, ADR-106). Asked for on 2026-11-09.
+
+**Scope**
+
+- `[claude.projects.<name>]` with a folder and an optional runner. Sessions are read from `~/.claude/projects/` by title or last prompt.
+- `claude_open` (a window, resuming a session), `claude_sessions`, `claude_ask` (background by default, or in a window), and `claude_stop`.
+- Background runs: `claude.exe -p --resume <id> --output-format stream-json`, with the prompt on stdin, progress in the chat, and a spoken summary. A PreToolUse gate hook (`jarvis claude-hook gate`, passed with `--settings`) asks before each edit, command, or fetch.
+- `[docker.runners.<name>]` and `docker_run_code`: a fixed image and command, the folder read-only, no network by default, limits, and a time limit.
+- Fixes from the 2026-11-09 hands-on pass are on `phase/33-hands-on-fixes` (ADR-104); this phase is stacked on it.
+
+**Test it**
+
+1. Add a project and a runner (SETUP.md 5t), then `uv run jarvis serve`.
+2. "Which Claude sessions do I have in jarvis", then "open Claude for jarvis".
+3. "Tell Claude in jarvis to create a file named hello.txt containing hi": say yes to the prompt, then to the write.
+4. "Run the jarvis code in Docker".
+
+**Measured (2026-11-09):** on scratch data with the real Docker engine and Claude Code CLI (docs/HANDTESTS.md, 34.1 to 34.6):
+- **Docker:** the demo run asked with everything it would do, took 27 s (most of it Docker Desktop's file sharing), and the folder stayed read-only with no internet.
+- **The block:** a prompt after the container's output was refused, as designed.
+- **Claude:** the prompt card, the background start, and the end report worked; Claude Code itself refused because the CLI's sign-in had expired.
+- **Sessions:** read by name from Claude's own files.
+
+**Exit criteria:** nothing reaches Claude or Docker without a yes, a prompt is never parsed by a shell, and speech never chooses a command line.
+
+## Phase 35: Faster local model, and rewriting the selection
+
+**Goal:** items 1 to 4 from the Gizmo comparison (RESEARCH.md 7), chosen by you on 2026-12-02.
+
+**Scope**
+
+- **The model kept loaded (ADR-107):** `keep_alive` per provider, sent with every request; the local model is loaded at start and let go when Jarvis stops.
+- **Fast and slow model (ADR-109):** measured first. Only one chat model fits at a time on this laptop, and a switch costs 6 to 10 s, so the choice is one model for everything. The guard now refuses a reply that writes a tool's name as text, which was the reason Llama 3.2 3B was kept off (ADR-086).
+- **Rewriting the selection (ADR-108):** `rewrite_selection`, from the router's template stage for "make this shorter", "fix the grammar", "translate this to Hindi".
+- **Several calls in one reply:** Hermes already makes them and Jarvis already runs up to four per step. A prompt line asking for it changed nothing in a 4-case comparison, so it was left out.
+
+**Test it**
+
+1. Start `uv run jarvis serve`: the log says "Model loaded in ... ms", and the first command does not wait for it.
+2. Select a sentence in Word or a mail, hold push-to-talk, and say "make this more formal". Check the card, say yes, then Ctrl+Z.
+3. "What's the weather in Pune and the price of bitcoin": one model step, two tools.
+
+**Measured (2026-12-02):**
+- **Loading:** Hermes loaded in 15.2 s at the warm-up and stayed loaded; let go when Jarvis stopped.
+- **Two models:** a switch between Hermes and Llama 3.2 3B cost 6 to 10 s, so one model it is.
+- **54 live scenarios:** Hermes 50 in 473 s, Llama 49 in 125 s; Llama still made up a reply from a contact that does not exist, so Hermes stays (ADR-109).
+- **Rewrite:** "make this more formal" in a scratch window gave a correct formal rewrite on the confirmation card; the paste needs your own app (HANDTESTS.md 35.7).
+
+**Exit criteria:** no command waits for the model to load, a selection never reaches a cloud model or changes without a yes outside trusted apps, and no reply reads out a tool name.
+
+## Phase 36: The notch and the orb
+
+**Goal:** see at a glance that Jarvis heard you, what it is doing, and what it wants to ask (ADR-110).
+
+**Scope**
+
+- `notch/orb.py`: the 96-dot orb and its three arrangements ([ORB.md](ORB.md)). `notch/model.py`: events in, one view out. `notch/draw.py`: the painter. `platform/layered.py`: the transparent window. `notch/presence.py`: the thread that joins them, and Yes and No as a channel.
+- A countdown for running timers, nothing private while the PC is locked, only questions over a full-screen app.
+- `jarvis notch demo` and `jarvis notch preview`; `[notch]` in the config.
+
+**Test it**
+
+1. `uv run jarvis notch demo`: every state at the top of your screen. Click through it: the window below should get your clicks.
+2. `uv run jarvis serve --wake`, then "Hey Jarvis, set a timer for two minutes".
+3. "Hey Jarvis, open Paint", and answer with the mouse on the notch.
+
+**Exit criteria:** you can tell the five states apart without reading, and a question can be answered from the notch.
+
+## Phase 37: Working through a task in one app
+
+**Goal:** say a task once and watch it done, with your hand always able to stop it (ADR-111).
+
+**Scope:** `operate_app`, `UiGrant`, `platform/takeover.py`, the travelling orb (`notch/pointer.py`), `[operate]` in the config.
+
+**Test it**
+
+1. Open Paint. "In Paint, make the canvas 800 by 600." Say yes once.
+2. The same again, and move the mouse in the middle: "You took over, so I stopped".
+3. Open Notepad with some text. "In Notepad, close it without saving": the closing step must ask again.
+4. "In WhatsApp, tell Ravi hello": it must refuse and leave that to `send_whatsapp`.
+
+**Exit criteria:** three tasks of your own finish, and no risky step ran without its own yes (`jarvis audit`).
+
+## Phase 38: Everyday controls and modes
+
+**Goal:** the things people ask a desktop assistant all day (ADR-112).
+
+**Scope:** `arrange_window`, `set_theme`, `keep_awake`, `pc_status`, `open_settings`, `power`, `start_mode`, `end_mode`; `[modes]` in the config; four routing groups; 14 benchmark cases with Phase 37.
+
+**Test it**
+
+1. "Put Notepad on the left half", "maximize it", "show me the desktop".
+2. "How much battery do I have", "switch to dark mode", "open bluetooth settings".
+3. "Start study mode", then "I'm done studying": volume goes back.
+4. "Restart the computer", say yes, then "cancel the shutdown" within 20 seconds.
+5. `uv run python scripts/benchmark_tools.py`
+
+**Exit criteria:** the benchmark stays at 90 percent or better.
+
+## Phase 39: Jarvis for Android
+
+**Goal:** the same assistant on the phone: say it, watch it, stop it (ADR-113, [android/README.md](../android/README.md)).
+
+**Scope:** `android/`: the session loop, safety rules, quick commands, and model client in plain Kotlin with 34 unit tests; the accessibility service, the overlay, voice, and the setup screen; a CI workflow that tests and builds the APK.
+
+**Test it**
+
+1. Install the APK from the Android workflow run and follow the three setup steps.
+2. "Torch on", "set a timer for one minute", "open YouTube".
+3. "Open YouTube and play lofi beats". Touch the screen halfway: it should stop.
+4. "Tell <a friend> on WhatsApp that this is a test". Check the words on the card, then say No.
+5. Open your banking app and ask for anything: it must refuse.
+
+**Exit criteria:** steps 2 to 5 behave as written on your phone.
+
+## Phase 40: Fast voice, dictation, and the notetaker
+
+**Goal:** Jarvis answers a key at once, writes what you say as you say it, and takes notes in your meetings (ADR-115 to ADR-121). Asked for on 2026-12-25. Then the real thing on real Windows, with the real Hermes: what that broke, and the fixes (ADR-122 to ADR-124, HANDTESTS.md 40.9 to 40.20).
+
+**Scope:** Whisper in a short window with a careful second pass; transcription while you talk; tap or hold; `[dictation] words` and `snippets`, "scratch that"; the notetaker with the PC's sound; everyday requests without the model; the start in the order you need things; `jarvis shortcut` and `jarvis open`.
+
+**Test it**
+
+1. `uv sync --extra voice --extra piper`, then `uv run jarvis shortcut enable`, quit Jarvis, and press `Ctrl+Alt+O`.
+2. In Notepad hold `Ctrl+Alt+D` and say two sentences. Then tap it, talk for half a minute with pauses, and tap it again.
+3. Add five names you use to `[dictation] words`, restart, and dictate a sentence with them.
+4. "Hey Jarvis, set a timer for one minute" in one breath. "What time is it", "how much battery do I have", "open YouTube".
+5. Play a video or join a call, press `Ctrl+Alt+N`, talk now and then for two minutes, press it again, and open the notes. Then ask "what were the action items".
+6. `uv run python scripts/benchmark_stt.py --record`, then `--mine`.
+
+**Measured:** [benchmarks/voice.md](benchmarks/voice.md).
+
+**Exit criteria:** dictation of one sentence is on the screen within half a second of letting go, with fewer corrections than before; the notes of one real call are worth keeping.
 
 ## Beyond 1.0
 

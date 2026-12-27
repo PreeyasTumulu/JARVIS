@@ -47,7 +47,7 @@ def screen(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         seen.update(root=root, model=model, prompt=prompt, png=png, keep=keep)
         return seen.get("answer", "Excel shows Budget 2026.xlsx with a read-only warning.")
 
-    async def reload(root: str, model: str) -> None:
+    async def reload(root: str, model: str, keep_alive: str = "") -> None:
         seen["reloads"].append(model)
 
     monkeypatch.setattr(vision, "ask_vision", ask)

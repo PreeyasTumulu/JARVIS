@@ -6,11 +6,52 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
+Phases 36 to 40, on their own branches. They run on a real Windows desktop in CI, with Windows' own voice and the real Hermes 3 8B (docs/HANDTESTS.md); your voice, a real call, and the phone are still to come (docs/PLAN.md section 8).
+
 ### Added
+- **The notetaker** (`Ctrl+Alt+N`, "take notes", the tray): both sides of a call or meeting become a summary, action items, and a transcript in your Documents folder, all on your laptop (ADR-118). Ask about them afterwards with `meeting_notes`.
+- **Hands-free dictation:** tap `Ctrl+Alt+D`, talk, tap it again. Live words in the notch. "Scratch that", your own vocabulary (`[dictation] words`), and snippets (ADR-117, ADR-119).
+- **`jarvis shortcut`:** `Ctrl+Alt+O` opens Jarvis from anywhere and starts it when it is not running.
+- **Everyday requests without the model:** the time, timers, reminders, windows, weather, calendar, currency, site searches, messages to your contacts (ADR-121).
+- **The notch:** a small panel at the top of the screen with what Jarvis hears and does, the reply, Yes and No for a confirmation, and a countdown for timers. The orb shows the state by its shape: a sphere, three orbits while thinking, a ring while waiting for you. `jarvis notch demo` plays every state, `[notch]` configures it (ADR-110).
+- **`operate_app`:** "in Paint, make the canvas 800 by 600". The local model looks at the window and plans the steps, and Jarvis carries them out (ADR-124). One yes covers ordinary steps in that app; risky ones still ask. Touch the mouse or a key and it stops (ADR-111).
+- **Everyday controls:** arrange windows, dark mode, keep the PC awake, battery and load, Settings pages, sleep, restart, and shut down (ADR-112).
+- **Modes:** "start study mode" sets apps, volume, brightness, theme, and a focus session together, and "I'm done studying" puts them back (ADR-112).
+- **Jarvis for Android** (`android/`, 0.1.0 preview): a floating orb that does tasks in your apps by voice, with its own safety rules and a CI build of the APK (ADR-113).
+- `docs/PLAN.md`: the plan from here to 2.0, with Gizmo and Skydive compared feature by feature. `docs/ORB.md`: the orb's recipe.
+
+### Changed
+- **Speech recognition is several times faster** at the same accuracy: Whisper looks at what you said instead of a fixed 30 seconds, starts while you are still talking, and checks itself when it is unsure (ADR-115, ADR-116).
+- **Recording starts with the key,** not after the beep, and "Hey Jarvis, open Notepad" works in one breath.
+- **`jarvis serve` answers its keys first** and loads the models behind them (ADR-120).
+- Dictated text over 24 characters is pasted at once instead of typed letter by letter (before: over 200).
+
+### Fixed
+- The microphone is opened again until it works after sleep or a pulled plug. Before, one failed try left "Hey Jarvis" deaf until the next key press.
+- A key press without a microphone says so. A dictation that has nowhere to go waits on the clipboard.
+- Two Jarvises started in the same second no longer trip over each other, and a database that is busy is no longer taken for a damaged one and moved aside.
+- Clicking and typing work in an app's own dialogs ("Save as", "Replace"), which were invisible to Jarvis before.
+- "Resume the song", "read my screen to me", "what's the day today", "anything booked for Friday", and "has anybody tried to reach me" find their tools.
+- **Small talk and unclear requests are fast again.** They were offered all 101 tools, more than the local model can read, so the prompt was cut and the answer was slow and often wrong (ADR-123). Long emails in the conversation can no longer push the system prompt out either.
+- Some long dictations took over a minute, because Whisper retried a clip it could not make sense of up to five times.
+- Reminders and Claude Code announcements use the voice that is running now, also after voice was restarted.
+
+### Security
+- Pressing Enter in a browser while working through a task asks first.
+- Ctrl+C is never sent to a terminal when copying a selection.
+
+## [1.22.0] - merged 2026-11-07, not tagged: Phases 19 to 32
+
+### Added
+- "Make this shorter", "fix the grammar", "translate this to Hindi": the text you selected in any app is rewritten by the local model, shown to you, and pasted over the selection after a yes (ADR-108).
+- The local model is loaded when Jarvis starts and kept while it runs, then let go when Jarvis stops, so no command waits about 15 s for it (`keep_alive`, ADR-107).
+- Claude Code by voice: "open Claude for jarvis" resumes a session in a window, "which Claude sessions do I have", and "tell Claude in jarvis to ..." sends a prompt after a yes. It runs in the background with progress in the chat and a spoken summary, and each edit or command asks you through Jarvis. "So I can watch" sends it in a window instead (ADR-105).
+- `docker_run_code`: "run the jarvis code in Docker" runs a project's image and command from `[docker.runners]`, with the folder read-only, no internet by default, limits, and a time limit (ADR-106).
 - The chat window is live: `jarvis serve` serves it, and `jarvis ui`, the tray's "Open Jarvis", or saying "open Jarvis" opens it in Brave's app mode. It shows typed and spoken turns, confirmations, questions, Stop, push-to-talk, and the last 20 turns. Only that page may use the socket (ADR-103).
 - Open-source readiness: a demo GIF from the chat interface at the top of the README, a quickstart that starts with the offline demo pages, and a CI check that the repository holds no personal data (`scripts/check_personal.py`, ADR-102).
 
 ### Changed
+- Phone reminders ring first and send their text right after, so the text is on top once you tap KDE Connect's "Found it". With an ntfy topic set, they also go to ntfy as a titled alert (ADR-104).
 - The UI demos, tests, and docs use made-up devices and addresses instead of the real ones from live tests.
 - `ui-demos/chat.html`: the orb and the edge glow brought together around a conversation. The orb glides from the middle into the header, your words and Jarvis's reply appear live, confirmations are cards in the conversation, and light and dark themes are included (ADR-101).
 - `ui-demos/`: six standalone UI concepts (reactor, orb, edge glow, terminal, pill, constellation). Each shows the same seven states, plays a scripted run, and can follow your real microphone. They are offline, one file each, with screenshots in the READMEs (ADR-100).
@@ -18,6 +59,7 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 - Research on calls where Jarvis speaks: cost, Indian numbers, and the law (RESEARCH.md 2.4); not built (ADR-099).
 
 ### Fixed
+- A reply that writes a tool's name as text ("open_app notepad") is never read aloud: the model is asked once to make a real call, and otherwise Jarvis says it could not do it (ADR-109).
 - An optional argument the model writes as `{"null": true}` now counts as left out (seen with set_reminder's `at`).
 - "What's on my screen", "what does this error mean": a local vision model (gemma3:4b) looks at the screen with Windows OCR's exact text; nothing leaves the laptop (ADR-096).
 - "What's new in AI": a daily AI and tech digest from news feeds, saved as Markdown with links, and a line in the morning briefing (ADR-097).

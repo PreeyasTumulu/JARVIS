@@ -1,0 +1,49 @@
+name: Model check
+
+# The real local model on a machine without a GPU: does the notetaker write down what was agreed,
+# and can Jarvis work through a task in a real app? (ADR-122)
+on:
+  push:
+    branches: ["phase/**"]
+    paths:
+      - "scripts/benchmark_notes.py"
+      - "scripts/windows_operate.py"
+      - "src/jarvis/core/meeting_notes.py"
+      - "src/jarvis/tools/ui/**"
+      - "src/jarvis/platform/uia.py"
+      - ".github/workflows/model-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  model:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - job: notes
+            script: scripts/benchmark_notes.py --rounds 2
+          - job: operate
+            script: scripts/windows_operate.py
+    name: ${{ matrix.job }}
+    env:
+      OLLAMA_KEEP_ALIVE: "-1"
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/hermes
+
+      - name: Run
+        run: uv run --no-sync python ${{ matrix.script }} --out results/${{ matrix.job }}.md
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-${{ matrix.job }}
+          path: results/

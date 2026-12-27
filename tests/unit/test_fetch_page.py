@@ -101,7 +101,7 @@ async def test_private_and_outside_content_make_web_requests_ask_first(
             reply("I did not send it."),
         ]
     )
-    await h.app.agent.run_turn("read my notes")
+    await h.app.agent.run_turn("read the notes file")
 
     read, fetch = h.audit()
     assert read["tool"] == "read_file"

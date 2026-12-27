@@ -66,7 +66,7 @@ async def test_browser_open_blocks_local_addresses_and_whatsapp(
     make_app: MakeApp, fake_browser: FakeBrowser, url: str
 ) -> None:
     h = make_app([reply("", ("browser_open", {"url": url})), reply("No.")])
-    await h.app.agent.run_turn(f"open {url}")
+    await h.app.agent.run_turn(f"in your browser, open {url}")
     assert fake_browser.tab.visits == []
     assert h.audit()[0]["decision"] == "blocked"
 
@@ -209,7 +209,7 @@ async def test_typing_after_reading_pages_with_private_data_asks(
         ],
         channel=FakeChannel(confirm=False),
     )
-    await h.app.agent.run_turn("search my notes on amazon")
+    await h.app.agent.run_turn("look for my notes on that page")
     assert fake_browser.tab.fills == []
     assert h.channel.requests[0].reason == EXFILTRATION_REASON
 

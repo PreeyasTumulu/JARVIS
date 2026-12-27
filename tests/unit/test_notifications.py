@@ -123,7 +123,7 @@ async def test_made_up_filters_are_ignored(
             reply("Done."),
         ]
     )
-    result = await h.app.agent.run_turn("any new messages")
+    result = await h.app.agent.run_turn("anything new for me in there")
     speeches = [o.result.speech for o in result.outcomes]
     assert speeches == ["Task done on Claude: Report ready", "No new notifications."]
 
@@ -157,7 +157,7 @@ async def test_reading_notifications_makes_the_turn_private_and_untrusted(
     """Phase 8's router keeps private turns on the local model; this is the label it uses."""
     notification_center.add("WhatsApp", "Ravi", "Running late")
     h = make_app([reply("", READ), reply("Ravi is running late.")])
-    result = await h.app.agent.run_turn("read my notifications")
+    result = await h.app.agent.run_turn("go through my notifications")
     assert result.sensitivity is Sensitivity.PRIVATE
     content = next(m for m in h.llm.requests[1] if m["role"] == "tool")["content"]
     assert content.startswith('<tool_result name="read_notifications" untrusted="true">')
@@ -177,7 +177,7 @@ async def test_instructions_inside_a_message_cannot_send_data_out_unasked(
         ],
         channel=FakeChannel(confirm=False),
     )
-    await h.app.agent.run_turn("read my notifications")
+    await h.app.agent.run_turn("go through my notifications")
     assert h.channel.requests[0].reason == EXFILTRATION_REASON
     assert h.audit()[1]["decision"] == "denied"
 

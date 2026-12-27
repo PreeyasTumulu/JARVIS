@@ -108,6 +108,13 @@ class TranscriptPartial:
 
 
 @dataclass(frozen=True)
+class DictationDraft:
+    """Dictated words so far, for the notch on this screen only. Never sent to API clients."""
+
+    text: str
+
+
+@dataclass(frozen=True)
 class VoiceLevel:
     level: float  # 0 to 1, how loud the microphone is while recording; the audio itself stays here
 
@@ -133,6 +140,15 @@ class Announcement:
     text: str
 
 
+@dataclass(frozen=True)
+class NotesChanged:
+    """The notetaker started or stopped listening. Shown wherever Jarvis shows anything, because
+    a microphone that records a meeting must never be a surprise."""
+
+    active: bool
+    since: float  # time of day it started
+
+
 Event = (
     TurnStarted
     | ModelReplied
@@ -146,10 +162,12 @@ Event = (
     | VoiceStateChanged
     | TranscriptHeard
     | TranscriptPartial
+    | DictationDraft
     | VoiceLevel
     | ReminderDue
     | Announcement
     | NotificationsArrived
+    | NotesChanged
 )
 Handler = Callable[[Event], Awaitable[None] | None]
 

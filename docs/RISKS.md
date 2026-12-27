@@ -337,6 +337,8 @@ Feeds change their addresses and formats; a feed that fails is left out and name
 
 The phone must be paired once and on the same Wi-Fi with the KDE Connect app open in the background; Android may stop it to save battery. On this laptop `kdeconnect-cli --list-available` printed no device while `--list-devices` showed the phone reachable, so Jarvis reads the full list and checks "paired" and "reachable" itself. Listing took about 2 s, so ringing or notifying takes 2 to 4 s. A ring keeps ringing until you stop it on the phone. Sending files over `--share` was not tried live, because the phone was not paired during the test. When several phones are paired, `[phone] device` must name one.
 
+Seen on 2026-11-09: the PC listed the phone as `paired and reachable` and every `--ring` and `--ping-msg` exited 0, yet nothing arrived, because the phone did not count itself paired. KDE Connect gives no error for this, so Jarvis says "Ringing your phone" while the phone ignores it. Fix: `kdeconnect-cli --unpair -d <id>`, then `--pair -d <id>` and accept on the phone (with its notification permission on, since the pairing request is a notification).
+
 ### R73. ntfy alerts
 
 An alert by ntfy goes through ntfy.sh (or your own server) over the internet, and anyone who knows the topic name can read it: use a long random topic, or set `NTFY_TOKEN` with a protected topic. A notification asks first when the conversation holds private data; reminders send their own text, which you set. Files, the clipboard, and screenshots never go this way. Android may delay pushes in battery saver unless ntfy is allowed to run unrestricted.
@@ -348,6 +350,66 @@ The demos are simulations: their timings and levels are scripted, so a real turn
 ### R75. The chat window in your browser
 
 The window is your own Brave (or Edge) profile in app mode, so that profile's extensions run there too. An extension allowed on all sites can read the page, its token, and your conversation. A program running as you can fetch the page and read the token, as it can read bridge.json; the token opens only the chat socket, which can type commands but cannot skip a confirmation. An open window reconnects every 2 s while Jarvis is down, with the token kept across restarts. If `ui_token` is deleted, reload the window. The mic button is push-to-talk on Jarvis's own microphone, not the browser's, so the browser never asks for the microphone; with `jarvis serve --no-voice` it is greyed out.
+
+### R76. Claude Code by voice
+
+- **The CLI is a moving target:** flags and permission mode names change between Claude Code versions (2.1.247 names `manual`, `plan`, `dontAsk`, `acceptEdits`, `auto`, and `bypassPermissions`). The session file layout (`custom-title` and `last-prompt` lines) is not a public format either. An update can break session names or a run; the run then reports Claude's own error.
+- **Two windows on one session:** a session open in the desktop app or a terminal while Jarvis resumes it gets two writers. Jarvis warns when the session changed in the last two minutes, but cannot know for sure it is open.
+- **Questions in background runs** need `jarvis serve` running, because the gate hook asks through the bridge. Under `jarvis chat` or `ask` nobody can answer, so Claude's edits and commands are denied and listed in the summary.
+- **Your own hooks run too:** Claude Code also runs the hooks in `~/.claude/settings.json` during Jarvis's runs, so "Claude finished" may be said twice.
+- **Cost:** each prompt uses your Claude plan or API credit like any other Claude Code prompt.
+- **Sign-in:** the CLI signs in separately from the Claude desktop app. On 2026-11-09 `claude auth status` said logged in, yet every `claude -p` failed with "OAuth access token has expired" until a new `claude auth login`. Jarvis reports Claude's error as "Claude stopped in <project>: ...".
+
+### R77. Code runs in Docker
+
+The folder is read-only and the network is off by default, but the image itself is trusted: a runner's image runs as root inside the container, with whatever it contains. Docker Desktop must be running; the first run of an image may pull it, which counts toward the time limit. A Windows folder is mounted through Docker Desktop's file sharing, which is slow for big folders. A folder with a comma or quote in its path is refused, since `--mount` cannot carry it.
+
+### R78. Rewriting the selection
+
+- **Copying is borrowed input:** Jarvis presses Ctrl+C in the window in front. With nothing selected most apps copy nothing ("Nothing is selected"), but VS Code copies the whole line, which is then rewritten and pasted over the line. Some apps put the copy on the clipboard late; Jarvis waits 0.8 s.
+- **Win+V history:** the app's own Ctrl+C puts the selection in Windows clipboard history; Jarvis cannot mark that copy as private. The rewritten text Jarvis pastes is kept out of it.
+- **Focus:** the paste goes to the window that had the selection. If you click elsewhere while the card is up and Windows refuses to bring it back, nothing is pasted. In the live test, new processes started from a shell took the focus away from a scratch window; with your own app in front and a voice command, nothing starts.
+- **The model can change meaning:** a local 8B model rewrites the text, so the confirmation card shows the result first in untrusted apps. In trusted apps (Notepad) it pastes at once; Ctrl+Z undoes it.
+
+### R79. The notch
+
+Its window code is new Win32 work that was written and tested away from Windows: the pictures were checked, the window itself first runs in CI and on your desktop. Things to look at there: the position and sharpness at 125 and 150 percent scaling, a second screen (it stays on the main one), and whether Windows honours "keep out of screen captures" for this kind of window (if not, the log says so, and the notch then shows in screenshots and in what the vision tool sees). Text in scripts that Segoe UI does not cover, such as Devanagari and Telugu, shows as boxes. A few full-screen apps do not report themselves as full screen, and the notch then shows over them.
+
+### R80. How well the local model works through a task
+
+`operate_app` finishes short tasks in Notepad with the real Hermes 3 8B (HANDTESTS.md 40.19), after a first version that failed all of them (ADR-124). Longer tasks and other apps are not measured. It works only where the app names its controls. "Done" means every step worked, not that the result is what you meant; the steps in the audit log are what really happened. Tool choice was measured again with all 101 tools: 92% of 131 commands ([benchmarks/phase40.md](benchmarks/phase40.md)).
+
+### R81. One yes for many steps
+
+The yes for `operate_app` covers ordinary clicks and typing in one app for one task. "Ordinary" is decided by names: a button that deletes something but is called "Continue" does not ask. Watch the first runs in any app that matters. Taking over is noticed by looking at the last input time every 0.1 s, so an action already under way finishes. A programmable mouse or a macro tool that sends input counts as you, and stops it.
+
+### R82. The Android app
+
+It compiles, and its rules are unit tested, but it has not run on a phone. It chooses one step at a time, which the PC version had to give up with the same model (ADR-124), so expect it to go in circles in longer tasks until it plans first too. Most likely to need work: noticing your touch (Android reports touches outside a window differently between versions), phones whose makers restrict background services (Xiaomi, Oppo, Vivo, Realme), apps that draw their own controls (games, some shopping apps), and speech recognition without a language pack. Blocked apps are matched by package and by words in the name, so a banking app with an unusual name is not recognised: do not give Jarvis tasks near money.
+
+### R83. The phone's way to the PC
+
+Until Phase 43 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
+
+### R84. Android's rules may tighten
+
+Google Play forbids this kind of app. Android 17 blocks accessibility access for it when Advanced Protection is on. From 2027, installing apps from outside the store asks for a registered developer, ADB, or a slower flow with a waiting period. ADB stays open for your own phone.
+
+### R85. Fast voice, measured without a real voice
+
+The speed and accuracy numbers in [benchmarks/voice.md](benchmarks/voice.md) come from the real `small.en` model on a slow two-core Linux machine, with synthetic voices and added noise. The whole path also runs on real Windows with Windows' own voice (HANDTESTS.md 40.9 to 40.17). Your voice, your microphone, and your room can behave differently. If it mishears you more than before, `stt_window_s = 30` under `[voice]` brings back the old way; `scripts/benchmark_stt.py --record` and `--mine` compare the two on your own voice.
+
+### R86. The notetaker records other people
+
+What others say on a call is written down on your PC. In many places you must tell them or ask first; Jarvis shows you that it listens, but it cannot tell them. Capturing the PC's sound works on real Windows with a virtual sound card (HANDTESTS.md 40.15), and it follows you when Windows switches to other speakers, which was tested with a fake. Speakers it may not handle: exclusive mode, and some Bluetooth headsets in call mode. "Them" is everything the PC plays, so music and videos end up in the notes too.
+
+### R87. Notes written by a small model
+
+Hermes 3 8B writes the summary. In five made-up meetings it found every to-do and invented none ([benchmarks/notes.md](benchmarks/notes.md)), but those are short, clean, and in good English. The check against the transcript catches names and numbers nobody said and lines from nowhere. It cannot catch a wrong connection ("Ravi will do it" when Ravi said he would not). Read the action items before you act on them; the transcript is below.
+
+### R88. Requests that skip the model
+
+The patterns in `core/everyday.py` are strict and tested both ways, but a sentence that fits one and means something else will do the wrong thing quickly. Nothing risky runs without a yes. `jarvis audit` shows such calls with `handled_by = template`.
 
 ### R11. Cancellation
 

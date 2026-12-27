@@ -36,6 +36,7 @@ class AgentSettings(_Section):
     max_tool_calls_per_step: int = Field(default=4, ge=1)
     max_tool_calls_per_turn: int = Field(default=8, ge=1, le=40)  # the guard's step cap
     history_turns: int = Field(default=8, ge=0)
+    history_chars: int = Field(default=10_000, ge=1000)  # and at most this much of them
     max_tool_result_chars: int = Field(default=4000, ge=200)
     tool_routing: Literal["keywords", "all"] = "keywords"
     # When no keyword matches, pick tool groups by meaning with an embedding model (ADR-063).
@@ -52,6 +53,9 @@ class ProviderSettings(_Section):
     temperature: float = Field(default=0.2, ge=0, le=2)
     timeout_s: float = Field(default=120, gt=0)
     max_tokens: int | None = Field(default=300, ge=16)  # caps rambling replies (and their wait)
+    # Ollama only: how long the model stays loaded after a request. "-1" keeps it loaded while
+    # Jarvis runs (released when Jarvis stops), "30m" for 30 minutes. Empty: the server's default.
+    keep_alive: str = ""
 
     def api_key(self) -> str:
         """Return the API key from the environment, or a placeholder for keyless servers."""
@@ -190,6 +194,15 @@ class UISettings(_Section):
     ocr_min_chars: int = Field(default=40, ge=0)
 
 
+class OperateSettings(_Section):
+    """Working through a task inside one app, step by step (ADR-111)."""
+
+    enabled: bool = True
+    max_steps: int = Field(default=15, ge=1, le=60)
+    max_seconds: float = Field(default=150, ge=10, le=600)
+    settle_s: float = Field(default=0.5, ge=0, le=5)  # for the app to react before looking
+
+
 class BrowserSettings(_Section):
     # auto: your Windows default browser when it is Brave, Chrome, or Edge, else Edge (ADR-049).
     # brave, chrome, msedge: that browser. chromium: Playwright's own build, after
@@ -235,6 +248,31 @@ class HistorySettings(_Section):
 class ServerSettings(_Section):
     port: int = Field(default=8765, ge=1024, le=65535)  # always on 127.0.0.1, never the network
     speak_replies: bool = False  # also say the answers to commands sent through the local API
+
+
+class ModeSettings(_Section):
+    """Several things set at once by one phrase, such as "start study mode" (ADR-112)."""
+
+    names: list[str] = []  # other names for it, for example "valo" for "valorant"
+    open: list[str] = []  # apps
+    close: list[str] = []  # apps; ones not in safety.safe_to_close still ask
+    urls: list[str] = []
+    volume: int | None = Field(default=None, ge=0, le=100)
+    brightness: int | None = Field(default=None, ge=0, le=100)
+    theme: Literal["dark", "light", ""] = ""
+    focus_minutes: float | None = Field(default=None, gt=0, le=480)
+    keep_awake: bool = False
+
+
+class NotchSettings(_Section):
+    """The panel at the top of the screen that shows what Jarvis is doing (ADR-110)."""
+
+    enabled: bool = True
+    timers: bool = True  # a running timer counts down in a bubble beside it
+    hide_from_capture: bool = True  # not in screenshots, recordings, or screen sharing
+    hide_in_fullscreen: bool = True  # over a game or a presentation, only questions appear
+    fps: int = Field(default=30, ge=10, le=60)
+    scale: float = Field(default=0, ge=0, le=4)  # 0 follows Windows' display scaling
 
 
 class BridgeSettings(_Section):
@@ -297,6 +335,9 @@ class VoiceSettings(_Section):
     stt_compute_type: str = "int8"
     stt_cpu_threads: int = Field(default=8, ge=0)  # 0 lets CTranslate2 decide
     stt_beam_size: int = Field(default=1, ge=1, le=10)
+    # Whisper looks at 30 s however short the clip is. Padding to this instead is 4 to 5 times
+    # faster; below 8 it starts to repeat itself. 30 is the old, slow way (ADR-115).
+    stt_window_s: float = Field(default=10, ge=8, le=30)
     stt_language: str | None = "en"
     stt_hint: str = (
         "Jarvis, open, close, search, VS Code, Docker, WhatsApp, Notepad, Chrome, Calculator."
@@ -386,9 +427,40 @@ class DockerProject(_Section):
     path: str  # the folder with the compose file
 
 
+class DockerRunner(_Section):
+    """A fixed way to run a project's code in a container (ADR-106). Speech picks a runner by
+    name; the image and the command come only from here."""
+
+    image: str
+    command: list[str] = Field(min_length=1)
+    folder: str  # mounted at /work, read-only
+    network: bool = False  # no internet unless you turn it on here
+    memory: str = Field(default="1g", pattern=r"^\d{1,5}[kmg]$")
+    cpus: float = Field(default=2, gt=0, le=64)
+    timeout_s: float = Field(default=300, gt=0, le=3600)
+
+
 class DockerSettings(_Section):
     ready_timeout_s: float = Field(default=120, gt=0, le=1800)
     projects: dict[str, DockerProject] = Field(default_factory=dict)  # "shop" = { path = "..." }
+    runners: dict[str, DockerRunner] = Field(default_factory=dict)
+
+
+class ClaudeProject(_Section):
+    folder: str  # where Claude Code works; its sessions are kept per folder
+    runner: str = ""  # a [docker.runners] name, for "run it in Docker" after Claude is done
+
+
+class ClaudeSettings(_Section):
+    """Claude Code sessions opened and prompted by voice (ADR-105)."""
+
+    enabled: bool = True
+    cli: str = ""  # claude.exe; empty finds it on PATH (never a .cmd or .bat)
+    # How Claude asks before a change in background runs. bypassPermissions and auto are not
+    # allowed: every edit or command waits for your yes through Jarvis.
+    permission_mode: Literal["manual", "plan", "dontAsk", "acceptEdits"] = "manual"
+    run_timeout_s: float = Field(default=1800, gt=0, le=7200)
+    projects: dict[str, ClaudeProject] = Field(default_factory=dict)
 
 
 class SshProfile(_Section):
@@ -436,7 +508,13 @@ class NewsSettings(_Section):
 
 
 class NotesSettings(_Section):
-    folder: str = "{documents}/Jarvis Notes"  # one Markdown file per day (ADR-088)
+    """Notes by voice (ADR-088) and the notetaker (ADR-118)."""
+
+    folder: str = "{documents}/Jarvis Notes"
+    hotkey: str = "ctrl+alt+n"  # starts and stops the notetaker; "" for none
+    system_audio: bool = True  # also what the PC plays: the other side of a call
+    summary: bool = True  # the local model writes a summary and the action items at the end
+    max_hours: float = Field(default=4, gt=0, le=12)  # notes nobody stops end by themselves
 
 
 class MailSettings(_Section):
@@ -484,9 +562,13 @@ class DictationSettings(_Section):
 
     enabled: bool = True
     hotkey: str = "ctrl+alt+d"
-    paste_over_chars: int = Field(default=200, ge=0)  # longer text is pasted; 0 always pastes
+    paste_over_chars: int = Field(default=24, ge=0)  # longer text is pasted; 0 always pastes
     spoken_commands: bool = True  # "new line", "comma", "full stop", "question mark"
     remove_fillers: bool = True  # "um", "uh"
+    # Names and terms you use, spelled your way. Whisper is told to expect them, and what it
+    # still splits or misspells is put right (ADR-119). For dictation and the notetaker.
+    words: list[str] = Field(default_factory=list)
+    snippets: dict[str, str] = Field(default_factory=dict)  # what you say = what is written
 
 
 def default_data_dir() -> Path:
@@ -508,6 +590,7 @@ class Settings(_Section):
     weather: WeatherSettings = WeatherSettings()
     system: SystemSettings = SystemSettings()
     ui: UISettings = UISettings()
+    operate: OperateSettings = OperateSettings()
     browser: BrowserSettings = BrowserSettings()
     contacts: ContactsSettings = ContactsSettings()
     whatsapp: WhatsAppSettings = WhatsAppSettings()
@@ -521,11 +604,14 @@ class Settings(_Section):
     news: NewsSettings = NewsSettings()
     spotify: SpotifySettings = SpotifySettings()
     docker: DockerSettings = DockerSettings()
+    claude: ClaudeSettings = ClaudeSettings()
     ssh: SshSettings = SshSettings()
     git: GitSettings = GitSettings()
     briefing: BriefingSettings = BriefingSettings()
     history: HistorySettings = HistorySettings()
     server: ServerSettings = ServerSettings()
+    notch: NotchSettings = NotchSettings()
+    modes: dict[str, ModeSettings] = Field(default_factory=dict)
     bridge: BridgeSettings = BridgeSettings()
     phone: PhoneSettings = PhoneSettings()
     calls: CallsSettings = CallsSettings()

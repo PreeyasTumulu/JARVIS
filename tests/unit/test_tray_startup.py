@@ -9,8 +9,9 @@ from typing import Any
 import pytest
 from rich.console import Console
 
-from jarvis.cli import manage_startup
-from jarvis.core.events import VoiceStateChanged
+from jarvis.cli import manage_shortcut, manage_startup, open_jarvis
+from jarvis.config import Settings
+from jarvis.core.events import NotesChanged, VoiceStateChanged
 from jarvis.platform import startup
 from jarvis.tray import COLORS, LABELS, Tray, icon_image
 from tests.conftest import FakeDesktop
@@ -120,3 +121,79 @@ async def test_voice_that_starts_late_gets_the_mic_item(desktop: FakeDesktop) ->
     await asyncio.to_thread(tray._on_mic)
     await asyncio.sleep(0.05)
     assert calls == [True]
+
+
+# A key that opens Jarvis from anywhere (ADR-117)
+
+
+def test_the_shortcut_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    written: dict[Path, startup.Launcher] = {}
+
+    def write(path: Path, launch: startup.Launcher) -> None:
+        path.write_text("lnk")
+        written[path] = launch
+
+    monkeypatch.setattr(startup, "write_shortcut", write)
+    monkeypatch.setattr(
+        startup, "read_shortcut", lambda path: written.get(path) if path.exists() else None
+    )
+    console = Console(record=True, width=200)
+    assert manage_shortcut(settings, "status", "", console, tmp_path) == 0
+    assert manage_shortcut(settings, "enable", "", console, tmp_path) == 0
+    (launch,) = written.values()
+    assert launch.hotkey == "CTRL+ALT+O"
+    assert launch.arguments.endswith("-m jarvis open")
+    assert manage_shortcut(settings, "status", "", console, tmp_path) == 0
+    assert manage_shortcut(settings, "enable", "ctrl+alt+d", console, tmp_path) == 2
+    assert manage_shortcut(settings, "enable", "win+j", console, tmp_path) == 2
+    assert manage_shortcut(settings, "disable", "", console, tmp_path) == 0
+    text = console.export_text()
+    assert "No key opens Jarvis yet" in text
+    assert "CTRL+ALT+O opens Jarvis" in text
+    assert "already the key for dictation" in text
+    assert "cannot start a shortcut" in text
+    assert "The key is gone" in text
+
+
+def test_open_starts_jarvis_only_when_it_is_not_running(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    ports: list[int | None] = [None, None, 8765]
+    started: list[startup.Launcher] = []
+    opened: list[int] = []
+    monkeypatch.setattr("jarvis.server.ui.running_port", lambda _: ports.pop(0))
+    monkeypatch.setattr("jarvis.server.ui.open_window", lambda port: opened.append(port) or "edge")
+    monkeypatch.setattr(startup, "start_detached", started.append)
+    console = Console(record=True, width=200)
+    assert open_jarvis(settings, console) == 0
+    assert len(started) == 1
+    ports.append(8765)
+    assert open_jarvis(settings, console) == 0
+    assert len(started) == 1  # it was there already
+    assert opened == [8765, 8765]
+    ports.append(None)
+    monkeypatch.setattr("jarvis.server.ui.running_port", lambda _: None)
+    assert open_jarvis(settings, console, wait_s=0.2) == 1
+
+
+async def test_the_tray_takes_notes(desktop: FakeDesktop) -> None:
+    calls: list[str] = []
+
+    async def toggle() -> None:
+        calls.append("notes")
+
+    tray = Tray(
+        loop=asyncio.get_running_loop(),
+        stop=None,  # type: ignore[arg-type]
+        quit=lambda: None,
+        toggle_notes=toggle,
+    )
+    await asyncio.to_thread(tray._on_notes)
+    await asyncio.sleep(0.05)
+    assert calls == ["notes"]
+    tray.on_event(NotesChanged(True, 0.0))
+    assert tray._title().endswith("(taking notes)")
+    tray.on_event(NotesChanged(False, 0.0))
+    assert "taking notes" not in tray._title()

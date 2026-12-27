@@ -1,0 +1,34 @@
+name: Hermes
+description: Jarvis with the real local model on a Windows runner (Ollama, Hermes 3 8B, no GPU)
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v6
+      with:
+        enable-cache: true
+
+    - name: Install
+      shell: pwsh
+      run: uv sync --locked --extra voice
+
+    - name: Ollama and the models
+      shell: pwsh
+      run: |
+        curl.exe -sSL --retry 5 -o ollama.zip https://ollama.com/download/ollama-windows-amd64.zip
+        Expand-Archive ollama.zip -DestinationPath C:\ollama
+        Remove-Item ollama.zip
+        "C:\ollama" | Out-File -Append $env:GITHUB_PATH
+        Start-Process C:\ollama\ollama.exe serve -WindowStyle Hidden
+        for ($i = 0; $i -lt 60; $i++) {
+          try { Invoke-RestMethod http://localhost:11434/api/version; break } catch { Start-Sleep 1 }
+        }
+        for ($i = 0; $i -lt 5; $i++) {
+          C:\ollama\ollama.exe pull hermes3:8b
+          if ($LASTEXITCODE -eq 0) { break }
+          Start-Sleep 10
+        }
+        C:\ollama\ollama.exe create jarvis-hermes3 -f config/ollama/hermes3-8b.Modelfile
+        C:\ollama\ollama.exe pull nomic-embed-text
+        C:\ollama\ollama.exe list
+        "[llm.providers.local]`ntimeout_s = 900" | Out-File -Encoding utf8NoBOM config/local.toml

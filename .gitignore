@@ -48,6 +48,9 @@ Desktop.ini
 # Local editor and assistant settings
 /.claude/
 
+# scripts/windows_check.py
+/check-results/
+
 # coverage reports
 .coverage
 coverage.xml

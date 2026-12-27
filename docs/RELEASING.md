@@ -4,7 +4,7 @@ How the built phases become a release. Nothing here runs by itself: each step ha
 
 ## The branches
 
-Each `phase/<n>-<name>` branch starts from the one before it, so the last one contains all of them. Phases 0 to 18 are merged to `main` as one merge commit (`Merge phases 4 to 18`), and Phases 19 to 32 as a second (`Merge phases 19 to 32`, 2026-11-07). Only Phases 0 to 3 are tagged, `v0.0.1` to `v0.3.0`. Later phases start from `main`, stacked the same way.
+Each `phase/<n>-<name>` branch starts from the one before it, so the last one contains all of them. Phases 0 to 18 are merged to `main` as one merge commit (`Merge phases 4 to 18`), and Phases 19 to 32 as a second (`Merge phases 19 to 32`, 2026-11-07). Phases 36 to 39 wait on their branches. Only Phases 0 to 3 are tagged, `v0.0.1` to `v0.3.0`. Later phases start from `main`, stacked the same way.
 
 ## After the review
 
@@ -29,33 +29,39 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
-## The next release: v1.22.0 (merged 2026-11-07, not tagged)
+## The next release: v1.29.0 (Phases 33 to 40, on stacked branches)
 
-`main` holds Phases 0 to 32, with CI green. Before tagging, do the hands-on items you want covered. These are every item still open, in one list:
+`phase/36-notch`, `phase/37-live-control`, `phase/38-everyday-controls`, `phase/39-android`, and `phase/40-fast-voice` each start from the one before, on top of `phase/35-faster-local`, so the last one holds everything. `main` holds Phases 0 to 32 (v1.22.0, never tagged). Do the first six rows before merging: this is the first time that code meets a real desktop and a real phone.
 
 | Phase | Item |
 |---|---|
-| 19.5 | Lock the PC while Jarvis runs: the microphone closes, and nothing private is said aloud |
-| 20.5 | Clipboard history: "the second last thing I copied" with a real Ctrl+V |
+| 40 | The six steps in ROADMAP.md, Phase 40: the key that opens Jarvis, dictation, your own words, one real call with the notetaker |
+| 36 | `uv run jarvis notch demo`: position, sharpness, clicks reach the window below. Then one spoken command with `jarvis serve --wake` |
+| 36 | Take a screenshot while the notch shows: it should not be in it |
+| 37 | "In Paint, make the canvas 800 by 600", once to the end and once stopped with the mouse |
+| 38 | The six commands in ROADMAP.md, Phase 38, and the benchmark |
+| 39 | The APK on your phone: ROADMAP.md, Phase 39, steps 1 to 5 |
+| 19.5 | A reminder that falls due while the PC is locked: only "something is waiting" while locked, the reminder after unlock (the microphone closing while locked passed on 2026-11-09, H.4) |
+| 20.5 | Clipboard history: "the second last thing I copied" with a real Ctrl+V (deferred by the user on 2026-11-09; needs `[clipboard] history = true` in local.toml) |
+| 29 | "Send the clipboard to my phone" (deferred with 20.5); optionally an ntfy topic, then a phone reminder arrives there too (ADR-104) |
 | 17 | A real WhatsApp call ("call Amma") and "hang up", with someone who expects it |
-| 24 | A real voice turn with streamed speech, and "stop" during it |
 | 25 | `claude mcp add jarvis -- uv run --directory <repo> jarvis mcp serve`, then ask Claude Code for the weather |
 | 27 | Spotify keys in `.env`; Docker Desktop running with a `[docker.projects]` entry; an `[ssh.profiles]` entry |
 | 28 | "What's on my screen" on your real screen, by voice |
-| 29 | Pair the phone in KDE Connect, then "find my phone", "send the clipboard to my phone", and a phone reminder; optionally an ntfy topic |
+| 34 | `claude auth login` first (the CLI's sign-in had expired), then "tell Claude in jarvis to ..." with a yes to the edit by voice, "open Claude for jarvis", and "... so I can watch"; "run the jarvis code in Docker" with your own runner |
+| 35 | Select text in your own app, then "make this more formal" by voice: check the card, say yes, Ctrl+Z; also "fix the grammar" and "translate this to Hindi" |
 | 30 | `ui-demos`: "Use my microphone" with your own microphone; `/review-animations` on `chat.html` if you want that report |
-| 32 | The mic button with voice on, and "open Jarvis" by voice (the real window, `jarvis ui`, and a typed "open Jarvis" were checked on 2026-11-07) |
 
-The merge is done. Then:
+Passed on 2026-11-09 (docs/HANDTESTS.md, H.1 to H.6): the mic button with voice on and "open Jarvis" by voice (32), "stop" during a spoken reply (24), the microphone closing while locked (19.5), pairing the phone, "find my phone", and a phone reminder (29). The phone reminder fix (ADR-104) is on `phase/33-hands-on-fixes`.
 
-Move the `[Unreleased]` section of CHANGELOG.md under `## [1.22.0] - <date>` and add its compare link, commit, and then:
+Then merge `phase/40-fast-voice` as in "After the review", move the `[Unreleased]` section of CHANGELOG.md under `## [1.29.0] - <date>`, commit, and:
 
 ```powershell
-git tag -a v1.22.0 -m "Jarvis 1.22.0"
-git push origin v1.22.0
+git tag -a v1.29.0 -m "Jarvis 1.29.0"
+git push origin v1.29.0
 ```
 
-Create the GitHub release from the tag, with that CHANGELOG section as the notes and `docs/demo.gif` at the top.
+Create the GitHub release from the tag, with that CHANGELOG section and the one for 1.22.0 as the notes, `docs/demo.gif` at the top, and the APK from the Android workflow attached and marked as a preview.
 
 ## Every release
 

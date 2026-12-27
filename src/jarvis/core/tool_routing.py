@@ -12,12 +12,41 @@ the weather" sees the weather tool rather than web search as well.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from jarvis.tools.registry import Registry, Tool
 
 ALWAYS = ("ask_user", "speak")
+# When neither keywords nor meaning point anywhere. One or two tools of each everyday kind, and
+# not everything: a hundred schemas are about 11,000 tokens, more than the model can read at all
+# (8,192), so Ollama cut the list and the model chose from what was left (ADR-123).
+GENERAL = (
+    "web_search",
+    "open_app",
+    "media_control",
+    "set_volume",
+    "weather",
+    "set_reminder",
+    "calendar_events",
+    "read_notifications",
+    "read_mail",
+    "send_whatsapp",
+    "find_file",
+    "look_at_screen",
+    "remember",
+    "recall",
+)
+MAX_RECENT = 8  # of the request before this one: "yes", "the second one", "make it ten"
+MAX_ALIKE = 5  # and up to this many whose own description shares words with the request
+SMALL_TALK = re.compile(
+    r"^(?:(?:hi|hello|hey|yo|good (?:morning|afternoon|evening|night))(?: there| jarvis)*"
+    r"|(?:thanks|thank you|cheers|well done|good job)\b.{0,30}"
+    r"|how are you\b.{0,20}|who are you|what can you do\b.{0,20}"
+    r"|(?:tell|give|say) (?:me )?.{0,20}\b(?:joke|riddle|fun fact|story|poem)\b.{0,40}"
+    r"|(?:bye|goodbye|see you)\b.{0,20})[\s.!?]*$"
+)
 # A question about the user's own past requests: only recall, or an 8B model reaches for the
 # topic's tool instead ("when did I last ask about the weather" called weather).
 PAST_REQUEST = re.compile(
@@ -32,9 +61,40 @@ FORGET_PAST = re.compile(
     r"\b(history|commands?|requests?|what i (asked|said|told)|i asked|i said)\b"
 )
 # A focus session, not the focus_app tool that the word "focus" would otherwise offer.
+# Notes the notetaker wrote. "Open my meeting notes from yesterday" also sounds like an app, a
+# calendar, and a memory, and none of them is meant.
+MEETING_NOTES = re.compile(
+    r"\b(meeting notes|action items?|minutes of|notes (from|of) (the|my|our|that|this|last|"
+    r"yesterday'?s?) (\w+ )?(meeting|call))\b"
+)
 FOCUS_SESSION = re.compile(
     r"\bfocus (session|mode|time|timer)\b|\bpomodoro\b|\bdeep work\b|\bstop focusing\b"
     r"|\bend (my |the )?focus\b"
+)
+
+
+# A request to change the text the user selected: "make this shorter", "fix the grammar here",
+# "translate this to hindi", "rewrite the selected text more formally" (ADR-108).
+# The routing group offers the tool for these; the router's template stage (core/pipeline.py)
+# skips the agent model only for the stricter SELECTION_EDIT_COMMAND.
+EDIT_SELECTION = re.compile(
+    r"^(?:please |can you |could you )?(?:make|rewrite|rephrase|reword|shorten|lengthen|expand|"
+    r"fix|correct|proofread|polish|improve|simplify|translate|summari[sz]e|tidy up|clean up)\b"
+    r".*\b(?:this|that|it|these lines|the selection|the selected text|what i selected|"
+    r"selected text|highlighted text)\b"
+    r"|\b(?:the selection|the selected text|selected text|what i selected|highlighted text)\b"
+    r"|\b(?:fix|correct) the (?:grammar|spelling|typos?|punctuation)\b"
+)
+_TARGET = r"(?:this|that|it|the selection|the selected text|what i selected|the highlighted text)"
+SELECTION_EDIT_COMMAND = re.compile(
+    rf"^(?:please )?(?:"
+    rf"(?:rewrite|rephrase|reword|shorten|proofread|polish|simplify|translate) {_TARGET}\b.*"
+    rf"|(?:fix|correct) the (?:grammar|spelling|typos?|punctuation)(?: (?:in|of) {_TARGET})?.*"
+    rf"|(?:fix|correct|tidy up|clean up) {_TARGET}\b.*"
+    rf"|make {_TARGET} (?:shorter|longer|simpler|clearer|more \w+|less \w+|sound \w+|"
+    rf"(?:a bit |a little )?(?:formal|polite|friendly|friendlier|professional|casual|concise|"
+    rf"crisp|punchy|nicer|better))\b.*"
+    rf")$"
 )
 
 
@@ -85,8 +145,20 @@ GROUPS: dict[str, Group] = {
         re.compile(r"\b(spotify|song|songs|album|playlist|music|play)\b"),
     ),
     "docker": Group(
-        ("docker_list", "docker_logs", "docker_start", "docker_stop", "docker_up", "open_app"),
+        (
+            "docker_list",
+            "docker_logs",
+            "docker_start",
+            "docker_stop",
+            "docker_up",
+            "docker_run_code",
+            "open_app",
+        ),
         re.compile(r"\b(docker|containers?|compose|postgres|redis|mongo|mysql|nginx|images?)\b"),
+    ),
+    "claude": Group(
+        ("claude_open", "claude_sessions", "claude_ask", "claude_stop", "docker_run_code"),
+        re.compile(r"\bclaude\b"),
     ),
     "web": Group(
         ("web_search", "open_url", "fetch_page"),
@@ -135,6 +207,33 @@ GROUPS: dict[str, Group] = {
             r"brighter|dimmer|dim|screen|display|lock|screenshot|screen ?shot)\b"
         ),
     ),
+    "writing": Group(
+        ("rewrite_selection",),
+        re.compile(EDIT_SELECTION.pattern),
+    ),
+    "windows": Group(
+        ("arrange_window", "focus_app"),
+        re.compile(
+            r"\b(minimi[sz]e|maximi[sz]e|full ?screen|(show|see) (me )?(the |my )?desktop|snap|"
+            r"(to|on|onto) the (left|right|top|bottom)|(other|second|next) (screen|monitor)|"
+            r"(left|right|top|bottom) half|side by side)\b"
+        ),
+    ),
+    "pc": Group(
+        ("pc_status", "set_theme", "keep_awake", "open_settings", "power"),
+        re.compile(
+            r"\b(battery|charg(e|ing)|cpu|processor|ram|memory usage|disk( space)?|storage|"
+            r"(dark|light) (mode|theme)|theme|awake|(go to |from )sleep\w*|sleep|restart|reboot|"
+            r"shut ?down|turn off (the |my )?(pc|laptop|computer)|\w+ settings)\b"
+        ),
+    ),
+    "modes": Group(
+        ("start_mode", "end_mode"),
+        re.compile(
+            r"\b(?!(?:dark|light|focus|airplane|dnd)\b)\w+ mode\b|\bmodes\b"
+            r"|\bdone (studying|gaming|working)\b"
+        ),
+    ),
     "clipboard": Group(
         (
             "clipboard_read",
@@ -175,6 +274,14 @@ GROUPS: dict[str, Group] = {
             r"into notepad)\b"
         ),
     ),
+    "operate": Group(
+        ("operate_app", "open_app", "click", "type_text"),
+        re.compile(
+            r"\b(operate|take over|work in|do (it|this|that) for me|step by step|"
+            r"(turn|switch) (on|off) .{2,40} in \w+|in (the )?settings|"
+            r"in \w+( \w+)?,? (make|change|set|create|add|find|resize|draw|insert|turn|switch))\b"
+        ),
+    ),
     "sites": Group(
         ("search_site", "open_url", "browser_open"),
         re.compile(
@@ -208,7 +315,8 @@ GROUPS: dict[str, Group] = {
             r"\b(notifications?|alerts?|unread|new (\w+ )?messages?|"
             r"any (new )?(\w+ )?(messages?|texts?)|"
             r"anything (new )?from|messages? from|did (anyone|anybody|somebody|\w+) "
-            r"(message|text|write|reply|call)|what did \w+ (say|send|write))\b"
+            r"(message|text|write|reply|call)|(reach|contact|get hold of) me|"
+            r"what did \w+ (say|send|write))\b"
         ),
     ),
     "media": Group(
@@ -227,9 +335,18 @@ GROUPS: dict[str, Group] = {
         re.compile(
             r"\b(calendar|schedule|agenda|appointments?|busy|am i free|"
             r"free (today|tomorrow|on|this|next|at)|what('s| is|s) on(?! (my |the )?screen)|"
-            r"plans? (for|today|tomorrow)|"
+            r"plans? (for|today|tomorrow)|lined up|on my plate|booked|"
             r"stand-?up|(my|next|any|first) (meetings?|events?|calls?)|"
             r"(meetings?|events?) (today|tonight|tomorrow|this|next|on|at))\b"
+        ),
+    ),
+    "meetings": Group(
+        ("start_notes", "stop_notes", "meeting_notes", "take_note"),
+        re.compile(
+            r"\b((take|taking|start|stop|end|finish) (the |some |meeting )?notes|note ?taker|"
+            r"meeting notes|notes (from|of|for) (the|my|this|that|yesterday|last)|minutes of|"
+            r"action items?|transcri(be|ption|pt)|(in|from) (the|my|that|our) (last |\w+ )?"
+            r"(meeting|call)|what (did|was) .+ (decide|decided|say|said) (in|about))\b"
         ),
     ),
     "briefing": Group(
@@ -274,13 +391,53 @@ def needs_meaning(text: str, registry: Registry) -> bool:
     return not [name for name in matched_groups(text) if not GROUPS[name].fallback]
 
 
-def select_tools(text: str, registry: Registry, meant: Sequence[str] = ()) -> list[Tool]:
+_WORDS = re.compile(r"[a-z]{4,}")
+_COMMON = (
+    "about after again also anything back been before could does done down each from have here "
+    "into just like make more much need only open over please really should some something that "
+    "their them then there these they thing this user want what when where which will with work "
+    "would your"
+)
+
+
+def _stems(text: str) -> set[str]:
+    common = _COMMON.split()
+    return {word[:5] for word in _WORDS.findall(text.casefold()) if word not in common}
+
+
+def _general(text: str, registry: Registry, recent: Sequence[str]) -> list[Tool]:
+    """For a request nothing recognized: no tools for small talk, else the everyday ones, those of
+    the request before, and the few whose description is about the same thing."""
+    if SMALL_TALK.match(text.strip()):
+        return [tool for tool in registry if tool.name in ALWAYS]
+    built_in = [tool for tool in registry if tool.route is None]
+    said = _stems(text)
+    shared = {
+        tool.name: said & _stems(f"{tool.name.replace('_', ' ')} {tool.description}")
+        for tool in built_in
+    }
+    # A word that few tools have says more about what is meant.
+    common = Counter(stem for stems in shared.values() for stem in stems)
+    scores = {name: sum(1 / common[stem] for stem in stems) for name, stems in shared.items()}
+    wanted = {*GENERAL, *ALWAYS, *list(dict.fromkeys(recent))[:MAX_RECENT]}
+    alike = sorted((name for name in scores if name not in wanted), key=lambda name: -scores[name])
+    wanted.update(name for name in alike[:MAX_ALIKE] if scores[name] > 0)
+    return [tool for tool in built_in if tool.name in wanted]
+
+
+def select_tools(
+    text: str, registry: Registry, meant: Sequence[str] = (), recent: Sequence[str] = ()
+) -> list[Tool]:
     """Tools for a request. MCP tools are offered only when their server's keywords match,
     never as part of "everything", so a big server cannot crowd out the built-in tools.
-    `meant` are groups semantic routing found when keywords found none."""
+    `meant` are groups semantic routing found when keywords found none, and `recent` the tools of
+    the request before, for a follow-up that has no words of its own."""
     lowered = text.casefold()
     if FOCUS_SESSION.search(lowered):
         wanted = {"focus_start", "focus_end", "focus_status", *ALWAYS}
+        return [tool for tool in registry if tool.name in wanted]
+    if MEETING_NOTES.search(lowered):
+        wanted = {"meeting_notes", "start_notes", "stop_notes", *ALWAYS}
         return [tool for tool in registry if tool.name in wanted]
     if FORGET_PAST.search(lowered) and "clipboard" not in lowered:
         wanted = {"forget_history", *ALWAYS}
@@ -295,7 +452,7 @@ def select_tools(text: str, registry: Registry, meant: Sequence[str] = ()) -> li
     specific += [GROUPS[name] for name in meant if name in GROUPS]
     chosen = specific or ([] if keyed else matched)
     if not chosen and not keyed:
-        return [tool for tool in registry if tool.route is None]
+        return _general(lowered, registry, recent)
     wanted = {name for group in chosen for name in group.tools}
     wanted.update(ALWAYS)
     return [tool for tool in registry if tool.name in wanted and tool.route is None] + keyed

@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any, TypedDict
 
 from jarvis.core.events import AgentStateChanged, ModelReplied
 from jarvis.core.executor import CallOutcome, Checked, Decision, Gated
-from jarvis.core.guard import Guard
+from jarvis.core.guard import Guard, tool_named_in_text
 from jarvis.core.pipeline import AGENT, CLOUD, FAST_STAGES, RouteRequest, route
 from jarvis.core.prompts import system_prompt
 from jarvis.core.speech import SpeechStream
@@ -67,6 +67,10 @@ DONE = "Done."
 NOT_UNDERSTOOD = "Sorry, I didn't get that. Could you say it another way?"
 EMPTY_REPLY_NUDGE = (
     "(Your last reply was empty. Call the right tool, or answer in one short sentence.)"
+)
+TOOL_AS_TEXT_NUDGE = (
+    "(Your last reply wrote the tool {name} as text, which would be read aloud. Call the tool "
+    "with a real tool call, or answer in plain words without tool names.)"
 )
 GAVE_UP = "I couldn't work out how to do that. Could you say it another way?"
 _FAST_REFUSALS = {
@@ -264,6 +268,20 @@ class AgentGraph:
             log.info("Empty model reply in turn %s; asking once more", rt.turn_id)
             nudge = {"role": "user", "content": EMPTY_REPLY_NUDGE}
             reply = await self._complete([*agent.model_messages(), nudge], rt.schemas, rt)
+        if not reply.tool_calls and tool_named_in_text(reply.text, rt.guard.offered):
+            # Tool syntax written as speech (ADR-086's reason to keep small models off): one
+            # nudge to call it properly; the nudge never enters the history.
+            name = tool_named_in_text(reply.text, rt.guard.offered)
+            log.info(
+                "Model wrote the tool %s as text in turn %s; asking once more", name, rt.turn_id
+            )
+            nudge = {"role": "user", "content": TOOL_AS_TEXT_NUDGE.format(name=name)}
+            if rt.speech is not None:
+                rt.speech.discard_pending()
+            reply = await self._complete([*agent.model_messages(), nudge], rt.schemas, rt)
+            if not reply.tool_calls and tool_named_in_text(reply.text, rt.guard.offered):
+                agent.conversation.append({"role": "assistant", "content": GAVE_UP})
+                return {"reply": GAVE_UP, "status": "limit", "step": step, "go": "respond"}
         rt.model = reply.model
         calls = reply.tool_calls[: limits.max_tool_calls_per_step]
         await self._replied(rt, reply, len(calls))

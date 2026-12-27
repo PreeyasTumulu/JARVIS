@@ -8,6 +8,7 @@ turn_timeout_s = 180         # hard ceiling for one command (a first WhatsApp We
 tool_timeout_s = 20          # default per tool call, tools can override
 max_tool_calls_per_step = 4  # parallel tool calls accepted from one model reply
 history_turns = 8            # past commands kept in the conversation
+history_chars = 10000        # and at most this much of them (about 2,500 tokens)
 max_tool_result_chars = 4000 # tool output is truncated to this before the model sees it
 
 [llm]
@@ -18,6 +19,7 @@ base_url = "http://localhost:11434/v1"
 model = "jarvis-hermes3"     # created from config/ollama/hermes3-8b.Modelfile
 temperature = 0.2
 timeout_s = 120
+keep_alive = "-1"            # loaded when Jarvis starts, kept while it runs (a cold load is ~15 s)
 
 # Free cloud models for heavy questions that touch only public data (ADR-045). Private content
 # (files, messages, notifications, clipboard, screen, memory) never goes to them.
@@ -168,6 +170,15 @@ window_wait_s = 10           # how long type_text waits for an app it had to sta
 ocr_fallback = true          # read the window's pixels with Windows OCR when it exposes little text
 ocr_min_chars = 40           # "little" means fewer characters than this
 
+[operate]
+# "In Settings, turn on night light": Jarvis looks at the window, takes one step, looks again.
+# One yes covers ordinary steps in that app for that task; risky steps still ask. Touch the
+# mouse or a key and it stops.
+enabled = true
+max_steps = 15
+max_seconds = 150
+settle_s = 0.5               # wait after each step for the app to react
+
 [browser]
 # Jarvis's own browser for browser_open, browser_click, and browser_type. Its profile lives in
 # %LOCALAPPDATA%\Jarvis\browser-profile, apart from your everyday browser.
@@ -205,6 +216,34 @@ audit_keep_days = 365        # the audit log; 0 keeps it forever
 [server]
 port = 8765                  # the local API on 127.0.0.1 (never reachable from the network)
 speak_replies = false        # also say the answers to commands sent through the local API
+
+[notch]
+# The panel at the top of the screen: what Jarvis hears and does, and Yes and No buttons.
+enabled = true
+timers = true                # running timers count down beside it
+hide_from_capture = true     # not in screenshots, recordings, or screen sharing
+hide_in_fullscreen = true    # over a game or a presentation, only questions appear
+fps = 30
+scale = 0                    # 0 follows Windows' display scaling; 1.25 makes it bigger
+
+# Modes: "start study mode" sets several things at once, "I'm done studying" puts them back.
+# Change these or add your own in config/local.toml. Keys: names, open, close, urls, volume,
+# brightness, theme ("dark" or "light"), focus_minutes, keep_awake.
+[modes.study]
+names = ["reading"]
+volume = 20
+focus_minutes = 50
+
+[modes.presentation]
+names = ["demo", "meeting"]
+volume = 30
+keep_awake = true
+
+[modes.night]
+names = ["bedtime"]
+volume = 15
+brightness = 20
+theme = "dark"
 
 [bridge]
 # Claude Code asks you through Jarvis (install once with: uv run jarvis claude-hook install).
@@ -261,6 +300,15 @@ enabled = true
 connect_timeout_s = 60       # the first start of a Docker image is slow
 call_timeout_s = 30
 
+[claude]
+# Claude Code by voice (ADR-105). Projects go in local.toml as [claude.projects.<name>] with a
+# folder (and an optional runner). Prompts always ask first; in background runs every edit,
+# command, or fetch asks you again through Jarvis. bypassPermissions and auto are refused.
+enabled = true
+cli = ""                     # claude.exe; empty finds it (npm's claude.cmd is never run with a prompt)
+permission_mode = "manual"
+run_timeout_s = 1800
+
 [mcp_server]
 # Jarvis's own tools for other MCP clients (Claude Code, Claude Desktop): they run
 # `uv run jarvis mcp serve`, which reaches the running `jarvis serve` (ADR-085). Only public
@@ -315,11 +363,25 @@ poll_s = 1
 
 [dictation]
 # Hold the hotkey, speak, release: the text appears where the cursor is, in any app (ADR-054).
+# Or tap it, talk with your hands free, and tap it again (ADR-117).
 enabled = true
 hotkey = "ctrl+alt+d"
-paste_over_chars = 200       # longer text is pasted (clipboard restored, kept out of Win+V history); 0 always pastes
+paste_over_chars = 24        # longer text is pasted (clipboard restored, kept out of Win+V history); 0 always pastes
 spoken_commands = true       # "new line", "new paragraph", "comma", "full stop", "question mark"
 remove_fillers = true        # drop "um" and "uh"
+words = []                   # names and terms you use, spelled your way: ["LangGraph", "Hyderabad"]
+
+[dictation.snippets]
+# What you say = what is written: "my address" = "12 Main Road". Put yours in local.toml.
+
+[notes]
+# "Note that ..." goes into one Markdown file a day. The hotkey starts the notetaker: it listens
+# until you press it again, then writes a summary and the action items (ADR-118).
+folder = "{documents}/Jarvis Notes"
+hotkey = "ctrl+alt+n"        # "" for none
+system_audio = true          # also what the PC plays, so both sides of a call are there
+summary = true               # by the local model; false keeps only the transcript
+max_hours = 4                # notes nobody stops end by themselves
 
 [tts]
 engine = "piper"            # "piper", or "sapi" (built-in Windows voice); falls back to sapi if Piper is not installed

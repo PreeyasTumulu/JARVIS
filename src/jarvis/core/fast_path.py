@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 
 from jarvis.tools.system.arithmetic import spoken_math
-from jarvis.voice.phrases import normalize, strip_wake_word
+from jarvis.voice.phrases import normalize, plain, polite_start, strip_wake_word
 
 _MEDIA_NOUNS = ("", " the music", " music", " the song", " the video", " it", " playback")
 
@@ -67,6 +67,33 @@ HANG_UP = {
     "cut the call",
     "disconnect the call",
 }
+NOTES_START = {
+    "take notes",
+    "start taking notes",
+    "start notes",
+    "start the notes",
+    "take meeting notes",
+    "start meeting notes",
+    "start the notetaker",
+    "take notes of this meeting",
+    "take notes for this meeting",
+    "take notes of this call",
+    "take notes for this call",
+    "transcribe this meeting",
+    "transcribe this call",
+}
+NOTES_STOP = {
+    "stop taking notes",
+    "stop notes",
+    "stop the notes",
+    "end notes",
+    "end the notes",
+    "finish the notes",
+    "stop meeting notes",
+    "end meeting notes",
+    "stop the notetaker",
+    "stop transcribing",
+}
 OPEN_CHAT = {
     "open jarvis",
     "show jarvis",
@@ -104,11 +131,6 @@ FOCUS_END = {
 }
 
 
-def _phrase(text: str) -> str:
-    words = normalize(strip_wake_word(text)).removeprefix("please ").removesuffix(" please")
-    return words.removesuffix(" jarvis").removesuffix(" now")
-
-
 def fast_call(text: str) -> tuple[str, str] | None:
     """An exact short command or a plain sum (the router's first two stages together)."""
     found = exact_call(text)
@@ -123,16 +145,20 @@ def fast_call(text: str) -> tuple[str, str] | None:
 def exact_call(text: str) -> tuple[str, str] | None:
     """The tool name and JSON arguments for an exact short command, or None."""
     # Checked before the trailing "jarvis" is dropped, since there it is the object.
-    whole = normalize(strip_wake_word(text)).removeprefix("please ").removesuffix(" please")
+    whole = normalize(polite_start(strip_wake_word(text))).removesuffix(" please")
     if whole.removesuffix(" now") in OPEN_CHAT:
         return "open_chat", "{}"
-    phrase = _phrase(text)
+    phrase = plain(text)
     if phrase in MEDIA:
         return "media_control", json.dumps({"action": MEDIA[phrase]})
     if phrase in NOW_PLAYING:
         return "now_playing", "{}"
     if phrase in BRIEFING:
         return "briefing", "{}"
+    if phrase in NOTES_START:
+        return "start_notes", "{}"
+    if phrase in NOTES_STOP:
+        return "stop_notes", "{}"
     if phrase in HANG_UP:
         return "hang_up", "{}"
     if phrase in RING_PHONE:

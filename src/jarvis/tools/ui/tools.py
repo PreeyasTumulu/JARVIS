@@ -49,7 +49,7 @@ async def find_target(ctx: ToolContext, spoken: str, *, may_start: bool) -> Targ
     windows = await app_windows(ctx, entry, spoken)
     display = entry.name if entry else spoken
     if windows:
-        return Target(display, windows[0], entry)
+        return Target(display, await asyncio.to_thread(win.with_dialog, windows[0]), entry)
     if entry is None:
         raise error or ToolError(f"{spoken} is not open.")
     if not may_start:
@@ -61,18 +61,20 @@ def ui_rating(ctx: ToolContext, target: Target) -> tuple[Risk, str | None]:
     exe = target.window.exe if target.window else ""
     if not exe and target.entry is not None:
         exe = ctx.services.apps.process_name(target.entry, target.app) or ""
-    rating = guard.app_ui_risk(target.app, exe, ctx.settings.safety)
+    granted = ctx.grant is not None and ctx.grant.covers(target.app, exe)
+    rating = guard.app_ui_risk(target.app, exe, ctx.settings.safety, granted=granted)
     if target.window is None:
         rating = guard.combine(rating, app_risk(target.app, ctx.settings.safety))
     return rating
 
 
 async def live_window(ctx: ToolContext, app: str, *, start: bool = False) -> win.WindowInfo:
-    """The app's front-most window at run time (it may have changed since the confirmation)."""
+    """The app's front-most window at run time (it may have changed since the confirmation), or
+    the dialog it has open."""
     entry = await ctx.services.apps.get(app)
     windows = await app_windows(ctx, entry, app)
     if windows:
-        return windows[0]
+        return await asyncio.to_thread(win.with_dialog, windows[0])
     if start and entry is not None:
         return await start_and_wait(ctx, entry, app, ctx.settings.ui.window_wait_s)
     raise ToolError(f"{app} is no longer open.")
@@ -90,6 +92,21 @@ async def bring_forward(window: win.WindowInfo, app: str) -> None:
 async def still_in_front(window: win.WindowInfo, app: str, done: str) -> None:
     if await asyncio.to_thread(win.foreground_window) != window.hwnd:
         raise ToolError(f"{app} stopped being the active window{done}, so I stopped there.")
+
+
+async def read_window_lines(ctx: ToolContext, window: win.WindowInfo) -> list[str]:
+    try:
+        content, _ = await run_com(uia.read_window, window.hwnd, ctx.settings.ui.read_max_chars)
+    except uia.UIAError as exc:
+        raise ToolError(str(exc)) from exc
+    return content.lines
+
+
+def step_risk(ctx: ToolContext, target: Target, *, enter: bool) -> tuple[Risk, str | None]:
+    """An extra check for the steps of operate_app: an Enter that could submit something."""
+    if ctx.grant is None or not enter or target.window is None:
+        return Risk.SAFE, None
+    return guard.enter_risk(target.window.exe)
 
 
 async def read_controls(ctx: ToolContext, window: win.WindowInfo) -> list[uia.Control]:
@@ -209,7 +226,9 @@ async def _prepare_type_text(ctx: ToolContext, args: dict[str, Any]) -> Prepared
     if len(text) > MAX_TEXT_CHARS:
         raise ToolError(f"That is more than {MAX_TEXT_CHARS} characters to type.")
     target = await find_target(ctx, args["app"], may_start=True)
-    risk, reason = ui_rating(ctx, target)
+    risk, reason = guard.combine(
+        ui_rating(ctx, target), step_risk(ctx, target, enter="\n" in text or "\r" in text)
+    )
     field = args.get("field") or None
     if target.window is not None:
         try:
@@ -255,6 +274,11 @@ async def click(ctx: ToolContext, app: str, target: str) -> ToolResult:
         )
     control = match_control(await read_controls(ctx, window), target, app)
     await bring_forward(window, app)
+    if ctx.services.pointer is not None:
+        # Show where Jarvis is about to press. Only a picture: your own mouse stays put.
+        place = await run_com(uia.control_center, window.hwnd, control)
+        if place is not None:
+            await ctx.services.pointer(*place)
     try:
         how = await run_com(uia.press, window.hwnd, control)
     except uia.UIAError as exc:
@@ -276,7 +300,8 @@ async def _prepare_click(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
         if not ctx.settings.ui.ocr_fallback:
             raise
         return await _prepare_ocr_click(ctx, found, wanted)
-    risk, reason = guard.combine(ui_rating(ctx, found), guard.target_risk(control.name))
+    rating = guard.target_risk(control.name, kind=control.kind, exe=found.window.exe)
+    risk, reason = guard.combine(ui_rating(ctx, found), rating)
     return Prepared(
         args={"app": found.app, "target": control.name},
         summary=f"Click the {control.label} in {found.app}",
@@ -324,7 +349,10 @@ async def press_keys(ctx: ToolContext, app: str, keys: str) -> ToolResult:
 async def _prepare_press_keys(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     combos = parse_keys(args["keys"])
     found = await find_target(ctx, args["app"], may_start=False)
-    risk, reason = guard.combine(ui_rating(ctx, found), guard.keys_risk(combos))
+    enter = any(combo.vk == sendinput.VK_RETURN for combo in combos)
+    risk, reason = guard.combine(
+        ui_rating(ctx, found), guard.keys_risk(combos), step_risk(ctx, found, enter=enter)
+    )
     return Prepared(
         args={"app": found.app, "keys": describe(combos)},
         summary=f"Press {describe(combos)} in {found.app}",

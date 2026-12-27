@@ -146,7 +146,8 @@ def _cached(element: Any, prop: str) -> Any:
 def _control(element: Any, occurrence: int) -> Control:
     return Control(
         kind=KINDS.get(element.CachedControlType, "control"),
-        name=(element.CachedName or "").strip(),
+        # A menu item's name carries its shortcut after a tab: "Time/Date\tF5".
+        name=(element.CachedName or "").split("\t")[0].strip(),
         occurrence=occurrence,
         automation_id=element.CachedAutomationId or "",
         enabled=bool(element.CachedIsEnabled),
@@ -227,6 +228,18 @@ def find_control(hwnd: int, wanted: Control) -> Any:
         ):
             return element
     raise UIAError(f"The {wanted.label} is no longer in that window.")
+
+
+def control_center(hwnd: int, wanted: Control) -> tuple[int, int] | None:
+    """The middle of a control on the screen, or None when it has no place there."""
+    try:
+        rect = find_control(hwnd, wanted).CachedBoundingRectangle
+    except Exception as exc:
+        log.debug("No place found for %s: %r", wanted.label, exc)
+        return None
+    if rect.right <= rect.left or rect.bottom <= rect.top:
+        return None
+    return (rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2
 
 
 def press(hwnd: int, wanted: Control) -> str:

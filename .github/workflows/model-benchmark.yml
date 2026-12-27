@@ -1,0 +1,42 @@
+name: Model benchmark
+
+# Does the real local model pick the right tool for each command? Half an hour on eight machines
+# without a GPU, so only when the commands or the choice of tools change. Its times say nothing
+# about your laptop. (ADR-122)
+on:
+  push:
+    branches: ["phase/**"]
+    paths:
+      - "scripts/benchmark_tools.py"
+      - "src/jarvis/core/tool_routing.py"
+      - ".github/workflows/model-benchmark.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  part:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      OLLAMA_KEEP_ALIVE: "-1"
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/hermes
+
+      - name: Run
+        run: uv run --no-sync python scripts/benchmark_tools.py --models jarvis-hermes3 --part ${{ matrix.part }}/8 --out results/tools-${{ matrix.part }}.md
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tools-${{ matrix.part }}
+          path: results/

@@ -1,0 +1,235 @@
+package io.github.preeyastumulu.jarvis.ui
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.text.InputType
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import io.github.preeyastumulu.jarvis.core.BrainError
+import io.github.preeyastumulu.jarvis.core.ChatBrain
+import io.github.preeyastumulu.jarvis.core.Endpoint
+import io.github.preeyastumulu.jarvis.phone.JarvisService
+import io.github.preeyastumulu.jarvis.phone.Store
+
+/** The one screen of the app: what is set up, where the model runs, and a box to type in. */
+class MainActivity : Activity() {
+    private lateinit var store: Store
+    private lateinit var service: TextView
+    private lateinit var microphone: TextView
+    private lateinit var contacts: TextView
+    private lateinit var url: EditText
+    private lateinit var model: EditText
+    private lateinit var key: EditText
+    private lateinit var cloud: Switch
+    private lateinit var status: TextView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        store = Store(this)
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f), dp(24f), dp(20f), dp(40f))
+        }
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Look.PANEL)
+            clipToPadding = false
+            addView(page)
+            // Android 15 and later draw apps behind the status and navigation bars.
+            setOnApplyWindowInsetsListener { view, insets ->
+                @Suppress("DEPRECATION")
+                view.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
+                insets
+            }
+        }
+        setContentView(scroll)
+
+        page.add(Look.text(this, 28f, Look.INK, strong = true).apply { text = "Jarvis" })
+        page.add(Look.text(this, 15f, Look.QUIET).apply {
+            text = "Tap the orb and say what you want done. Touch the screen, or press volume down, to stop it."
+        }, 4f)
+
+        page.add(heading("Turn it on"), 28f)
+        service = page.row { explainAccess() }
+        microphone = page.row { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) }
+        contacts = page.row { requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 2) }
+
+        page.add(heading("Where it thinks"), 28f)
+        page.add(note("Commands like \"set a timer for 10 minutes\" need no model. For anything longer, Jarvis sends your request and the text on your screen to the model you choose here."))
+        url = page.field("Address, for example http://192.168.1.20:11434/v1", store.endpoint.url, InputType.TYPE_TEXT_VARIATION_URI)
+        model = page.field("Model, for example qwen3:4b", store.endpoint.model, InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        key = page.field(if (store.apiKey.isEmpty()) "API key, if the server needs one" else "API key is saved. Type to replace it.", "", InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        cloud = Switch(this).apply {
+            text = "Let this cloud service see the text on my screen"
+            setTextColor(Look.INK)
+            textSize = 15f
+            minHeight = dp(48f)
+            isChecked = store.endpoint.cloudAllowed.isNotEmpty()
+        }
+        page.add(cloud, 8f)
+        page.add(note("Off is the safe choice. A model on your own Wi-Fi never needs it. Turned on, it counts for that one server only."))
+        page.add(Look.button(this, "Save and test", true) { save() }, 14f)
+        status = note("")
+        page.add(status, 8f)
+
+        page.add(heading("Type instead"), 28f)
+        val command = page.field("What should I do?", "", InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        command.imeOptions = EditorInfo.IME_ACTION_GO
+        fun go() {
+            val jarvis = JarvisService.running
+            val text = command.text.toString().trim()
+            if (jarvis == null) return explainAccess()
+            if (text.isEmpty()) return
+            command.setText("")
+            moveTaskToBack(true) // the task is about your other apps, not this one
+            jarvis.command(text)
+        }
+        command.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_GO).also { if (it) go() } }
+        page.add(Look.button(this, "Go", true) { go() }, 12f)
+
+        page.add(heading("Replies"), 28f)
+        page.add(Switch(this).apply {
+            text = "Say replies aloud"
+            setTextColor(Look.INK)
+            textSize = 15f
+            minHeight = dp(48f)
+            isChecked = store.speak
+            setOnCheckedChangeListener { _, on -> store.speak = on }
+        })
+
+        page.add(heading("What it never does"), 28f)
+        page.add(note(
+            "It stays out of banking, payment, password, and authenticator apps, and out of permission prompts. " +
+                "It never reads or fills password fields. Sending, calling, buying, and deleting always wait for your Yes. " +
+                "It reads the screen only while a task you started is running, and keeps no record of it.",
+        ))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val refused = grantResults.isNotEmpty() && grantResults[0] != PackageManager.PERMISSION_GRANTED
+        if (refused && !shouldShowRequestPermissionRationale(permissions[0])) openAppInfo() // Android won't ask again
+        refresh()
+    }
+
+    private fun refresh() {
+        mark(service, JarvisService.running != null, "Jarvis can work on this phone", "1. Turn on Jarvis in Accessibility")
+        mark(microphone, has(Manifest.permission.RECORD_AUDIO), "Jarvis can hear you", "2. Allow the microphone")
+        mark(contacts, has(Manifest.permission.READ_CONTACTS), "Jarvis can find people to call", "3. Allow contacts (only for \"call Amma\")")
+    }
+
+    private fun has(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun mark(row: TextView, done: Boolean, yes: String, no: String) {
+        row.text = if (done) "\u2713  $yes" else no
+        row.setTextColor(if (done) Look.QUIET else Look.INK)
+        row.background = Look.shape(this, if (done) Look.PANEL else Look.SOFT, 16f, Look.EDGE)
+        row.isEnabled = !done
+    }
+
+    /** Said before Android's own screen, so you know what you are turning on and why. */
+    private fun explainAccess() {
+        AlertDialog.Builder(this)
+            .setTitle("What this allows")
+            .setMessage(
+                "Jarvis uses Android's Accessibility access to read what is on the screen and to tap and type for you. " +
+                    "It does so only while a task you started is running. The text on the screen goes to the model you " +
+                    "set up in this app and nowhere else.\n\n" +
+                    "If Android says the setting is restricted: open App info, tap the three dots, choose Allow restricted " +
+                    "settings, and come back here.",
+            )
+            .setPositiveButton("Open Accessibility") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .setNeutralButton("App info") { _, _ -> openAppInfo() }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun openAppInfo() =
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+
+    private fun save() {
+        val typed = Endpoint(url.text.toString(), model.text.toString())
+        // The switch is a yes to this one server. Another address needs a new yes.
+        val before = store.endpoint
+        val moved = before.host != typed.host && before.cloudAllowed.isNotEmpty()
+        if (moved) cloud.isChecked = false
+        val endpoint = typed.copy(cloudAllowed = if (cloud.isChecked && !typed.isOwn) typed.host.orEmpty() else "")
+        store.endpoint = endpoint
+        key.text.toString().trim().takeIf { it.isNotEmpty() }?.let {
+            store.apiKey = it
+            key.setText("")
+            key.hint = "API key is saved. Type to replace it."
+        }
+        endpoint.problem()?.let { return say(it) }
+        say("Asking ${endpoint.model}...")
+        val brain = ChatBrain(endpoint, store.apiKey)
+        Thread {
+            val result = try {
+                brain.reply("Reply with the single word ready.", "Are you there?")
+                "It works: ${endpoint.model} answered."
+            } catch (e: BrainError) {
+                e.message.orEmpty()
+            }
+            runOnUiThread { if (!isDestroyed) say(result) }
+        }.start()
+    }
+
+    private fun say(text: String) {
+        status.text = text
+        status.setTextColor(Look.INK)
+    }
+
+    // Small helpers for the page
+
+    private fun dp(value: Float) = Look.dp(this, value)
+    private fun heading(words: String) = Look.text(this, 17f, Look.AMBER, strong = true).apply { text = words }
+    private fun note(words: String) = Look.text(this, 14f, Look.QUIET).apply { text = words; setLineSpacing(0f, 1.15f) }
+
+    private fun LinearLayout.add(view: View, top: Float = 6f) {
+        addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(top) })
+    }
+
+    private fun LinearLayout.row(tapped: () -> Unit): TextView {
+        val row = Look.text(this@MainActivity, 15f, Look.INK).apply {
+            minHeight = dp(52f)
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(16f), dp(10f), dp(16f), dp(10f))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { tapped() }
+        }
+        add(row, 10f)
+        return row
+    }
+
+    private fun LinearLayout.field(hint: String, value: String, type: Int): EditText {
+        val box = EditText(this@MainActivity).apply {
+            this.hint = hint
+            setText(value)
+            textSize = 15f
+            setTextColor(Look.INK)
+            setHintTextColor(Look.QUIET)
+            inputType = InputType.TYPE_CLASS_TEXT or type
+            minHeight = dp(52f)
+            setPadding(dp(16f), dp(10f), dp(16f), dp(10f))
+            background = Look.shape(this@MainActivity, Look.SOFT, 16f)
+        }
+        add(box, 10f)
+        return box
+    }
+}

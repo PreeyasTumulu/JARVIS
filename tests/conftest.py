@@ -31,6 +31,7 @@ from jarvis.tools.browser.session import PageElement, PageSnapshot
 from jarvis.tools.calendar.feed import Calendar
 from jarvis.tools.data.hub import DataHub
 from jarvis.tools.data.market import Listing, Price
+from jarvis.tools.dev.claude_code import ClaudeRuns
 from jarvis.tools.files.guard import FileGuard
 from jarvis.tools.files.index import FileIndex
 from jarvis.tools.mail.mailbox import Mailbox, MailError, MailHeader, MailMessage, preview
@@ -74,7 +75,12 @@ class FakeLLM:
         return "fake-model"
 
     async def complete(
-        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        *,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> LLMReply:
         self.requests.append([dict(m) for m in messages])
         self.tools_seen.append(tools)
@@ -250,6 +256,7 @@ class FakeDesktop:
 
     def __init__(self) -> None:
         self.windows: list[WindowInfo] = []
+        self.dialogs: dict[int, WindowInfo] = {}  # the dialog a window has open
         self.focused: list[int] = []
         self.closed: list[int] = []
         self.opened_files: list[str] = []
@@ -355,6 +362,9 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     fake = FakeDesktop()
     monkeypatch.setattr("jarvis.platform.windows.list_windows", lambda: list(fake.windows))
     monkeypatch.setattr("jarvis.platform.windows.focus_window", fake.focus)
+    monkeypatch.setattr(
+        "jarvis.platform.windows.with_dialog", lambda window: fake.dialogs.get(window.hwnd, window)
+    )
     monkeypatch.setattr("jarvis.platform.windows.foreground_window", lambda: fake.foreground)
     monkeypatch.setattr("jarvis.platform.windows.is_minimized", lambda hwnd: False)
     monkeypatch.setattr("jarvis.platform.uia.read_window", fake.read_window)
@@ -695,6 +705,7 @@ def make_app(
                 urls=[CALENDAR_URL],
             ),
             mcp=McpHub(cfg.mcp.model_copy(update={"servers": {}})),
+            claude=ClaudeRuns(cfg),
         )
         router = Router(cfg, db, clients=cloud or {}, clock=lambda: FakeNotificationCenter.NOW)
         app = build_app(

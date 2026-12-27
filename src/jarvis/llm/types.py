@@ -42,7 +42,12 @@ class ChatModel(Protocol):
     def model(self) -> str: ...
 
     async def complete(
-        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        *,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> LLMReply: ...
 
     async def check(self) -> str | None: ...

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from jarvis.tools.apps.docker import docker_list, docker_logs, docker_start, docker_stop
+from jarvis.tools.apps.docker_run import docker_run_code
 from jarvis.tools.apps.docker_up import docker_up
 from jarvis.tools.apps.tools import close_app, focus_app, open_app, schedule_app
 from jarvis.tools.apps.vscode import vscode_open
@@ -14,12 +15,14 @@ from jarvis.tools.data.crypto import crypto_price
 from jarvis.tools.data.currency import convert_currency
 from jarvis.tools.data.market import market_data
 from jarvis.tools.data.weather import weather
+from jarvis.tools.dev.claude_code import claude_ask, claude_open, claude_sessions, claude_stop
 from jarvis.tools.dev.git import git_changes, git_commit, git_push
 from jarvis.tools.dev.ssh import ssh_connect
 from jarvis.tools.files.tools import find_file, get_selected_file, open_file, read_file
 from jarvis.tools.interaction import ask_user, speak
 from jarvis.tools.mail.tools import read_email, read_mail, reply_email
 from jarvis.tools.media.spotify import play_spotify
+from jarvis.tools.meetings import meeting_notes, start_notes, stop_notes
 from jarvis.tools.memory import forget, list_memories, remember
 from jarvis.tools.messaging.calls import call_contact, hang_up
 from jarvis.tools.messaging.tools import send_whatsapp
@@ -39,21 +42,33 @@ from jarvis.tools.system.clipboard import (
     clipboard_restore,
     clipboard_write,
 )
+from jarvis.tools.system.clock import tell_time
 from jarvis.tools.system.controls import lock_screen, screenshot, set_brightness, set_volume
 from jarvis.tools.system.focus import focus_end, focus_start, focus_status
 from jarvis.tools.system.media import media_control, now_playing
+from jarvis.tools.system.modes import end_mode, start_mode
+from jarvis.tools.system.pc import (
+    arrange_window,
+    keep_awake,
+    open_settings,
+    pc_status,
+    power,
+    set_theme,
+)
 from jarvis.tools.system.reminders import (
     cancel_reminder,
     list_reminders,
     set_reminder,
     set_timer,
 )
+from jarvis.tools.ui.operate import operate_app
 from jarvis.tools.ui.tools import click, press_keys, read_screen, read_window_text, type_text
 from jarvis.tools.vision import look_at_screen
 from jarvis.tools.web.browser import open_url
 from jarvis.tools.web.fetch import fetch_page
 from jarvis.tools.web.search import web_search
 from jarvis.tools.web.sites import search_site
+from jarvis.tools.writing import rewrite_selection
 
 
 def build_registry() -> Registry:
@@ -64,6 +79,9 @@ def build_registry() -> Registry:
             close_app,
             schedule_app,
             take_note,
+            start_notes,
+            stop_notes,
+            meeting_notes,
             read_notes,
             open_notes,
             add_sheet_row,
@@ -78,12 +96,18 @@ def build_registry() -> Registry:
             docker_start,
             docker_stop,
             docker_up,
+            docker_run_code,
             git_changes,
             git_commit,
             git_push,
             ssh_connect,
+            claude_open,
+            claude_sessions,
+            claude_ask,
+            claude_stop,
             play_spotify,
             look_at_screen,
+            rewrite_selection,
             ai_news,
             web_search,
             search_site,
@@ -98,7 +122,16 @@ def build_registry() -> Registry:
             media_control,
             now_playing,
             lock_screen,
+            tell_time,
             screenshot,
+            arrange_window,
+            set_theme,
+            keep_awake,
+            pc_status,
+            open_settings,
+            power,
+            start_mode,
+            end_mode,
             clipboard_read,
             clipboard_write,
             clipboard_history,
@@ -115,6 +148,7 @@ def build_registry() -> Registry:
             type_text,
             click,
             press_keys,
+            operate_app,
             read_window_text,
             read_screen,
             browser_open,

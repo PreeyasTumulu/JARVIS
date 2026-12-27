@@ -51,7 +51,7 @@ CASES = [
     case("can you launch vs code", "open_app", arg=("name", "code")),
     case("start docker", "open_app", arg=("name", "docker")),
     case("open whatsapp please", "open_app", arg=("name", "whatsapp")),
-    case("bring up the calculator", "open_app", arg=("name", "calc")),
+    case("bring up the calculator", "open_app", "focus_app", arg=("name", "calc")),
     case("open chrome", "open_app", arg=("name", "chrome")),
     case("search the web for the latest python release", "web_search"),
     case("who won the most recent cricket world cup", "web_search"),
@@ -64,7 +64,7 @@ CASES = [
     case("open the app", "ask_user", NO_TOOL),
     case("search for it", "ask_user", NO_TOOL),
     case("hi jarvis", NO_TOOL),
-    case("what is 15 times 12", NO_TOOL),
+    case("what is 15 times 12", NO_TOOL, "calculate"),
     case("thanks, that's all", NO_TOOL),
     case("tell me a one line joke", NO_TOOL, "speak"),
     # Phase 3
@@ -97,6 +97,20 @@ CASES = [
     # Phase 6
     case("type hello world in notepad", "type_text", arg=("text", "hello world")),
     case("click the File menu in notepad", "click", arg=("target", "file")),
+    case("maximize notepad", "arrange_window", arg=("place", "maximize")),
+    case("put chrome on the left half", "arrange_window", arg=("place", "left")),
+    case("show me the desktop", "arrange_window"),
+    case("how much battery do I have", "pc_status"),
+    case("switch to dark mode", "set_theme", arg=("mode", "dark")),
+    case("keep the pc awake for two hours", "keep_awake"),
+    case("open bluetooth settings", "open_settings", arg=("page", "bluetooth")),
+    case("restart the computer", "power", arg=("action", "restart")),
+    case("start study mode", "start_mode", arg=("name", "study")),
+    case("I'm done studying, exit this mode", "end_mode"),
+    case("make the selected text more formal", "rewrite_selection"),
+    case("turn on night light in settings", "operate_app", arg=("app", "settings")),
+    case("in paint, make the canvas 800 by 600", "operate_app", arg=("app", "paint")),
+    case("in word, change the page margins to narrow", "operate_app", arg=("app", "word")),
     case("press ctrl s in notepad", "press_keys", arg=("keys", "s")),
     case("what does the notepad window say", "read_window_text", arg=("app", "notepad")),
     case("message mom that I'll be late", "send_whatsapp", arg=("contact", "mom")),
@@ -108,6 +122,13 @@ CASES = [
     case("what does the page in your browser say", "browser_read"),
     # Phase 7
     case("read my notifications", "read_notifications"),
+    # Phase 40
+    case("take notes of our budget meeting", "start_notes"),
+    case("what were the action items from the last meeting", "meeting_notes"),
+    case(
+        "what did they say about the price in the meeting", "meeting_notes", arg=("about", "price")
+    ),
+    case("what time is it", "tell_time"),
     case("anything new from Ravi", "read_notifications", arg=("person", "ravi")),
     case("did mom message me", "read_notifications", arg=("person", "mom")),
     # Phase 8
@@ -253,7 +274,13 @@ def unload_all_models() -> None:
         pass
 
 
-async def run_model(model: str, routing: str, mcp: bool = False, semantic: bool = True) -> Report:
+async def run_model(
+    model: str,
+    routing: str,
+    mcp: bool = False,
+    semantic: bool = True,
+    part: tuple[int, int] = (1, 1),
+) -> Report:
     unload_all_models()
     settings = load_settings()
     provider = settings.llm.active().model_copy(update={"model": model})
@@ -272,6 +299,7 @@ async def run_model(model: str, routing: str, mcp: bool = False, semantic: bool 
         added = register_all(registry, hub, await hub.start(), hub.configured())
         cases += [c for c in MCP_CASES if c.expected & set(added)]
         print(f"  MCP tools: {len(added)}")
+    cases = cases[part[0] - 1 :: part[1]]
     tools = registry.schemas()
     system = {"role": "system", "content": system_prompt()}
 
@@ -387,12 +415,17 @@ async def main() -> None:
     parser.add_argument(
         "--no-semantic", action="store_true", help="keywords only (no embedding routing)"
     )
+    parser.add_argument(
+        "--part", default="1/1", help="only every nth command, for several machines: 2/6"
+    )
     args = parser.parse_args()
+    number, _, of = args.part.partition("/")
+    part = (int(number), int(of))
 
     reports = []
     for model in args.models:
         print(f"== {model}")
-        reports.append(await run_model(model, args.routing, args.mcp, not args.no_semantic))
+        reports.append(await run_model(model, args.routing, args.mcp, not args.no_semantic, part))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render(reports, args.routing), encoding="utf-8")
     print(f"\nWrote {args.out}")

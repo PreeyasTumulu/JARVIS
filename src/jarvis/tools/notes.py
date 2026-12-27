@@ -69,6 +69,13 @@ def _append(path: Path, heading: str, line: str) -> None:
         handle.write(line + "\n")
 
 
+def write_note(folder: Path, now: datetime, note: str) -> Path:
+    """Blocking. Add one line to that day's notes."""
+    path = day_file(folder, now.date())
+    _append(path, f"Notes, {now.day} {now:%B %Y}", f"- {now:%H:%M} {note}")
+    return path
+
+
 def _now(ctx: ToolContext) -> datetime:
     return datetime.fromtimestamp(ctx.services.reminders.clock())
 
@@ -87,10 +94,7 @@ async def take_note(ctx: ToolContext, text: str) -> ToolResult:
         raise ToolError("Ask the user what to note down.")
     if len(note) > MAX_NOTE_CHARS:
         raise ToolError(f"That note is too long; notes are up to {MAX_NOTE_CHARS} characters.")
-    now = _now(ctx)
-    path = day_file(notes_folder(ctx), now.date())
-    heading = f"Notes, {now.day} {now:%B %Y}"
-    await asyncio.to_thread(_append, path, heading, f"- {now:%H:%M} {note}")
+    path = await asyncio.to_thread(write_note, notes_folder(ctx), _now(ctx), note)
     return ToolResult.success(data={"file": str(path), "note": note}, speech="Noted.")
 
 

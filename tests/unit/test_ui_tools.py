@@ -337,3 +337,21 @@ async def test_type_text_cannot_check_apps_that_hide_their_text(
     h = make_app([reply("", ("type_text", {"app": "notepad", "text": "hi"})), reply("Done.")])
     result = await h.app.agent.run_turn("type hi in notepad")
     assert result.outcomes[0].result.data["checked"] is False
+
+
+@pytest.mark.parametrize(
+    ("label", "kind", "exe", "risk"),
+    [
+        ("Format", "menu item", "notepad", Risk.SAFE),  # fonts and word wrap
+        ("Format", "menu item", "explorer", Risk.CONFIRM),  # a drive
+        ("Format", "menu item", "", Risk.CONFIRM),  # who knows where
+        ("Format", "button", "notepad", Risk.CONFIRM),
+        ("Format...", "menu item", "notepad", Risk.CONFIRM),
+        ("Format disk", "menu item", "notepad", Risk.CONFIRM),
+        ("Delete", "menu item", "notepad", Risk.CONFIRM),
+    ],
+)
+def test_the_format_menu_is_not_formatting_a_drive(
+    label: str, kind: str, exe: str, risk: Risk
+) -> None:
+    assert guard.target_risk(label, kind=kind, exe=exe)[0] is risk

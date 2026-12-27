@@ -56,7 +56,7 @@ Recommended Ollama environment variables (System Properties, Environment Variabl
 
 | Variable | Value | Why |
 |---|---|---|
-| `OLLAMA_KEEP_ALIVE` | `30m` | Keeps the model loaded, avoids a multi-second cold start per command |
+| `OLLAMA_KEEP_ALIVE` | `30m` | Keeps other models loaded for a while. Jarvis's own model no longer depends on it: Jarvis loads it at start and keeps it while it runs (`keep_alive`, ADR-107) |
 | `OLLAMA_FLASH_ATTENTION` | `1` | Lower memory use for the context window |
 | `OLLAMA_KV_CACHE_TYPE` | `q8_0` | Halves context memory, more of the model fits on the 4 GB GPU |
 
@@ -114,13 +114,17 @@ uv run python scripts/voice_selftest.py --agent    # same, then runs the command
 
 | Key or phrase | What it does |
 |---|---|
-| Hold `Ctrl+Alt+J` | Push-to-talk: speak after the beep, release when done. Also interrupts Jarvis while it talks |
+| Hold `Ctrl+Alt+J` | Push-to-talk: speak, and release when done. Also interrupts Jarvis while it talks |
+| Tap `Ctrl+Alt+J` | The same without holding: Jarvis stops listening when you pause, or when you tap again |
+| Hold or tap `Ctrl+Alt+D` | Dictate into the app in front (section 5w) |
+| `Ctrl+Alt+N` | Start the notetaker, and stop it (section 5w) |
+| `Ctrl+Alt+O` | Open Jarvis, also when it is not running, after `uv run jarvis shortcut enable` |
 | `Ctrl+Alt+X` | Stop: cancels the running command, speech, and any pending question |
 | "Hey Jarvis" (with `--wake`) | Starts listening; Jarvis stops recording when you pause for 0.8 s |
 | "stop", "cancel", "never mind" | Same as the stop key, handled without the model |
 | "yes", "go ahead", "send it" | Approves a confirmation. Anything else, or silence, is a no. `y`/`n` on the keyboard also work |
 
-Hotkeys are registered system wide while Jarvis runs. If one is taken by another app (on this laptop `Ctrl+Alt+Space` was), Jarvis says so at startup; pick another under `[voice]` in `config/local.toml`.
+Hotkeys are registered system wide while Jarvis runs. If one is taken by another app (on this laptop `Ctrl+Alt+Space` was), Jarvis says so at startup; pick another in `config/local.toml` (`[voice]`, `[dictation]`, `[notes]`).
 
 ## 5c. Apps, files, and Docker (Phase 3)
 
@@ -308,7 +312,7 @@ uv run jarvis serve --wake
 ```toml
 [dictation]
 hotkey = "ctrl+alt+d"
-paste_over_chars = 200     # 0 always pastes; a big number always types
+paste_over_chars = 24      # 0 always pastes; a big number always types
 spoken_commands = true
 remove_fillers = true
 ```
@@ -465,9 +469,115 @@ Nothing to set up: Windows OCR and its English language data come with Windows (
 Free, no account needed (ADR-098):
 
 1. **KDE Connect** is already on this laptop (Microsoft Store: "KDE Connect"). Install KDE Connect on the phone (Play Store or F-Droid), keep both on the same Wi-Fi, then on the PC open KDE Connect, choose the phone, press **Pair**, and accept on the phone. Allow its notification permission, and in Android's battery settings let it run unrestricted.
-2. Check it: `kdeconnect-cli --list-devices` should say `paired and reachable`. Then "find my phone" rings it, "send the clipboard to my phone" asks and sends, and "remind me on my phone at 7 to call the bank" rings it at 7.
+2. Check it: `kdeconnect-cli --list-devices` should say `paired and reachable`. Then "find my phone" rings it, "send the clipboard to my phone" asks and sends, and "remind me on my phone at 7 to call the bank" rings it at 7. The ring screen shows only KDE Connect's **Found it** button; tap it and the reminder's text is the newest notification. With an ntfy topic set (step 3), the reminder also arrives there as a titled alert.
+   If the PC says `paired and reachable` but nothing reaches the phone, the phone may not count itself paired (R72): run `kdeconnect-cli --unpair -d <id>`, then `kdeconnect-cli --pair -d <id>`, and accept on the phone.
 3. **Away from home (optional):** install the ntfy app, subscribe to a long random topic, and set it in `config/local.toml` as `[phone] ntfy_topic = "..."`. Alerts and Claude Code's questions (with answer buttons) then reach the phone anywhere. In ntfy's topic settings, "Keep alerting for highest priority" makes urgent pushes ring until you look.
 4. With several phones paired, set `[phone] device = "Pixel 8"` (the name KDE Connect shows). `[bridge] phone = ""` turns the phone off for Claude Code's questions.
+
+## 5t. Claude Code by voice, and running code in Docker (Phase 34)
+
+Needs Claude Code installed and signed in, and `jarvis serve` running so Claude's questions can reach you. Check the sign-in with `echo hi | claude -p`: if it says the OAuth token has expired, run `claude auth login` (the desktop app's sign-in does not count).
+
+1. Name your projects in `config/local.toml`:
+
+   ```toml
+   [claude.projects.jarvis]
+   folder = "C:/Internships/SELF_PROJECTS/JARVIS"
+   runner = "jarvis"          # optional, for "run it in Docker"
+   ```
+
+2. Say:
+   - "open Claude for jarvis": a window on the latest session.
+   - "open my phone fix session in Claude": a session by its name (rename one with `/rename` in Claude Code).
+   - "which Claude sessions do I have in jarvis": the latest five.
+   - "tell Claude in jarvis to add a test for the phone module": asks first and shows the exact prompt. Claude then works in the background, the chat shows what it changes, and Jarvis says a summary at the end. Each edit or command asks you again ("Claude wants to edit app.py").
+   - "... so I can watch": the same prompt, sent in a window instead.
+   - "stop Claude": ends a background run.
+3. **Running the code:** add a runner, then say "run the jarvis code in Docker". It asks first and reports the exit code and the last lines.
+
+   ```toml
+   [docker.runners.jarvis]
+   image = "python:3.12-slim"
+   command = ["python", "main.py"]
+   folder = "C:/Internships/SELF_PROJECTS/JARVIS"   # mounted read-only at /work
+   network = false                                  # no internet unless true
+   ```
+
+   The image must exist or be pullable, and Docker Desktop must be running. The folder is read-only, so a command that writes there fails; write to /tmp in the container instead.
+
+## 5u. The model kept loaded, and rewriting selected text (Phase 35)
+
+Nothing to install.
+
+1. **The model stays loaded.** When Jarvis starts, it loads its local model (about 15 s for Hermes 3 8B), keeps it loaded while it runs, and unloads it when Jarvis stops. To free the GPU sooner, for example while gaming, set a time instead:
+
+   ```toml
+   [llm.providers.local]
+   keep_alive = "30m"     # "-1" (the default) keeps it while Jarvis runs
+   ```
+
+2. **Rewriting the selection.** Select text in any app (Word, a mail, a chat box, Notepad), then say with push-to-talk or "Hey Jarvis":
+   - "make this shorter", "make it more formal", "make this sound friendlier"
+   - "fix the grammar", "fix the spelling in this"
+   - "translate this to Hindi", "rewrite this as a bulleted list"
+
+   Jarvis copies the selection, has the local model rewrite it, and shows or reads you the new text. Say yes and it replaces the selection; Ctrl+Z in the app undoes it. Apps in `safety.trusted_ui_apps` (Notepad by default) skip the question. Ask by voice: a command typed into Jarvis's own window finds Jarvis in front, not your app. Terminals are never touched, because Ctrl+C there stops a command.
+
+## 5v. The notch, working in an app, and modes (Phases 36 to 38)
+
+Nothing to install. After `git pull`, run `uv sync --extra voice --extra piper` and start Jarvis as usual.
+
+- **The notch** shows by itself while `jarvis serve` runs. See it first with `uv run jarvis notch demo`. Too small or too big: `[notch] scale = 1.25`. Off: `[notch] enabled = false`.
+- **Working in an app:** open the app, then say the whole task: "in Paint, make the canvas 800 by 600". Say yes once. Any key, click, or real mouse movement stops it. `[operate]` sets the limits. `jarvis audit` shows every step.
+- **Modes** live in the config. Add your own in `config/local.toml`:
+
+  ```toml
+  [modes.gaming]
+  names = ["valorant", "valo"]
+  open = ["Discord"]
+  close = ["Visual Studio Code"]      # asks unless it is in safety.safe_to_close
+  volume = 60
+  theme = "dark"
+  ```
+
+  Say "start gaming mode" and "exit this mode".
+
+For the phone app, see [android/README.md](../android/README.md).
+
+## 5w. Shortcut keys, dictation, and the notetaker (Phase 40)
+
+```powershell
+uv sync --extra voice --extra piper   # adds SoundCard, a pip package
+uv run jarvis shortcut enable         # once: Ctrl+Alt+O opens Jarvis from anywhere
+uv run jarvis serve --tray --wake
+```
+
+**Dictation, like Wispr Flow.** Hold `Ctrl+Alt+D`, talk, let go: the text is where your cursor is. Or tap it, talk with your hands free for as long as you like, and tap it again. The notch shows the words while you say them. Everything stays on this PC.
+
+- "New line", "comma", and "full stop" work as before. "Scratch that" takes back your last sentence.
+- **Teach it your words.** This makes the biggest difference to accuracy. List the names, products, and terms you use:
+
+  ```toml
+  [dictation]
+  words = ["LangGraph", "ChromaDB", "Supabase", "Hyderabad", "Srinivas"]
+
+  [dictation.snippets]
+  "my address" = "12 Main Road, Pune"
+  ```
+
+  Say "my address" in a sentence, or alone, and the text on the right is written. Put real ones in `config/local.toml`, which stays out of the repo.
+- **If you also run Wispr Flow,** the keys do not clash with its default Ctrl+Win.
+
+**The notetaker.** Press `Ctrl+Alt+N`, say "take notes", or use the tray. It hears your microphone and whatever the PC plays, so both sides of a call in any app are in the notes. The notch counts up while it listens. Press the key again (or say "stop taking notes") and the notes are written to `Documents\Jarvis Notes\Meetings`: a summary, action items, decisions, and the whole transcript with the time and "You" or "Them".
+
+- A short thought works too: press, say it, press. It goes into today's notes.
+- Afterwards ask: "what were the action items", "what did they say about the budget", "open my meeting notes from yesterday".
+- **Tell people that you are taking notes.** In many places the law asks for it, and it is fair anyway. The sound is never stored, but what they say is written down.
+- Headphones give cleaner notes: without them your microphone hears the others as well.
+
+**If your PC has an NVIDIA GPU,** `uv sync --extra voice --extra piper --extra gpu` puts Whisper on it, and it is several times faster again.
+
+**Measure it yourself.** Every dictation writes a line to the log: how long the sound was and how long you waited. `scripts/benchmark_stt.py --record` and `--mine` compare settings on your own voice.
 
 ## 6. Windows settings
 

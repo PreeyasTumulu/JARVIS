@@ -14,7 +14,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
-from jarvis.core.events import Event, VoiceStateChanged
+from jarvis.core.events import Event, NotesChanged, VoiceStateChanged
 
 log = logging.getLogger(__name__)
 
@@ -64,8 +64,13 @@ class Tray:
         quit: Callable[[], None],
         set_muted: Callable[[bool], Coroutine[Any, Any, None]] | None = None,
         open_chat: Callable[[], object] | None = None,
+        toggle_notes: Callable[[], Coroutine[Any, Any, None]] | None = None,
+        has_notes: Callable[[], bool] = lambda: False,
     ) -> None:
         self._open_chat = open_chat
+        self._toggle_notes = toggle_notes
+        self._has_notes = has_notes
+        self._taking_notes = False
         self._loop = loop
         self._stop = stop
         self._quit = quit
@@ -89,6 +94,12 @@ class Tray:
                 self._on_mic,
                 checked=lambda _item: self._state != "muted",
                 visible=lambda _item: self._set_muted is not None,
+            ),
+            pystray.MenuItem(
+                "Take notes",
+                self._on_notes,
+                checked=lambda _item: self._taking_notes,
+                visible=lambda _item: self._toggle_notes is not None and self._has_notes(),
             ),
             pystray.MenuItem(
                 "Open Jarvis",
@@ -117,6 +128,9 @@ class Tray:
         """Event bus subscriber (on the asyncio loop)."""
         if isinstance(event, VoiceStateChanged):
             self.show(event.state)
+        elif isinstance(event, NotesChanged):
+            self._taking_notes = event.active
+            self.show(self._state)
 
     def show(self, state: str) -> None:
         self._state = state
@@ -126,7 +140,8 @@ class Tray:
             self._icon.update_menu()
 
     def _title(self) -> str:
-        return f"Jarvis: {LABELS.get(self._state, self._state)}"
+        notes = " (taking notes)" if self._taking_notes else ""
+        return f"Jarvis: {LABELS.get(self._state, self._state)}{notes}"
 
     # Menu actions: these run on pystray's thread.
 
@@ -134,6 +149,10 @@ class Tray:
         if self._set_muted is not None:
             muted = self._state != "muted"
             asyncio.run_coroutine_threadsafe(self._set_muted(muted), self._loop)
+
+    def _on_notes(self, _icon: Any = None, _item: Any = None) -> None:
+        if self._toggle_notes is not None:
+            asyncio.run_coroutine_threadsafe(self._toggle_notes(), self._loop)
 
     def _on_open(self, _icon: Any = None, _item: Any = None) -> None:
         if self._open_chat is not None:

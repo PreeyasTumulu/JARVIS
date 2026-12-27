@@ -4,7 +4,7 @@ How the built phases become a release. Nothing here runs by itself: each step ha
 
 ## The branches
 
-Each `phase/<n>-<name>` branch starts from the one before it, so the last one contains all of them. Phases 0 to 18 are merged to `main` as one merge commit (`Merge phases 4 to 18`), and Phases 19 to 32 as a second (`Merge phases 19 to 32`, 2026-11-07). Phases 36 to 39 wait on their branches. Only Phases 0 to 3 are tagged, `v0.0.1` to `v0.3.0`. Later phases start from `main`, stacked the same way.
+Each `phase/<n>-<name>` branch starts from the one before it, so the last one contains all of them. Phases 0 to 18 are merged to `main` as one merge commit (`Merge phases 4 to 18`), and Phases 19 to 32 as a second (`Merge phases 19 to 32`, 2026-11-07). Phases 33 to 40 followed as a third (`Merge phases 33 to 40`, 2026-12-27). Only Phases 0 to 3 are tagged, `v0.0.1` to `v0.3.0`. Later phases start from `main`, stacked the same way.
 
 ## After the review
 
@@ -29,9 +29,9 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
-## The next release: v1.29.0 (Phases 33 to 40, on stacked branches)
+## The next release: v1.29.0 (Phases 33 to 40, merged into `main`)
 
-`phase/36-notch`, `phase/37-live-control`, `phase/38-everyday-controls`, `phase/39-android`, and `phase/40-fast-voice` each start from the one before, on top of `phase/35-faster-local`, so the last one holds everything. `main` holds Phases 0 to 32 (v1.22.0, never tagged). Do the first six rows before merging: this is the first time that code meets a real desktop and a real phone.
+`phase/36-notch`, `phase/37-live-control`, `phase/38-everyday-controls`, `phase/39-android`, and `phase/40-fast-voice` each start from the one before, on top of `phase/35-faster-local`, so the last one holds everything. They were merged into `main` on 2026-12-27, before the hands-on tests. Do the first six rows before tagging: this is the first time that code meets a real desktop and a real phone.
 
 | Phase | Item |
 |---|---|
@@ -54,7 +54,7 @@ Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them a
 
 Passed on 2026-11-09 (docs/HANDTESTS.md, H.1 to H.6): the mic button with voice on and "open Jarvis" by voice (32), "stop" during a spoken reply (24), the microphone closing while locked (19.5), pairing the phone, "find my phone", and a phone reminder (29). The phone reminder fix (ADR-104) is on `phase/33-hands-on-fixes`.
 
-Then merge `phase/40-fast-voice` as in "After the review", move the `[Unreleased]` section of CHANGELOG.md under `## [1.29.0] - <date>`, commit, and:
+Then move the `[Unreleased]` section of CHANGELOG.md under `## [1.29.0] - <date>`, commit, and:
 
 ```powershell
 git tag -a v1.29.0 -m "Jarvis 1.29.0"

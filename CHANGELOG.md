@@ -6,7 +6,7 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
-Phases 36 to 40, on their own branches. They run on a real Windows desktop in CI, with Windows' own voice and the real Hermes 3 8B (docs/HANDTESTS.md); your voice, a real call, and the phone are still to come (docs/PLAN.md section 8).
+Phases 33 to 40, merged into `main` on 2026-12-27. They run on a real Windows desktop in CI, with Windows' own voice and the real Hermes 3 8B (docs/HANDTESTS.md); your voice, a real call, and the phone are still to come (docs/PLAN.md section 8).
 
 ### Added
 - **The notetaker** (`Ctrl+Alt+N`, "take notes", the tray): both sides of a call or meeting become a summary, action items, and a transcript in your Documents folder, all on your laptop (ADR-118). Ask about them afterwards with `meeting_notes`.
@@ -22,6 +22,7 @@ Phases 36 to 40, on their own branches. They run on a real Windows desktop in CI
 
 ### Changed
 - **Speech recognition is several times faster** at the same accuracy: Whisper looks at what you said instead of a fixed 30 seconds, starts while you are still talking, and checks itself when it is unsure (ADR-115, ADR-116).
+- **Two-part requests are finished:** "read my notifications then search the web for what they mention" reads first and then searches, after your yes. Several steps in one app go to `operate_app`, "reply to ... email" never offers WhatsApp, and "what's in my notes" means today (ADR-125).
 - **Recording starts with the key,** not after the beep, and "Hey Jarvis, open Notepad" works in one breath.
 - **`jarvis serve` answers its keys first** and loads the models behind them (ADR-120).
 - Dictated text over 24 characters is pasted at once instead of typed letter by letter (before: over 200).

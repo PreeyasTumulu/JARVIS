@@ -8,7 +8,7 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [1.29.0] - 2026-12-27: Phases 33 to 42
 
-This tag also contains 0.4.0 to 1.22.0, which were never tagged themselves. They run on a real Windows desktop in CI, with Windows' own voice and the real Hermes 3 8B (docs/HANDTESTS.md); your voice, a real call, and the phone are still to come (docs/PLAN.md section 8).
+Phases 33 to 42. This tag also contains 0.4.0 to 1.22.0, which were never tagged themselves. The new features are tested on a real Windows desktop in CI, with Windows' own voice and the real Hermes 3 8B (docs/HANDTESTS.md); your voice, a real call, and the phone are still to come (docs/PLAN.md section 8).
 
 ### Added
 - **The notetaker** (`Ctrl+Alt+N`, "take notes", the tray): both sides of a call or meeting become a summary, action items, and a transcript in your Documents folder, all on your laptop (ADR-118). Ask about them afterwards with `meeting_notes`.

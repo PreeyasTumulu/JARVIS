@@ -6,7 +6,9 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
-Phases 33 to 40, merged into `main` on 2026-12-27. They run on a real Windows desktop in CI, with Windows' own voice and the real Hermes 3 8B (docs/HANDTESTS.md); your voice, a real call, and the phone are still to come (docs/PLAN.md section 8).
+## [1.29.0] - 2026-12-27: Phases 33 to 42
+
+This tag also contains 0.4.0 to 1.22.0, which were never tagged themselves. They run on a real Windows desktop in CI, with Windows' own voice and the real Hermes 3 8B (docs/HANDTESTS.md); your voice, a real call, and the phone are still to come (docs/PLAN.md section 8).
 
 ### Added
 - **The notetaker** (`Ctrl+Alt+N`, "take notes", the tray): both sides of a call or meeting become a summary, action items, and a transcript in your Documents folder, all on your laptop (ADR-118). Ask about them afterwards with `meeting_notes`.
@@ -233,7 +235,8 @@ Phases 33 to 40, merged into `main` on 2026-12-27. They run on a real Windows de
 ### Added
 - Architecture, roadmap, setup, decisions, and risks; the repository.
 
-[Unreleased]: https://github.com/PreeyasTumulu/JARVIS/compare/v0.3.0...main
+[Unreleased]: https://github.com/PreeyasTumulu/JARVIS/compare/v1.29.0...main
+[1.29.0]: https://github.com/PreeyasTumulu/JARVIS/releases/tag/v1.29.0
 [0.3.0]: https://github.com/PreeyasTumulu/JARVIS/releases/tag/v0.3.0
 [0.2.0]: https://github.com/PreeyasTumulu/JARVIS/releases/tag/v0.2.0
 [0.1.0]: https://github.com/PreeyasTumulu/JARVIS/releases/tag/v0.1.0

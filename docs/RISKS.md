@@ -425,6 +425,12 @@ Jarvis presses the keys and does not check that the text arrived. In one test on
 
 Read from Windows' own meter for the default output, at the start and the end of each sentence. Sound on another device is not seen, and a quiet moment in a film looks like silence. With headphones Jarvis is more careful than it needs to be.
 
+### R92. The front window changes under your hands
+
+Since ADR-131 whatever Jarvis opens takes the front, also something scheduled for later. If you are typing at that moment, the next letters land in the new window. Windows can also refuse: a program running as administrator, a full-screen game, or the lock screen keeps the front, and Jarvis then says that the window is behind the others. A slow program that shows no window within 4 seconds (10 for apps) opens wherever Windows puts it.
+
+Tabs are checked by the window's title only. A new tab next to an empty one has the same title, so there Jarvis cannot see whether it worked.
+
 ### R11. Cancellation
 
 Python cannot kill a thread. Tools running on worker threads (UI automation, file indexing) check the cancel token between steps and have timeouts. The agent returns control to you immediately on "stop", even if a background step takes a moment to wind down.

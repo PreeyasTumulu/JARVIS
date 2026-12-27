@@ -908,6 +908,22 @@ Yours, asked 2026-11-01, all as recommended.
 - **What would change it:** an installer that must be small, or an overlay that must draw at 120 frames a second. That piece alone would move, behind the local API that exists already (ADR-081).
 - **What does make it quicker:** fewer and smaller model calls, a graphics card with more memory, and acting before the sentence is over.
 
+### ADR-131: What Jarvis opens comes to the front
+
+- **Context (2026-12-28):** "Open File Explorer" opened it behind the window in use, so you had to go and look for it. Windows does that to every window a background program opens, and Jarvis is always a background program.
+- **Decision:** one helper (`tools/apps/front.py`) for every tool that opens something. It notes the windows before, opens, looks for the new window, and brings it forward the way `focus_app` always did. An app, page, or file can also land in a window that is open already (a browser tab, an editor), so a window of that program that changed its title counts too.
+- **Only the right window.** A new window of another program is left alone, except for files, settings, and consoles whose program Windows does not name.
+- **It says so when it fails:** "Windows kept it behind your other windows." It never claims what it did not see.
+- **Cost:** the front window changes while you may be typing (R92). There is no switch for it: you asked for the thing, so you want to see it.
+
+### ADR-132: Tabs are a tool, and your browser is on the allowlist
+
+- **Context:** "open a new tab in Brave" failed four times in Jarvis's own log. Once it asked whether it may open Brave and took the answer for a no; three times the model switched to Brave and said "Switched to Brave". No tool could open a tab, and a small model takes the nearest one.
+- **Decision:** `browser_tab` with new, next, previous, reopen, and close. It brings the browser forward, presses the browser's own shortcut, and checks the window title. If nothing changed it says that instead of "done". The usual wordings skip the model, and for the others the model is not offered `open_app` or `focus_app` at all.
+- **Which browser:** the one you name, else the one in front, else your default. The chat window runs inside Brave but has no tabs, so it never counts.
+- **Risk:** safe, except close, which asks: what you typed on that page would be lost.
+- **Brave joins `app_allowlist`** next to Chrome and Edge. It does not join `trusted_ui_apps`: you are signed in to things there, so typing and clicking on a page still asks.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

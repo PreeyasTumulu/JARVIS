@@ -16,8 +16,12 @@ Run on 2026-12-27 with Windows' own voice as the microphone, the real speech mod
 | 43.4 | "type", two sentences, "stop typing" in a Notepad that had just started | **fail**: the text never arrived; not fixed (R90) |
 | 43.5 | the same with Notepad already open | pass: word for word |
 | 43.6 | "improve my prompt" | **fail**: it described the prompt instead of improving it; fixed with two examples, then pass |
+| 43.7 | your own use on 2026-12-28: "open new tab in Brave", four times | **fail**: one question taken for a no, three times only a switch to Brave; fixed (ADR-132) |
+| 43.8 | your own use: "open File Explorer" | **fail**: it opened behind the window in use; fixed (ADR-131) |
+| 43.9 | the installed Jarvis, another app in front: File Explorer, Calculator, Bluetooth settings, example.com | pass: each in front, after 0.7, 1.1, 0.8, and 0.5 s |
+| 43.10 | the installed Jarvis: "open new tab in Brave" | pass: an empty tab in front after 0.3 s, no question |
 
-**Needs your hands:** the seven steps in ROADMAP.md, Phase 43. Above all step 3, talking to somebody for five minutes, and step 6, a film on the speakers.
+**Needs your hands:** the eight steps in ROADMAP.md, Phase 43. Above all step 3, talking to somebody for five minutes, and step 6, a film on the speakers.
 
 ## Phase 40: run on real Windows, not by hand yet
 

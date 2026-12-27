@@ -587,6 +587,7 @@ Say **"start listening"**, or tick **Hands-free** in the tray menu. From then on
 |---|---|
 | "open calculator", then "ten plus ten" | the sum is typed into Calculator, and you hear 20 |
 | "play the song", "next song", "volume up" | it does it at once |
+| "open a new tab in Brave", "next tab", "close this tab" | the tab changes in your own browser; closing asks first |
 | "open Claude", then "type" | everything you say next is written there, until "stop typing" |
 | "type buy a pen in Notepad" | only those words, in Notepad |
 | "improve my prompt" | the text box you are in is rewritten as a better prompt; Ctrl+Z brings yours back |

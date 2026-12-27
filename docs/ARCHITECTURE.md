@@ -358,6 +358,7 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `get_selected_file()` | 3 | safe | private |
 | `search_site(site, query)` | 9 | safe; `egress`; a named site's own search page in the default browser | public |
 | `open_url(url)` | 3 | safe for http and https, blocked for any other scheme; confirm under the egress rule (6.1, step 4a) | public |
+| `browser_tab(action?, browser?)` | 43 | safe; confirm to close a tab; starting a browser that is not running follows the app allowlist (ADR-132) | public |
 | `market_data(query)` | 4 | safe | public |
 | `weather(place?, day?)` | 4 | safe | public |
 | `convert_currency(amount, from_currency, to_currency)` | 4 | safe | public |
@@ -699,7 +700,7 @@ max_iterations = 6
 turn_timeout_s = 180
 
 [safety]
-app_allowlist = ["Visual Studio Code", "Docker Desktop", "Claude", "WhatsApp", "Google Chrome", "Notepad"]
+app_allowlist = ["Visual Studio Code", "Docker Desktop", "Claude", "WhatsApp", "Google Chrome", "Brave", "Notepad"]
 unlisted_apps = "confirm"
 safe_to_close = ["Calculator", "Settings", "File Explorer"]
 trusted_ui_apps = ["Notepad"]       # Phase 6
@@ -787,12 +788,14 @@ jarvis/
       writing.py              rewrite_selection (ADR-108), improve_prompt (ADR-129)
       secrets.py              hides secret-looking values in text tools read
       apps/                   app index (SQLite), open/focus/close/schedule, window matching, vscode, docker,
+                              front.py (what was opened comes to the front, ADR-131),
                               docker_up.py (compose or image, then readiness, ADR-092),
                               docker_run.py (docker_run_code: a runner from config, shut in, ADR-106)
       ui/                     type_text, click, press_keys, read_window_text; key parsing; risk rules
       files/                  guard (allowlist, secrets), index and search (Everything or SQLite),
                               readers (text, PDF, docx), "this file" from Explorer or VS Code
-      web/                    search, open_url, fetch_page, search_site (sites.py)
+      web/                    search, open_url, fetch_page, search_site (sites.py),
+                              tabs.py (browser_tab, ADR-132)
       browser/                Jarvis's browser (Playwright, two profiles), page snapshot script,
                               browser_open, browser_read, browser_click, browser_type
       data/                   market chain, weather, currency,

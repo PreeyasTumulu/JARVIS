@@ -11,6 +11,17 @@ def _endpoint() -> Any:
     return AudioUtilities.GetSpeakers().EndpointVolume
 
 
+def output_peak() -> float:
+    """How loud the PC's own sound is at this moment, 0 to 1, before the volume setting."""
+    from comtypes import CLSCTX_ALL
+    from pycaw.pycaw import AudioUtilities, IAudioMeterInformation
+
+    device = AudioUtilities.GetSpeakers()
+    raw = getattr(device, "_dev", device)  # newer pycaw wraps the device
+    meter = raw.Activate(IAudioMeterInformation._iid_, CLSCTX_ALL, None)
+    return float(meter.QueryInterface(IAudioMeterInformation).GetPeakValue())
+
+
 def get_volume() -> tuple[int, bool]:
     """(level 0 to 100, muted) of the default playback device."""
     endpoint = _endpoint()

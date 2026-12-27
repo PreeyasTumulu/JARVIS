@@ -71,6 +71,8 @@ class Services:
     phone: Phone | None = None  # your phone through KDE Connect or ntfy (ADR-098)
     claude: ClaudeRuns | None = None  # Claude Code runs started by voice (ADR-105)
     notetaker: NoteTaker | None = None  # while voice runs (ADR-118)
+    # Turns hands-free listening on or off, while voice runs (ADR-127).
+    set_hands_free: Callable[[bool], Awaitable[None]] | None = None
     awake: KeepAwake = field(default_factory=KeepAwake)
     modes: Modes = field(default_factory=Modes)
     # A tool that works in steps runs each one through the executor: the same gate, the same

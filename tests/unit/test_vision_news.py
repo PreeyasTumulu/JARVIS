@@ -61,7 +61,7 @@ async def test_the_screen_goes_to_the_local_vision_model_with_ocr_text(
     h = make_app()
     outcome = await call(h, "look_at_screen", question="is anything wrong?")
     assert outcome.result.speech == "Excel shows Budget 2026.xlsx with a read-only warning."
-    assert screen["root"] == "http://localhost:11434"  # Ollama itself, never a cloud model
+    assert screen["root"] == "http://127.0.0.1:11434"  # Ollama itself, never a cloud model
     assert screen["model"] == "gemma3:4b"
     assert screen["png"].startswith(b"\x89PNG")
     assert "Budget 2026.xlsx - Excel" in screen["prompt"]

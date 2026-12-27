@@ -134,6 +134,7 @@ class TurnRuntime:
     times: dict[str, int]
     speech: SpeechStream | None = None
     offer_pending: bool = False
+    private: bool = False  # heard hands-free, without the name: no cloud model (ADR-127)
     model: str = ""
     outcomes: list[CallOutcome] = field(default_factory=list)
     proposed: list[ToolCall] = field(default_factory=list)
@@ -237,7 +238,7 @@ class AgentGraph:
             )
             return {"handled_by": routed.stage, "go": "guard"}
         router = agent.router
-        if router is not None and router.wants_cloud(rt.text):
+        if router is not None and not rt.private and router.wants_cloud(rt.text):
             models = list(router.available())
             if models:
                 tools = [t for n in CLOUD_TOOLS if (t := agent.registry.get(n)) is not None]

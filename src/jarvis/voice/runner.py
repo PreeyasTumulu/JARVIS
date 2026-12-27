@@ -18,11 +18,14 @@ from jarvis.console import ConsoleChannel, ConsoleRenderer
 from jarvis.core.channel import FirstAnswerChannel
 from jarvis.core.everyday import fixed_phrase
 from jarvis.core.meeting_notes import Line, Notes, write_notes
+from jarvis.platform import volume
+from jarvis.platform.com import run_com
 from jarvis.platform.hotkeys import Hotkey, HotkeyListener, parse_hotkey
 from jarvis.platform.known_folders import expand_folder
 from jarvis.platform.windows import session_locked
 from jarvis.tools.meetings import meetings_folder
 from jarvis.tools.notes import write_note
+from jarvis.voice.addressee import Addressee
 from jarvis.voice.audio import (
     SILENT_RMS,
     AudioPlayer,
@@ -44,6 +47,7 @@ from jarvis.voice.vad import SpeechDetector
 from jarvis.voice.wake import WakeWordDetector
 
 SECTIONS = {"dictate": "dictation", "notes": "notes"}  # where a hotkey is set
+PLAYING_PEAK = 0.005  # a silent PC reads 0; a quiet passage in a film about 0.01
 MAX_NAMES = 25  # contacts Whisper is told about; more would crowd out the command words
 
 
@@ -143,16 +147,32 @@ def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> Voice
         cues=Earcons(AudioPlayer(), enabled=cfg.earcons),
         wake=wake_detector(settings) if wake_enabled else None,
         vad=SpeechDetector(),
-        dictation=Inserter(settings.dictation) if settings.dictation.enabled else None,
+        dictation=(
+            Inserter(settings.dictation, settings.safety) if settings.dictation.enabled else None
+        ),
         is_locked=session_locked,
         on_locked=lambda locked: _on_locked(app, locked),
         is_instant=app.agent.is_instant,
         show_dictation=settings.notch.enabled,
+        addressee=Addressee(
+            app.agent.is_command,
+            # Never a cloud model: this can be other people talking.
+            getattr(app.services.local_model, "chance_of_yes", None),
+            follow_up_s=cfg.follow_up_s,
+        ),
+        hands_free=cfg.hands_free,
+        pc_plays=pc_plays,
     )
+    app.services.set_hands_free = session.set_hands_free
     notes = create_notetaker(settings, app, session, stt)
     app.services.notetaker = notes
     session.attach_notes(notes)
     return session
+
+
+async def pc_plays() -> bool:
+    """Whether sound comes out of the PC right now: a film, a song, or a call."""
+    return await run_com(volume.output_peak) > PLAYING_PEAK
 
 
 def _on_locked(app: App, locked: bool) -> None:
@@ -252,6 +272,8 @@ def _print_banner(console: Console, settings: Settings, wake_enabled: bool) -> N
     ]
     if wake_enabled:
         lines.insert(1, 'Or say [bold]"Hey Jarvis"[/bold], wait for the beep, and speak.')
+    if cfg.hands_free:
+        lines.append('Hands-free is on: just say it. "Stop listening" ends it.')
     if settings.dictation.enabled:
         lines.append(
             f"[bold]Hold {escape(settings.dictation.hotkey)}[/bold] to dictate into any app."

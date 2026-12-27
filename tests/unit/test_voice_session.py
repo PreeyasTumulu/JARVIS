@@ -609,7 +609,10 @@ class FakeDictation:
         self.inserted: list[str] = []
         self.error = error
 
-    def insert(self, text: str) -> str:
+    def place(self) -> int:
+        return 7
+
+    def insert(self, text: str, window: int | None = None) -> str:
         if self.error is not None:
             raise self.error
         self.inserted.append(text)

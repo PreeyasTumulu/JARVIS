@@ -45,6 +45,7 @@ from jarvis.tools.system.clipboard import (
 from jarvis.tools.system.clock import tell_time
 from jarvis.tools.system.controls import lock_screen, screenshot, set_brightness, set_volume
 from jarvis.tools.system.focus import focus_end, focus_start, focus_status
+from jarvis.tools.system.listening import hands_free
 from jarvis.tools.system.media import media_control, now_playing
 from jarvis.tools.system.modes import end_mode, start_mode
 from jarvis.tools.system.pc import (
@@ -68,7 +69,7 @@ from jarvis.tools.web.browser import open_url
 from jarvis.tools.web.fetch import fetch_page
 from jarvis.tools.web.search import web_search
 from jarvis.tools.web.sites import search_site
-from jarvis.tools.writing import rewrite_selection
+from jarvis.tools.writing import improve_prompt, rewrite_selection
 
 
 def build_registry() -> Registry:
@@ -108,6 +109,8 @@ def build_registry() -> Registry:
             play_spotify,
             look_at_screen,
             rewrite_selection,
+            improve_prompt,
+            hands_free,
             ai_news,
             web_search,
             search_site,

@@ -13,7 +13,7 @@ import asyncio
 import re
 from typing import Any
 
-from jarvis.platform import sendinput, uia
+from jarvis.platform import sendinput, uia, windows
 from jarvis.platform.com import run_com
 from jarvis.tools.apps.tools import resolve_app
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
@@ -37,6 +37,23 @@ def typable(expression: str) -> str:
             "roots, and percentages written with %."
         )
     return plain
+
+
+def can_show(expression: str) -> bool:
+    try:
+        typable(expression)
+    except ToolError:
+        return False
+    return True
+
+
+def calculator_in_front() -> bool:
+    """Whether Calculator is the window you are looking at. Blocking, and quick."""
+    hwnd = windows.foreground_window()
+    return any(
+        window.hwnd == hwnd and window.title.strip().casefold() == "calculator"
+        for window in windows.list_windows()
+    )
 
 
 def display_value(texts: list[str]) -> float | None:

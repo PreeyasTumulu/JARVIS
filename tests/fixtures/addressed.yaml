@@ -1,0 +1,363 @@
+# Sentences an open microphone hears, for scripts/benchmark_addressee.py (ADR-127).
+# "ask" is meant for Jarvis and "talk" for somebody in the room. The second part was written by
+# Hermes, so that the rules are not only tried on sentences by whoever wrote the rules.
+ask:
+- open calculator
+- 10 plus 10
+- open notepad
+- play the song
+- play shape of you
+- play some lofi beats
+- next song
+- volume up
+- set the volume to 40
+- what time is it
+- what's the weather tomorrow
+- remind me to call the bank at five
+- set a timer for ten minutes
+- find my resume
+- open my downloads folder
+- search youtube for python tutorials
+- take a screenshot
+- lock my laptop
+- who won the last cricket world cup
+- what is the square root of 625
+- convert 100 dollars to rupees
+- how much battery do I have
+- close chrome
+- switch to vs code
+- type hello world
+- improve my prompt
+- make this shorter
+- read my notifications
+- do I have any new mail
+- what's on my calendar today
+- send mom a message saying I'll be late
+- open claude
+- start a focus session
+- what is langgraph
+- explain how transformers work
+- scroll down
+- what's reliance trading at
+- open github.com
+- note that the plumber comes on tuesday
+- turn on dark mode
+- summarize this page
+- how far is the moon
+- translate good morning to hindi
+- delete the last line
+- what did I copy
+- show me the desktop
+- start docker
+- is it going to rain today
+- who is the ceo of microsoft
+- pause the video
+talk:
+- close the door please
+- can you pass me the charger
+- what's for dinner
+- did you call the electrician
+- I'll be back in ten minutes
+- turn off the fan
+- turn off the lights when you leave
+- open the window it's hot in here
+- play with your sister for a while
+- call me when you reach
+- send me the photos later
+- where did you keep the keys
+- where are my keys
+- what are you doing
+- who ate my chocolate
+- stop hitting him
+- let's go out for coffee
+- I think the exam was hard
+- yeah he told me the same thing
+- no no that's not what I meant
+- how was your interview
+- what did the doctor say
+- bring me some water
+- get me a cup of tea
+- put the plates on the table
+- make some space for him
+- take the dog out
+- take your medicine
+- wash your hands first
+- write your name on the sheet
+- read the question again he said
+- show me your homework
+- give it back to her
+- tell him to come down
+- is the food ready
+- is he still sleeping
+- when is your flight
+- why are you shouting
+- how much did you pay for that
+- look at this guy
+- look he is falling
+- check if the gas is off
+- move a little to the left
+- wait for me downstairs
+- come here for a second
+- the meeting got moved to thursday
+- my laptop is so slow these days
+- that song is so good
+- she said open the file and it crashed
+- run fast the bus is leaving
+written_by_a_model:
+  ask:
+  - Open the camera app.
+  - Play my favorite music playlist.
+  - Increase the system volume to maximum.
+  - Set a 25-minute timer for boiling eggs.
+  - Create a reminder for tomorrow at 9 AM to call Mom.
+  - Show the weather forecast for this weekend.
+  - Open a new note for grocery shopping.
+  - Search for and open my Word document titled "Project Proposal".
+  - Show me the calendar for this month.
+  - Search the web for "best pizza restaurants in Seattle".
+  - Calculate 3 + 5.
+  - Open the Facebook app.
+  - Play the latest podcast episode from "My Favorite Murder".
+  - Decrease the laptop volume to 50%.
+  - Set a reminder for 6 PM to take my medication.
+  - Show me the news headlines for today.
+  - Open the Maps app and find the nearest Starbucks.
+  - Calculate the square root of 144.
+  - Show my photos from last summer's vacation.
+  - Search for "how to make a perfect omelet" online.
+  - Open the Twitter app.
+  - Increase the screen brightness to 90%.
+  - Set a 1-hour timer for my yoga session.
+  - Create a reminder for next Wednesday at 2 PM to pick up my dry cleaning.
+  - Show me the weather forecast for my hiking trip next weekend.
+  - Calculate the sum of 12, 7, and 9.
+  - Open the Photos app and show me my favorite photos from last year.
+  - Search the web for "best coffee shops in New York City".
+  - What is the current weather in New York City?
+  - What date is today?
+  - How much battery power does this laptop have left?
+  - What is the capital of Australia?
+  - What is the temperature in London?
+  - What time is it in Tokyo?
+  - How much is a pound sterling worth in US dollars?
+  - What is the sum of 5 plus 7?
+  - What is the highest mountain in the world?
+  - What is the weather forecast for tomorrow?
+  - What is the current exchange rate between the Euro and the US Dollar?
+  - What is the next major public holiday in the United States?
+  - What is the remaining storage capacity on this laptop?
+  - What is the population of China?
+  - What is the lowest note on a piano?
+  - What is the current temperature in Paris?
+  - What is the latest price for a new iPhone 13?
+  - What is the square root of 64?
+  - What is the weather like in Berlin?
+  - What is the opening time of the nearest grocery store?
+  - What is the current interest rate for a 30-year mortgage?
+  - What is the difference between 50 and 25?
+  - Open Google Chrome, please.
+  - Launch Spotify and play my playlist.
+  - Increase the system volume to 70%.
+  - Set a timer for 25 minutes.
+  - Create a reminder for my birthday.
+  - Make a note titled "Important Tasks".
+  - Search for the file named "Budget.xlsx".
+  - Calculate the sum of 5 and 8.
+  - Tell me a funny science fact.
+  - Show me the headlines on CNN.
+  - Find out the current price of Bitcoin.
+  - Translate this text from Spanish to English.
+  - Edit this document for grammar and spelling.
+  - Create a new Excel spreadsheet.
+  - Open my email and compose a new message.
+  - Play the movie "Inception" on Netflix.
+  - Find the best deals for a new smartphone.
+  - Set a recurring alarm for every Monday at 7 AM.
+  - Open the app and navigate to the settings.
+  - Search for the file "Project Proposal.pdf".
+  - Add up the numbers in cells B5 to B10.
+  - Tell me a surprising historical fact.
+  - Show me the weather forecast for tomorrow.
+  - Find the cheapest flight to Tokyo.
+  - Open the app and make a new voice memo.
+  - Play my favorite radio station online.
+  - Set a daily reminder to drink water.
+  - Open the app and start a new drawing.
+  - Search for the song "Bohemian Rhapsody" lyrics.
+  - Calculate the sum of 1 to 100.
+  - Tell me a interesting trivia about animals.
+  - Show me the top trending YouTube videos.
+  - Find out the price of a new MacBook Pro.
+  - Translate this text from French to German.
+  - Edit this presentation to make it more engaging.
+  - Create a new Word document and type "Welcome to our company".
+  talk:
+  - Pass the salt, please.
+  - Can you please take out the trash?
+  - I'm starving; could you make some tea?
+  - Would you mind closing that window?
+  - Hey, did you see my pen? I think it's on your desk.
+  - Could you please send the monthly report to the office?
+  - I'm running late; could you tell my colleague I'll be there in 10 minutes?
+  - Can you please help me with this presentation?
+  - I'm going to the market; can you please buy some milk?
+  - Would you mind keeping an eye on the dinner?
+  - I can't find my phone; have you seen it?
+  - Could you please make some coffee for my guest?
+  - I'm going to the gym; can you water the plants?
+  - Hey, did you finish the project I asked you to do?
+  - I'm going to bed; please switch off the lights when you're done.
+  - Could you please pick up some bread on your way back?
+  - I'm feeling unwell; could you make me some soup?
+  - Would you mind taking these files to the printer?
+  - Hey, did you get a chance to talk to the manager about my salary?
+  - I'm going to the office; can you please feed the dog?
+  - Could you please bring more chapatis from the kitchen?
+  - I'm not feeling well; could you please take my place in the meeting?
+  - Would you mind folding the laundry?
+  - Hey, did you see the new movie we were planning to watch?
+  - I'm going to the supermarket; can you please pay the electricity bill?
+  - Could you please call back when you're free?
+  - I'm tired; could you please give me a back massage?
+  - Would you mind doing the dishes?
+  - Hey, did you get the tickets for the concert?
+  - I'm going to the temple; can you please handle the guest who arrived today?
+  - I can't believe we have another math test tomorrow.
+  - Did you eat? I can heat up some food if you're hungry.
+  - Did you watch the cricket match yesterday? It was intense!
+  - I'm so tired of these monotonous hostel meals. When's the next food fest?
+  - Hey, are you playing any games this weekend? Let's have a match.
+  - I need to charge my phone. The battery is about to die.
+  - Did you finish reading the assigned chapters for our next class?
+  - Can you lend me your notes? I missed today's lecture.
+  - Have you heard about the new cricket team that's forming on campus?
+  - I'm thinking of joining the gaming club. You should too!
+  - Is your phone still broken? I can lend you mine temporarily.
+  - Did you see the menu for the cafeteria? I'm craving something different.
+  - Hey, do you want to play a quick game before the study session?
+  - I need to download some study apps. Any recommendations?
+  - Did you hear about the upcoming cricket tournament? We should participate!
+  - I'm so hungry. Can someone bring me something to eat, please?
+  - Hey, did you finish the assignment that was due yesterday?
+  - Can you believe our cricket team won the last match? We're on a roll!
+  - I need to print some documents. Can you help me with that?
+  - Did you hear about the new phone policy in the library? It's going to change things.
+  - Can you remind me to submit my fees by the end of the week?
+  - Hey, did you watch the highlights of the cricket world cup? It was amazing!
+  - I'm planning to buy a new phone. Any suggestions on which one to get?
+  - Did you see the notice about the upcoming games and sports day? Let's participate!
+  - Can you lend me some money? I need to buy a new charger for my phone.
+  - I need to revise the chapters we covered last week. Any study tips?
+  - Hey everyone, I wanted to touch base on the software project we've been working on. How's it going with you?
+  - I've been reviewing the codebase, and I think we should consider refactoring the user interface. What do you think?
+  - I noticed that the current implementation of the search functionality is a bit slow. Have you had time to optimize it?
+  - I'd like to propose a new feature for the project. It's based on an idea I discussed with the product manager. What are your thoughts?
+  - The integration tests are passing, but I'm not entirely confident about the stability of the system. We should probably run some more stress tests.
+  - I've been working on the authentication module, and I'm running into some issues with the OAuth implementation. Any ideas?
+  - I tried reaching out to the API provider, but they haven't responded to my emails. I'll try calling them tomorrow.
+  - I think we should consider using a different database schema. It could improve the performance of the application significantly.
+  - I've been reviewing the pull requests, and I think we should merge them into the main branch as soon as possible.
+  - I'm concerned about the security of the application. We should probably conduct a security audit before the official release.
+  - I think we should consider adding more error handling and logging to the application. It could help us debug issues more easily.
+  - I've been working on the performance optimization, and I think we're close to meeting the target response times.
+  - I'd like to propose a new timeline for the project. We should probably push back the release date by a week or two.
+  - I've been discussing the project with some potential clients, and they're very interested in the features we're working on.
+  - I think we should consider using a different library for the data visualization. The one we're using now is a bit outdated.
+  - I've been reviewing the documentation, and I think we should add more detailed explanations of the APIs we're using.
+  - I've been working on the user onboarding process, and I think we should consider adding a tutorial for new users.
+  - I think we should consider running a beta test with real users to get feedback on the usability of the application.
+  - I've been discussing the project with the marketing team, and they're excited about the potential for the project.
+  - I think we're ready to start the official launch process. We should probably start planning the press release and the marketing campaign.
+  - Can you please close the door?
+  - I'll fetch your slippers in a bit.
+  - Did you remember to call the doctor?
+  - I'll send the money tomorrow.
+  - Will you wait for me at the shop?
+  - Is your day going well?
+  - I made your favorite dish for dinner.
+  - Can we plan a short trip this weekend?
+  - Did you get your salary this month?
+  - Is the kids' homework done?
+  - How was the meeting with the boss?
+never_tuned_on:
+  talk:
+  - Morning, Mom. How are you today?
+  - I'm doing well, thank you. How about you?
+  - Good, just trying to figure out breakfast.
+  - Oatmeal with fruits sounds good, doesn't it?
+  - Yes, it's a healthy choice. I'll prepare it for you.
+  - Thanks, but I can manage. You don't need to do everything.
+  - I know, but I enjoy taking care of you. It's my pleasure.
+  - Really, I appreciate it, but I need to learn to do things myself.
+  - You're growing up so fast. I wish you wouldn't grow older.
+  - Time waits for no one, Mom. We all have to face reality someday.
+  - What's your favorite part of the day, sweetheart?
+  - Definitely those moments we share together, like this one in the kitchen.
+  - I'm working on the Smithson project, do you have the latest figures?
+  - The client is requesting a meeting next week, I'll set it up.
+  - I need the Johnson file, can you email it to me?
+  - They loved the pitch, I think we'll get the contract.
+  - Want to grab lunch later? I'm buying.
+  - I have to review the Turner proposal, it's due Friday.
+  - Their budget seems tight, we might have to negotiate.
+  - Did you hear about the new office expansion?
+  - I'm drafting a proposal for the Greenfield project.
+  - We need to discuss the Smithson account, it's crucial.
+  - I'm starving, let's go to the deli downstairs.
+  - I forgot to buy milk again. Can you grab some on your way home?
+  - Hey, did you pay the electricity bill this month?
+  - I'm thinking about planning a weekend trip. Sounds interesting?
+  - Can you take out the trash when you're done watching that show?
+  - I'll do the dishes tonight. You're welcome to help if you want.
+  - Should we split the groceries, or does it make more sense to take turns?
+  - I'm going to clean the bathroom this week. You have a great day!
+  - Are you going to the store tomorrow? If so, could you get some pasta?
+  - Let's plan a road trip. It'll be fun, and we'll save money on accommodation.
+  - Wow, that was a great catch!
+  - Hey, what do you want for dinner?
+  - I'm craving some spicy chicken wings.
+  - Did you see the ball hit the stumps?
+  - We should order some fries too.
+  - This game is intense, I'm hooked!
+  - Let's get a large pizza, my treat!
+  - I love the atmosphere at the cricket ground.
+  - Have you ever tried cricket itself?
+  - The umpire made a great decision there.
+  - I'm so glad we decided to watch this match.
+  - Let's grab some beer to enjoy the game.
+  ask:
+  - Play some relaxing music, please.
+  - Adjust the volume to 60%.
+  - Open Windows Media Player.
+  - Launch Google Chrome.
+  - Go to YouTube.
+  - Search for "happy music".
+  - Play the first video.
+  - Increase the volume slightly.
+  - Open Spotify.
+  - Put on my "Focus" playlist.
+  - Minimize all windows.
+  - Close unnecessary apps.
+  - 'Write a quick note to myself: buy milk and eggs.'
+  - Schedule a dentist appointment for next month.
+  - Remind me to call Mom on Sunday.
+  - Set an alarm for 7 AM tomorrow.
+  - 'Send a message to Sarah: Let''s meet for coffee this week.'
+  - 'Jot down: Groceries: avocados, spinach, chicken.'
+  - 'Make a calendar event: Bookstore author talk - Friday at 6 PM.'
+  - Dr. Smith - Wednesday, May 15th at 3 PM.
+  - 'Compose a to-do list: Finish report, update website, reply to emails.'
+  - 'Write a memo: Discuss project timeline with team.'
+  - 'Draft a message: Thanks for the lovely birthday gift!'
+  - What are the current facts about this topic?
+  - How much does this item usually cost?
+  - What's the weather forecast for tomorrow?
+  - Can you solve this math sum for me?
+  - How do you say "thank you" in French?
+  - I can't find the file I need. Help me locate it.
+  - Tell me a funny joke to lighten the mood.
+  - What's the capital of Australia?
+  - Convert 100 euros to US dollars.
+  - Explain the principles of photosynthesis.
+  - What's the most visited museum in the world?
+  - Help me remember the key points of my presentation.

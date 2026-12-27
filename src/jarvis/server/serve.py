@@ -296,6 +296,7 @@ class _Voice:
         self.session = self._hotkeys = None
         self.runtime.voice = None
         services = self.runtime.app.services
+        services.set_hands_free = None
         notes, services.notetaker = services.notetaker, None
         if notes is not None:  # a meeting may be running: what was said is kept
             self._ending = asyncio.create_task(notes.close(), name="notes-close")
@@ -409,6 +410,9 @@ def _start_tray(
         open_chat=lambda: ui.open_window(server.config.port),
         toggle_notes=lambda: _toggle_notes(runtime),
         has_notes=lambda: runtime.app.services.notetaker is not None,
+        toggle_hands_free=lambda: _toggle_hands_free(runtime),
+        has_hands_free=lambda: runtime.voice is not None and runtime.voice.can_be_hands_free,
+        hands_free=session is not None and session.hands_free,
     )
     try:
         icon.start()
@@ -424,6 +428,11 @@ def _start_tray(
 async def _toggle_notes(runtime: Runtime) -> None:
     if runtime.app.services.notetaker is not None:
         await runtime.app.services.notetaker.toggle()
+
+
+async def _toggle_hands_free(runtime: Runtime) -> None:
+    if runtime.voice is not None:
+        await runtime.voice.set_hands_free(not runtime.voice.hands_free)
 
 
 def _bridge(runtime: Runtime, console: Console) -> BridgeService:
@@ -482,6 +491,8 @@ async def _when_ready(server: uvicorn.Server, console: Console, runtime: Runtime
         talk = f"Hold {escape(cfg.ptt_hotkey)} to talk"
         if voice.wake_enabled:
             talk += ', or say "Hey Jarvis"'
+        if voice.hands_free:
+            talk += ", or just say it: hands-free is on"
         lines.append(f"{talk}. {escape(cfg.stop_hotkey)} stops.")
         dictation = runtime.app.settings.dictation
         if dictation.enabled:

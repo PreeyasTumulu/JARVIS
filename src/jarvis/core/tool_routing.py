@@ -254,8 +254,12 @@ GROUPS: dict[str, Group] = {
         ),
     ),
     "writing": Group(
-        ("rewrite_selection",),
-        re.compile(EDIT_SELECTION.pattern),
+        ("rewrite_selection", "improve_prompt"),
+        re.compile(EDIT_SELECTION.pattern + r"|\b(?:my|this|the) prompt\b"),
+    ),
+    "listening": Group(
+        ("hands_free",),
+        re.compile(r"\bhands[ -]?free\b|\b(?:start|stop|keep) listening\b"),
     ),
     "windows": Group(
         ("arrange_window", "focus_app"),

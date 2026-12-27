@@ -27,7 +27,7 @@ from jarvis.core.events import AssistantMessage, EventBus, TurnFinished, TurnSta
 from jarvis.core.executor import CallOutcome, ToolExecutor
 from jarvis.core.graph import AgentGraph, TurnRuntime
 from jarvis.core.guard import Guard
-from jarvis.core.pipeline import AGENT, FAST_STAGES, OPEN_ENDED, RouteRequest, route
+from jarvis.core.pipeline import AGENT, FAST_STAGES, OPEN_ENDED, Routed, RouteRequest, route
 from jarvis.core.prompts import system_prompt
 from jarvis.core.speech import SpeechStream
 from jarvis.core.tool_routing import (
@@ -172,9 +172,18 @@ class Agent:
         Voice asks while you pause: "next song" can then start at once, instead of after the
         silence that ends a longer sentence. Commands that end in your own words ("note that
         ...", "search youtube for ...") are never whole."""
+        routed = await self._routed(text)
+        return routed is not None and routed.name not in OPEN_ENDED
+
+    async def is_command(self, text: str) -> bool:
+        """Whether this is a whole command that needs no model, also one that ends in your own
+        words. Hands-free listening asks once you have finished speaking (ADR-127)."""
+        return await self._routed(text) is not None
+
+    async def _routed(self, text: str) -> Routed | None:
         request = RouteRequest(text, self.registry, self.services, self._offer_pending)
         routed, _ = await route(request, FAST_STAGES, self.settings.router.stage_timeout_ms)
-        return routed is not None and routed.name not in OPEN_ENDED
+        return routed
 
     def warm_up(self) -> None:
         """Build the graph and open the vector store now (LangGraph takes about 2.5 s to
@@ -231,8 +240,13 @@ class Agent:
         source: str = "cli",
         timings: dict[str, int] | None = None,
         speech: SpeechStream | None = None,
+        private: bool = False,
     ) -> TurnResult:
         """Run one command. `timings` carries stage times measured before the turn (e.g. STT).
+
+        `private` keeps the turn on the local model, whatever it asks. Hands-free listening sets
+        it: a sentence taken for a command by mistake is part of somebody's conversation, and
+        that never reaches a cloud model (ADR-127).
 
         With `speech`, a reply the model writes is fed to it sentence by sentence as it is
         written, and the stream is closed when the turn ends (`TurnResult.spoken` says whether
@@ -243,7 +257,7 @@ class Agent:
             await self.prepare_tools()
             self._relevant = await relevant_memories(self.services, text)
             try:
-                return await self._run_turn(text, source, timings, speech)
+                return await self._run_turn(text, source, timings, speech, private)
             finally:
                 if speech is not None:
                     speech.abandon()  # closes it if the turn did not
@@ -254,6 +268,7 @@ class Agent:
         source: str,
         timings: dict[str, int] | None,
         speech: SpeechStream | None,
+        private: bool,
     ) -> TurnResult:
         turn_id = uuid.uuid4().hex[:12]
         started = time.perf_counter()
@@ -281,6 +296,7 @@ class Agent:
             times=dict(timings or {}),
             speech=speech,
             offer_pending=offer_pending,
+            private=private,
             model=self.llm.model,
         )
         iterations = 0

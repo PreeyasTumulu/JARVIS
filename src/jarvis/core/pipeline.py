@@ -26,11 +26,13 @@ from jarvis.core.everyday import (
     site_address,
 )
 from jarvis.core.fast_path import exact_call
-from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND
+from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND, steps_in_app
 from jarvis.services import Services
+from jarvis.tools.office.calculator import calculator_in_front, can_show
 from jarvis.tools.registry import Registry
 from jarvis.tools.system.arithmetic import spoken_math
-from jarvis.voice.phrases import normalize, parse_yes, plain, strip_wake_word
+from jarvis.voice.phrases import normalize, parse_yes, plain, polite_start, strip_wake_word
+from jarvis.voice.typing import is_literal
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +44,8 @@ OPEN_ENDED = frozenset(
     {
         "take_note",
         "calculate",
+        "calculator_show",
+        "type_text",
         "rewrite_selection",
         "search_site",
         "play_spotify",
@@ -86,6 +90,8 @@ async def arithmetic(request: RouteRequest) -> tuple[str, str] | None:
     expression = spoken_math(request.text)  # the raw text: normalizing would drop + and *
     if expression is None:
         return None
+    if can_show(expression) and await asyncio.to_thread(calculator_in_front):
+        return "calculator_show", json.dumps({"expression": expression})  # you are looking at it
     return "calculate", json.dumps({"expression": expression})
 
 
@@ -105,6 +111,36 @@ _NOTE = re.compile(
 )
 
 
+# "Type buy a pen in notepad", "in notepad, type buy a pen". Hermes described how to do it instead
+# of doing it (2026-12-27). "Write a poem in notepad" wants one written, so only "type" counts.
+_TYPE_IN = (
+    re.compile(
+        r"^(?:in|into) (?:the |my )?(?P<app>[\w .+#-]{2,40}?),? type (?:out )?(?P<text>.+)$",
+        re.I | re.S,
+    ),
+    re.compile(
+        r"^type (?:out )?(?P<text>.+) (?:in|into) (?:the |my )?(?P<app>[\w .+#-]{2,40}?)[.!]?$",
+        re.I | re.S,
+    ),
+)
+
+
+async def _type_in(request: RouteRequest) -> tuple[str, str] | None:
+    raw = polite_start(strip_wake_word(" ".join(request.text.split())))
+    if steps_in_app(raw):
+        return None
+    for shape in _TYPE_IN:
+        match = shape.match(raw)
+        if match is None or not is_literal(match["text"]):
+            continue
+        apps = request.services.apps
+        entry = (await asyncio.shield(apps.entries())).get(normalize(apps.canonical(match["app"])))
+        if entry is not None:
+            args = {"app": entry.name, "text": match["text"].strip()}
+            return "type_text", json.dumps(args, ensure_ascii=False)
+    return None
+
+
 async def template(request: RouteRequest) -> tuple[str, str] | None:
     """Commands with one slot, filled from what is on this laptop ("open {app}", "volume {n}").
 
@@ -119,6 +155,9 @@ async def template(request: RouteRequest) -> tuple[str, str] | None:
     note = _NOTE.match(strip_wake_word(request.text).strip())
     if note is not None:
         return "take_note", json.dumps({"text": note["text"].strip()}, ensure_ascii=False)
+    typed = await _type_in(request)
+    if typed is not None:
+        return typed
     phrase = plain(request.text)
     if SELECTION_EDIT_COMMAND.match(phrase):  # "make this shorter": the instruction is the request
         instruction = strip_wake_word(request.text).strip()

@@ -16,6 +16,7 @@ from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND, matched_groups
 from jarvis.llm import client as client_module
 from jarvis.llm.client import LLMClient, keep_alive_value
 from jarvis.llm.toolcall_parser import parse_text_tool_calls
+from jarvis.server.ui import PAGE
 from jarvis.tools import writing
 from jarvis.voice import dictation
 from tests.conftest import FakeChannel, FakeDesktop, MakeApp, reply
@@ -272,10 +273,24 @@ async def test_never_copies_from_a_terminal(
     assert desktop.keys == []  # Ctrl+C would have stopped a running command
 
 
+def test_the_chat_window_is_known_by_its_title() -> None:
+    assert f"<title>{writing.OWN_WINDOW}</title>" in PAGE.read_text(encoding="utf-8").casefold()
+
+
+@pytest.mark.parametrize(
+    "title", ["JARVIS - Visual Studio Code", "Jarvis.docx - Word", "Jarvis chat ideas - ChatGPT"]
+)
+async def test_something_else_called_jarvis_is_not_jarvis(desktop: FakeDesktop, title: str) -> None:
+    front(desktop, title, "app")
+    window, _ = await writing._editable_front()
+    assert window.title == title
+
+
+@pytest.mark.parametrize("title", ["Jarvis chat", "Jarvis chat - Brave"])
 async def test_never_from_jarvis_itself(
-    make_app: MakeApp, desktop: FakeDesktop, selection: dict[str, Any]
+    make_app: MakeApp, desktop: FakeDesktop, selection: dict[str, Any], title: str
 ) -> None:
-    front(desktop, "Jarvis - Brave", "brave")
+    front(desktop, title, "brave")
     h = make_app()
     result = await h.app.agent.run_turn("make it shorter")
     assert "by voice" in result.text

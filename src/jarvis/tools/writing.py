@@ -40,6 +40,7 @@ REWRITE_PROMPT = (
 )
 TERMINALS = {"windowsterminal", "wt", "openconsole", "conhost", "cmd", "powershell", "pwsh",
              "wsl", "mintty"}  # fmt: skip
+OWN_WINDOW = "jarvis chat"  # the title of server/ui/chat.html
 NOT_HERE = (
     "Select the text in the app you want to change, then ask me by voice, so that app stays "
     "in front."
@@ -202,7 +203,9 @@ async def _paste_over(window: int, text: str, *, whole_field: bool = False) -> N
 async def _editable_front() -> tuple[windows.WindowInfo, str]:
     """The window in front and what to call it, or a ToolError when its text is not to be read."""
     front = await asyncio.to_thread(front_window)
-    if "jarvis" in front.title.casefold():
+    title = front.title.casefold()
+    # Only the chat window itself: a document or a project may well be called Jarvis.
+    if title == OWN_WINDOW or title.startswith(f"{OWN_WINDOW} - "):
         raise ToolError(NOT_HERE)
     return front, front.title.rsplit(" - ", 1)[-1].strip() or front.exe or "the app"
 

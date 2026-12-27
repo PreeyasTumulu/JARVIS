@@ -113,7 +113,7 @@ def _read(path: Path) -> list[tuple[str, str]]:
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PRIVATE, untrusted=True, timeout_s=10)
 async def read_notes(ctx: ToolContext, day: str = "today") -> ToolResult:
-    """Read the user's notes, for "read my notes" or "what's in my notes".
+    """Read the user's notes from one day, for "what's in my notes" or "what did I note yesterday".
 
     Args:
         day: Leave out unless the user named a day; then that day as they said it, for example

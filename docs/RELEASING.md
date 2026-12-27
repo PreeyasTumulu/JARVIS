@@ -4,7 +4,7 @@ How the built phases become a release. Nothing here runs by itself: each step ha
 
 ## The branches
 
-Each `phase/<n>-<name>` branch starts from the one before it, so the last one contains all of them. Phases 0 to 18 are merged to `main` as one merge commit (`Merge phases 4 to 18`), and Phases 19 to 32 as a second (`Merge phases 19 to 32`, 2026-11-07). Phases 33 to 40 followed as a third (`Merge phases 33 to 40`, 2026-12-27). Phases 0 to 3 are tagged, `v0.0.1` to `v0.3.0`, and `v1.29.0` holds everything up to Phase 42. Later phases start from `main`, stacked the same way.
+Each `phase/<n>-<name>` branch starts from the one before it, so the last one contains all of them. Phases 0 to 18 are merged to `main` as one merge commit (`Merge phases 4 to 18`), and Phases 19 to 32 as a second (`Merge phases 19 to 32`, 2026-11-07). Phases 33 to 40 followed as a third (`Merge phases 33 to 40`, 2026-12-27). Phases 0 to 3 are tagged, `v0.0.1` to `v0.3.0`, `v1.29.0` holds everything up to Phase 42, and `v1.30.0` adds Phase 43. Later phases start from `main`, stacked the same way.
 
 ## After the review
 
@@ -28,6 +28,10 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 4. On GitHub, create a release from the tag with that version's CHANGELOG.md section as its notes.
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
+
+## v1.30.0 (tagged 2026-12-28, Phase 43)
+
+Tagged at the user's request. Still to be written down: the eight steps in ROADMAP.md, Phase 43, with your own voice. Above all step 3, five minutes of talk with somebody, and step 6, a film on the speakers.
 
 ## v1.29.0 (tagged 2026-12-27, Phases 33 to 42)
 

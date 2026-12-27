@@ -6,6 +6,10 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-28: Phase 43
+
+Hands-free: switch it on once and just talk. Tested on a real laptop with synthetic voices, the real Hermes 3 8B, and in first real use, which found the browser tabs and the hidden windows (docs/HANDTESTS.md). How well it tells your commands from talk with other people is still to be measured with your own voice (docs/ROADMAP.md, Phase 43).
+
 ### Added
 - **Hands-free listening:** say "start listening" once, then just say what you need, without a key or "Hey Jarvis". Jarvis tells commands from talk with other people on your own PC, and forgets what was not for it. Off by default; the tray and the notch show it (ADR-127).
 - **Typing by voice:** "type", then everything you say is written where your cursor is, until "stop typing" (ADR-128).
@@ -253,7 +257,8 @@ Phases 33 to 42. This tag also contains 0.4.0 to 1.22.0, which were never tagged
 ### Added
 - Architecture, roadmap, setup, decisions, and risks; the repository.
 
-[Unreleased]: https://github.com/PreeyasTumulu/JARVIS/compare/v1.29.0...main
+[Unreleased]: https://github.com/PreeyasTumulu/JARVIS/compare/v1.30.0...main
+[1.30.0]: https://github.com/PreeyasTumulu/JARVIS/releases/tag/v1.30.0
 [1.29.0]: https://github.com/PreeyasTumulu/JARVIS/releases/tag/v1.29.0
 [0.3.0]: https://github.com/PreeyasTumulu/JARVIS/releases/tag/v0.3.0
 [0.2.0]: https://github.com/PreeyasTumulu/JARVIS/releases/tag/v0.2.0

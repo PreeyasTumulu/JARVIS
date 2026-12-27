@@ -47,6 +47,9 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 38 | Everyday controls and modes | On `phase/38-everyday-controls`, tested with fakes | v1.27.0 |
 | 39 | Jarvis for Android | On `phase/39-android`, core tested, app compiles; needs a phone | v1.28.0 |
 | 40 | Fast voice, dictation, and the notetaker | On `phase/40-fast-voice`, works on real Windows in CI with synthetic voices and the real Hermes; needs your voice and a real call | v1.29.0 |
+| 41 | Two-part requests and work inside one app | On `main` | v1.29.0 |
+| 42 | A made-up name never hides notifications | On `main` | v1.29.0 |
+| 43 | Hands-free, browser tabs, windows in front | On `main`, works with synthetic voices and in first real use; needs the eight steps with your voice | v1.30.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 

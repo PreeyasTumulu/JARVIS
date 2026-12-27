@@ -12,6 +12,7 @@ from datetime import datetime
 
 from rapidfuzz import fuzz
 
+from jarvis.core.prompts import related_memories
 from jarvis.platform.notifications import NotificationAccessError
 from jarvis.tools.base import Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.messaging.contacts import key
@@ -84,13 +85,32 @@ def spoken(items: list[Stored], more: int) -> str:
     return summary
 
 
+def was_named(ctx: ToolContext, person: str) -> bool:
+    """Whether the user named this person: in their own words, or through something Jarvis
+    remembers ("my manager" is Ravi)."""
+    if not ctx.said:
+        return True  # an MCP client or a schedule: there are no words to compare with
+    known = related_memories(ctx.said, ctx.services.memory.texts())
+    heard = [word.removesuffix("'s") for word in key(" ".join([ctx.said, *known])).split()]
+    for name in person_names(ctx, person):
+        size = len(name.split())
+        windows = [" ".join(heard[i : i + size]) for i in range(len(heard) - size + 1)]
+        # "Ravi Kumar" for "Ravi" is the same person, so each of a name's words counts too.
+        if any(fuzz.ratio(name, window) >= NAME_SCORE for window in windows) or any(
+            word in heard for word in name.split()
+        ):
+            return True
+    return False
+
+
 def named_person(ctx: ToolContext, person: str | None) -> str | None:
-    """The person to filter by, or None. Small models fill the argument with "any" or an app
-    name when the user named nobody, which would hide everything."""
+    """The person to filter by, or None. Small models fill the argument with "any", an app
+    name, or a name out of nowhere ("Ravi", the example in the description) when the user named
+    nobody, which would hide everything (ADR-126)."""
     if not person or key(person) in NOBODY:
         return None
     apps = {key(app) for app in ctx.settings.notifications.apps}
-    return None if key(person) in apps else person
+    return person if key(person) not in apps and was_named(ctx, person) else None
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PRIVATE, untrusted=True, timeout_s=15)

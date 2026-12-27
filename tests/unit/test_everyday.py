@@ -298,3 +298,8 @@ def test_requests_reach_their_tool(text: str, tool: str) -> None:
 def test_dark_mode_and_focus_mode_are_not_your_modes() -> None:
     for text in ("switch to dark mode", "start focus mode"):
         assert "start_mode" not in {t.name for t in select_tools(text, build_registry())}
+
+
+async def test_no_test_can_restart_this_pc(make_app: MakeApp, power_calls: list[str]) -> None:
+    await call(make_app, "power", {"action": "restart"})
+    assert power_calls == ["restart"]

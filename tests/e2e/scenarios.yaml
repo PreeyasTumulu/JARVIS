@@ -372,7 +372,7 @@
 
 # Phase 12: MCP servers (the notes test server over stdio)
 - name: a trusted server's read-only tool runs without asking
-  say: what's in my notes?
+  say: list the notes on my notes server  # "my notes" alone are Jarvis's own (ADR-088)
   setup: [mcp_notes]
   script:
     - call: {notes_list_notes: {}}

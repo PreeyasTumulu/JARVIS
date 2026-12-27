@@ -29,7 +29,14 @@ from jarvis.core.guard import Guard
 from jarvis.core.pipeline import AGENT, FAST_STAGES, OPEN_ENDED, RouteRequest, route
 from jarvis.core.prompts import system_prompt
 from jarvis.core.speech import SpeechStream
-from jarvis.core.tool_routing import ALWAYS, GROUPS, matched_groups, needs_meaning, select_tools
+from jarvis.core.tool_routing import (
+    ALWAYS,
+    GROUPS,
+    look_first,
+    matched_groups,
+    needs_meaning,
+    select_tools,
+)
 from jarvis.llm.router import Router
 from jarvis.llm.types import ChatModel, LLMError, ToolCall
 from jarvis.services import Services
@@ -379,11 +386,24 @@ class Agent:
         prefs.set(OFFERED_KEY, today)
         return True
 
-    async def tool_schemas(self) -> list[dict[str, Any]]:
-        """Tools for this turn, chosen from the request text (see core/tool_routing.py)."""
+    def second_part(self) -> str | None:
+        """What to do with what the request reads first, if it is that kind (ADR-125)."""
+        if self.settings.agent.tool_routing == "all":
+            return None
+        parts = look_first(self._request())
+        return parts[1] if parts else None
+
+    def _request(self) -> str:
+        return next(str(m["content"]) for m in reversed(self.conversation) if m["role"] == "user")
+
+    async def tool_schemas(self, *, opening: bool = False) -> list[dict[str, Any]]:
+        """Tools for this turn, chosen from the request text (see core/tool_routing.py).
+        `opening`: only for the part that has to come first."""
         if self.settings.agent.tool_routing == "all":
             return self.registry.schemas()
-        request = next(m["content"] for m in reversed(self.conversation) if m["role"] == "user")
+        request = self._request()
+        if opening and (parts := look_first(request)):
+            request = parts[0]
         if self._relevant and set(matched_groups(request)) <= {"questions"}:
             # "Who is my manager" when Jarvis remembers it: offer memory, not web search, which
             # an 8B model otherwise picks over the answer it already has. Only reading: given

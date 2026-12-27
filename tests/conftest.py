@@ -401,6 +401,18 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
 
 
 @pytest.fixture(autouse=True)
+def power_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Never the real thing: the real model picks tools in the -m llm scenarios, and their
+    channel says yes, so one wrong choice would restart the PC the tests run on."""
+    calls: list[str] = []
+    for name in ("sleep", "restart", "shut_down", "cancel_shutdown"):
+        monkeypatch.setattr(
+            f"jarvis.platform.pc.{name}", lambda *args, name=name: calls.append(name)
+        )
+    return calls
+
+
+@pytest.fixture(autouse=True)
 def launched(monkeypatch: pytest.MonkeyPatch, desktop: FakeDesktop) -> list[AppEntry]:
     """Record app launches instead of starting real apps. A launched app shows a window, as a
     real one does, unless the test sets `desktop.launch_shows_window = False`."""

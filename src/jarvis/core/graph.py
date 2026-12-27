@@ -72,6 +72,10 @@ TOOL_AS_TEXT_NUDGE = (
     "(Your last reply wrote the tool {name} as text, which would be read aloud. Call the tool "
     "with a real tool call, or answer in plain words without tool names.)"
 )
+SECOND_PART_NUDGE = (
+    "(That was only the first part of my request. Now do the rest: {rest}. Call the tool for it, "
+    "using what you just found. If there is nothing to use, say so in one short sentence.)"
+)
 GAVE_UP = "I couldn't work out how to do that. Could you say it another way?"
 _FAST_REFUSALS = {
     Decision.DENIED: "Okay, I won't.",
@@ -137,6 +141,8 @@ class TurnRuntime:
     gated: dict[str, Gated] = field(default_factory=dict)
     confirmed: set[str] = field(default_factory=set)
     schemas: list[dict[str, Any]] | None = None
+    opening: bool = False  # the schemas are only for the part that has to come first
+    second_part: str | None = None  # what to do with what that finds, until it is begun
     cloud: CloudTurn | None = None
     last: CallOutcome | None = None
     invalid_rounds: int = 0
@@ -258,10 +264,24 @@ class AgentGraph:
             text = f"I couldn't finish that within {limits.max_iterations} steps, so I stopped."
             agent.conversation.append({"role": "assistant", "content": text})
             return {"reply": text, "status": "limit", "go": "respond"}
-        if rt.schemas is None:
-            rt.schemas = await agent.tool_schemas()
+        if rt.schemas is None or (rt.opening and rt.outcomes):
+            # "Read my messages, then search for what they say": first only what reads.
+            if not rt.outcomes:
+                rt.second_part = agent.second_part()
+            rt.opening = not rt.outcomes and rt.second_part is not None
+            rt.schemas = await agent.tool_schemas(opening=rt.opening)
             rt.guard.offered = [s["function"]["name"] for s in rt.schemas]
         reply = await self._complete(agent.model_messages(), rt.schemas, rt)
+        if rt.second_part and rt.outcomes:
+            # It read what it had to and told you about it, but you asked for more than that.
+            if not reply.tool_calls and rt.outcomes[-1].result.ok:
+                nudge = {"role": "user", "content": SECOND_PART_NUDGE.format(rest=rt.second_part)}
+                if rt.speech is not None:
+                    rt.speech.discard_pending()
+                again = await self._complete([*agent.model_messages(), nudge], rt.schemas, rt)
+                if again.tool_calls or again.text.strip():
+                    reply = again
+            rt.second_part = None
         if not reply.tool_calls and not reply.text.strip():
             # Hermes sometimes answers with nothing at all (Ollama drops a tool call it could
             # not parse). One nudge recovers it; the nudge never enters the history.

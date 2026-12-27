@@ -97,6 +97,52 @@ SELECTION_EDIT_COMMAND = re.compile(
     rf")$"
 )
 
+# Several steps inside one app: "in notepad, clear everything and write a shopping list". Offered
+# the single-step tools too, Hermes typed into the window and said it had cleared it (ADR-125).
+_EDIT = (
+    r"(?:clear|erase|delete|remove|replace|write|type|add|insert|draw|change|set|make|create|"
+    r"resize|select|paste|turn|switch|click|fill|format|rename|save)"
+)
+_APP = (
+    r"(?:the )?(?!(?:my|our|this|that|a|an|one|short|detail|english|hindi|telugu)\b)"
+    r"[a-z]\w*(?: \w+)?"
+)
+STEPS_IN_APP = re.compile(
+    rf"^(?:please )?in {_APP},? {_EDIT}\b.+\b(?:and|then) (?:then )?{_EDIT}\b"
+    rf"|^(?:please )?{_EDIT}\b.+ in {_APP},? (?:and|then) (?:then )?{_EDIT}\b"
+)
+# In a terminal there is only operate_app's refusal, which says why; not a file search instead.
+IN_TERMINAL = re.compile(
+    rf"^(?:please )?in (?:the |a )?(?:windows )?(?:terminal|powershell|command prompt),? {_EDIT}\b"
+)
+# Groups whose own tools do the work better, or whose words mean that no app window is meant.
+_NOT_AN_APP = {
+    "sheets", "calendar", "git", "docker", "claude", "sites", "browser", "web", "mail",
+    "messaging", "clipboard", "time", "memory", "meetings", "notes",
+}  # fmt: skip
+
+# "Read my notifications, then search the web for what they mention": the second part needs what
+# the first finds. Offered both at once, Hermes searched for nothing before it had read anything.
+_THEN = re.compile(r"^(.+?)(?:,? and|,)? then (.+)$")
+_REFERS_BACK = re.compile(r"\b(they|them|their|it|its|that|this|those|these|he|she|him|her)\b")
+_LOOKS = {"notifications", "mail", "calendar", "clipboard", "screen", "notes", "news"}
+
+
+def look_first(text: str) -> tuple[str, str] | None:
+    """Both parts of a request whose second part needs what the first one finds, else None."""
+    match = _THEN.match(" ".join(text.casefold().split()))
+    if match is None or not _REFERS_BACK.search(match[2]):
+        return None
+    return (match[1], match[2]) if _LOOKS & set(matched_groups(match[1])) else None
+
+
+def steps_in_app(text: str) -> bool:
+    """True for work inside one app that takes several steps, or any work in a terminal."""
+    lowered = " ".join(text.casefold().split())
+    if IN_TERMINAL.search(lowered):
+        return True
+    return bool(STEPS_IN_APP.search(lowered)) and not _NOT_AN_APP & set(matched_groups(lowered))
+
 
 @dataclass(frozen=True)
 class Group:
@@ -279,7 +325,8 @@ GROUPS: dict[str, Group] = {
         re.compile(
             r"\b(operate|take over|work in|do (it|this|that) for me|step by step|"
             r"(turn|switch) (on|off) .{2,40} in \w+|in (the )?settings|"
-            r"in \w+( \w+)?,? (make|change|set|create|add|find|resize|draw|insert|turn|switch))\b"
+            r"in \w+( \w+)?,? (make|change|set|create|add|find|resize|draw|insert|turn|switch|"
+            r"clear|erase|delete|remove|replace))\b"
         ),
     ),
     "sites": Group(
@@ -302,7 +349,7 @@ GROUPS: dict[str, Group] = {
         ("send_whatsapp",),
         re.compile(
             r"\b(whats ?app|message|messages|msg|text \w+ (that|saying)|tell \w+ (that|to)|"
-            r"let \w+ know|send .+ to \w+|reply to)\b"
+            r"let \w+ know|send .+ to \w+|reply to(?! .*\be-?mails?\b))\b"
         ),
     ),
     "calls": Group(
@@ -447,6 +494,9 @@ def select_tools(
         return [tool for tool in registry if tool.name in wanted]
     routed = [tool for tool in registry if tool.route is not None]
     keyed = [tool for tool in routed if tool.route and tool.route.search(lowered)]
+    if not keyed and steps_in_app(lowered):
+        wanted = {"operate_app", *ALWAYS}
+        return [tool for tool in registry if tool.name in wanted]
     matched = [group for group in GROUPS.values() if group.pattern.search(lowered)]
     specific = [group for group in matched if not group.fallback]
     specific += [GROUPS[name] for name in meant if name in GROUPS]

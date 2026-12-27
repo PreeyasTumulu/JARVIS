@@ -860,6 +860,15 @@ Yours, asked 2026-11-01, all as recommended.
 - **Measured** in the "Model check" workflow: before, none of three tasks finished, after up to 15 steps and ten minutes. After, four of four did, in 1, 2, 3, and 5 steps, with one or a few calls to the model instead of one for every step.
 - **Cost:** "Done" means that every step worked, not that the result is what you wanted. A plan can be wrong; the steps are in the audit log.
 
+### ADR-125: Requests in two parts, and work inside one app
+
+- **Context (2026-12-27):** in the live end-to-end suite Hermes failed the same three requests every time. "In notepad, clear everything and write a shopping list" typed into the window and then said it had cleared it. "Read my notifications then search the web for what they mention" searched for nothing before it had read anything, and stopped after reading. "What's in my notes" read yesterday's.
+- **Decision:** the choice of tools settles it, not the prompt. Several steps in one app offer only `operate_app`; so does work in a terminal, whose refusal says why. When the second part of a request needs what the first finds ("..., then ... they ..."), only the first part's tools are offered until something was read, and if the model then stops, it is told once to do the rest, in the user's own words.
+- **Safety:** nothing changes in the gate. Text from a message is private, so searching the web for it still asks first.
+- **Also:** "reply to Ravi's email" no longer offers WhatsApp, and `read_notes` takes a day only when you name one.
+- **A scenario changed:** "what's in my notes?" expected a connected notes server, from before Jarvis had notes of its own (ADR-088). It now names the server.
+- **Cost:** a request in two parts takes one more call to the model.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

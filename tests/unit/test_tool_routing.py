@@ -5,9 +5,10 @@ import sys
 
 import pytest
 
-from jarvis.core.tool_routing import ALWAYS, GENERAL, select_tools
+from jarvis.core.executor import Decision
+from jarvis.core.tool_routing import ALWAYS, GENERAL, look_first, select_tools
 from jarvis.tools.catalog import build_registry
-from tests.conftest import REPO, MakeApp, reply
+from tests.conftest import REPO, FakeChannel, FakeNotificationCenter, MakeApp, reply
 
 REGISTRY = build_registry()
 
@@ -159,3 +160,98 @@ def test_received_messages_get_read_notifications(text: str) -> None:
 
 def test_sending_a_message_does_not_offer_reading() -> None:
     assert "read_notifications" not in names("message mom that I'll be late")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "in notepad, clear everything and write a shopping list",
+        "In Paint, resize the canvas to 800 by 600 and then draw a circle",
+        "clear everything in notepad and write a shopping list",
+        "in windows terminal, delete the temp folder",
+    ],
+)
+def test_several_steps_in_one_app_get_only_operate_app(text: str) -> None:
+    assert names(text) == {"operate_app", *ALWAYS}
+
+
+@pytest.mark.parametrize(
+    ("text", "tool"),
+    [
+        ("in notepad, type hello world", "type_text"),
+        ("type salt and pepper in notepad", "type_text"),
+        ("in the budget sheet, add a row for rent and set it to 9000", "add_sheet_row"),
+        ("in my notes, write buy milk and add eggs", "take_note"),
+        ("write down that we change the plan in march and add a test", "take_note"),
+        ("in 10 minutes, turn on spotify and set the volume to 30", "schedule_app"),
+        ("find the invoice in downloads and open it", "find_file"),
+    ],
+)
+def test_one_step_or_another_tool_keeps_its_tools(text: str, tool: str) -> None:
+    assert tool in names(text)
+
+
+def test_replying_to_an_email_never_offers_whatsapp() -> None:
+    chosen = names("reply to Ravi's email saying I'll send the report tonight")
+    assert "reply_email" in chosen
+    assert "send_whatsapp" not in chosen
+    assert "send_whatsapp" in names("reply to Ravi that I'm on my way")
+
+
+@pytest.mark.parametrize(
+    ("text", "parts"),
+    [
+        (
+            "Read my notifications then search the web for what they mention",
+            ("read my notifications", "search the web for what they mention"),
+        ),
+        ("check my inbox, and then reply to it", ("check my inbox", "reply to it")),
+        ("open notepad then type hello in it", None),  # nothing to find out first
+        ("read my notifications then play some music", None),  # the parts are independent
+        ("read my notifications", None),
+    ],
+)
+def test_look_first(text: str, parts: tuple[str, str] | None) -> None:
+    assert look_first(text) == parts
+
+
+async def test_the_second_part_waits_for_what_the_first_finds(
+    make_app: MakeApp, notification_center: FakeNotificationCenter
+) -> None:
+    notification_center.add("WhatsApp", "Ravi", "have you seen the new Pixel phone")
+    h = make_app(
+        [
+            reply("", ("read_notifications", {})),
+            reply("Ravi asks about the new Pixel phone."),  # and stops there, as Hermes does
+            reply("", ("web_search", {"query": "new Pixel phone"})),
+            reply("Okay."),
+        ],
+        channel=FakeChannel(confirm=False),
+    )
+    result = await h.app.agent.run_turn(
+        "read my notifications then search the web for what they mention"
+    )
+    seen = [{s["function"]["name"] for s in schemas} for schemas in h.llm.tools_seen]
+    assert "read_notifications" in seen[0]
+    assert "web_search" not in seen[0]
+    assert {"read_notifications", "web_search"} <= seen[1]
+    assert "search the web for what they mention" in h.llm.requests[2][-1]["content"]
+    # What the message says is private, so searching for it still needs a yes.
+    assert [o.decision for o in result.outcomes] == [Decision.AUTO, Decision.DENIED]
+    assert not any("only the first part" in str(m["content"]) for m in h.app.agent.conversation)
+
+
+async def test_a_second_part_already_begun_is_not_asked_for_again(
+    make_app: MakeApp, notification_center: FakeNotificationCenter
+) -> None:
+    notification_center.add("WhatsApp", "Ravi", "have you seen the new Pixel phone")
+    h = make_app(
+        [
+            reply("", ("read_notifications", {})),
+            reply("", ("web_search", {"query": "new Pixel phone"})),
+            reply("Okay."),
+        ],
+        channel=FakeChannel(confirm=False),
+    )
+    await h.app.agent.run_turn("read my notifications then search the web for what they mention")
+    assert len(h.llm.requests) == 3

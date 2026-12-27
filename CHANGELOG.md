@@ -22,6 +22,7 @@ Phases 33 to 40, merged into `main` on 2026-12-27. They run on a real Windows de
 
 ### Changed
 - **Speech recognition is several times faster** at the same accuracy: Whisper looks at what you said instead of a fixed 30 seconds, starts while you are still talking, and checks itself when it is unsure (ADR-115, ADR-116).
+- **Notifications are never hidden by a made-up name:** `read_notifications` filters by a person only when you named one (ADR-126).
 - **Two-part requests are finished:** "read my notifications then search the web for what they mention" reads first and then searches, after your yes. Several steps in one app go to `operate_app`, "reply to ... email" never offers WhatsApp, and "what's in my notes" means today (ADR-125).
 - **Recording starts with the key,** not after the beep, and "Hey Jarvis, open Notepad" works in one breath.
 - **`jarvis serve` answers its keys first** and loads the models behind them (ADR-120).

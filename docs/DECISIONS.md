@@ -869,6 +869,13 @@ Yours, asked 2026-11-01, all as recommended.
 - **A scenario changed:** "what's in my notes?" expected a connected notes server, from before Jarvis had notes of its own (ADR-088). It now names the server.
 - **Cost:** a request in two parts takes one more call to the model.
 
+### ADR-126: A name nobody said never hides a message
+
+- **Context (2026-12-27):** for "go through my notifications and deal with them", Hermes asked for messages from "Ravi" about half the time, a name from the tool's own description. Jarvis then said there was nothing new while a message was waiting.
+- **Decision:** a tool can see the user's own words (`ToolContext.said`). `read_notifications` filters by a person only when they are in those words, in a contact's name or alias, in a memory the request is about ("my manager"), or in the request before when this one points back ("has he written again"). Otherwise it reads everything.
+- **Why not the description:** a better example would only change which name is invented.
+- **Cost:** a badly misheard name is not recognized, and you hear all notifications instead of one person's. Hearing too much is the safer mistake.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

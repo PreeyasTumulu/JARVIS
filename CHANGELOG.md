@@ -6,6 +6,18 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
+### Added
+- **Hands-free listening:** say "start listening" once, then just say what you need, without a key or "Hey Jarvis". Jarvis tells commands from talk with other people on your own PC, and forgets what was not for it. Off by default; the tray and the notch show it (ADR-127).
+- **Typing by voice:** "type", then everything you say is written where your cursor is, until "stop typing" (ADR-128).
+- **"Improve my prompt":** rewrites the prompt in the text box you are in, for Claude, ChatGPT, or any other. Ctrl+Z brings yours back (ADR-129).
+- "Ten plus ten" goes into Calculator when Calculator is in front, and "type buy a pen in Notepad" types it there.
+- `scripts/hands_free_selftest.py` and `scripts/benchmark_addressee.py`: the listening, measured with real speech and with 352 written sentences.
+
+### Changed
+- Hands-free commands wait for each other instead of ending the one before.
+- `docs/PLAN.md` has the phases from 43 to 50, and `docs/RESEARCH.md` what is known about how Skydive is built.
+- Ollama is reached at `127.0.0.1` instead of `localhost`, which saves about a quarter of a second on a first request.
+
 ## [1.29.0] - 2026-12-27: Phases 33 to 42
 
 Phases 33 to 42. This tag also contains 0.4.0 to 1.22.0, which were never tagged themselves. The new features are tested on a real Windows desktop in CI, with Windows' own voice and the real Hermes 3 8B (docs/HANDTESTS.md); your voice, a real call, and the phone are still to come (docs/PLAN.md section 8).

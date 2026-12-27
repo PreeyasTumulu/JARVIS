@@ -579,6 +579,31 @@ uv run jarvis serve --tray --wake
 
 **Measure it yourself.** Every dictation writes a line to the log: how long the sound was and how long you waited. `scripts/benchmark_stt.py --record` and `--mine` compare settings on your own voice.
 
+## 5x. Hands-free, typing by voice, and better prompts (Phase 43)
+
+Say **"start listening"**, or tick **Hands-free** in the tray menu. From then on just say what you need, without a key or a name:
+
+| You say | What happens |
+|---|---|
+| "open calculator", then "ten plus ten" | the sum is typed into Calculator, and you hear 20 |
+| "play the song", "next song", "volume up" | it does it at once |
+| "open Claude", then "type" | everything you say next is written there, until "stop typing" |
+| "type buy a pen in Notepad" | only those words, in Notepad |
+| "improve my prompt" | the text box you are in is rewritten as a better prompt; Ctrl+Z brings yours back |
+| "did you eat?" to somebody else | nothing: it is not shown or kept |
+| "stop", "stop listening" | ends the work, or the listening |
+
+- **If it ignores you,** say "Jarvis" first, or at the end. The name always counts.
+- **If it acts on talk,** add the sentence to `tests/fixtures/addressed.yaml`, the list it is measured on, and run `uv run python scripts/benchmark_addressee.py`.
+- **To start it every time,** put this in `config/local.toml`:
+
+  ```toml
+  [voice]
+  hands_free = true
+  ```
+
+- **Try it without speaking:** `uv run python scripts/hands_free_selftest.py`. Nothing is opened or typed.
+
 ## 6. Windows settings
 
 | Setting | Path in Settings | Needed from |

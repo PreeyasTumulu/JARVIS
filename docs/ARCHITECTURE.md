@@ -376,6 +376,8 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `arrange_window(app, place)`, `set_theme(mode)`, `keep_awake(minutes?, stop?)`, `pc_status()`, `open_settings(page?)` | 38 | safe | public |
 | `power(action)` | 38 | confirm for sleep, restart, and shut down (which wait 20 s); cancelling is safe | public |
 | `start_mode(name)`, `end_mode()` | 38 | safe; each step inside is rated on its own | private |
+| `hands_free(on)` | 43 | safe; always shown while it listens | private |
+| `improve_prompt()` | 43 | safe, blocked where typing is; the local model writes it | private |
 | `start_notes(title?)`, `stop_notes()` | 40 | safe; always shown while it listens | private |
 | `meeting_notes(which?, about?, show?)` | 40 | safe; the summary, or the lines about a topic | private, untrusted |
 | `tell_time(date?)` | 40 | safe | public |
@@ -508,6 +510,8 @@ The guard is code, not a prompt:
 stateDiagram-v2
     [*] --> Idle
     Idle --> Listening: wake word or push-to-talk down
+    Idle --> Thinking: hands-free, and the sentence was for Jarvis
+    Thinking --> Listening: "type", until "stop typing"
     Listening --> Transcribing: end of speech (VAD) or push-to-talk up
     Transcribing --> Idle: "stop" or empty transcript
     Transcribing --> Thinking: transcript
@@ -523,6 +527,25 @@ stateDiagram-v2
 - **Text while you talk (Phase 40):** every recording is a `LiveTranscript` (`voice/live.py`, ADR-116). It feeds Silero VAD's verdict on each frame, starts Whisper at each pause, keeps finished sentences of a long recording, and hands over the rest when you are done.
 - **Dictation (Phase 10):** hold `dictation.hotkey` (Ctrl+Alt+D), speak, release; or tap it and tap it again. The session records like push-to-talk (`Capture.DICTATION`), Whisper transcribes without the command hint, and `voice/dictation.py` formats the text by rules (spoken punctuation, fillers, capitals, "scratch that", your words and snippets, ADR-119) and inserts it in the focused window: typed as Unicode when short, pasted through a borrowed clipboard (kept out of Win+V history, then restored) when long. The agent never sees dictated text; line breaks are Shift+Enter (ADR-054, RISKS.md R39).
 - **Wake word (opt-in, `--wake`):** openWakeWord "hey jarvis" with the ONNX backend (TFLite is not supported on Windows). The microphone stays open in this mode.
+- **Hands-free (opt-in, `[voice] hands_free`):** the microphone stays open and nothing marks a command (ADR-127). A sentence that starts while Jarvis rests or thinks is recorded as `Capture.OVERHEARD`, with half a second from before it, and nothing on the screen moves. `voice/addressee.py` then decides:
+
+  ```mermaid
+  flowchart LR
+    S[A sentence, as text] --> N{Your name for it?}
+    N -- yes --> J[For Jarvis]
+    N -- no --> C{A whole command<br/>the router knows?}
+    C -- yes --> J
+    C -- no --> P{Is the PC<br/>playing sound?}
+    P -- yes --> D[Forgotten: not shown,<br/>logged, or stored]
+    P -- no --> T{Talk by its shape?}
+    T -- yes --> D
+    T -- no --> H{Hermes: at least<br/>90 percent sure?}
+    H -- no --> D
+    H -- yes --> J
+    J --> Q[Waits for the command before it,<br/>then runs on the local model only]
+  ```
+
+- **Typing by voice (Phase 43):** "type" keeps listening as `Capture.TYPING`; each piece goes to `Inserter.insert` at its pause, only while the same window is in front (ADR-128). The phrases are in `voice/typing.py`.
 - **The notetaker (Phase 40):** `voice/notetaker.py` cuts the microphone's frames and the PC's own sound (`voice/loopback.py`, WASAPI loopback on its own thread) at their pauses, has them transcribed with low priority, and appends the text to a Markdown file. `core/meeting_notes.py` has the local model write the summary and checks it against the transcript (ADR-118).
 - **Endpointing:** Silero VAD probabilities per frame (`voice/vad.py`, the model inside faster-whisper) feed `Endpointer` (`voice/endpoint.py`), which ends the recording after 0.8 s of silence, after 12 s, or if nothing was said within 5 s. A command that needs no model ends after 0.48 s.
 - **STT:** faster-whisper `small.en`, on the GPU (`int8_float16`, about 135 ms a command) when the `gpu` extra is installed and on the CPU (`int8`, 8 threads, about 1.4 s) otherwise, falling back to the CPU if CUDA fails (ADR-062); with a short vocabulary hint (app names and your contacts). It looks at a 10 s window instead of 30 s and checks an unsure result over the full window (ADR-115). Silent or tiny clips are skipped, and Whisper's typical silence hallucinations ("Thank you.") are dropped.
@@ -702,6 +725,7 @@ stt_model = "small.en"
 stt_device = "cpu"
 tts_engine = "piper"            # piper | sapi
 wake_word = "hey_jarvis"
+hands_free = false              # act on commands without a key or a name (ADR-127)
 
 [ui]
 host = "127.0.0.1"

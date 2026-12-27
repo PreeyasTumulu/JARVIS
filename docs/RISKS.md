@@ -411,6 +411,20 @@ Hermes 3 8B writes the summary. In five made-up meetings it found every to-do an
 
 The patterns in `core/everyday.py` are strict and tested both ways, but a sentence that fits one and means something else will do the wrong thing quickly. Nothing risky runs without a yes. `jarvis audit` shows such calls with `handled_by = template`.
 
+### R89. An open microphone guesses
+
+Hands-free listening (ADR-127) decides from words alone who you are talking to. On sentences it had never seen it acted on none of 44 lines of talk and missed 5 of 35 commands, but those were written by a model, in good English, and not said by you. Expect mistakes in both directions: a sentence with "open", "find", or "play" in it can be taken for a command. Risky actions still wait for a yes, and that yes can come from anyone in the room too. Switch it off with visitors or in a call. It does not listen while the notetaker runs or while Jarvis talks, so what you say over its answer is lost.
+
+### R90. Typing by voice hears the room
+
+After "type", whatever the microphone hears is written, a song or another person included. It ends after 20 quiet seconds and when you switch windows. Another tab in the same window is not noticed. Look at the text before you send it.
+
+Jarvis presses the keys and does not check that the text arrived. In one test on 2026-12-27 Notepad had just been started, was still bringing back ten tabs, and lost two sentences; with Notepad open it worked every time. Checking is part of Phase 44.
+
+### R91. Whether the PC is playing something
+
+Read from Windows' own meter for the default output, at the start and the end of each sentence. Sound on another device is not seen, and a quiet moment in a film looks like silence. With headphones Jarvis is more careful than it needs to be.
+
 ### R11. Cancellation
 
 Python cannot kill a thread. Tools running on worker threads (UI automation, file indexing) check the cancel token between steps and have timeouts. The agent returns control to you immediately on "stop", even if a background step takes a moment to wind down.

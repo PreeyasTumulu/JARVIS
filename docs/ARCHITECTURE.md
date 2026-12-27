@@ -746,7 +746,8 @@ jarvis/
     local.example.toml        template for your gitignored local.toml
     ollama/*.Modelfile        local model aliases with num_ctx (8B and 3B)
   docs/                       this documentation, plus benchmarks/
-  scripts/                    benchmark_tools.py, check_dashes.py, build_ui_demos.py, capture_ui_demos.py
+  scripts/                    benchmark_tools.py, benchmark_addressee.py and hands_free_selftest.py (ADR-127),
+                              check_dashes.py, build_ui_demos.py, capture_ui_demos.py
   ui-demos/                   six standalone UI concepts with one shared kit (_kit.js) and screenshots (ADR-100)
   src/jarvis/
     __main__.py               python -m jarvis
@@ -783,6 +784,7 @@ jarvis/
                               the background runs, ADR-105)
       office/                 sheets.py (add_sheet_row: Excel, openpyxl, CSV, ADR-089),
                               calculator.py (calculator_show, ADR-090)
+      writing.py              rewrite_selection (ADR-108), improve_prompt (ADR-129)
       secrets.py              hides secret-looking values in text tools read
       apps/                   app index (SQLite), open/focus/close/schedule, window matching, vscode, docker,
                               docker_up.py (compose or image, then readiness, ADR-092),
@@ -802,13 +804,15 @@ jarvis/
       calendar/               feed.py (iCal download, repeats, day ranges), calendar_events
       mcp/                    hub.py (one task per server, stdio or HTTP, calls), tools.py (risk, schemas, registration)
       system/                 volume, brightness, lock, screenshot, clipboard, timers and reminders,
-                              media (play, pause, next, now playing)
+                              media (play, pause, next, now playing), listening.py (hands_free, ADR-127)
     voice/
       audio.py                microphone stream, player, earcons, device resolution, mic check
       session.py              the voice loop (states, frame routing, turns, confirmations)
       channel.py              VoiceChannel: spoken confirmations and questions
       stt.py, vad.py, wake.py faster-whisper in a short window; Silero VAD; openWakeWord
       live.py                 text while you talk (ADR-116)
+      addressee.py            hands-free: was this sentence for Jarvis? (ADR-127)
+      typing.py               the phrases of typing by voice: "type", "stop typing" (ADR-128)
       notetaker.py            meeting notes from the microphone and the PC (ADR-118)
       loopback.py             what the PC plays, through SoundCard
       endpoint.py, phrases.py end-of-speech logic; stop words, yes/no, transcript cleanup

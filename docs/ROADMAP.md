@@ -1301,7 +1301,7 @@ It was checked in all seven states, light and dark, at 1000 by 680 and 390 by 84
 
 **Test it**
 
-1. `uv run jarvis serve --tray`, then tick **Hands-free** in the tray menu, or hold `Ctrl+Alt+J` and say "start listening".
+1. Choose **Quit Jarvis** in the tray menu if it is running, then `uv run jarvis serve --tray`. Tick **Hands-free** in the tray menu, or hold `Ctrl+Alt+J` and say "start listening".
 2. "Open calculator." "Ten plus ten." "Play the song." "Next song."
 3. Talk to somebody, or on the phone, for five minutes. Nothing should happen. Then `uv run jarvis audit`: nothing of it may be there.
 4. "Open Claude." "Type." Say what you want from it, in two or three sentences. "Improve my prompt." Read it, then press Ctrl+Z.

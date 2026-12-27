@@ -45,6 +45,11 @@ Same voice, real Calculator and Notepad, a scratch file:
 | "Improve my prompt." | rewritten in place | 6.5 s |
 | "Close calculator." | closed | 1.0 s |
 
+## Did anything else get worse?
+
+- **Choosing tools:** `scripts/benchmark_tools.py --models jarvis-hermes3` gives 121 of 131 right, the same as in [phase40.md](phase40.md), with a median of 3.5 s. Every command is offered the same tool groups as before. "read my screen to me" is a miss that was not there last time, and the reply to Ravi's email is right now.
+- **Tests:** 1,773 unit tests and 58 scripted scenarios pass.
+
 ## What went wrong on the way
 
 - **Hermes was not loaded.** Loading takes 8 s, the gate waited 4 s and cancelled the request, and a cancelled request cancels the loading, so the next sentence began it again. Every judged command was lost until something else loaded the model. The request now goes on by itself.

@@ -2,7 +2,7 @@
 
 import sys
 
-__version__ = "1.30.0"
+__version__ = "1.31.0"
 
 
 def _load_the_system_cpp_runtime() -> None:

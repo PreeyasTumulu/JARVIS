@@ -1317,6 +1317,27 @@ It was checked in all seven states, light and dark, at 1000 by 680 and 390 by 84
 
 **Exit criteria:** an hour of normal use without a command nobody gave, and at most one in five that you have to say twice.
 
+## Phase 44: Your apps, by voice
+
+**Goal:** WhatsApp, Brave, Spotify, and Claude without touching the mouse, quickly, and without being asked about apps you trust (ADR-133 to ADR-139). Asked for on 2026-12-28.
+
+**Scope:** reading app windows that are web pages inside; app names as they are heard; switching instead of opening twice; pages and searches in the browser you name; WhatsApp chats; "Your apps" in the chat window; new Claude sessions on a project; scrolling, clicking, and keys in the window in front; "send it" at the end of typing.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu, then `uv run jarvis serve --tray`. Say "open Jarvis" and press **Your apps**. Switch on what you use, or press **Open all freely**.
+2. With Brave open: "open Brave". It must be the same window. Then "open a new tab and search for flights to Goa", "scroll down", "go back".
+3. "Open Claude." Then "open Claude, switch to my portfolio project, and start a new session". Look at the folder before you answer Claude's question.
+4. "What's new on WhatsApp." It must open no chat.
+5. "Open the chat with ..." and a name you can write to safely, best your own number. Then "type", a sentence, "send it". Listen to the name and the words, and say no the first time. Nothing may be sent.
+6. The same again with yes.
+7. "Open Spotify and play lofi beats."
+8. In any app: "scroll to the bottom", "click ..." with the name of a button you see, "press Escape".
+
+**Measured:** [benchmarks/phase44.md](benchmarks/phase44.md): the right first tool for 124 of 137 commands (91%). All six new ones were right. Of the 13 misses, six never reach the model in real use, because the router answers them.
+
+**Exit criteria:** a morning with these four apps by voice, with no message sent that you did not hear first, and no question about opening an app you allowed.
+
 ## Beyond 1.0
 
 Ideas from [RESEARCH.md](RESEARCH.md), in the order they would pay off. Each would be a phase of its own, with its decisions asked first.

@@ -11,7 +11,7 @@
 
 Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools to do it, and answers out loud. It opens apps, types and clicks in them, takes dictation into any app, controls your music, searches sites in your browser, reads your WhatsApp notifications and your email, tells you what's on your calendar, sends messages and email replies, places calls through your phone, answers data questions from free APIs, and remembers what you tell it. It can also answer Claude Code's questions for you by voice. Everything runs on your laptop by default; a free cloud model helps with hard public questions, and nothing private is ever sent to it.
 
-> **New in v1.30.0:** say "start listening" once and just talk, with no key and no name. Jarvis tells your commands from talk with other people on your own PC. It also types by voice, improves your prompts, opens browser tabs, and puts whatever it opens in front of you. See the [changelog](CHANGELOG.md).
+> **New in v1.31.0:** your apps by voice. "Open the chat with Ravi", dictate, "send it", and it goes out after your yes. "Open Claude, switch to my project, and start a new session." "Open a new tab and search for flights." And a list in the chat window where you choose which apps need no question. See the [changelog](CHANGELOG.md).
 >
 > **Status:** Phases 0 to 43 are on `main`. Phases 0 to 32 are hand tested and logged in [docs/HANDTESTS.md](docs/HANDTESTS.md). Phases 33 to 43 pass their tests, also on real Windows desktops in CI, but parts of them still need hands-on checks ([docs/RELEASING.md](docs/RELEASING.md)), and the Android app has not run on a phone yet. The chat window in the GIF above is the real interface: `jarvis ui` opens it, and `jarvis chat` works in a terminal. What comes next is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -20,6 +20,7 @@ Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools
 | | Examples |
 |---|---|
 | Apps and windows | "open VS Code" (and how long it took), "close Spotify in 20 minutes", "switch to WhatsApp", "close the calculator", "type hello world in Notepad", "click Save in Paint", "what does Notepad say", "what's on my screen" (OCR where apps show no text) |
+| Your apps by voice | "what's new on WhatsApp", "open the chat with Ravi", "reply I'll be there" (reads it back, sends after your yes), "open a new tab and search for flights to Goa", "scroll down", "click Reply", "open Claude, switch to my portfolio project, and start a new session" |
 | Files and projects | "open my resume", "read the README in Downloads", "open this file in VS Code", "show the logs of the postgres container" |
 | Notes and sheets | "note that the plumber comes on Tuesday", "what did I note yesterday", "open my notes", "add groceries and 450 to my budget sheet" (asks first), "show 18 percent of 2400 in the calculator" |
 | Web | "search YouTube for lofi music", "look up Alan Turing on Wikipedia", "search the web for the latest Python release", "summarize https://..." |

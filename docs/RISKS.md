@@ -389,7 +389,7 @@ It compiles, and its rules are unit tested, but it has not run on a phone. It ch
 
 ### R83. The phone's way to the PC
 
-Until Phase 43 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
+Until Phase 49 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
 
 ### R84. Android's rules may tighten
 
@@ -419,7 +419,7 @@ Hands-free listening (ADR-127) decides from words alone who you are talking to. 
 
 After "type", whatever the microphone hears is written, a song or another person included. It ends after 20 quiet seconds and when you switch windows. Another tab in the same window is not noticed. Look at the text before you send it.
 
-Jarvis presses the keys and does not check that the text arrived. In one test on 2026-12-27 Notepad had just been started, was still bringing back ten tabs, and lost two sentences; with Notepad open it worked every time. Checking is part of Phase 44.
+Jarvis presses the keys and does not check that the text arrived. In one test on 2026-12-27 Notepad had just been started, was still bringing back ten tabs, and lost two sentences; with Notepad open it worked every time. Checking is part of Phase 45.
 
 ### R91. Whether the PC is playing something
 
@@ -430,6 +430,22 @@ Read from Windows' own meter for the default output, at the start and the end of
 Since ADR-131 whatever Jarvis opens takes the front, also something scheduled for later. If you are typing at that moment, the next letters land in the new window. Windows can also refuse: a program running as administrator, a full-screen game, or the lock screen keeps the front, and Jarvis then says that the window is behind the others. A slow program that shows no window within 4 seconds (10 for apps) opens wherever Windows puts it.
 
 Tabs are checked by the window's title only. A new tab next to an empty one has the same title, so there Jarvis cannot see whether it worked.
+
+### R93. WhatsApp is read from its window
+
+The chat list, the open chat, and the message box are found by how WhatsApp for Windows names them today, in English. An update or another language can break that. Jarvis then says that it cannot see the chats, or that nothing was sent; it does not press Enter unless the box shows exactly the approved words in the right chat. Only the chats that are on the screen are listed, the others are found by search. Opening a chat tells the other side that you read it.
+
+### R94. Links into the Claude app
+
+A new session is opened by a link, and Jarvis cannot see whether Claude chose the right folder. Claude asks you about a folder that comes with a link; until you answer, nothing starts. One unconfirmed report says that a folder that is selected already can open an empty workspace instead. Look at the folder's name before you send the first prompt.
+
+### R95. Whether a window moved
+
+After scrolling, Jarvis compares a sample of the window's picture. A video or an animation looks like movement, and an almost empty page can look like none. The mouse pointer jumps to the middle of the window and back.
+
+### R96. Names nobody can tell apart
+
+"Cloud" becomes Claude only where an app is meant and no app has that name. If you install an app called Cloud, that one opens. Two chats with the same name are never chosen for you: open the right one by hand.
 
 ### R11. Cancellation
 

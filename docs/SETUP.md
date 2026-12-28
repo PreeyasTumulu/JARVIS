@@ -197,7 +197,7 @@ uv run jarvis contacts                      # list them
 uv run jarvis contacts remove "Ravi Kumar"
 ```
 
-The web page has the same in its Contacts tab, including .vcf import. To export a .vcf on Android: Contacts app, Fix and manage (or Settings), Export to file. Numbers saved without a country code need one setting:
+To export a .vcf on Android: Contacts app, Fix and manage (or Settings), Export to file. Numbers saved without a country code need one setting:
 
 ```toml
 [contacts]
@@ -604,6 +604,46 @@ Say **"start listening"**, or tick **Hands-free** in the tray menu. From then on
   ```
 
 - **Try it without speaking:** `uv run python scripts/hands_free_selftest.py`. Nothing is opened or typed.
+
+## 5y. Your apps by voice, and which ones may open freely (Phase 44)
+
+**Allow your apps once.** Open the chat window ("open Jarvis", or the tray) and press **Your apps**. Every app has two switches:
+
+| Switch | What it does |
+|---|---|
+| Open | "open ..." and "switch to ..." no longer ask |
+| Click, type | "click ...", "press ...", and "type ... in ..." no longer ask in this app |
+
+**Open all freely** switches the first one on for every app. Changes work at once. WhatsApp and other messaging apps and terminals keep asking before clicks, Jarvis never clicks in password managers, and Send, Delete, and Pay ask everywhere.
+
+| You say | What happens |
+|---|---|
+| "open Brave" | the window that is open comes to the front; "open a new Brave window" makes another |
+| "open a new tab and search for flights to Goa" | one new tab with the results |
+| "go back", "refresh the page", "scroll down", "scroll to the bottom" | in the window in front |
+| "click Reply", "press Control S" | in the window in front; asks unless you allowed the app |
+| "what's new on WhatsApp" | who wrote, and how many messages; opens nothing |
+| "open WhatsApp and open College Friends" | that chat, with the cursor in the message box |
+| "read this chat" | its last messages |
+| "reply I'll be there at six" | reads back the chat's name and the words; "yes" sends |
+| "type", your message, "send it" | writes what you say, then reads it back; "yes" sends |
+| "open Claude, switch to my portfolio project, and start a new session" | a new session in that project's folder; Claude may ask you about the folder first |
+
+- **If an app's name is misheard,** add what Jarvis hears to `config/local.toml`:
+
+  ```toml
+  [apps.sounds_like]
+  "bray" = "Brave"
+  ```
+
+- **If "open" starts a second window,** the app's program has another name than the app. Look it up in Task Manager under Details, and add it without `.exe`:
+
+  ```toml
+  [apps.process_names]
+  "WhatsApp" = "WhatsApp.Root"
+  ```
+
+- **Claude projects** are found by themselves, from the folders where you used Claude Code. Others go under `[claude.projects]`.
 
 ## 6. Windows settings
 

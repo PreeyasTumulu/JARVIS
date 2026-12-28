@@ -4,6 +4,23 @@ Each phase is tested by hand on the laptop, not only with unit tests. Every row 
 
 The harness that drives `jarvis chat` through pipes is `scripts/drive_chat.py`, described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Phase 44: on the laptop, without a person speaking
+
+Run on 2026-12-28 with a scratch data folder. WhatsApp was only read, and only counts and times were written down.
+
+| # | Check | Result |
+|---|---|---|
+| 44.1 | 17 usual phrases with this laptop's real apps, from the words to the tool | pass: all right, at most 4 ms each |
+| 44.2 | WhatsApp's chat list from the real app | pass: 21 chats in 0.35 to 0.5 s, and the window in front stayed in front |
+| 44.3 | "open Notepad" with Notepad open behind another window | pass: the same window in front after 0.14 to 0.28 s |
+| 44.4 | "scroll down" in the real Notepad | **fail**: the pointer was on the row of tabs, nothing moved, and Jarvis said "Scrolled down"; fixed |
+| 44.5 | "scroll to the bottom" of 400 lines | **fail**: it stopped at line 206; fixed, then line 400 after 4.8 s |
+| 44.6 | a page and then a search in Edge | pass: the second one was a tab in the same window |
+| 44.7 | "Your apps" in the real chat window: 301 apps, search, a switch on and off, dark and light, narrow | pass |
+| 44.8 | the first tool for 137 commands ([phase44.md](benchmarks/phase44.md)) | 124 right (91%); one "right" answer had a chat name nobody said: **fail**, fixed |
+
+**Needs your hands:** the eight steps in ROADMAP.md, Phase 44. Opening a WhatsApp chat, sending in it, Claude's link and its folder question, and Spotify's search have not been tried in the real apps.
+
 ## Phase 43: on the laptop, without a person speaking
 
 Run on 2026-12-27 with Windows' own voice as the microphone, the real speech models, the real Hermes, and a scratch data folder. Numbers: [benchmarks/hands-free.md](benchmarks/hands-free.md).

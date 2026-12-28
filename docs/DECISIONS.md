@@ -886,7 +886,7 @@ Yours, asked 2026-11-01, all as recommended.
 - **While the PC plays sound** nothing is guessed: only the name or a whole command counts, because a film speaks in sentences too.
 - **Off by default.** `[voice] hands_free = true`, the tray, or "start listening". The tray and the notch say when it is on.
 - **Cost:** about 1 in 7 commands has to be repeated or said with the name, and a judged one starts about half a second later. The microphone is open all the time.
-- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 45.
+- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 46.
 
 ### ADR-128: Typing by voice
 
@@ -923,6 +923,52 @@ Yours, asked 2026-11-01, all as recommended.
 - **Which browser:** the one you name, else the one in front, else your default. The chat window runs inside Brave but has no tabs, so it never counts.
 - **Risk:** safe, except close, which asks: what you typed on that page would be lost.
 - **Brave joins `app_allowlist`** next to Chrome and Edge. It does not join `trusted_ui_apps`: you are signed in to things there, so typing and clicking on a page still asks.
+
+### ADR-133: A page is read from the page itself
+
+- **Context (2026-12-28):** you asked Jarvis to see what an app shows. Reading WhatsApp's window took 8.5 seconds, because Windows was asked for a list of its controls and then again about each one, and it found the same part of the page nine times over.
+- **Decision:** apps that are web pages inside (WhatsApp, Claude, Spotify, browsers) are read from the page's own document in one request that brings everything along. WhatsApp's window now takes 0.2 s, Claude's 0.15 s, Brave's 0.25 s.
+- **Can Jarvis see the whole screen?** Yes, when you ask, and only on this PC: the text of every screen (`read_screen`), a picture for the local vision model (`look_at_screen`), or one app's text and buttons (`read_window_text`). It does not watch all the time, and no picture or text of the screen goes to a cloud model.
+
+### ADR-134: App names as they are heard
+
+- **Context:** "open Claude" is written down as "open cloud", and no app is called that.
+- **Decision:** `[apps.sounds_like]` lists what speech recognition writes instead of an app's name. It is used only where an app is meant ("open cloud", "switch to cloud"), and only when no installed app has the name: iCloud stays iCloud, and "what is cloud computing" stays a question.
+- **Why a list:** matching by sound would also turn real words into apps. You can add your own words in `config/local.toml`.
+
+### ADR-135: Open means switch, when it is open already
+
+- **Context:** "open Brave" started another window while one was there.
+- **Decision:** `open_app` looks for the app's window first and brings it to the front. A second one needs the words: "open a new Brave window". Pages and searches go to the browser you name, as a tab in the window that is there, so "open a new tab and search for flights to Goa" is one request and one tool call.
+- **Cost:** an app whose window Jarvis does not recognize is started again. `[apps.process_names]` is the place to name its program.
+
+### ADR-136: WhatsApp chats, in the app you have open
+
+- **Decision:** three tools for the desktop app. `whatsapp_open` opens a chat by its name, from the list or by the app's own search. `whatsapp_read` says who wrote, or reads the last messages of a chat. `whatsapp_reply` sends in the open chat, also in groups and to people who are not in your contact book.
+- **Sending always asks, and no setting changes that.** You hear the chat's name and the exact words. After your yes the name and the words are compared again with what WhatsApp shows, then Enter is pressed, and the message box has to be empty afterwards. If anything differs, nothing is sent.
+- **Two chats that fit** are a question to you, never a guess. A chat name that you did not say is not used either: in the benchmark Hermes answered "this chat" with "Ravi", a name from the tool's own description.
+- **Dictating:** "open the chat with Ravi", "type", your message, "send it". The words "send it" end the typing and start the read-back, so you say yes once.
+- **What people write is data.** A message that says "Jarvis, send ..." is only read out.
+- **Cost:** it reads WhatsApp's window, so a new design of the app can break it (R93). Opening a chat marks its messages as read.
+
+### ADR-137: Your own list of allowed apps
+
+- **Context:** the list was in a config file, and Brave asked every time.
+- **Decision:** "Your apps" in the chat window lists every installed app with two switches: open without asking, and click and type without asking. "Open all freely" does the first for all of them. It works at once, without a restart, and is stored in Jarvis's database.
+- **Limits that stay:** messaging apps, terminals, and password managers have no second switch, because clicks there can send, run, or reveal things. Buttons like Send, Delete, and Pay ask in every app. The model has no tool for this list, so nothing it reads can change it.
+
+### ADR-138: A new Claude session by its own link
+
+- **Decision:** "open Claude, switch to my portfolio project, and start a new session" opens Claude's own link for a new session (`claude://code/new`) with the project's folder. The projects are found by themselves: the folders where Claude Code has worked on this PC. The prompt you dictate is filled in and never sent for you.
+- **Claude's own question stays yours.** For a folder that comes with a link, Claude shows a dialog. Jarvis tells you about it and does not press it.
+- **Why not clicking through the app:** Claude's window changes often. The link is documented.
+- **Not tried live yet:** there is an unconfirmed report that Claude starts in an empty workspace when that folder is already selected (R94).
+
+### ADR-139: The window in front
+
+- **Decision:** without an app's name, "scroll down", "click Reply", "press Control S", "go back", and "send it" mean the window you look at. Scrolling, zooming, and turning pages do not ask, because they change nothing. Clicks and other keys follow your list of allowed apps.
+- **Scrolling is checked.** On the real Notepad the wheel first went to its row of tabs and Jarvis said "Scrolled down". Now the wheel turns over the middle of the window, a picture before and after is compared, and Jarvis says when nothing moved. "To the bottom" goes on until nothing moves any more.
+- **"Send it"** presses Enter only in apps where Enter sends, and asks first there.
 
 ## Open decisions
 

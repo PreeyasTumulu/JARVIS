@@ -6,6 +6,29 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-28: Phase 44
+
+Your apps by voice: WhatsApp, Brave, Spotify, and Claude without the mouse, and your own list of apps that need no question. Opening a WhatsApp chat, sending in it, and Claude's folder question are tested with fakes only and wait for your hands.
+
+### Added
+- **Your apps:** a panel in the chat window with two switches for every installed app: open without asking, and click and type without asking. "Open all freely" does the first for all (ADR-137).
+- **WhatsApp chats in the desktop app:** "what's new on WhatsApp", "open the chat with ...", "read this chat", "reply I'll be there". It reads back the chat and the words, and sends only after your yes (ADR-136).
+- **"Send it"** at the end of typing by voice reads your message back and sends it after your yes (ADR-139).
+- **A new Claude session on a project:** "open Claude, switch to my portfolio project, and start a new session" (ADR-138).
+- **The window in front:** "scroll down", "scroll to the bottom", "click Reply", "press Control S", "go back", "refresh the page", without naming the app (ADR-139).
+- "Open a new tab and search for ..." is one request, in the browser you name or your own (ADR-135).
+
+### Changed
+- **"Open" switches to an app that is open** instead of starting it again. "Open a new window" makes a second one (ADR-135).
+- WhatsApp's window is read in 0.2 seconds instead of 8.5 (ADR-133).
+- Spotify opens without asking.
+- When Jarvis asks about an app, it says that the app is not on your list.
+
+### Fixed
+- **"Open Claude"** was heard as "open cloud" and found nothing (ADR-134).
+- A nickname that two contacts share took the first one. Jarvis asks which one now.
+- A chat name the model made up is not used (ADR-136).
+
 ## [1.30.0] - 2026-12-28: Phase 43
 
 Hands-free: switch it on once and just talk. Tested on a real laptop with synthetic voices, the real Hermes 3 8B, and in first real use, which found the browser tabs and the hidden windows (docs/HANDTESTS.md). How well it tells your commands from talk with other people is still to be measured with your own voice (docs/ROADMAP.md, Phase 43).

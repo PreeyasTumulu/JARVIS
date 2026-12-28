@@ -54,7 +54,7 @@ from jarvis.voice.live import LiveTranscript, SpeechToText
 from jarvis.voice.phrases import is_stop_command, parse_yes
 from jarvis.voice.stt import Transcript
 from jarvis.voice.tts.base import TTSEngine, speak_stream
-from jarvis.voice.typing import starts_typing, until_the_end, words_to_type
+from jarvis.voice.typing import starts_typing, until_sent, until_the_end, words_to_type
 
 log = logging.getLogger(__name__)
 
@@ -73,6 +73,7 @@ HANDS_FREE_QUIET_S = 45.0  # a tapped dictation nobody is talking into any more 
 HANDS_FREE_MAX_S = 900.0
 LEAD_FRAMES = 6  # what came just before the first speech; the start of a word can be soft
 ONSET_FRAMES = 2  # speech for this long starts a sentence; a click or a cough is shorter
+SEND_IT = "send it"
 TYPING_QUIET_S = 20.0  # typing by voice ends by itself, or it would type the next visitor
 TYPING_PIECE_S = 60.0
 LEVEL_GAIN = 2.3  # quiet speech is about 0.02 RMS and loud speech about 0.2
@@ -913,6 +914,11 @@ class VoiceSession:
             if window is None or not transcript.text:
                 return
             words, done = until_the_end(transcript.text)
+            to_send = until_sent(transcript.text)
+            if to_send is not None and await self._agent.is_command(SEND_IT):
+                words, done = to_send, True  # in an app that sends, "send it" is not dictated
+            else:
+                to_send = None
             command = exact_call(transcript.text)
             if is_stop_command(transcript.text):
                 words, done = "", True
@@ -935,6 +941,8 @@ class VoiceSession:
             log.info("Typed %d characters by voice", len(words))
             if done:
                 await self._stop_typing("done typing")
+            if to_send is not None:
+                self._queue_turn(SEND_IT, transcript, time.perf_counter())
 
     async def _stop_typing(self, detail: str) -> None:
         self._typing = None

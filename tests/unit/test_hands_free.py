@@ -13,7 +13,13 @@ import pytest
 import yaml
 
 from jarvis.config import DictationSettings, SafetySettings
-from jarvis.core.events import Event, HandsFreeChanged, TranscriptHeard, TranscriptPartial
+from jarvis.core.agent import TurnResult, TurnStatus
+from jarvis.core.events import (
+    Event,
+    HandsFreeChanged,
+    TranscriptHeard,
+    TranscriptPartial,
+)
 from jarvis.llm.router import CLOUD_TOOLS
 from jarvis.llm.types import LLMError
 from jarvis.voice.addressee import Addressee, Exchange, Why, shape
@@ -476,6 +482,45 @@ async def test_type_writes_what_you_say_until_stop_typing(make_app: MakeApp) -> 
         assert heard == ["Type."]  # what you dictate is not Jarvis's business
         assert session.hands_free
     assert h.llm.requests == []
+
+
+async def test_send_it_ends_typing_and_asks_before_it_sends(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ "Type", the message, "send it": in WhatsApp that reads the message back and waits."""
+    h = make_app()
+    typist = Typist()
+    turns: list[str] = []
+
+    async def run_turn(text: str, **_: Any) -> TurnResult:
+        turns.append(text)
+        return TurnResult("t", "", TurnStatus.OK, 0, 0)
+
+    async def is_command(text: str) -> bool:
+        return text == "send it"  # WhatsApp is in front
+
+    monkeypatch.setattr(h.app.agent, "is_command", is_command)
+    monkeypatch.setattr(h.app.agent, "run_turn", run_turn)
+    async with listening(h, "Type.", "I'll be late. Send it.", dictation=typist) as (
+        session,
+        mic,
+        _,
+    ):
+        say(session, mic)
+        await until(lambda: session.state is VoiceState.LISTENING)
+        say(session, mic)
+        await until(lambda: turns == ["send it"])
+        assert typist.inserted == [("I'll be late.", 7)]
+
+
+async def test_send_it_is_only_words_in_an_app_that_sends_nothing(make_app: MakeApp) -> None:
+    h = make_app()
+    typist = Typist()
+    async with listening(h, "Type.", "Print it. Send it.", dictation=typist) as (session, mic, _):
+        say(session, mic)
+        await until(lambda: session.state is VoiceState.LISTENING)
+        say(session, mic)
+        await until(lambda: typist.inserted == [("Print it. Send it.", 7)])
 
 
 async def test_type_with_words_types_just_those(make_app: MakeApp) -> None:

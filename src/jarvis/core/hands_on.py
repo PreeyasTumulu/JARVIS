@@ -1,0 +1,471 @@
+"""Requests about what is on the screen: a page in your browser, a chat in WhatsApp, a session in
+Claude, and the window in front (ADR-135 to ADR-139).
+
+These are said many times a day, often two at once ("open a new tab and search for flights"), and
+have one meaning, so they need no model. The rules are those of core/everyday.py: the whole
+request matches or nothing does, and what comes out is only a proposed call.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Mapping
+
+from jarvis.core.everyday import BROWSER, Call, search_call, site_address
+from jarvis.tools.base import ToolError
+from jarvis.tools.ui.keys import parse_keys
+
+# Between two parts of one request: ", ", " and ", " and then ", or nothing but a space.
+_JOIN = r"(?:\s*,?\s*(?:and\s+then|and|then|&)\s+|\s*[,.]\s*|\s+)"
+_END = r"[\s.!?]*$"
+
+# A page in your own browser
+
+_NEW_TAB = (
+    r"(?:(?:open|create|make|start|get|add)(?: me)?(?: up)? )?"
+    r"(?:(?:a |an |the |one )?(?:new|blank|fresh|empty|another|separate)(?: empty| blank)? tab)"
+)
+_LEAD = re.compile(
+    rf"^(?:(?:open(?: up)?|launch|go to|switch to|use|in|on) (?P<a>{BROWSER})(?: browser)?{_JOIN})?"
+    rf"(?:(?P<tab>(?:in )?{_NEW_TAB})(?: (?:in|on) (?P<b>{BROWSER})(?: browser)?)?{_JOIN})?",
+    re.I,
+)
+_TRAIL = re.compile(
+    rf"^(?P<rest>.+?) (?:(?P<tab>in (?:a |an |the )?(?:new|separate|another) tab)"
+    rf"(?: (?:in|on|of) (?P<a>{BROWSER}))?|"
+    rf"(?:in|on|using|with) (?P<b>{BROWSER})(?: browser)?){_END}",
+    re.I,
+)
+_SEARCH_FOR = re.compile(
+    r"^(?:(?:do a )?(?:google )?search(?: up)?|look up|look for|google)"
+    r"(?: (?:on |in )?(?:google|the (?:web|internet|net)|online))?(?: for| about)? "
+    rf"(?P<query>\S.*?){_END}",
+    re.I,
+)
+_GO_TO = re.compile(
+    rf"^(?:go to|open(?: up)?|visit|load|show(?: me)?|take me to) (?P<place>.+?){_END}", re.I
+)
+_ON_A_SITE = re.compile(
+    rf"^(?:go to|open(?: up)?|visit) (?P<site>[\w .]+?){_JOIN}"
+    rf"(?:search(?: for)?|look up|look for|find) (?P<query>.+?){_END}",
+    re.I,
+)
+_DOMAIN = re.compile(
+    r"^(?:https?://)?[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|in|io|dev|ai|co|app|edu|gov)(?:/\S*)?$",
+    re.I,
+)
+
+
+def _on_a_site(rest: str) -> Call | None:
+    """ "Go to youtube and search for lofi"."""
+    match = _ON_A_SITE.match(rest)
+    return search_call(f"search {match['site']} for {match['query']}") if match else None
+
+
+def browse_call(raw: str) -> Call | None:
+    """ "Open a new tab and search for flights", "open github in brave", "go to youtube and search
+    for lofi": the page itself, in a tab of the browser that is open."""
+    lead = _LEAD.match(raw)
+    assert lead is not None  # every part of it is optional
+    rest, tab = raw[lead.end() :].strip(), bool(lead["tab"])
+    named = lead["a"] or lead["b"]
+    trail = _TRAIL.match(rest)
+    if trail and not named:
+        rest, tab, named = trail["rest"], tab or bool(trail["tab"]), trail["a"] or trail["b"]
+    if not (tab or named):
+        return _on_a_site(raw)
+    call = _on_a_site(rest) or search_call(rest)
+    if call is None:
+        search = _SEARCH_FOR.match(rest)
+        place = _GO_TO.match(rest)
+        if search:
+            call = "search_site", {"site": "google", "query": search["query"].strip()}
+        elif place:
+            spoken = re.sub(r"^(?:the |my )", "", place["place"].casefold())
+            address = place["place"] if _DOMAIN.match(place["place"]) else site_address(spoken)
+            call = ("open_url", {"url": address}) if address else None
+    if call is None or call[0] not in ("search_site", "open_url"):
+        return None
+    browser = re.sub(r"^(?:the |my )", "", (named or "browser").casefold())
+    return call[0], {**call[1], "browser": browser}
+
+
+_NEW_WINDOW = (
+    re.compile(
+        r"^(?:open|launch|start)(?: up)? (?:a |one )?(?:new|another|second) window "
+        r"(?:in|of|for|on) (?:the )?(?P<app>[\w .+#-]{2,40}?)$"
+    ),
+    re.compile(
+        r"^(?:open|launch|start)(?: up)? (?:a |one )?(?:new|another|second|one more) "
+        r"(?P<app>[\w .+#-]{2,40}?)(?: window| instance)?$"
+    ),
+)
+
+
+def new_window_of(phrase: str) -> str | None:
+    """The app in "open a new Brave window", which is the one way to get a second one."""
+    for shape in _NEW_WINDOW:
+        match = shape.match(phrase)
+        if match:
+            return match["app"].strip()
+    return None
+
+
+# WhatsApp
+
+_WHATSAPP = r"(?:whats ?app)(?: app| desktop)?"
+_IN_WHATSAPP = re.compile(
+    rf"^(?:open(?: up)?|launch|go to|switch to|use|in|on) (?:my )?{_WHATSAPP}{_JOIN}", re.I
+)
+_ON_IT = rf"(?P<on> (?:on|in|from) (?:my )?{_WHATSAPP})?"
+_OPEN_CHAT = (
+    re.compile(
+        r"^(?:open|show|go to|switch to|bring up|pull up|find)(?: up)?(?: me)?(?: the| my)? "
+        r"(?:chats?|conversation|messages) (?:with|of|from) (?P<who>.+?)" + _ON_IT + _END,
+        re.I,
+    ),
+    re.compile(
+        r"^(?:open|show|go to|switch to|bring up|pull up)(?: up)?(?: me)?(?: the| my)? "
+        r"(?P<who>.+?)(?:'s)? (?:chat|conversation|messages)" + _ON_IT + _END,
+        re.I,
+    ),
+)
+_OPEN_WHO = re.compile(r"^(?:open|go to|switch to|find)(?: up)? (?P<who>.+?)" + _ON_IT + _END, re.I)
+_THEN_SAY = re.compile(
+    rf"^(?P<open>.+?){_JOIN}(?:and )?(?:say|type|write|send|message|reply|tell (?:him|her|them))"
+    r"(?: (?:him|her|them))?(?: (?:a |the )?message)?(?: that| saying)?[\s:,]+(?P<text>.+?)"
+    rf"(?:{_JOIN}(?:send|press send|hit send)(?: it| that| the message)?)?{_END}",
+    re.I,
+)
+_READ_CHATS = re.compile(
+    rf"^(?:what(?:'s| is)(?: new| there| open| showing)?|read(?: out)?|check|show(?: me)?|"
+    r"who (?:has )?(?:messaged|texted|wrote)(?: to)?(?: me)?|"
+    r"(?:do i have |are there |have i got )?any)(?: my| the)?"
+    rf"(?: new| unread| latest)?(?: messages| chats)?(?: (?:on|in))?(?: my)? {_WHATSAPP}"
+    rf"(?: messages| chats)?{_END}",
+    re.I,
+)
+_READ_MINE = re.compile(  # with WhatsApp named or in front: the list of chats
+    r"^(?:read|check|show)(?: out)?(?: me)?(?: (?:my|the))?(?: (?:new|unread))? "
+    r"(?:messages|chats)" + _END,
+    re.I,
+)
+_READ_FROM = (
+    re.compile(
+        r"^(?:read|check|show)(?: out)?(?: me)?(?: the| my)?(?: last| latest| new)? "
+        r"(?P<what>chat|conversation|messages?) (?:with|from|of) (?P<who>.+?)" + _ON_IT + _END,
+        re.I,
+    ),
+    re.compile(
+        r"^what (?:did|has|does) (?P<who>.+?) (?:say|said|send|sent|write|written|message)(?: me)?"
+        r"(?P<on> (?:on|in) (?:my )?" + _WHATSAPP + ")" + _END,
+        re.I,
+    ),
+)
+_READ_THIS = re.compile(
+    r"^(?:read|show)(?: out)?(?: me)? (?:(?:this|the)(?: open)? (?:chat|conversation)|"
+    r"(?:the |my )?(?:last|latest|new|recent) messages?(?: (?:here|in this chat))?)" + _END,
+    re.I,
+)
+_SEND_IT = re.compile(
+    r"^(?:(?:press |hit |click )?send|send (?:it|this|that)(?: now)?|"
+    r"send (?:the|this|that|my) message)" + _END,
+    re.I,
+)
+_REPLY = re.compile(
+    r"^(?:reply|answer|respond|send(?: a)? (?:reply|message))(?: back)?(?: that| saying| with)?"
+    r"[\s:,]+(?P<text>.+)$",
+    re.I,
+)
+# "Message Ravi about the party" and "tell Ravi to call me" have to be worded first.
+_TO_WORD = re.compile(
+    r"^(?:about|regarding|to|asking|if|whether|when|and|not to|a|an|the|my|this|that|it)\b", re.I
+)
+_OTHERS = re.compile(r"\b(?:she|he|they|her|him|them|his|hers|their|theirs)\b", re.I)
+_NOT_A_PERSON = re.compile(
+    r"^(?:new|a new|the|my|this|that|it|a|an|last|jarvis|claude|whatsapp|settings)$", re.I
+)
+
+Known = Callable[[str], str | None]  # a contact's name for what was said, only when it is exact
+
+
+def message_call(raw: str, names: Mapping[str, str]) -> Call | None:
+    """ "Text Ravi I'm late", "send Ravi a message saying I'm late", for people in the contact
+    book: `names` holds what they are called and whom to ask for. The gate reads it back."""
+    rest = _IN_WHATSAPP.sub("", raw, count=1)
+    for called, contact in sorted(names.items(), key=lambda pair: -len(pair[0])):
+        who = re.escape(called)
+        match = re.match(
+            rf"^(?:(?:message|text|msg|whats ?app) {who}|"
+            rf"send {who} (?:a|this) (?:whats ?app )?(?:message|text)|"
+            rf"send (?:a |this )?(?:whats ?app )?(?:message|text)? ?to {who})"
+            rf"(?: (?:on|in) whats ?app)?(?P<sure>[\s,:]+(?:that|saying|and say)\b|\s*:)?[\s,]+"
+            rf"(?P<text>\S.*?)(?: (?:on|in) whats ?app)?$",
+            rest,
+            re.I | re.S,
+        )
+        if match is None:
+            continue
+        text = match["text"].strip()
+        if _OTHERS.search(text) or (not match["sure"] and _TO_WORD.match(text)):
+            return None
+        return "send_whatsapp", {"contact": contact, "message": text[0].upper() + text[1:]}
+    return None
+
+
+def _whose(raw: str, known: Known, *, sure: bool) -> str | None:
+    """Whose chat is to be opened, or None when this is about something else."""
+    for shape in _OPEN_CHAT:
+        match = shape.match(raw)
+        if match:
+            who = match["who"].strip()
+            if _NOT_A_PERSON.match(who):
+                return None
+            contact = known(who)
+            if contact or sure or match["on"] or shape is _OPEN_CHAT[0]:
+                return contact or _name(who)
+    match = _OPEN_WHO.match(raw)
+    if match and not _NOT_A_PERSON.match(match["who"].strip()):
+        who = match["who"].strip()
+        if sure or match["on"]:
+            return known(who) or _name(who)
+    return None
+
+
+def _name(who: str) -> str:
+    """ "The family group" is called "family group"."""
+    return re.sub(r"^(?:the|my) ", "", who.strip(), flags=re.I)
+
+
+def whatsapp_call(raw: str, known: Known, *, in_front: bool) -> Call | None:
+    """Requests about the WhatsApp app. `in_front`: it is the window you look at, and then "send
+    it" and "read this chat" are about it."""
+    if _READ_CHATS.match(raw):
+        return "whatsapp_read", {}
+    rest = _IN_WHATSAPP.sub("", raw, count=1)
+    here = in_front or rest != raw
+    for shape in _READ_FROM:
+        match = shape.match(rest)
+        # "Read messages from Ravi" alone is what your notifications say, which opens nothing.
+        chat = match is not None and shape is _READ_FROM[0] and match["what"][0] in "cC"
+        if match and (here or match["on"] or (chat and known(match["who"]))):
+            return "whatsapp_read", {"chat": known(match["who"]) or _name(match["who"])}
+    if here:
+        if _READ_MINE.match(rest):
+            return "whatsapp_read", {}
+        if _READ_THIS.match(rest):
+            return "whatsapp_read", {"chat": "this"}
+        if _SEND_IT.match(rest):
+            return "whatsapp_reply", {}
+        reply = _REPLY.match(rest)
+        if reply and not _TO_WORD.match(reply["text"]) and not _OTHERS.search(reply["text"]):
+            return "whatsapp_reply", {"message": _sentence(reply["text"])}
+    # "Open the chat with Ravi and say I'm late"
+    both = _THEN_SAY.match(rest)
+    if both:
+        who = _whose(both["open"], known, sure=rest != raw)
+        if who is not None and not _OTHERS.search(both["text"]):
+            text = _sentence(both["text"])
+            if known(who):
+                return "send_whatsapp", {"contact": who, "message": text}
+            return "whatsapp_reply", {"chat": who, "message": text}
+    who = _whose(rest, known, sure=rest != raw)
+    return ("whatsapp_open", {"chat": who}) if who is not None else None
+
+
+def sends_it(raw: str) -> bool:
+    """ "Send it", for a window with something written in it."""
+    return _SEND_IT.match(raw) is not None
+
+
+def has_more_to_come(tool: str, args: Mapping[str, object]) -> bool:
+    """Whether a command that is whole is often only the start of one: "open a new tab ... and
+    search for flights". Voice then waits for the usual pause before it acts."""
+    if tool == "browser_tab":
+        return args.get("action") == "new"
+    return tool == "open_app" and str(args.get("name")).casefold() in _GOES_ON
+
+
+_GOES_ON = {"claude", "whatsapp", "spotify", "brave", "google chrome", "microsoft edge", "firefox"}
+
+
+def _sentence(text: str) -> str:
+    text = text.strip()
+    return text[:1].upper() + text[1:]
+
+
+# Claude's desktop app
+
+_CLAUDE = r"(?:the )?claude(?: desktop| code)?(?: app)?"
+_IN_CLAUDE = re.compile(
+    rf"^(?:open(?: up)?|launch|start|go to|switch to|use|in|on) {_CLAUDE}{_JOIN}", re.I
+)
+_PROJECT = r"(?:the |my )?(?P<project>[\w .+#'-]{2,60}?)(?: (?:project|folder|repo|repository))?"
+_NEW_SESSION = (
+    r"(?:(?:start|open|create|begin|make|launch)(?: up)?(?: me)? )?(?:a |an )?"
+    r"(?:new|fresh|another) (?:claude )?(?:code )?(?P<kind>session|chat|conversation)"
+    rf"(?: (?:in|on|with|using) {_CLAUDE})?"
+)
+_ASK = (
+    rf"(?:(?:{_JOIN}(?:ask|tell) (?:it|claude)(?: to)?|{_JOIN}(?:say|type|write|ask)|\s*:)[\s:,]+"
+    r"(?P<prompt>\S.*?))?"
+)
+_SESSIONS = (
+    # "switch to jarvis and start a new session"
+    re.compile(
+        rf"^(?:(?:switch|go|change|move)(?: over)? to|open|select|choose|pick|use|in|on) {_PROJECT}"
+        rf"{_JOIN}{_NEW_SESSION}(?: there| in it| in that)?{_ASK}{_END}",
+        re.I,
+    ),
+    # "start a new session in jarvis"
+    re.compile(
+        rf"^{_NEW_SESSION}(?:(?:{_JOIN}(?:in|on|for|under|with|inside)) {_PROJECT})?{_ASK}{_END}",
+        re.I,
+    ),
+)
+_SWITCH_PROJECT = re.compile(
+    rf"^(?:(?:switch|go|change|move)(?: over)? to|open|select|choose|pick) {_PROJECT}{_END}", re.I
+)
+
+
+_A_PROJECT = re.compile(r"\b(?:project|folder|repo|repository)\b|^(?:switch|change)", re.I)
+
+
+def claude_call(raw: str, *, in_front: bool) -> Call | None:
+    """ "Open Claude, switch to Jarvis and start a new session". Claude has to be named, or be the
+    window you look at: "start a new session" alone could be anything."""
+    rest = _IN_CLAUDE.sub("", raw, count=1)
+    if not (in_front or re.search(r"\bclaude\b", raw, re.I)):
+        return None
+    for shape in _SESSIONS:
+        match = shape.match(rest)
+        if match:
+            project = (match["project"] or "").strip()
+            if re.fullmatch(_CLAUDE, project, re.I):
+                project = ""
+            args = {"project": project, "prompt": (match["prompt"] or "").strip()}
+            if match["kind"].casefold() != "session" and not project:
+                args["chat"] = "yes"
+            return "claude_new", {
+                key: True if key == "chat" else value for key, value in args.items() if value
+            }
+    switch = _SWITCH_PROJECT.match(rest) if rest != raw or in_front else None
+    if switch and _A_PROJECT.search(rest):
+        return "claude_new", {"project": switch["project"].strip()}
+    return None
+
+
+# The window in front
+
+_PRESS = re.compile(rf"^(?:press|hit)(?: the)? (?P<what>.+?){_END}", re.I)
+_CLICK = re.compile(
+    r"^(?:click|tap)(?: on)?(?: the)? (?P<what>.+?)(?: (?:button|link|icon))?" + _END, re.I
+)
+_SCROLL = re.compile(
+    r"^(?:scroll|page) (?P<way>up|down)(?: (?P<much>a (?:little )?bit|a little|a lot|more|further|"
+    r"again|(?:all the way )?to the (?:top|bottom|end)))?$"
+)
+_SCROLL_TO = re.compile(
+    r"^(?:scroll|go) (?:all the way )?(?:up |down |back )?to the (?P<end>top|bottom|end)"
+    r"(?: of (?:the |this )?(?:page|chat|document|list))?$"
+)
+_TIMES = re.compile(r"^(?P<keys>.+?) (?P<n>twice|\d|two times|three times|four times|five times)"
+                    r"(?: times)?$")  # fmt: skip
+_COUNT = {"twice": 2, "two times": 2, "three times": 3, "four times": 4, "five times": 5}
+_SHORTCUTS: dict[str, str] = {
+    "select all": "ctrl+a",
+    "select everything": "ctrl+a",
+    "undo": "ctrl+z",
+    "undo that": "ctrl+z",
+    "undo this": "ctrl+z",
+    "redo": "ctrl+y",
+    "redo that": "ctrl+y",
+    "copy the selection": "ctrl+c",
+    "copy the selected text": "ctrl+c",
+    "cut the selection": "ctrl+x",
+    "paste": "ctrl+v",
+    "paste it": "ctrl+v",
+    "paste it here": "ctrl+v",
+    "paste here": "ctrl+v",
+    "save the file": "ctrl+s",
+    "save this file": "ctrl+s",
+    "save the document": "ctrl+s",
+    "save this document": "ctrl+s",
+    "zoom in": "ctrl+plus",
+    "zoom out": "ctrl+minus",
+    "reset the zoom": "ctrl+0",
+    "go back": "alt+left",
+    "go forward": "alt+right",
+    "refresh": "f5",
+    "reload": "f5",
+}
+_IN_A_BROWSER = {"alt+left": "back", "alt+right": "forward", "f5": "refresh"}
+_MODIFIER = {"control": "ctrl", "ctrl": "ctrl", "shift": "shift", "alt": "alt", "alternate": "alt"}
+MAX_TARGET_WORDS = 7  # what a button or link is called; more is a sentence about something
+
+
+def spoken_keys(text: str) -> str | None:
+    """ "Control shift t" as "ctrl+shift+t", "tab twice" as "tab, tab"; None when it is no key."""
+    text = re.sub(r"\b(?:keys?|button)$", "", " ".join(text.casefold().split())).strip()
+    times = _TIMES.match(text)
+    count = 1
+    if times:
+        text = times["keys"]
+        count = _COUNT.get(times["n"]) or int(times["n"])
+    words = [_MODIFIER.get(word, word) for word in text.replace("+", " plus ").split()]
+    words = [word for i, word in enumerate(words) if word != "plus" or i == len(words) - 1]
+    held = 0
+    while held < len(words) - 1 and words[held] in _MODIFIER.values():
+        held += 1
+    keys = "+".join((*words[:held], " ".join(words[held:])))
+    try:
+        combos = parse_keys(keys)
+    except ToolError:
+        return None
+    if len(combos) != 1 or not 1 <= count <= 9:
+        return None
+    return ", ".join([keys] * count)
+
+
+_SOMEWHERE = re.compile(
+    r"^(?P<what>(?:press|hit|click|tap|scroll|page|undo|redo|select|paste|copy|save|zoom|go)\b.*?)"
+    r"(?<!\bsign)(?<!\blog) (?:in|on) (?:the |my )?(?P<app>[\w .+#-]{2,40}?)(?: app| window)?$"
+)
+
+
+def named_place(phrase: str) -> tuple[str, str] | None:
+    """ "Press control s in notepad" as ("press control s", "notepad"): whether that is an app is
+    for the app index to say. When it is not, the request is left to the model."""
+    match = _SOMEWHERE.match(phrase)
+    if match is None or match["what"] in ("click", "tap", "press"):  # "click on save"
+        return None
+    return match["what"], match["app"]
+
+
+def front_call(phrase: str, app: str, *, browser: bool) -> Call | None:
+    """ "Press enter", "click Reply", "scroll down", "undo": in `app`, the window in front."""
+    way = _SCROLL.match(phrase)
+    if way:
+        much = way["much"] or ""
+        end = re.search(r"top|bottom|end", much)
+        if end:
+            return "scroll", {"direction": "top" if end[0] == "top" else "bottom", "app": app}
+        pages = 0.4 if "bit" in much or "little" in much else 4 if "lot" in much else 1
+        return "scroll", {"direction": way["way"], "app": app, "pages": pages}
+    to_end = _SCROLL_TO.match(phrase)
+    if to_end:
+        return "scroll", {"direction": "top" if to_end["end"] == "top" else "bottom", "app": app}
+    shortcut = _SHORTCUTS.get(phrase)
+    if shortcut is not None:
+        if browser and shortcut in _IN_A_BROWSER:
+            return "browser_tab", {"action": _IN_A_BROWSER[shortcut], "browser": app}
+        return "press_keys", {"app": app, "keys": shortcut}
+    press = _PRESS.match(phrase)
+    if press:
+        keys = spoken_keys(press["what"])
+        if keys is not None:
+            return "press_keys", {"app": app, "keys": keys}
+    click = press or _CLICK.match(phrase)
+    if click and len(click["what"].split()) <= MAX_TARGET_WORDS:
+        return "click", {"app": app, "target": click["what"]}
+    return None

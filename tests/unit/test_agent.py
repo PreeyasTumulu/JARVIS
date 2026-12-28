@@ -86,7 +86,7 @@ async def test_unlisted_app_needs_confirmation_yes(make_app: MakeApp, launched: 
 
     (request,) = h.channel.requests
     assert request.summary == "Open Spotify"
-    assert "allowlist" in (request.reason or "")
+    assert "allowed apps" in (request.reason or "")
     assert [entry.name for entry in launched] == ["Spotify"]
     (row,) = h.audit()
     assert row["decision"] == "confirmed"

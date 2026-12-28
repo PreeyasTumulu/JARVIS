@@ -1,7 +1,8 @@
 """App control tools: open, focus (switch to), and close apps by spoken name, now or later.
 
-Opening waits for the app's window, brings it to the front, and says how long it took
-(`[apps] open_wait_s`).
+Opening an app that is open already switches to its window; a second one only comes with "a new
+window" (ADR-135). Otherwise it waits for the app's window, brings it to the front, and says how
+long it took (`[apps] open_wait_s`).
 `schedule_app` opens or closes an app later ("close Spotify in 20 minutes"); the scheduler
 runs it through the policy gate when it falls due (ADR-087).
 """
@@ -27,7 +28,6 @@ from jarvis.tools.system.reminders import parse_at, spoken_when
 ALREADY_OPEN_S = 2.0  # an app that shows no new window this soon was already running
 
 TITLE_MATCH = 90
-CHAT_TITLE = "Jarvis chat"  # of server/ui/chat.html, and the whole title when it runs as an app
 
 
 async def resolve_app(ctx: ToolContext, spoken: str) -> AppEntry:
@@ -55,8 +55,8 @@ def owns(ctx: ToolContext, entry: AppEntry | None, spoken: str) -> front.Belongs
     names.discard("")
 
     def belongs(window: win.WindowInfo) -> bool:
-        if exe and window.exe.casefold() == exe:
-            return window.title != CHAT_TITLE  # it runs in your browser, but is not your browser
+        if (exe and window.exe.casefold() == exe) or normalize(window.exe) in names:
+            return window.title != front.CHAT_TITLE  # it runs in your browser, but is Jarvis
         return any(
             fuzz.ratio(part, name) >= TITLE_MATCH
             for part in title_parts(window.title)
@@ -97,17 +97,28 @@ async def start_and_wait(
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=30)
-async def open_app(ctx: ToolContext, name: str) -> ToolResult:
-    """Start an installed application program, for example Notepad, VS Code, Docker Desktop,
-    or WhatsApp. Not for files, folders, documents, or websites.
+async def open_app(ctx: ToolContext, name: str, new_window: bool = False) -> ToolResult:
+    """Open an installed application program, for example Notepad, VS Code, Docker Desktop,
+    or WhatsApp. If it is open already, this switches to it. Not for files, folders, documents,
+    or websites.
 
     Args:
         name: The app name as the user said it, for example "notepad", "vs code" or "docker".
+        new_window: True only for "a new window" or "another one" of an app that is open.
     """
     entry = await ctx.services.apps.get(name)
     if entry is None:
         raise ToolError(f"{name} is no longer in the app index.")
-    before = {w.hwnd for w in await app_windows(ctx, entry, name)}
+    there = await app_windows(ctx, entry, name)
+    if there and not new_window:
+        shown = await front.bring(there[0])
+        return ToolResult.success(
+            data={"opened": entry.name, "already_open": True, "in_front": shown},
+            speech=f"Switched to {entry.name}."
+            if shown
+            else f"{entry.name} is open.{front.BEHIND}",
+        )
+    before = {w.hwnd for w in there}
     started = time.perf_counter()
     await asyncio.to_thread(launch, entry)
     wait_s = ctx.settings.apps.open_wait_s
@@ -139,10 +150,18 @@ async def open_app(ctx: ToolContext, name: str) -> ToolResult:
 @open_app.preparer
 async def _prepare_open_app(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     entry = await resolve_app(ctx, args["name"])
+    new = bool(args.get("new_window"))
+    if not new and await app_windows(ctx, entry, args["name"]):  # nothing new is started
+        return Prepared(args={"name": entry.name}, summary=f"Switch to {entry.name}")
+    return _starting(ctx, entry, new)
+
+
+def _starting(ctx: ToolContext, entry: AppEntry, new_window: bool = False) -> Prepared:
     risk, reason = app_risk(entry.name, ctx.settings.safety)
-    return Prepared(
-        args={"name": entry.name}, summary=f"Open {entry.name}", risk=risk, reason=reason
-    )
+    if new_window:
+        args: dict[str, Any] = {"name": entry.name, "new_window": True}
+        return Prepared(args, f"Open a new {entry.name} window", risk, reason)
+    return Prepared({"name": entry.name}, f"Open {entry.name}", risk, reason)
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=30)
@@ -248,8 +267,8 @@ async def _prepare_close_app(ctx: ToolContext, args: dict[str, Any]) -> Prepared
 
 async def _action_prepared(ctx: ToolContext, action: str, name: str) -> Prepared:
     """What the open or close will be when it runs, rated as if it ran now."""
-    if action == "open":
-        return await _prepare_open_app(ctx, {"name": name})
+    if action == "open":  # rated as a start, also when it is open now: it may not be by then
+        return _starting(ctx, await resolve_app(ctx, name))
     try:
         return await _prepare_close_app(ctx, {"name": name})
     except ToolError:

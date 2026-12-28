@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from jarvis.core.everyday import (
+    Call,
     app_request,
     as_json,
     everyday_call,
@@ -26,12 +27,24 @@ from jarvis.core.everyday import (
     site_address,
 )
 from jarvis.core.fast_path import exact_call
+from jarvis.core.hands_on import (
+    browse_call,
+    claude_call,
+    front_call,
+    message_call,
+    named_place,
+    new_window_of,
+    sends_it,
+    whatsapp_call,
+)
 from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND, steps_in_app
 from jarvis.services import Services
+from jarvis.tools.apps.front import in_front
 from jarvis.tools.office.calculator import calculator_in_front, can_show
 from jarvis.tools.registry import Registry
 from jarvis.tools.system.arithmetic import spoken_math
-from jarvis.voice.phrases import normalize, parse_yes, plain, polite_start, strip_wake_word
+from jarvis.tools.ui.guard import BROWSERS, SENDS_WITH_ENTER
+from jarvis.voice.phrases import parse_yes, plain, polite_start, strip_wake_word
 from jarvis.voice.typing import is_literal
 
 log = logging.getLogger(__name__)
@@ -50,6 +63,10 @@ OPEN_ENDED = frozenset(
         "search_site",
         "play_spotify",
         "send_whatsapp",
+        "whatsapp_reply",
+        "whatsapp_open",  # "open the chat with Ravi ... and say I'm late"
+        "claude_new",
+        "click",  # "click reply ... all"
         "set_reminder",
         "set_timer",  # "an hour ... and ten minutes"
         "weather",  # "what's the weather ... in Delhi"
@@ -133,8 +150,7 @@ async def _type_in(request: RouteRequest) -> tuple[str, str] | None:
         match = shape.match(raw)
         if match is None or not is_literal(match["text"]):
             continue
-        apps = request.services.apps
-        entry = (await asyncio.shield(apps.entries())).get(normalize(apps.canonical(match["app"])))
+        entry = await request.services.apps.named(match["app"])
         if entry is not None:
             args = {"app": entry.name, "text": match["text"].strip()}
             return "type_text", json.dumps(args, ensure_ascii=False)
@@ -168,14 +184,14 @@ async def template(request: RouteRequest) -> tuple[str, str] | None:
         return ("set_volume", json.dumps({"level": level})) if level <= 100 else None
     if phrase in _MUTE:
         return "set_volume", json.dumps({"mute": _MUTE[phrase]})
+    apps = request.services.apps
+    another = new_window_of(phrase)
+    if another is not None and (entry := await apps.named(another)) is not None:
+        return "open_app", json.dumps({"name": entry.name, "new_window": True})
     opened = _OPEN.match(phrase)
     if opened is not None:
-        apps = request.services.apps
         spoken = opened["app"].strip()
-        # Shielded: a first scan of the Start menu outlives the stage's time limit, and
-        # cancelling it would only make the next request scan again.
-        entries = await asyncio.shield(apps.entries())
-        entry = entries.get(normalize(apps.canonical(spoken)))
+        entry = await apps.named(spoken)
         if entry is not None:
             return "open_app", json.dumps({"name": entry.name})
         address = site_address(spoken)
@@ -184,21 +200,68 @@ async def template(request: RouteRequest) -> tuple[str, str] | None:
     about = app_request(phrase)
     if about is not None:
         spoken, call = about
-        entries = await asyncio.shield(request.services.apps.entries())
-        entry = entries.get(normalize(request.services.apps.canonical(spoken)))
+        entry = await apps.named(spoken)
         if entry is not None:
             return as_json(call(entry.name))
     person = person_request(request.text)
     if person is not None:
         who, person_call = person
-        for contact in request.services.contacts.all():
-            if who.casefold() in (name.casefold() for name in (contact.name, *contact.aliases)):
-                return as_json(person_call(contact.name))
+        contact = _people(request).get(who.casefold())
+        if contact is not None:
+            return as_json(person_call(contact))
+    screen = await _on_screen(request, phrase)
+    if screen is not None:
+        return as_json(screen)
     now = datetime.fromtimestamp(request.services.reminders.clock())
     everyday = everyday_call(request.text, now)
     if everyday is None or (everyday[0] != "open_url" and _for_another_server(request)):
         return None
     return as_json(everyday)
+
+
+def _people(request: RouteRequest) -> dict[str, str]:
+    """What the people in the contact book are called, and whom to ask for. A nickname that two
+    of them share stays as it was said, so that the tool asks which one."""
+    called: dict[str, set[str]] = {}
+    for contact in request.services.contacts.all():
+        for name in (contact.name, *contact.aliases):
+            called.setdefault(name.casefold(), set()).add(contact.name)
+    return {name: min(whose) if len(whose) == 1 else name for name, whose in called.items()}
+
+
+async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
+    """What is on the screen (core/hands_on.py): pages, WhatsApp, Claude, the window in front."""
+    raw = polite_start(strip_wake_word(" ".join(request.text.split())))
+    if steps_in_app(raw) or _for_another_server(request):
+        return None  # "in notepad, clear everything and write a list": operate_app's work
+    names = _people(request)
+
+    def known(who: str) -> str | None:
+        return names.get(who.casefold().strip())
+
+    window = await asyncio.to_thread(in_front)
+    program = window.exe.casefold().removesuffix(".exe") if window is not None else ""
+    in_whatsapp = program.startswith("whatsapp")
+    call = (
+        message_call(raw, names)
+        or whatsapp_call(raw, known, in_front=in_whatsapp)
+        or claude_call(raw, in_front=program == "claude")
+        or browse_call(raw)
+    )
+    if call is not None:
+        return call
+    apps = request.services.apps
+    place = named_place(phrase)
+    if place is not None:
+        entry = await apps.named(place[1])
+        exe = (apps.process_name(entry, entry.name) or "").casefold() if entry else ""
+        return front_call(place[0], entry.name, browser=exe in BROWSERS) if entry else None
+    if window is None:
+        return None
+    app = await apps.window_name(window.title, window.exe)
+    if program in SENDS_WITH_ENTER and sends_it(raw):
+        return "press_keys", {"app": app, "keys": "enter"}
+    return front_call(phrase, app, browser=program in BROWSERS)
 
 
 def _for_another_server(request: RouteRequest) -> bool:

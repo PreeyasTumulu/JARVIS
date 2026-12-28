@@ -199,6 +199,21 @@ CASES = [
     case("it's too loud, bring it down", "set_volume"),
     case("has anybody tried to reach me", "read_notifications", "read_mail"),
     case("drop my sister a line saying I'm home", "send_whatsapp"),
+    # Phase 44: what is on the screen
+    case("could you pull up my chat with Ravi in whatsapp", "whatsapp_open", arg=("chat", "ravi")),
+    case("which whatsapp chats have I not read yet", "whatsapp_read"),
+    case("what are they saying in the college group chat", "whatsapp_read", "whatsapp_open"),
+    case(
+        "answer in this whatsapp chat that I'll be there at six",
+        "whatsapp_reply",
+        arg=("message", "six"),
+    ),
+    case(
+        "I want a fresh claude session for my portfolio project",
+        "claude_new",
+        arg=("project", "portfolio"),
+    ),
+    case("can you scroll this page down a little", "scroll", arg=("direction", "down")),
 ]
 
 # Phase 12: GitHub through its MCP server (run with --mcp). For "my repo" a first call to

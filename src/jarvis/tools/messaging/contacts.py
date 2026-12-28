@@ -1,8 +1,8 @@
 """The contact book: people you message, with spoken aliases ("Mom", "Amma"), stored locally.
 
-Contacts never come from the model. You add them with `jarvis contacts add`, the Contacts tab of
-the web page, or a .vcf file exported from your phone. An alias may point at several people on
-purpose ("Ravi"); send_whatsapp then asks which one you mean before anything is confirmed.
+Contacts never come from the model. You add them with `jarvis contacts add` or from a .vcf file
+exported from your phone. An alias may point at several people on purpose ("Ravi"); send_whatsapp
+then asks which one you mean before anything is confirmed.
 """
 
 from __future__ import annotations

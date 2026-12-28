@@ -95,6 +95,7 @@ class AppIndex:
         sources: Sequence[Source] | None = None,
         *,
         aliases: dict[str, str] | None = None,
+        sounds_like: dict[str, str] | None = None,
         process_names: dict[str, str] | None = None,
         threshold: float = 75,
         store: AppStore | None = None,
@@ -102,6 +103,7 @@ class AppIndex:
     ) -> None:
         self._sources = list(sources) if sources is not None else [scan_start_menu, scan_shortcuts]
         self._aliases = {normalize(k): v for k, v in (aliases or {}).items()}
+        self._sounds_like = {normalize(k): v for k, v in (sounds_like or {}).items()}
         self._process_names = {normalize(k): v for k, v in (process_names or {}).items()}
         self._threshold = threshold
         self._store = store
@@ -126,6 +128,31 @@ class AppIndex:
     async def get(self, exact_name: str) -> AppEntry | None:
         return (await self.entries()).get(normalize(exact_name))
 
+    async def named(self, spoken: str) -> AppEntry | None:
+        """The app with exactly this name, alias, or a name that sounds the same. No guessing."""
+        # Shielded: a first scan of the Start menu outlives a router stage's time limit, and
+        # cancelling it would only make the next request scan again.
+        return self._exact(await asyncio.shield(self.entries()), spoken)
+
+    def _exact(self, entries: dict[str, AppEntry], spoken: str) -> AppEntry | None:
+        """An app's real name goes before what it sounds like: with an app called Cloud
+        installed, "cloud" is that one, and only without it Claude."""
+        query = normalize(self.canonical(spoken))
+        return entries.get(query) or entries.get(normalize(self._sounds_like.get(query, "")))
+
+    async def window_name(self, title: str, exe: str) -> str:
+        """What to call the app a window belongs to, so that the name finds that window again."""
+        entries = await self.entries()
+        program = normalize(exe)
+        for name, runs_as in self._process_names.items():
+            if normalize(runs_as) == program:
+                return entries[name].name if name in entries else name
+        for key in (program, *title_parts(title)[::-1]):
+            if key in entries:
+                return entries[key].name
+        same = [e.name for e in entries.values() if e.exe and normalize(e.exe) == program]
+        return min(same, key=len) if same else exe.split(".")[0]
+
     async def match(self, spoken: str) -> AppMatch:
         result = self._match(await self.entries(), spoken)
         if result.entry is None and self._may_refresh():
@@ -148,8 +175,9 @@ class AppIndex:
         query = normalize(self.canonical(spoken))
         if not query:
             return AppMatch(None, 0)
-        if query in entries:
-            return AppMatch(entries[query], 100)
+        exact = self._exact(entries, spoken)
+        if exact is not None:
+            return AppMatch(exact, 100)
 
         results = process.extract(query, list(entries), scorer=fuzz.WRatio, limit=5)
         candidates = [(entries[key].name, float(score)) for key, score, _ in results]

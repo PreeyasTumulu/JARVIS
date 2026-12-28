@@ -49,7 +49,8 @@ groq = 900                   # its free tier allows 1,000 a day for gpt-oss-120b
 openrouter = 45              # free accounts get 50 a day
 
 [safety]
-# Apps that open without asking. Others follow unlisted_apps.
+# Apps that open without asking. Others follow unlisted_apps. You can also switch each app on or
+# off in the chat window, under Apps; that is kept in your data folder and counts before this list.
 app_allowlist = [
     "Notepad",
     "Calculator",
@@ -60,6 +61,7 @@ app_allowlist = [
     "Google Chrome",
     "Microsoft Edge",
     "Brave",
+    "Spotify",
     "File Explorer",
     "Settings",
 ]
@@ -85,6 +87,15 @@ match_threshold = 75         # 0 to 100, minimum fuzzy match score for an app na
 "Google Chrome" = "chrome"
 "Microsoft Edge" = "msedge"
 "Brave" = "brave"
+# Their window titles change with what they show (Spotify's is the song), so go by the program.
+"Claude" = "claude"
+"Spotify" = "Spotify"
+"WhatsApp" = "WhatsApp.Root"
+"Discord" = "Discord"
+"Cursor" = "Cursor"
+"Telegram Desktop" = "Telegram"
+"Microsoft Teams" = "ms-teams"
+"Zoom Workplace" = "Zoom"
 
 [apps.aliases]
 "vs code" = "Visual Studio Code"
@@ -96,6 +107,32 @@ match_threshold = 75         # 0 to 100, minimum fuzzy match score for an app na
 "explorer" = "File Explorer"
 "file explorer" = "File Explorer"
 "calc" = "Calculator"
+"teams" = "Microsoft Teams"
+"zoom" = "Zoom Workplace"
+"telegram" = "Telegram Desktop"
+
+[apps.sounds_like]
+# What speech recognition writes instead of an app's name. Only used where an app is meant ("open
+# cloud"), and only when no app has that name: iCloud stays iCloud. Add your own in local.toml.
+"cloud" = "Claude"
+"clod" = "Claude"
+"claud" = "Claude"
+"clawed" = "Claude"
+"clawd" = "Claude"
+"klaud" = "Claude"
+"claude ai" = "Claude"
+"cloud ai" = "Claude"
+"rave" = "Brave"
+"breve" = "Brave"
+"brave browser" = "Brave"
+"what's app" = "WhatsApp"
+"whats app" = "WhatsApp"
+"what's up" = "WhatsApp"
+"whatsup" = "WhatsApp"
+"spot if i" = "Spotify"
+"spotted fly" = "Spotify"
+"discard" = "Discord"
+"courser" = "Cursor"
 
 [files]
 # Jarvis can only find, open, and read files inside these folders. {documents}, {desktop},

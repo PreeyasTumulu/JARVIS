@@ -19,8 +19,15 @@ RENAMED_S = 0.4  # a new window counts at once, one with a new title only after 
 POLL_S = 0.1
 BEHIND = " Windows kept it behind your other windows."
 
+CHAT_TITLE = "Jarvis chat"  # of server/ui/chat.html, and the whole title when it runs as an app
+
 Belongs = Callable[[win.WindowInfo], bool]
 Before = dict[int, str]  # window handle to title
+
+
+def in_front() -> win.WindowInfo | None:
+    """The window you are looking at: the first one that is not Jarvis's own chat."""
+    return next((w for w in win.list_windows() if not w.title.startswith(CHAT_TITLE)), None)
 
 
 async def windows_now() -> Before:

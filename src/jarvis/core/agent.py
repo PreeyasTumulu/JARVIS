@@ -27,6 +27,7 @@ from jarvis.core.events import AssistantMessage, EventBus, TurnFinished, TurnSta
 from jarvis.core.executor import CallOutcome, ToolExecutor
 from jarvis.core.graph import AgentGraph, TurnRuntime
 from jarvis.core.guard import Guard
+from jarvis.core.hands_on import has_more_to_come
 from jarvis.core.pipeline import AGENT, FAST_STAGES, OPEN_ENDED, Routed, RouteRequest, route
 from jarvis.core.prompts import system_prompt
 from jarvis.core.speech import SpeechStream
@@ -173,7 +174,9 @@ class Agent:
         silence that ends a longer sentence. Commands that end in your own words ("note that
         ...", "search youtube for ...") are never whole."""
         routed = await self._routed(text)
-        return routed is not None and routed.name not in OPEN_ENDED
+        if routed is None or routed.name in OPEN_ENDED:
+            return False
+        return not has_more_to_come(routed.name, json.loads(routed.arguments or "{}"))
 
     async def is_command(self, text: str) -> bool:
         """Whether this is a whole command that needs no model, also one that ends in your own

@@ -15,6 +15,7 @@ from jarvis.core.semantic_routing import SemanticRouter
 from jarvis.platform.pc import KeepAwake
 from jarvis.storage.db import Database
 from jarvis.storage.repositories import HistoryLog, Preferences
+from jarvis.tools.apps.allowed import AllowedApps
 from jarvis.tools.apps.index import AppIndex, AppStore
 from jarvis.tools.browser.session import BrowserManager
 from jarvis.tools.calendar.feed import Calendar
@@ -63,6 +64,7 @@ class Services:
     meaning: MeaningIndex | None = None  # memories and past commands by meaning
     history: HistoryLog | None = None  # set by build_app when not given
     prefs: Preferences | None = None  # small settings Jarvis keeps (set by build_app)
+    allowed: AllowedApps | None = None  # the Apps tab (set by build_app, ADR-137)
     clipboard: ClipboardHistory | None = None  # only with [clipboard] history = true
     focus: Focus | None = None  # set by build_app
     quiet_speech: bool = False  # the PC is locked: nothing private is said aloud (ADR-076)
@@ -94,6 +96,7 @@ def build_services(settings: Settings, db: Database) -> Services:
         tts=build_tts(settings),
         apps=AppIndex(
             aliases=settings.apps.aliases,
+            sounds_like=settings.apps.sounds_like,
             process_names=settings.apps.process_names,
             threshold=settings.apps.match_threshold,
             store=AppStore(db),

@@ -38,6 +38,7 @@ from jarvis.voice.audio import (
 )
 from jarvis.voice.channel import VoiceChannel
 from jarvis.voice.dictation import Inserter
+from jarvis.voice.heard import app_names
 from jarvis.voice.loopback import SystemAudio
 from jarvis.voice.models import ensure_piper_voice, ensure_wake_models
 from jarvis.voice.notetaker import NoteTaker
@@ -136,6 +137,7 @@ def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> Voice
         names=names,
         words=settings.dictation.words,
         fixed=fixed_phrase,
+        heard=app_names(settings.apps.sounds_like),
     )
     session = VoiceSession(
         agent=app.agent,

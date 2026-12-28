@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from jarvis.platform import sendinput
+from jarvis.platform import windows as win
 
 log = logging.getLogger(__name__)
 
@@ -39,7 +40,9 @@ KINDS: dict[int, str] = {
     50030: "document",
     50031: "button",  # split button
 }
-TEXT_KIND = 50020
+TEXT_KIND, DOCUMENT_KIND = 50020, 50030
+WEB_VIEW = "Chrome_WidgetWin_0"  # the window of a web page inside another app (WebView2)
+PAGE_SHARE = 0.8  # a page that fills this much of the window is the app
 EDITABLE_KINDS = {50004, 50030}  # edit, document
 TYPABLE_KINDS = EDITABLE_KINDS | {50003}  # an editable combo box takes typing too
 
@@ -124,18 +127,53 @@ def _dpi_aware() -> None:
         ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # per monitor v2
 
 
-def _elements(hwnd: int) -> list[Any]:
+def page(hwnd: int) -> Any | None:
+    """The web page that is the whole app, as in WhatsApp, or None for any other window.
+
+    Windows lists such a page once for every frame around it. Read from the window, WhatsApp came
+    back nine times over and took 8.5 seconds; read from the page itself it takes 0.1 (ADR-133).
+    """
+    if win.class_name(hwnd).startswith("Chrome_") or WEB_VIEW not in win.child_classes(hwnd):
+        return None
     uia = _get()
     try:
-        root = uia.client.ElementFromHandle(hwnd)
-        found = root.FindAllBuildCache(
-            uia.lib.TreeScope_Descendants, uia.client.ControlViewCondition, uia.cache
+        is_document = uia.client.CreatePropertyCondition(
+            uia.lib.UIA_ControlTypePropertyId, DOCUMENT_KIND
         )
-    except Exception as exc:  # comtypes raises COMError for a window that went away
-        raise UIAError("That window is no longer there.") from exc
+        root = uia.client.ElementFromHandle(hwnd).BuildUpdatedCache(uia.cache)
+        found = root.FindFirstBuildCache(uia.lib.TreeScope_Descendants, is_document, uia.cache)
+        if not found:
+            return None
+        inner, outer = found.CachedBoundingRectangle, root.CachedBoundingRectangle
+    except Exception as exc:
+        log.debug("No page found in the window: %r", exc)
+        return None
+    share = _area(inner) / max(1, _area(outer))
+    return found if share >= PAGE_SHARE else None
+
+
+def _area(rect: Any) -> int:
+    return int(max(0, rect.right - rect.left) * max(0, rect.bottom - rect.top))
+
+
+def below(element: Any) -> list[Any]:
+    """Everything inside an element, in the order the app lists it."""
+    uia = _get()
+    found = element.FindAllBuildCache(
+        uia.lib.TreeScope_Descendants, uia.client.ControlViewCondition, uia.cache
+    )
     if not found:
         return []
     return [found.GetElement(i) for i in range(min(found.Length, MAX_ELEMENTS))]
+
+
+def _elements(hwnd: int, whole: bool = False) -> list[Any]:
+    """Everything in a window. `whole`: also what is around the page that fills it (slow)."""
+    try:
+        root = None if whole else page(hwnd)
+        return below(root or _get().client.ElementFromHandle(hwnd))
+    except Exception as exc:  # comtypes raises COMError for a window that went away
+        raise UIAError("That window is no longer there.") from exc
 
 
 def _cached(element: Any, prop: str) -> Any:
@@ -155,7 +193,9 @@ def _control(element: Any, occurrence: int) -> Control:
     )
 
 
-def _walk(hwnd: int, visible_only: bool = True) -> list[tuple[Any, Control | None, str | None]]:
+def _walk(
+    hwnd: int, visible_only: bool = True, whole: bool = False
+) -> list[tuple[Any, Control | None, str | None]]:
     """Each element with its Control (if it can be used) and its text (if it has any).
 
     Elements scrolled out of view are skipped, except in a minimized window, where UIA reports
@@ -163,7 +203,7 @@ def _walk(hwnd: int, visible_only: bool = True) -> list[tuple[Any, Control | Non
     """
     seen: dict[tuple[str, str], int] = {}
     out: list[tuple[Any, Control | None, str | None]] = []
-    for element in _elements(hwnd):
+    for element in _elements(hwnd, whole):
         if visible_only and element.CachedIsOffscreen:
             continue
         kind = element.CachedControlType
@@ -201,12 +241,21 @@ def _document_text(element: Any, limit: int = 20000) -> str | None:
     return text.strip() or None if isinstance(text, str) else None
 
 
-def read_window(hwnd: int, max_chars: int, visible_only: bool = True) -> tuple[WindowContent, bool]:
+def read_window(
+    hwnd: int, max_chars: int, visible_only: bool = True, whole: bool = False
+) -> tuple[WindowContent, bool]:
     """Visible text and usable controls. The bool says whether the text was cut off."""
     lines: list[str] = []
     controls: list[Control] = []
     total, truncated = 0, False
-    for _element, control, text in _walk(hwnd, visible_only):
+    walked = _walk(hwnd, visible_only, whole)
+    own = None if whole else page(hwnd)
+    if own is not None:  # its text is not in its elements: WhatsApp's messages have no names
+        words = _document_text(own) or ""
+        walked = [(element, control, None) for element, control, _ in walked]
+        lines = [line.strip() for line in words[:max_chars].splitlines() if line.strip()]
+        truncated = len(words) > max_chars
+    for _element, control, text in walked:
         if control is not None:
             controls.append(control)
         if text and not truncated and (not lines or lines[-1] != text):
@@ -219,14 +268,15 @@ def read_window(hwnd: int, max_chars: int, visible_only: bool = True) -> tuple[W
 
 def find_control(hwnd: int, wanted: Control) -> Any:
     """The live element for a control seen earlier, or UIAError if it is gone."""
-    for element, control, _text in _walk(hwnd):
-        if (
-            control is not None
-            and control.kind == wanted.kind
-            and control.name.casefold() == wanted.name.casefold()
-            and control.occurrence == wanted.occurrence
-        ):
-            return element
+    for whole in (False, True) if page(hwnd) is not None else (False,):
+        for element, control, _text in _walk(hwnd, whole=whole):
+            if (
+                control is not None
+                and control.kind == wanted.kind
+                and control.name.casefold() == wanted.name.casefold()
+                and control.occurrence == wanted.occurrence
+            ):
+                return element
     raise UIAError(f"The {wanted.label} is no longer in that window.")
 
 
@@ -311,9 +361,8 @@ def _focused_field_inside(hwnd: int) -> Any:
     uia = _get()
     try:
         condition = uia.client.CreatePropertyCondition(uia.lib.UIA_HasKeyboardFocusPropertyId, True)
-        found = uia.client.ElementFromHandle(hwnd).FindAllBuildCache(
-            uia.lib.TreeScope_Descendants, condition, uia.cache
-        )
+        root = page(hwnd) or uia.client.ElementFromHandle(hwnd)
+        found = root.FindAllBuildCache(uia.lib.TreeScope_Descendants, condition, uia.cache)
         for index in range(found.Length if found else 0):
             element = found.GetElement(index)
             if element.CachedControlType in EDITABLE_KINDS:

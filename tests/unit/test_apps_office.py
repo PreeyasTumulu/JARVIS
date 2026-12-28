@@ -12,6 +12,7 @@ import pytest
 
 from jarvis.core.channel import ApprovedChannel, ConfirmationRequest
 from jarvis.llm.types import ToolCall
+from jarvis.tools.apps.index import AppEntry
 from jarvis.tools.base import ToolContext
 from jarvis.tools.notes import note_day
 from jarvis.tools.office import sheets
@@ -49,14 +50,13 @@ async def test_opening_waits_for_the_window_and_says_how_long(make_app: MakeApp)
 
 
 async def test_an_app_that_was_already_running(
-    make_app: MakeApp, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch
+    make_app: MakeApp, desktop: FakeDesktop, launched: list[AppEntry]
 ) -> None:
-    monkeypatch.setattr("jarvis.tools.apps.tools.ALREADY_OPEN_S", 0.3)
     desktop.add("Spotify", "Spotify.exe")
-    desktop.launch_shows_window = False  # a single-instance app just comes forward
     h = make_app(overrides={"safety": {"app_allowlist": ["Spotify"]}})
     outcome = await call(h, "open_app", name="spotify")
-    assert outcome.result.speech == "Spotify was already open."
+    assert outcome.result.speech == "Switched to Spotify."
+    assert launched == []  # never a second copy
 
 
 async def test_an_app_that_shows_no_window_in_time(make_app: MakeApp, desktop: FakeDesktop) -> None:

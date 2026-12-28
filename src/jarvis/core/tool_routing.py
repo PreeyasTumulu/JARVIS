@@ -211,7 +211,14 @@ GROUPS: dict[str, Group] = {
         re.compile(r"\b(docker|containers?|compose|postgres|redis|mongo|mysql|nginx|images?)\b"),
     ),
     "claude": Group(
-        ("claude_open", "claude_sessions", "claude_ask", "claude_stop", "docker_run_code"),
+        (
+            "claude_new",
+            "claude_open",
+            "claude_sessions",
+            "claude_ask",
+            "claude_stop",
+            "docker_run_code",
+        ),
         re.compile(r"\bclaude\b"),
     ),
     "web": Group(
@@ -325,9 +332,10 @@ GROUPS: dict[str, Group] = {
         ),
     ),
     "ui": Group(
-        ("type_text", "click", "press_keys", "read_window_text", "open_app"),
+        ("type_text", "click", "press_keys", "scroll", "read_window_text", "open_app"),
         re.compile(
             r"\b(type|typing|write|click|tap|press|hit|keys?|shortcut|ctrl|control|alt|button|"
+            r"scroll\w*|"
             r"menu|window says|what does .{1,40}? say|read (the |that )?.{0,30}window|in notepad|"
             r"into notepad)\b"
         ),
@@ -358,9 +366,9 @@ GROUPS: dict[str, Group] = {
         ),
     ),
     "messaging": Group(
-        ("send_whatsapp",),
+        ("send_whatsapp", "whatsapp_reply", "whatsapp_open", "whatsapp_read"),
         re.compile(
-            r"\b(whats ?app|message|messages|msg|text \w+ (that|saying)|tell \w+ (that|to)|"
+            r"\b(whats ?app|chats?|message|messages|msg|text \w+ (that|saying)|tell \w+ (that|to)|"
             r"let \w+ know|send .+ to \w+|reply to(?! .*\be-?mails?\b))\b"
         ),
     ),

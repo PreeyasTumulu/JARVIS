@@ -132,6 +132,8 @@ class SafetySettings(_Section):
 class AppsSettings(_Section):
     match_threshold: float = Field(default=75, ge=0, le=100)
     aliases: dict[str, str] = {}
+    # What speech recognition writes for an app's name: "cloud" is how it hears Claude.
+    sounds_like: dict[str, str] = {}
     process_names: dict[str, str] = {}  # app name to executable, for matching open windows
     open_wait_s: float = Field(default=10, ge=0, le=60)  # how long "open" waits for a window
 
@@ -340,7 +342,8 @@ class VoiceSettings(_Section):
     stt_window_s: float = Field(default=10, ge=8, le=30)
     stt_language: str | None = "en"
     stt_hint: str = (
-        "Jarvis, open, close, search, VS Code, Docker, WhatsApp, Notepad, Chrome, Calculator."
+        "Jarvis, open Claude, open Brave, new tab, search, close, Spotify, WhatsApp, VS Code, "
+        "Docker, Notepad, Chrome, Calculator."
     )
     wake_word: str = "hey_jarvis"
     wake_word_enabled: bool = False

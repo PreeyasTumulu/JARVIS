@@ -18,8 +18,8 @@ from jarvis.core.tool_routing import select_tools
 from jarvis.llm.types import ToolCall
 from jarvis.platform.windows import WindowInfo, default_program
 from jarvis.tools.apps import front
+from jarvis.tools.apps.front import CHAT_TITLE
 from jarvis.tools.apps.index import AppEntry
-from jarvis.tools.apps.tools import CHAT_TITLE
 from jarvis.tools.base import ToolContext
 from jarvis.tools.web import tabs
 from tests.conftest import REPO, FakeChannel, FakeDesktop, Harness, MakeApp, fake_apps
@@ -95,7 +95,7 @@ async def test_an_app_that_was_open_comes_to_the_front_too(
     desktop.launch_shows_window = False
     outcome = await call(browser_app(), "open_app", name="notepad")
     assert desktop.focused == [window.hwnd]
-    assert outcome.result.speech == "Notepad was already open."
+    assert outcome.result.speech == "Switched to Notepad."
 
 
 async def test_it_says_so_when_windows_keeps_it_behind(

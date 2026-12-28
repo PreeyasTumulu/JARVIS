@@ -160,7 +160,7 @@ def app_window(desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch) -> dict[st
             state["buttons"] = state["buttons"] | state["after_press"]
         return "pressed"
 
-    def read(_hwnd: int, _max: int) -> tuple[uia.WindowContent, bool]:
+    def read(_hwnd: int, _max: int, *_how: bool) -> tuple[uia.WindowContent, bool]:
         controls = [uia.Control("button", name) for name in state["buttons"]]
         return uia.WindowContent(lines=[], controls=controls), False
 

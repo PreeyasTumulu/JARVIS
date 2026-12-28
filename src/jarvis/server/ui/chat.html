@@ -209,8 +209,62 @@
   body.down .note { color: #C2313A; }
   .composer .mic:disabled { opacity: 0.35; cursor: default; }
 
+  /* The apps you allow: a panel over the chat, with two switches for each app. */
+  .apps {
+    position: fixed; inset: 0 0 0 auto; width: min(440px, 100vw); height: 100%; max-width: none; max-height: none;
+    margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--ink);
+    box-shadow: -24px 0 60px -30px rgba(30, 35, 70, 0.45);
+    transition: transform 280ms var(--ease-out), opacity 280ms var(--ease-out);
+    @starting-style { opacity: 0; transform: translateX(28px); }
+  }
+  .apps[open] { display: flex; flex-direction: column; }
+  .apps::backdrop { background: rgba(20, 23, 38, 0.28); }
+  .apps-top { flex: none; padding: 14px 20px 12px; display: grid; gap: 12px; }
+  .apps-title { display: flex; align-items: center; justify-content: space-between; }
+  .apps h2 { margin: 0; font: 400 24px/1.2 "Sitka Display", "Sitka Text", Georgia, serif; }
+  .apps-top p { margin: 0; color: var(--muted); font-size: 14px; }
+  .apps-find { display: flex; gap: 8px; }
+  .apps-find input {
+    flex: 1; min-width: 0; height: 38px; padding: 0 14px; border: 0; border-radius: 19px; outline: 0; font: inherit;
+    background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .apps-find input:focus { box-shadow: inset 0 0 0 1.5px var(--a); }
+  .apps-find input::placeholder { color: var(--muted); }
+  .apps-find button {
+    flex: none; height: 38px; padding: 0 16px; border-radius: 19px; border: 1px solid var(--line);
+    background: transparent; cursor: pointer; transition: transform 160ms var(--ease-out), background-color 160ms ease;
+  }
+  .apps-find button:active { transform: scale(0.97); }
+  .apps-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px 84px; align-items: center; gap: 4px; }
+  .apps-head {
+    flex: none; padding: 0 20px 8px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line);
+  }
+  .apps-head span:not(:first-child), .apps-list .switch { justify-self: center; text-align: center; }
+  .apps-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 4px 20px 20px; list-style: none; }
+  .apps-list li { min-height: 44px; border-bottom: 1px solid var(--line); }
+  .apps-list li[hidden] { display: none; }
+  .apps-list .name { overflow-wrap: anywhere; line-height: 1.3; padding: 6px 0; }
+  .apps-list small { display: block; font-size: 12px; color: var(--muted); }
+  .switch {
+    appearance: none; position: relative; width: 38px; height: 22px; margin: 0; border-radius: 11px; cursor: pointer;
+    background: var(--line); transition: background-color 160ms ease;
+  }
+  .switch::after {
+    content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--surface); transition: transform 160ms var(--ease-out);
+  }
+  .switch:checked { background: #2A9179; }
+  .switch:checked::after { transform: translateX(16px); }
+  .switch:disabled { opacity: 0.4; cursor: default; }
+  .switch:focus-visible, .apps-find button:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+  .apps-note { flex: none; margin: 0; padding: 10px 20px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); }
+  .apps-note:empty { display: none; }
+  .apps-note.bad { color: #C2313A; }
+  :root[data-theme="dark"] .apps-note.bad { color: #FF8A80; }
+
   @media (prefers-reduced-motion: reduce) {
     .orb { transition: none; }
+    .apps { transition: none; }
     .msg { transition: opacity 200ms ease; @starting-style { opacity: 0; } }
     .jarvis.thinking span, .you.live::after { animation: none; }
     .welcome { transition: opacity 200ms ease; }
@@ -233,6 +287,9 @@
   <div class="tools">
     <button type="button" class="icon-button new-chat" id="new-chat" aria-label="New chat" title="New chat">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button type="button" class="icon-button" id="apps-open" aria-label="Your apps" title="Your apps">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><path d="m13.8 17 2.2 2.2 4-4.4"/></svg>
     </button>
     <button type="button" class="icon-button" id="theme" aria-label="Switch light and dark" title="Switch light and dark">
       <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></svg>
@@ -267,6 +324,25 @@
   <p class="note">A demo: the conversation is acted out on this page, and nothing is sent anywhere.</p>
 </div>
 <nav id="dock"></nav>
+
+<dialog class="apps" id="apps" aria-labelledby="apps-title">
+  <div class="apps-top">
+    <div class="apps-title">
+      <h2 id="apps-title">Your apps</h2>
+      <button type="button" class="icon-button" id="apps-close" aria-label="Close" title="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <p id="apps-count">Looking for your apps</p>
+    <div class="apps-find">
+      <input type="search" id="apps-search" placeholder="Find an app" aria-label="Find an app" autocomplete="off" spellcheck="false">
+      <button type="button" id="apps-all">Open all freely</button>
+    </div>
+  </div>
+  <div class="apps-row apps-head" aria-hidden="true"><span>Without asking</span><span>Open</span><span>Click, type</span></div>
+  <ul class="apps-list" id="apps-list"></ul>
+  <p class="apps-note" id="apps-note" role="status"></p>
+</dialog>
 
 <script>
 // kit:begin
@@ -788,6 +864,92 @@ const Kit = (() => {
     setEmpty(true);
   });
 
+  // The apps you allow. Jarvis checks these itself; the page only shows and changes them.
+  const apps = (() => {
+    const panel = document.querySelector("#apps");
+    const list = document.querySelector("#apps-list");
+    const search = document.querySelector("#apps-search");
+    const count = document.querySelector("#apps-count");
+    const told = document.querySelector("#apps-note");
+    const rows = new Map(); // name -> its row and two switches
+    const example = [
+      { name: "Brave", open: true, control: false, locked: null },
+      { name: "Claude", open: true, control: false, locked: null },
+      { name: "Notepad", open: true, control: true, locked: null },
+      { name: "Spotify", open: true, control: false, locked: null },
+      { name: "Terminal", open: false, control: false, locked: "a terminal always asks" },
+      { name: "WhatsApp", open: true, control: false, locked: "a messaging app always asks" },
+    ];
+    function ask(message) {
+      if (LIVE) { live.send(message); return; }
+      for (const app of example) {
+        if (message.type === "apps_allow_all") app.open = true;
+        else if (app.name === message.name) app[message.what] = message.on;
+      }
+      show({ apps: example });
+    }
+    function toggle(app, what, label) {
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.className = "switch";
+      box.setAttribute("role", "switch");
+      box.setAttribute("aria-label", `${app.name}: ${label}`);
+      box.addEventListener("change", () => ask({ type: "app_allow", name: app.name, what, on: box.checked }));
+      return box;
+    }
+    function build(all) {
+      rows.clear();
+      const allowed = (app) => (app.open || app.control ? 0 : 1); // what you allowed comes first
+      const items = [...all].sort((x, y) => allowed(x) - allowed(y)).map((app) => {
+        const item = document.createElement("li");
+        item.className = "apps-row";
+        const name = document.createElement("span");
+        name.className = "name";
+        name.textContent = app.name;
+        if (app.locked) {
+          const why = document.createElement("small");
+          why.textContent = app.locked;
+          name.append(why);
+        }
+        const open = toggle(app, "open", "open without asking");
+        const control = toggle(app, "control", "click and type without asking");
+        control.disabled = Boolean(app.locked);
+        item.append(name, open, control);
+        rows.set(app.name, { item, open, control });
+        return item;
+      });
+      list.replaceChildren(...items);
+    }
+    function filter() {
+      const wanted = search.value.trim().toLowerCase();
+      for (const [name, row] of rows) row.item.hidden = !name.toLowerCase().includes(wanted);
+    }
+    function show(m) {
+      if (m.apps.length !== rows.size || m.apps.some((app) => !rows.has(app.name))) build(m.apps);
+      for (const app of m.apps) {
+        const row = rows.get(app.name);
+        row.open.checked = app.open;
+        row.control.checked = app.control;
+      }
+      filter();
+      const open = m.apps.filter((app) => app.open).length;
+      count.textContent = `${open} of ${m.apps.length} open without asking you first.`;
+      told.textContent = m.note || "";
+      told.classList.toggle("bad", Boolean(m.error));
+    }
+    document.querySelector("#apps-open").addEventListener("click", () => {
+      rows.clear(); // sorted anew each time it opens
+      search.value = "";
+      if (LIVE) live.send({ type: "apps" }); else show({ apps: example });
+      panel.showModal();
+    });
+    document.querySelector("#apps-close").addEventListener("click", () => panel.close());
+    document.querySelector("#apps-all").addEventListener("click", () => ask({ type: "apps_allow_all" }));
+    panel.addEventListener("click", (event) => { if (event.target === panel) panel.close(); });
+    search.addEventListener("input", filter);
+    return { show };
+  })();
+
   // The orb, drawn as in the orb demo.
   let radius = 0.5, wobble = 0.03, angle = 0, thick = 0, last = 0, seq = -1;
   const css = (name) => getComputedStyle(body).getPropertyValue(name).trim();
@@ -1015,6 +1177,7 @@ const Kit = (() => {
         case "question_closed": settleCard(m.question_id, "Answered."); if (askingId === m.question_id) askingId = null; break;
         case "assistant_message": replied = true; reply(m.text); break;
         case "reminder_due": case "announcement": reply(m.text); break;
+        case "apps": apps.show(m); break;
         case "turn_finished":
           agent = "idle";
           stopThinking();

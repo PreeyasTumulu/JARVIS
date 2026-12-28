@@ -27,6 +27,9 @@ KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_UNICODE = 0x0004
 MOUSEEVENTF_LEFTDOWN = 0x0002
 MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_WHEEL = 0x0800
+WHEEL_NOTCH = 120
+WHEEL_PAUSE_S = 0.015  # apps drop notches that come all at once
 VK_RETURN = 0x0D
 VK_TAB = 0x09
 CHAR_PAUSE_S = 0.012  # between typed characters (see type_unicode)
@@ -74,6 +77,7 @@ class INPUT(ctypes.Structure):
 user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
 user32.SendInput.restype = wintypes.UINT
 user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
+user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
 kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 kernel32.OpenProcess.restype = wintypes.HANDLE
 kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
@@ -163,6 +167,27 @@ def click_at(x: int, y: int) -> None:
     down.mi = MOUSEINPUT(0, 0, 0, MOUSEEVENTF_LEFTDOWN, 0, 0)
     up.mi = MOUSEINPUT(0, 0, 0, MOUSEEVENTF_LEFTUP, 0, 0)
     _send([down, up])
+
+
+def scroll_at(area: tuple[int, int, int, int], notches: int) -> None:
+    """Turn the mouse wheel over a window: up for positive notches. The wheel goes to what is
+    under the pointer, so the pointer goes to the middle for this, and back. Even when it is in
+    the window already: over a row of tabs or a side bar the page would stay where it is.
+    """
+    left, top, right, bottom = area
+    was = wintypes.POINT()
+    user32.GetCursorPos(ctypes.byref(was))
+    user32.SetCursorPos((left + right) // 2, (top + bottom) // 2)
+    time.sleep(WHEEL_PAUSE_S)
+    # Many notches go in bigger turns, which land the same and take less time.
+    turns = max(1, min(abs(notches), 60))
+    each = round(notches / turns) * WHEEL_NOTCH
+    for _ in range(turns):
+        wheel = INPUT(type=INPUT_MOUSE)
+        wheel.mi = MOUSEINPUT(0, 0, each & 0xFFFFFFFF, MOUSEEVENTF_WHEEL, 0, 0)
+        _send([wheel])
+        time.sleep(WHEEL_PAUSE_S)
+    user32.SetCursorPos(was.x, was.y)
 
 
 def is_elevated(pid: int) -> bool:

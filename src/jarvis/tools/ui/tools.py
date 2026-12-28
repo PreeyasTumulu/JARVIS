@@ -11,13 +11,15 @@ back to it by itself, and a click on text found only that way always asks first.
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import dataclass
 from operator import attrgetter
-from typing import Any
+from typing import Any, Literal
 
 from jarvis.platform import ocr, sendinput, uia
 from jarvis.platform import windows as win
 from jarvis.platform.com import run_com
+from jarvis.tools.apps import front
 from jarvis.tools.apps.index import AppEntry
 from jarvis.tools.apps.tools import app_windows, maybe_resolve, start_and_wait
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
@@ -28,12 +30,23 @@ from jarvis.tools.secrets import hide_secrets
 from jarvis.tools.ui import guard
 from jarvis.tools.ui.keys import describe, parse_keys
 
+log = logging.getLogger(__name__)
+
 CHUNK_CHARS = 24  # focus is re-checked between bursts this long
 MAX_TEXT_CHARS = 2000  # typing runs at about 75 characters a second (sendinput.py)
 LISTED_CONTROLS = 40
 READBACK_DELAY_S = 0.3  # let the app show what was typed before reading it back
 FIELD_KINDS = {"field", "document", "combo box"}
 PASSWORD_REASON = "that is a password field, and Jarvis never types into those"
+# How the window you look at is named, when no app is.
+IN_FRONT = {"", "front", "this", "this app", "this window", "the window in front", "current"}
+IN_FRONT |= {"active window", "the active window", "current window", "the current window", "here"}
+NOTCHES_A_PAGE = 6
+ALL_THE_WAY = 600  # browsers take these at once, Notepad a few lines at a time, so again and again
+FAR_ROUNDS = 5  # about six seconds
+VIEW_STEP = 389  # compare every so many bytes of a window's picture: quick, and every color
+VIEW_CHANGED = 4  # a blinking cursor changes one or two of them
+SCROLL_SHOWS_S = 0.15
 OCR_PREFIX = "ocr:"  # a click target found by reading the screen, not by UI Automation
 
 
@@ -45,6 +58,11 @@ class Target:
 
 
 async def find_target(ctx: ToolContext, spoken: str, *, may_start: bool) -> Target:
+    if spoken.casefold().strip() in IN_FRONT:
+        window = await asyncio.to_thread(front.in_front)
+        if window is None:
+            raise ToolError("No window is open.")
+        spoken = await ctx.services.apps.window_name(window.title, window.exe)
     entry, error = await maybe_resolve(ctx, spoken)
     windows = await app_windows(ctx, entry, spoken)
     display = entry.name if entry else spoken
@@ -258,7 +276,7 @@ async def click(ctx: ToolContext, app: str, target: str) -> ToolResult:
     example "click File in Notepad". Call read_window_text first if you do not know the names.
 
     Args:
-        app: The app, as the user said it, for example "notepad".
+        app: The app, as the user said it, for example "notepad", or "front" if none was named.
         target: The visible name of what to click, for example "Save" or "File".
     """
     window = await live_window(ctx, app)
@@ -331,7 +349,7 @@ async def press_keys(ctx: ToolContext, app: str, keys: str) -> ToolResult:
     "ctrl+a, delete".
 
     Args:
-        app: The app, as the user said it, for example "notepad".
+        app: The app, as the user said it, for example "notepad", or "front" if none was named.
         keys: Keys joined with "+" for combinations and commas between presses, e.g. "ctrl+s".
     """
     combos = parse_keys(keys)
@@ -350,8 +368,12 @@ async def _prepare_press_keys(ctx: ToolContext, args: dict[str, Any]) -> Prepare
     combos = parse_keys(args["keys"])
     found = await find_target(ctx, args["app"], may_start=False)
     enter = any(combo.vk == sendinput.VK_RETURN for combo in combos)
+    assert found.window is not None
+    in_app = ui_rating(ctx, found)
+    if guard.only_looks(combos):
+        in_app = guard.app_ui_risk(found.app, found.window.exe, ctx.settings.safety, granted=True)
     risk, reason = guard.combine(
-        ui_rating(ctx, found), guard.keys_risk(combos), step_risk(ctx, found, enter=enter)
+        in_app, guard.keys_risk(combos), step_risk(ctx, found, enter=enter)
     )
     return Prepared(
         args={"app": found.app, "keys": describe(combos)},
@@ -361,13 +383,93 @@ async def _prepare_press_keys(ctx: ToolContext, args: dict[str, Any]) -> Prepare
     )
 
 
+@tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=20)
+async def scroll(
+    ctx: ToolContext,
+    direction: Literal["up", "down", "top", "bottom"],
+    app: str = "front",
+    pages: float = 1,
+) -> ToolResult:
+    """Scroll a window: "scroll down", "scroll up a bit", "go to the top of the page".
+
+    Args:
+        direction: "up", "down", "top" for the very beginning, or "bottom" for the end.
+        app: The app if the user named one, or "front" for the window they are looking at.
+        pages: How far for up and down: 1 is about a screen, 0.4 a bit, 4 a lot.
+    """
+    window = await live_window(ctx, app)
+    await bring_forward(window, app)
+    far = direction in ("top", "bottom")
+    notches = ALL_THE_WAY if far else max(1, round(min(pages, 50) * NOTCHES_A_PAGE))
+    if direction in ("down", "bottom"):
+        notches = -notches
+    try:
+        area = await asyncio.to_thread(ocr.window_rect, window.hwnd)
+    except ocr.OcrError as exc:
+        raise ToolError(str(exc)) from exc
+    moved = False
+    more = True  # for all I know the window goes on
+    for _ in range(FAR_ROUNDS if far else 1):
+        await still_in_front(window, app, "")
+        before = await asyncio.to_thread(_view, area)
+        await asyncio.to_thread(sendinput.scroll_at, area, notches)
+        await asyncio.sleep(SCROLL_SHOWS_S)
+        after = await asyncio.to_thread(_view, area)
+        more = not _same_view(before, after)
+        moved = moved or more
+        if not more:
+            break
+    data = {"app": app, "scrolled": direction, "moved": moved}
+    if not moved:
+        return ToolResult.success(data=data, speech="Nothing moved. That may be the end already.")
+    if not far:
+        return ToolResult.success(data=data, speech=f"Scrolled {direction}.")
+    if more:
+        way = "up" if direction == "top" else "down"
+        return ToolResult.success(data=data, speech=f"Scrolled a long way {way}. There is more.")
+    return ToolResult.success(data=data, speech=f"Scrolled to the {direction}.")
+
+
+def _same_view(before: bytes, after: bytes) -> bool:
+    """Whether nothing moved. Without two pictures nobody can say, so then it counts as moved."""
+    if not before or not after:
+        return False
+    return sum(a != b for a, b in zip(before, after, strict=False)) <= VIEW_CHANGED
+
+
+def _view(area: ocr.Rect) -> bytes:
+    """A few thousand bytes of what the window shows, only to see whether it moved. Empty when
+    the screen cannot be captured, which says nothing either way."""
+    try:
+        return ocr.grab(area)[0][::VIEW_STEP]
+    except Exception:
+        log.debug("Could not capture the window to see whether it moved", exc_info=True)
+        return b""
+
+
+@scroll.preparer
+async def _prepare_scroll(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
+    """Scrolling changes only what you see, so it does not ask, except where nothing is allowed."""
+    found = await find_target(ctx, str(args.get("app") or ""), may_start=False)
+    assert found.window is not None
+    rating = guard.app_ui_risk(found.app, found.window.exe, ctx.settings.safety, granted=True)
+    blocked = rating if rating[0] is Risk.BLOCKED else (Risk.SAFE, None)
+    return Prepared(
+        args={**args, "app": found.app},
+        summary=f"Scroll {args['direction']} in {found.app}",
+        risk=blocked[0],
+        reason=blocked[1],
+    )
+
+
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PRIVATE, untrusted=True, timeout_s=20)
 async def read_window_text(ctx: ToolContext, app: str) -> ToolResult:
     """Read the text and the buttons shown in an open app's window, for example to answer "what
     does Notepad say" or to find what to click.
 
     Args:
-        app: The app, as the user said it, for example "notepad" or "calculator".
+        app: The app, as the user said it, for example "notepad", or "front" for the window
+            the user is looking at.
     """
     found = await find_target(ctx, app, may_start=False)
     window = found.window

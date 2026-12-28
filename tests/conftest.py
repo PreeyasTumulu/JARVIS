@@ -227,17 +227,31 @@ def fake_apps(
     *names: str,
     aliases: dict[str, str] | None = None,
     process_names: dict[str, str] | None = None,
+    sounds_like: dict[str, str] | None = None,
 ) -> AppIndex:
     entries = [AppEntry(name=n, target=f"App.{n}", kind="appsfolder") for n in names]
     return AppIndex(
         sources=[lambda: entries],
         aliases=aliases or {},
         process_names=process_names or {},
+        sounds_like=sounds_like or {},
         threshold=75,
     )
 
 
 DEFAULT_APPS = ("Notepad", "Visual Studio Code", "Spotify", "Calculator")
+
+
+def base_overrides(data_dir: Path) -> dict[str, Any]:
+    """What tests change in the shipped config."""
+    return {
+        "data_dir": str(data_dir),
+        # The briefing offer depends on the hour; tests that want it turn it on.
+        "briefing": {"offer": False},
+        "news": {"folder": str(data_dir / "news")},  # never the news in your Documents
+        # Spotify is the app that asks first in many tests, whatever the shipped list says.
+        "safety": {"app_allowlist": ["Notepad", "Calculator", "Visual Studio Code", "Brave"]},
+    }
 
 
 @pytest.fixture
@@ -247,7 +261,7 @@ def settings(tmp_path: Path) -> Settings:
         include_local=False,
         env_file=tmp_path / "missing.env",
         # The briefing offer depends on the hour; tests that want it turn it on.
-        overrides={"data_dir": str(tmp_path), "briefing": {"offer": False}},
+        overrides=base_overrides(tmp_path),
     )
 
 
@@ -281,6 +295,9 @@ class FakeDesktop:
         self.steal_focus_after: int | None = None  # chunks typed before another window takes over
         self.app_text: str | None = None  # what the focused field shows; None: what was typed
         self.launch_shows_window = True  # a launched app opens a window (see `launched`)
+        self.scrolled: list[int] = []  # wheel notches, up is positive
+        self.page = 1000  # how many notches long the page in every window is
+        self.pages: list[tuple[str, str]] = []  # (browser, address) opened in a named browser
 
     def add(self, title: str, exe: str, class_name: str = "Window", pid: int = 1) -> WindowInfo:
         window = WindowInfo(1000 + len(self.windows), title, pid, exe, class_name)
@@ -295,7 +312,7 @@ class FakeDesktop:
         return True
 
     def read_window(
-        self, hwnd: int, max_chars: int, visible_only: bool = True
+        self, hwnd: int, max_chars: int, visible_only: bool = True, whole: bool = False
     ) -> tuple[WindowContent, bool]:
         lines = self.lines.get(hwnd, [])
         return WindowContent(list(lines), list(self.controls.get(hwnd, []))), False
@@ -315,6 +332,13 @@ class FakeDesktop:
     def press(self, hwnd: int, control: Control) -> str:
         self.pressed.append(control.name)
         return "pressed"
+
+    def view(self, area: object) -> bytes:
+        """What a window shows: something else for every place on its page."""
+        place = 0
+        for notches in self.scrolled:
+            place = min(self.page, max(0, place - notches))
+        return place.to_bytes(4, "big") * 50
 
     def type_unicode(self, text: str) -> None:
         self.typed.append(text)
@@ -381,6 +405,16 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
         lambda mods, vk: fake.keys.append((tuple(mods), vk)),
     )
     monkeypatch.setattr("jarvis.platform.sendinput.is_elevated", lambda pid: pid in fake.elevated)
+    monkeypatch.setattr(
+        "jarvis.platform.sendinput.scroll_at", lambda area, notches: fake.scrolled.append(notches)
+    )
+    monkeypatch.setattr("jarvis.tools.ui.tools._view", fake.view)
+    monkeypatch.setattr("jarvis.tools.ui.tools.SCROLL_SHOWS_S", 0)
+    monkeypatch.setattr("jarvis.platform.ocr.window_rect", lambda hwnd: (0, 0, 800, 600))
+    monkeypatch.setattr(
+        "jarvis.tools.web.tabs.open_in", lambda exe, url: fake.pages.append((exe, url)) or True
+    )
+    monkeypatch.setattr("jarvis.tools.messaging.chats.run_com", _run_inline)
     monkeypatch.setattr("jarvis.tools.ui.tools.run_com", _run_inline)
     monkeypatch.setattr("jarvis.tools.ui.tools.READBACK_DELAY_S", 0)
     monkeypatch.setattr("jarvis.tools.apps.front.SHOW_S", 0)  # look once, wait for nothing
@@ -664,14 +698,17 @@ def make_app(
     ) -> Harness:
         cfg = settings
         if overrides:
+            base = base_overrides(settings.data_dir)
             cfg = load_settings(
                 REPO / "config",
                 include_local=False,
                 env_file=settings.data_dir / "missing.env",
                 overrides={
-                    "data_dir": str(settings.data_dir),
-                    "briefing": {"offer": False},
-                    **overrides,
+                    **base,
+                    **{
+                        key: {**base[key], **value} if isinstance(base.get(key), dict) else value
+                        for key, value in overrides.items()
+                    },
                 },
             )
         # Only fake cloud models, ever: a real API key in the environment must not matter.

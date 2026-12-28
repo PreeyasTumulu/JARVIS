@@ -16,6 +16,7 @@ from jarvis.tools.data.currency import convert_currency
 from jarvis.tools.data.market import market_data
 from jarvis.tools.data.weather import weather
 from jarvis.tools.dev.claude_code import claude_ask, claude_open, claude_sessions, claude_stop
+from jarvis.tools.dev.claude_desktop import claude_new
 from jarvis.tools.dev.git import git_changes, git_commit, git_push
 from jarvis.tools.dev.ssh import ssh_connect
 from jarvis.tools.files.tools import find_file, get_selected_file, open_file, read_file
@@ -25,6 +26,7 @@ from jarvis.tools.media.spotify import play_spotify
 from jarvis.tools.meetings import meeting_notes, start_notes, stop_notes
 from jarvis.tools.memory import forget, list_memories, remember
 from jarvis.tools.messaging.calls import call_contact, hang_up
+from jarvis.tools.messaging.chats import whatsapp_open, whatsapp_read, whatsapp_reply
 from jarvis.tools.messaging.tools import send_whatsapp
 from jarvis.tools.news import ai_news
 from jarvis.tools.notes import open_notes, read_notes, take_note
@@ -63,7 +65,14 @@ from jarvis.tools.system.reminders import (
     set_timer,
 )
 from jarvis.tools.ui.operate import operate_app
-from jarvis.tools.ui.tools import click, press_keys, read_screen, read_window_text, type_text
+from jarvis.tools.ui.tools import (
+    click,
+    press_keys,
+    read_screen,
+    read_window_text,
+    scroll,
+    type_text,
+)
 from jarvis.tools.vision import look_at_screen
 from jarvis.tools.web.browser import open_url
 from jarvis.tools.web.fetch import fetch_page
@@ -103,6 +112,7 @@ def build_registry() -> Registry:
             git_commit,
             git_push,
             ssh_connect,
+            claude_new,
             claude_open,
             claude_sessions,
             claude_ask,
@@ -153,6 +163,7 @@ def build_registry() -> Registry:
             type_text,
             click,
             press_keys,
+            scroll,
             operate_app,
             read_window_text,
             read_screen,
@@ -161,6 +172,9 @@ def build_registry() -> Registry:
             browser_click,
             browser_type,
             send_whatsapp,
+            whatsapp_open,
+            whatsapp_read,
+            whatsapp_reply,
             call_contact,
             hang_up,
             ring_phone,

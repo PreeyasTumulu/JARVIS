@@ -72,7 +72,7 @@ def app_risk(app_name: str, safety: SafetySettings) -> tuple[Risk, str | None]:
     allowed = {name.casefold() for name in safety.app_allowlist}
     if app_name.casefold() in allowed:
         return Risk.SAFE, None
-    reason = f"{app_name} is not in the app allowlist"
+    reason = f"{app_name} is not on your list of allowed apps"
     if safety.unlisted_apps == "block":
         return Risk.BLOCKED, reason
     return Risk.CONFIRM, reason

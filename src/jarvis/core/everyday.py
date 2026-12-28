@@ -135,9 +135,9 @@ _EXACT: list[tuple[re.Pattern[str], Call]] = [
     )
 ]  # fmt: skip
 
-_BROWSER = r"(?:google )?chrome|(?:microsoft )?edge|brave|firefox|(?:the |my )?(?:web )?browser"
-_WHERE = rf"(?: (?:in|on) (?:the |my )?(?P<b>{_BROWSER})(?: browser)?)?"
-_FIRST = rf"(?:(?:in|on|open|go to|switch to) (?P<a>{_BROWSER})(?: and(?: then)?)? )?"
+BROWSER = r"(?:google )?chrome|(?:microsoft )?edge|brave|firefox|(?:the |my )?(?:web )?browser"
+_WHERE = rf"(?: (?:in|on) (?:the |my )?(?P<b>{BROWSER})(?: browser)?)?"
+_FIRST = rf"(?:(?:in|on|open|go to|switch to) (?P<a>{BROWSER})(?: and(?: then)?)? )?"
 _TABS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(rf"^{_FIRST}(?:{shape}){_WHERE}$"), action)
     for shape, action in (
@@ -150,6 +150,9 @@ _TABS: list[tuple[re.Pattern[str], str]] = [
         (r"(?:re-?open|bring back|restore|open) (?:the |my )?(?:last )?closed tab(?: again)?|"
          r"re-?open (?:the |that |my )?(?:last )?tab", "reopen"),
         (r"close (?:(?:this|the|that|my) )?(?:current |open )?tab", "close"),
+        (r"go back (?:a|one) page|go (?:back )?to the previous page", "back"),
+        (r"go forward (?:a|one) page|go to the next page", "forward"),
+        (r"(?:refresh|reload) (?:the |this |that )?(?:page|tab|website|site)", "refresh"),
     )
 ]  # fmt: skip
 _DAY = r"today|tonight|tomorrow|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day"
@@ -200,7 +203,11 @@ _ADDRESS = re.compile(
     r"(?:com|org|net|in|io|dev|ai|co|app|edu|gov)(?:/\S*)?)$",
     re.I,
 )
-_SPOTIFY = re.compile(r"^play (?P<query>.+?) (?:on|in) spotify[.!]?$", re.I)
+_SPOTIFY = re.compile(
+    r"^(?:play (?P<a>.+?) (?:on|in) spotify|"
+    r"(?:open|go to|in|on) spotify(?:,| and)?(?: then)? play (?P<b>.+?))[.!]?$",
+    re.I,
+)
 # Jarvis's own browser, or your own things: not a results page.
 _NOT_A_SITE_SEARCH = re.compile(r"\b(browser|my (notes|files|documents|mail|inbox))\b", re.I)
 # "Open YouTube" with no YouTube app installed means the site.
@@ -316,12 +323,12 @@ def _coin(phrase: str) -> Call | None:
         return None
 
 
-def _search(raw: str) -> Call | None:
+def search_call(raw: str) -> Call | None:
     if _NOT_A_SITE_SEARCH.search(raw):
         return None
     spotify = _SPOTIFY.match(raw)
     if spotify:
-        return "play_spotify", {"query": spotify["query"]}
+        return "play_spotify", {"query": spotify["a"] or spotify["b"]}
     for shape in _SEARCH:
         match = shape.match(raw)
         if match:
@@ -393,7 +400,7 @@ def everyday_call(text: str, now: datetime) -> Call | None:
     address = _ADDRESS.match(raw)
     if address:
         return "open_url", {"url": address["url"]}
-    return _reminder(raw, now) or _search(raw) or _coin(phrase) or _money(raw)
+    return _reminder(raw, now) or search_call(raw) or _coin(phrase) or _money(raw)
 
 
 # Requests about a person. The caller looks the name up: only an exact contact is taken, and

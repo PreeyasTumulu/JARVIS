@@ -40,6 +40,8 @@ ALWAYS_ASK = TERMINALS | {
     "olk",
     "thunderbird",
 }
+# Apps with a message box that Enter sends, for "send it". WhatsApp has a tool of its own.
+SENDS_WITH_ENTER = {"claude", "telegram", "signal", "slack", "discord", "ms-teams", "teams"}
 BLOCKED = {
     "regedit": "Registry Editor",
     "mmc": "management consoles (disk management, services, devices)",
@@ -88,7 +90,7 @@ def app_ui_risk(
     trusted = {name.casefold() for name in safety.trusted_ui_apps}
     if granted or app.casefold() in trusted:
         return Risk.SAFE, None
-    return Risk.CONFIRM, f"{app} is not in safety.trusted_ui_apps"
+    return Risk.CONFIRM, f"you have not allowed clicking and typing in {app}, see Your apps"
 
 
 def operate_risk(app: str, exe: str) -> tuple[Risk, str | None]:
@@ -115,6 +117,14 @@ def target_risk(label: str, *, kind: str = "", exe: str = "") -> tuple[Risk, str
     if DESTRUCTIVE.search(label):
         return Risk.CONFIRM, f"'{label}' looks like it sends, deletes, buys, or closes something"
     return Risk.SAFE, None
+
+
+# These change only what you see, or how large.
+VIEW_KEYS = {"PageUp", "PageDown", "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0", "F11"}
+
+
+def only_looks(combos: list[KeyCombo]) -> bool:
+    return bool(combos) and all(combo.label in VIEW_KEYS for combo in combos)
 
 
 def keys_risk(combos: list[KeyCombo]) -> tuple[Risk, str | None]:

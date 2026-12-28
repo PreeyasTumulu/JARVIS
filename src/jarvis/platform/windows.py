@@ -26,6 +26,7 @@ WTS_SESSIONSTATE_LOCK, WTS_SESSIONSTATE_UNLOCK = 0, 1
 
 _EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 user32.EnumWindows.argtypes = [_EnumProc, wintypes.LPARAM]
+user32.EnumChildWindows.argtypes = [wintypes.HWND, _EnumProc, wintypes.LPARAM]
 user32.IsWindowVisible.argtypes = [wintypes.HWND]
 user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
 user32.GetWindow.restype = wintypes.HWND
@@ -121,6 +122,26 @@ def list_windows() -> list[WindowInfo]:
         WindowInfo(hwnd, title, pid, exe_names.setdefault(pid, process_name(pid)), class_name)
         for hwnd, title, pid, class_name in found
     ]
+
+
+def child_classes(hwnd: int) -> set[str]:
+    """The class names of the windows inside this one, for example an embedded web page."""
+    found: set[str] = set()
+
+    def visit(child: int, _lparam: int) -> bool:
+        name = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(child, name, 256)
+        found.add(name.value)
+        return True
+
+    user32.EnumChildWindows(hwnd, _EnumProc(visit), 0)
+    return found
+
+
+def class_name(hwnd: int) -> str:
+    name = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(hwnd, name, 256)
+    return name.value
 
 
 def process_name(pid: int) -> str:

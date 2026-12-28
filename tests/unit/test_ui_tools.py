@@ -64,7 +64,7 @@ def test_trusted_apps_run_directly_and_others_ask() -> None:
     assert guard.app_ui_risk("Notepad", "Notepad", safety) == (Risk.SAFE, None)
     risk, reason = guard.app_ui_risk("Spotify", "Spotify", safety)
     assert risk is Risk.CONFIRM
-    assert "trusted_ui_apps" in (reason or "")
+    assert "Your apps" in (reason or "")
 
 
 def test_messaging_apps_and_terminals_always_ask_even_when_trusted() -> None:

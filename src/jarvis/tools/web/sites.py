@@ -8,6 +8,7 @@ you are signed in). Sites can be added or changed under [search] sites in config
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 from urllib.parse import quote, quote_plus
 
@@ -15,8 +16,9 @@ from rapidfuzz import fuzz, process
 
 from jarvis.tools.apps import front
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
+from jarvis.tools.media.spotify import open_uri
 from jarvis.tools.registry import tool
-from jarvis.tools.web.tabs import open_page
+from jarvis.tools.web.tabs import browser_exe, chosen_browser, open_page
 
 # {q} is the query, form encoded (spaces as +); {p} is the query path encoded (spaces as %20).
 SITES: dict[str, str] = {
@@ -75,16 +77,26 @@ def search_address(template: str, query: str) -> str:
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=15, egress=True)
-async def search_site(ctx: ToolContext, site: str, query: str) -> ToolResult:
-    """Search one named website and show its results in the user's browser: "search youtube
-    for lofi music", "look up Alan Turing on wikipedia", "find running shoes on amazon".
-    Use this instead of web_search whenever the user names the site.
+async def search_site(ctx: ToolContext, site: str, query: str, browser: str = "") -> ToolResult:
+    """Search one website and show its results in a new tab of the user's browser: "search youtube
+    for lofi music", "look up Alan Turing on wikipedia", "open a new tab and search for flights"
+    (site "google"). Use this instead of web_search whenever the user names a site, a tab, or
+    their browser.
 
     Args:
         site: The website, for example "youtube", "wikipedia", "amazon", "github", "maps".
         query: What to search for on that site, for example "lofi music".
+        browser: The browser if the user named one, for example "brave". Leave out otherwise.
     """
-    shown = await open_page(ctx_url(ctx, site, query))
+    if site == "spotify" and not browser and await ctx.services.apps.get("Spotify"):
+        before = await front.windows_now()
+        await asyncio.to_thread(open_uri, f"spotify:search:{quote(query, safe='')}")
+        shown = await front.show(before, lambda window: window.exe.casefold() == "spotify")
+        return ToolResult.success(
+            data={"site": site, "query": query},
+            speech=f"Here is {query} in Spotify.{front.said(shown)}",
+        )
+    shown = await open_page(ctx_url(ctx, site, query), await browser_exe(ctx, browser))
     return ToolResult.success(
         data={"site": site, "query": query},
         speech=f"Here are the {site} results for {query}.{front.said(shown)}",
@@ -110,4 +122,10 @@ async def _prepare_search_site(ctx: ToolContext, args: dict[str, Any]) -> Prepar
             "For another site, use browser_open with its address and search."
         )
     url = search_address(sites[site], query)
-    return Prepared(args={"site": site, "query": query}, summary=f"Open {url}")
+    name, _exe, risk, reason = await chosen_browser(ctx, str(args.get("browser") or ""))
+    return Prepared(
+        args={"site": site, "query": query, **({"browser": name} if name else {})},
+        summary=f"Open {url}" + (f" in {name}" if name else ""),
+        risk=risk,
+        reason=reason,
+    )

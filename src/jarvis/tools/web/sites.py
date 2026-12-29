@@ -25,6 +25,7 @@ from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolErro
 from jarvis.tools.media.spotify import open_uri
 from jarvis.tools.registry import tool
 from jarvis.tools.ui.tools import FIELD_KINDS, bring_forward, still_in_front
+from jarvis.tools.web import youtube
 from jarvis.tools.web.addresses import ALIASES, SITES, site_shown
 from jarvis.tools.web.tabs import browser_exe, chosen_browser, open_page
 
@@ -130,6 +131,7 @@ async def search_here(ctx: ToolContext, query: str) -> ToolResult:
             speech=f"Here are the {where} results for {query}.{front.said(shown)}",
         )
     before = await _address(window)
+    videos = await youtube.on_page(window) if site == "youtube" else []
     await still_in_front(window, "the browser", "")
     await asyncio.to_thread(sendinput.press_combo, [CTRL], A)  # over what is in the box
     await asyncio.to_thread(sendinput.type_unicode, query)
@@ -139,6 +141,8 @@ async def search_here(ctx: ToolContext, query: str) -> ToolResult:
         await asyncio.sleep(POLL_S)
         now = await _address(window)
         if now and now != before:
+            if site == "youtube":
+                await youtube.new_list(window, videos)
             return ToolResult.success(
                 data={"site": site, "query": query, "checked": True},
                 speech=f"Here is {query} on {where}.",

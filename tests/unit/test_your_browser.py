@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from jarvis.core.watching import search_here_call, tab_call
-from jarvis.platform.web_page import Tab, tab_title
+from jarvis.platform.web_page import Link, Tab, tab_title
 from jarvis.platform.windows import WindowInfo
 from jarvis.tools.apps.index import AppEntry
 from jarvis.tools.base import ToolContext
@@ -333,6 +333,32 @@ async def test_search_for_uses_the_box_of_the_page(
     assert desktop.keys == [((CTRL,), A), ((), ENTER)]
     assert desktop.urls == []  # the same tab
     assert result.text == "Here is lofi beats on YouTube."
+
+
+async def test_the_old_videos_are_gone_when_the_search_is_done(
+    app: Harness, site: WindowInfo, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """YouTube shows them for a while under the new address, and "play the first video" said then
+    would play one of them (2.4 s on GitHub's machine)."""
+
+    def shown(*ids: str) -> list[Link]:
+        return [Link(f"{v} 4 minutes", f"{YOUTUBE}/watch?v={v}", "video-title") for v in ids]
+
+    old, new = shown("oldoldold01", "oldoldold02"), shown("newnewnew01", "oldoldold01")
+    afterwards = [old, [], old, new, new]
+
+    def page_links(hwnd: int) -> list[Link]:
+        return afterwards.pop(0) if "jazz" in desktop.addresses[hwnd] else old
+
+    def press(mods: Any, vk: int) -> None:
+        if vk == ENTER:
+            desktop.addresses[site.hwnd] = YOUTUBE + "/results?search_query=jazz"
+
+    monkeypatch.setattr("jarvis.platform.sendinput.press_combo", press)
+    monkeypatch.setattr("jarvis.platform.web_page.links", page_links)
+    outcome = await call(app, "search_here", query="jazz")
+    assert outcome.result.speech == "Here is jazz on YouTube."
+    assert afterwards == [new]  # it waited for the new list, and no longer
 
 
 async def test_a_page_that_does_not_change_is_not_called_done(

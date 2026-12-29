@@ -176,6 +176,23 @@ async def _list(window: win.WindowInfo) -> list[Link]:
     return []
 
 
+async def on_page(window: win.WindowInfo) -> list[str]:
+    """The addresses of the first videos on the page now."""
+    with contextlib.suppress(uia.UIAError):
+        return [link.address for link in videos(await run_com(web_page.links, window.hwnd))[:3]]
+    return []
+
+
+async def new_list(window: win.WindowInfo, before: list[str]) -> None:
+    """Wait until a search shows its own videos. The old ones stay on the page for a second or two
+    under the new address, and "play the first video" would play one of them."""
+    for _ in _polls(PAGE_WAIT_S):
+        now = await on_page(window)
+        if now and now != before:
+            return
+        await asyncio.sleep(POLL_S)
+
+
 async def pause_others() -> None:
     """Pause what plays now, so that the new video is not heard on top of it."""
     with contextlib.suppress(Exception):  # nothing plays, or Windows does not say

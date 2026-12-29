@@ -96,11 +96,11 @@ def _page(hwnd: int) -> Any:
 
 
 @uia.steady(CHANGED)
-def ready(hwnd: int) -> bool:
-    """Whether the window lists what is on its page. A browser does so only once somebody asks,
-    and the first answer has nothing but the browser's own buttons."""
+def listed(hwnd: int) -> int:
+    """How many things the window lists on its page. A browser does so only once somebody asks:
+    the first answer has nothing but the browser's own buttons, and the next one half a page."""
     documents = _find(_window(hwnd), DOCUMENT)
-    return bool(documents) and bool(uia.below(max(documents, key=_area)))
+    return len(uia.below(max(documents, key=_area))) if documents else 0
 
 
 def _value(element: Any) -> str:

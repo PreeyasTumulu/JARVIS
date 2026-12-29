@@ -130,8 +130,16 @@ async def bring_forward(window: win.WindowInfo, app: str) -> None:
 
 
 async def still_in_front(window: win.WindowInfo, app: str, done: str) -> None:
-    if await asyncio.to_thread(win.foreground_window) != window.hwnd:
-        raise ToolError(f"{app} stopped being the active window{done}, so I stopped there.")
+    """While the cursor moves within a dialog, Windows names the window behind it for a moment, or
+    none. That is waited for. Any other window in front ends it at once."""
+    ends = time.monotonic() + FRONT_WAIT_S
+    while (front := await asyncio.to_thread(win.foreground_window)) != window.hwnd:
+        own = front and await asyncio.to_thread(win.same_family, front, window.hwnd)
+        passing = not front or (own and await asyncio.to_thread(win.is_waiting, front))
+        if not passing or time.monotonic() >= ends:
+            log.info("%s should be in front, but a %r is", app, win.class_name(front))
+            raise ToolError(f"{app} stopped being the active window{done}, so I stopped there.")
+        await asyncio.sleep(0.05)
 
 
 async def front_after_focus(window: win.WindowInfo, app: str) -> win.WindowInfo:
@@ -141,7 +149,8 @@ async def front_after_focus(window: win.WindowInfo, app: str) -> win.WindowInfo:
     ends = time.monotonic() + FRONT_WAIT_S
     while True:
         front = await asyncio.to_thread(win.foreground_window)
-        if front and await asyncio.to_thread(win.same_family, front, window.hwnd):
+        own = front and await asyncio.to_thread(win.same_family, front, window.hwnd)
+        if own and not await asyncio.to_thread(win.is_waiting, front):
             return replace(window, hwnd=front)
         if time.monotonic() >= ends:
             other = await asyncio.to_thread(win.process_name, win.window_pid(front))
@@ -165,16 +174,25 @@ def step_risk(ctx: ToolContext, target: Target, *, enter: bool) -> tuple[Risk, s
     return guard.enter_risk(target.window.exe)
 
 
+_whole_page: list[tuple[int, str]] = []  # the last page that a browser had listed to its end
+
+
 async def page_shows(window: win.WindowInfo) -> None:
-    """Wait a moment for a browser to list its page. When it does not, what is there is read."""
-    if window.exe.casefold().removesuffix(".exe") not in guard.BROWSERS:
+    """Wait a moment for a browser to list its page, all of it when the page is new: the rest that
+    came after a click was taken for what the click did. After that, what is there is read."""
+    if not is_browser(window.exe):
         return
+    page, before = (window.hwnd, window.title), 0
     ends = time.monotonic() + PAGE_LISTS_S
     while time.monotonic() < ends:
+        now = 0
         with contextlib.suppress(uia.UIAError):
-            if await run_com(web_page.ready, window.hwnd):
-                return
+            now = await run_com(web_page.listed, window.hwnd)
+        if now and (now == before or page in _whole_page):
+            break
+        before = now
         await asyncio.sleep(0.2)
+    _whole_page[:] = [page]
 
 
 async def read_content(ctx: ToolContext, window: win.WindowInfo) -> uia.WindowContent:
@@ -268,14 +286,19 @@ def match_control(
     return best
 
 
-def match_box(controls: list[uia.Control], wanted: str, app: str, exe: str) -> uia.Control:
-    """The box to type in. In an editor with nothing but its text that is the text, also when the
-    model made up a name for it: it wanted the field "Done" of Notepad."""
+def match_box(
+    controls: list[uia.Control], wanted: str, app: str, exe: str, said: str = ""
+) -> uia.Control:
+    """The box to type in. When there is only one, that is the one, also when the model made up a
+    name for it: it wanted the field "Done" of Notepad. `said`: your words. A box that you named
+    yourself has to be there."""
     try:
         return match_control(controls, wanted, app, fields=True)
     except NotFoundError:
         boxes = [c for c in controls if c.kind in FIELD_KINDS]
-        if len(boxes) == 1 and boxes[0].kind == "document" and not is_browser(exe):
+        made_up = bool(said) and not set(clean(wanted).split()) & set(clean(said).split())
+        only = len(boxes) == 1 and (made_up or boxes[0].kind == "document")
+        if only and not is_browser(exe):
             return boxes[0]
         raise
 
@@ -329,7 +352,7 @@ async def type_text(ctx: ToolContext, app: str, text: str, field: str | None = N
     await bring_forward(window, app)
     wanted = None
     if field:
-        wanted = match_box(await read_controls(ctx, window), field, app, window.exe)
+        wanted = match_box(await read_controls(ctx, window), field, app, window.exe, ctx.said)
     elif ctx.grant is not None:
         await _one_place(ctx, window)
     try:
@@ -414,7 +437,7 @@ async def _prepare_type_text(ctx: ToolContext, args: dict[str, Any]) -> Prepared
             if field:
                 controls = await read_controls(ctx, target.window)
                 exe = target.window.exe
-                spot: uia.Control | None = match_box(controls, field, target.app, exe)
+                spot: uia.Control | None = match_box(controls, field, target.app, exe, ctx.said)
             else:
                 spot = await run_com(uia.focused_control, target.window.hwnd)
         except uia.UIAError as exc:

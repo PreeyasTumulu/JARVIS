@@ -571,6 +571,10 @@ def press(hwnd: int, wanted: Control) -> str:
     if not element.CachedIsEnabled:
         raise UIAError(f"The {wanted.label} is greyed out.")
     lib = uia.lib
+    if element.CachedControlType == MENU_ITEM and win.has_menu_bar(hwnd):
+        # A menu that Windows itself draws, as in Notepad. UI Automation says that it opened
+        # "Format", after a second, and nothing opens. A real click does it.
+        return _click(element, wanted)
     if _press_as_message(hwnd, element):
         return "pressed"
     attempts = (
@@ -588,6 +592,10 @@ def press(hwnd: int, wanted: Control) -> str:
             return done
         except Exception as exc:
             log.debug("Pattern %s failed on %s: %r", pattern_id, wanted.label, exc)
+    return _click(element, wanted)
+
+
+def _click(element: Any, wanted: Control) -> str:
     rect = element.CachedBoundingRectangle
     if rect.right <= rect.left or rect.bottom <= rect.top:
         raise UIAError(f"The {wanted.label} cannot be pressed.")

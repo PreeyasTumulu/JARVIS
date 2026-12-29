@@ -6,11 +6,12 @@ import pytest
 
 from jarvis.config import SafetySettings
 from jarvis.platform.uia import Control
+from jarvis.platform.windows import WindowInfo
 from jarvis.tools.apps.index import AppEntry
 from jarvis.tools.base import Risk, ToolError
-from jarvis.tools.ui import guard
+from jarvis.tools.ui import guard, tools
 from jarvis.tools.ui.keys import describe, parse_keys
-from jarvis.tools.ui.tools import CHUNK_CHARS, match_control
+from jarvis.tools.ui.tools import CHUNK_CHARS, match_box, match_control
 from tests.conftest import FakeChannel, FakeDesktop, MakeApp, reply
 
 DOC = Control("document", "Text editor")
@@ -392,3 +393,74 @@ async def test_a_field_of_the_apps_own_dialog_is_not_another_program(
     result = await h.app.agent.run_turn("write dog in replace with in notepad for me")
     assert desktop.typed == (["dog"] if own else [])
     assert result.outcomes[0].result.ok is own
+
+
+@pytest.mark.parametrize(
+    ("said", "wanted", "exe", "found"),
+    [
+        ("in notepad, write Milk", "Done", "notepad", True),  # the model made up the name
+        ("in notepad, write Asha in the city box", "City", "notepad", False),  # you named one
+        ("in the form, my name is Asha", "Full name", "notepad", False),
+        ("write Asha", "Done", "msedge", False),  # there the only box may be the address
+        ("", "Done", "notepad", False),  # nobody said anything, as in a routine
+    ],
+)
+def test_the_only_box_is_meant_when_the_model_made_up_a_name(
+    said: str, wanted: str, exe: str, found: bool
+) -> None:
+    box = Control("field", "Text Editor")
+    controls = [box, Control("button", "Save")]
+    if found:
+        assert match_box(controls, wanted, "Notepad", exe, said) == box
+        return
+    with pytest.raises(ToolError, match=f"no field called '{wanted}'"):
+        match_box(controls, wanted, "Notepad", exe, said)
+
+
+def test_a_made_up_name_does_not_choose_between_two_boxes() -> None:
+    controls = [Control("field", "Name"), Control("field", "City")]
+    with pytest.raises(ToolError, match="no field called 'Done'"):
+        match_box(controls, "Done", "Practice", "practice", "in Practice, write Asha")
+
+
+# Which window has the keys, and when a page is whole
+
+
+@pytest.mark.parametrize(
+    ("fronts", "fine"),
+    [
+        ([7, 0, 5], True),  # the window behind the dialog, then none, then the dialog
+        ([9, 5], False),  # another program, if only for a moment
+        ([6, 5], False),  # a window of the same app that takes input itself
+    ],
+)
+async def test_typing_waits_while_the_focus_is_on_its_way_to_the_dialog(
+    monkeypatch: pytest.MonkeyPatch, fronts: list[int], fine: bool
+) -> None:
+    """Paint's size dialog: between two boxes, Windows named the window behind it."""
+    left = list(fronts)
+    monkeypatch.setattr("jarvis.platform.windows.foreground_window", lambda: left.pop(0))
+    monkeypatch.setattr("jarvis.platform.windows.same_family", lambda one, other: one in (5, 6, 7))
+    monkeypatch.setattr("jarvis.platform.windows.is_waiting", lambda hwnd: hwnd == 7)
+    monkeypatch.setattr(tools, "FRONT_WAIT_S", 2.0)
+    dialog = WindowInfo(5, "Image Properties", 1, "mspaint", "#32770")
+    if fine:
+        await tools.still_in_front(dialog, "Paint", "")
+        assert left == []
+        return
+    with pytest.raises(ToolError, match="stopped being the active window"):
+        await tools.still_in_front(dialog, "Paint", "")
+    assert left == [5]  # it did not look again
+
+
+async def test_a_new_page_is_read_once_all_of_it_is_there(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Edge lists a new page bit by bit. What came after a click looked like what the click did."""
+    counts = [0, 12, 40, 40, 41]
+    monkeypatch.setattr("jarvis.platform.web_page.listed", lambda hwnd: counts.pop(0))
+    monkeypatch.setattr(tools, "_whole_page", [])
+    shop = WindowInfo(5, "Mug shop", 1, "msedge", "Chrome")
+    await tools.page_shows(shop)
+    assert counts == [41]
+    await tools.page_shows(shop)  # known by now: one look
+    assert counts == []
+    await tools.page_shows(WindowInfo(6, "Notes", 1, "notepad", "Notepad"))  # not a browser: none

@@ -358,6 +358,8 @@ def window_pid(hwnd: int) -> int:
 
 def focus_window(hwnd: int) -> bool:
     """Restore and bring a window to the front. Returns True if Windows allowed it."""
+    if foreground_window() == hwnd and not user32.IsIconic(hwnd):
+        return True  # asking again could close the menu it has open
     user32.ShowWindow(hwnd, SW_RESTORE if user32.IsIconic(hwnd) else SW_SHOW)
     if user32.SetForegroundWindow(hwnd) and foreground_window() == hwnd:
         return True
@@ -369,6 +371,11 @@ def focus_window(hwnd: int) -> bool:
     return foreground_window() == hwnd
 
 
+def is_waiting(hwnd: int) -> bool:
+    """Whether a window takes no input, because a dialog it opened waits for an answer."""
+    return not user32.IsWindowEnabled(hwnd)
+
+
 def with_dialog(window: WindowInfo) -> WindowInfo:
     """The dialog that belongs to this window ("Save as", "Replace"), when it is what you see: the
     window behind it waits for an answer, or the dialog is in front. Otherwise the window.
@@ -378,8 +385,8 @@ def with_dialog(window: WindowInfo) -> WindowInfo:
     popup = int(user32.GetLastActivePopup(window.hwnd) or 0)
     if popup in (0, window.hwnd) or not user32.IsWindowVisible(popup):
         return window
-    waiting = not user32.IsWindowEnabled(window.hwnd)
-    if window_pid(popup) != window.pid or not (waiting or foreground_window() == popup):
+    in_use = is_waiting(window.hwnd) or foreground_window() == popup
+    if window_pid(popup) != window.pid or not in_use:
         return window
     title = ctypes.create_unicode_buffer(256)
     user32.GetWindowTextW(popup, title, 256)

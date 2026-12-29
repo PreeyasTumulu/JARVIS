@@ -527,6 +527,7 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
         "jarvis.platform.sendinput.drag_to", lambda start, end: fake.drags.append((start, end))
     )
     monkeypatch.setattr("jarvis.platform.windows.same_family", lambda one, other: one == other)
+    monkeypatch.setattr("jarvis.platform.windows.is_waiting", lambda hwnd: False)
     monkeypatch.setattr("jarvis.platform.windows.popups", lambda hwnd: [])
     monkeypatch.setattr("jarvis.platform.windows.process_name", lambda pid: "")
     monkeypatch.setattr("jarvis.tools.ui.seen.look", fake.look)
@@ -563,7 +564,7 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
         "jarvis.tools.web.tabs.open_in", lambda exe, url: fake.pages.append((exe, url)) or True
     )
     for name, double in (
-        ("ready", lambda hwnd: True),
+        ("listed", lambda hwnd: 1),
         ("tabs", fake.tab_row),
         ("select_tab", fake.select_tab),
         ("address", fake.address),

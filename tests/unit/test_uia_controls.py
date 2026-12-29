@@ -10,6 +10,8 @@ import pytest
 
 from jarvis.platform import uia
 
+press = uia.press  # the real one: conftest replaces it for every test
+
 BUTTON, CHECK, COMBO, MENU_ITEM, RADIO, TEXT, GROUP, PANE = (
     50000, 50002, 50003, 50011, 50013, 50020, 50026, 50033,
 )  # fmt: skip
@@ -126,3 +128,16 @@ def test_a_press_that_fails_says_so_and_a_slow_one_is_not_waited_for(
     over = threading.Event()
     uia._start(lambda: over.wait(10))  # a dialog that stays open
     over.set()
+
+
+def test_a_menu_that_windows_draws_gets_a_real_click(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Notepad's "Format": UI Automation said that it opened the menu, and no menu was there."""
+    clicks: list[tuple[int, int]] = []
+    menu = element(MENU_ITEM, "Format", (10, 20, 50, 40))
+    menu.CachedIsEnabled = True
+    monkeypatch.setattr(uia, "find_control", lambda hwnd, wanted: menu)
+    monkeypatch.setattr(uia, "_get", lambda: SimpleNamespace(lib=None))
+    monkeypatch.setattr(uia.win, "has_menu_bar", lambda hwnd: hwnd == 1)
+    monkeypatch.setattr(uia.sendinput, "click_at", lambda x, y: clicks.append((x, y)))
+    assert press(1, uia.Control("menu item", "Format")) == "clicked"
+    assert clicks == [(30, 30)]

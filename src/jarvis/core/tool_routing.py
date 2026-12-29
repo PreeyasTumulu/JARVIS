@@ -126,6 +126,12 @@ STEPS_IN_APP = re.compile(
     rf"|^(?:please )?in {_APP},? {_IN_WINDOW}\b.+\bin the [a-z]+ menu\b"
     rf"|^(?:please )?{_EDIT}\b.+ in {_APP},? (?:and|then) (?:then )?{_EDIT}\b"
 )
+# One step in a named window that no rule could read ("in Practice, save the work address").
+STEP_IN_APP = re.compile(
+    rf"^(?:please )?in {_APP},? (?:save|choose|pick|select|turn|switch|set|change|press|drag|tick|"
+    r"untick|check|uncheck|enable|disable|go to|mark|right[ -]?click|double[ -]?click)\b"
+)
+_A_TAB = re.compile(r"\bthe \w+ (?:tab|menu)\b")
 # In a terminal there is only operate_app's refusal, which says why; not a file search instead.
 IN_TERMINAL = re.compile(
     rf"^(?:please )?in (?:the |a )?(?:windows )?(?:terminal|powershell|command prompt),? {_EDIT}\b"
@@ -143,6 +149,16 @@ _REFERS_BACK = re.compile(r"\b(they|them|their|it|its|that|this|those|these|he|s
 _LOOKS = {"notifications", "mail", "calendar", "clipboard", "screen", "notes", "news"}
 
 
+def step_in_app(text: str) -> bool:
+    lowered = " ".join(text.casefold().split())
+    return bool(STEP_IN_APP.search(lowered)) and not _elsewhere(lowered)
+
+
+def _elsewhere(lowered: str) -> bool:
+    """Whether other tools do this work. "The Notes tab" of an app is not your notes."""
+    return bool(_NOT_AN_APP & set(matched_groups(_A_TAB.sub("", lowered))))
+
+
 def look_first(text: str) -> tuple[str, str] | None:
     """Both parts of a request whose second part needs what the first one finds, else None."""
     match = _THEN.match(" ".join(text.casefold().split()))
@@ -156,7 +172,7 @@ def steps_in_app(text: str) -> bool:
     lowered = " ".join(text.casefold().split())
     if IN_TERMINAL.search(lowered):
         return True
-    return bool(STEPS_IN_APP.search(lowered)) and not _NOT_AN_APP & set(matched_groups(lowered))
+    return bool(STEPS_IN_APP.search(lowered)) and not _elsewhere(lowered)
 
 
 @dataclass(frozen=True)
@@ -546,6 +562,9 @@ def select_tools(
     keyed = [tool for tool in routed if tool.route and tool.route.search(lowered)]
     if not keyed and steps_in_app(lowered):
         wanted = {"operate_app", *ALWAYS}
+        return [tool for tool in registry if tool.name in wanted]
+    if not keyed and step_in_app(lowered):
+        wanted = {"operate_app", "open_app", *ALWAYS}
         return [tool for tool in registry if tool.name in wanted]
     matched = [group for group in GROUPS.values() if group.pattern.search(lowered)]
     specific = [group for group in matched if not group.fallback]

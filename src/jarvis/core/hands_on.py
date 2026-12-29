@@ -520,7 +520,10 @@ def step_in_window(said: str, *, page: bool) -> InWindow | None:
     place = app["app"] if app else ""
     if _NOT_ONE_STEP.search(what):
         # Several steps on the page you look at. In an app that is named, tool_routing knows them.
-        several = here and re.match(rf"{_VERB}|{_LOOKS_IN}|(?:add|write|type|fill)\b", what, re.I)
+        several = page and _BASKET.match(what)  # "the red mug and the green mug"
+        several = several or (
+            here and re.match(rf"{_VERB}|{_LOOKS_IN}|(?:add|write|type|fill)\b", what, re.I)
+        )
         return InWindow("operate_app", {"task": text}) if several else None
     found = _one_step(what, named=bool(here or app), here=bool(here), page=page)
     return InWindow(found[0], found[1], place) if found else None
@@ -556,7 +559,11 @@ def _one_step(what: str, *, named: bool, here: bool, page: bool) -> Call | None:
     tab = _TO_TAB.match(what) or (_UNFOLD.match(what) if here else None)
     if tab:
         return "click", {"target": tab["what"]}
-    click = _CLICK.match(what)
+    press = _PRESS.match(what)
+    keys = spoken_keys(press["what"]) if press else None
+    if keys is not None:
+        return "press_keys", {"keys": keys}
+    click = press or _CLICK.match(what)
     return ("click", {"target": click["what"]}) if click else None
 
 

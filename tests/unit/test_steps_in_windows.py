@@ -288,6 +288,12 @@ async def test_names_on_the_screen_stay_away_from_a_cloud_model(
             "add the blue mug to the basket",
             InWindow("click", {"target": "add blue mug to basket"}),
         ),
+        ("in Practice, press Refresh", InWindow("click", {"target": "Refresh"}, "Practice")),
+        ("press enter in Practice", InWindow("press_keys", {"keys": "enter"}, "Practice")),
+        (
+            "add the red mug and the green mug to the basket",
+            InWindow("operate_app", {"task": "add the red mug and the green mug to the basket"}),
+        ),
         ("right click on the desktop", InWindow("click", {"target": "desktop", "how": "right"})),
         ("double-click the report", InWindow("click", {"target": "report", "how": "double"})),
         ("drag Milk onto Done", InWindow("drag", {"source": "Milk", "target": "Done"})),

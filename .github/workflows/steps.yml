@@ -1,0 +1,48 @@
+name: Steps
+
+# Clicks, switches, lists, dragging, and typing in real windows, one sentence at a time and without
+# a model: does the window do it, and does Jarvis say what happened? (ADR-152)
+on:
+  push:
+    branches: ["phase/**"]
+    paths:
+      - "scripts/windows_steps.py"
+      - "scripts/windows_tasks.py"
+      - "tests/practice/**"
+      - "src/jarvis/core/hands_on.py"
+      - "src/jarvis/core/pipeline.py"
+      - "src/jarvis/platform/**"
+      - "src/jarvis/tools/ui/**"
+      - ".github/workflows/steps.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  steps:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Use it
+        env:
+          PYTHONUTF8: "1"
+          PYTHONUNBUFFERED: "1"
+        run: uv run --no-sync python scripts/windows_steps.py --out results/steps.md
+
+      # Reading the log needs a sign-in, a notice does not.
+      - name: Show the results
+        if: always()
+        shell: bash
+        run: |
+          text=$(head -c 3900 results/steps.md | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Steps::$text"

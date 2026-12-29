@@ -226,7 +226,13 @@ GROUPS: dict[str, Group] = {
             r"\b(move|put|sort|tidy|organi[sz]e|group|clean up|file away|archive)\b.*"
             r"\b(files?|folders?|pdfs?|documents?|downloads|desktop|pictures|photos|screenshots?|"
             r"videos|resume|cv|invoices?|selected)\b|\.\w{2,4}\b.*\b(to|into) \w|"
-            r"\bput (the files|them|everything) back\b"
+            r"\bput (the files|them|everything) back\b|"
+            # The other way round: "my downloads folder is a mess, tidy it up".
+            r"\b(files?|folders?|pdfs?|documents?|downloads|desktop|pictures|photos|"
+            r"screenshots?)\b.*\b(tidy|organi[sz]e|group|clean|move|rename) "
+            r"(it|them|these|those|everything|all)\b|"
+            r"\bin(to)? (a|one|another) (new )?folder\b|"
+            r"\b(give|call) .*\b(file|folder|document|resume|cv)\b.* (the|a) (new )?name\b"
         ),
     ),
     "phone": Group(

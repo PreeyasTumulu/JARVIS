@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from types import SimpleNamespace
 from typing import Any
 
@@ -9,8 +10,8 @@ import pytest
 
 from jarvis.platform import uia
 
-BUTTON, CHECK, COMBO, RADIO, TEXT, GROUP, PANE = (
-    50000, 50002, 50003, 50013, 50020, 50026, 50033,
+BUTTON, CHECK, COMBO, MENU_ITEM, RADIO, TEXT, GROUP, PANE = (
+    50000, 50002, 50003, 50011, 50013, 50020, 50026, 50033,
 )  # fmt: skip
 
 
@@ -19,6 +20,7 @@ def element(
 ) -> Any:
     left, top, right, bottom = area
     return SimpleNamespace(
+        CachedIsOffscreen=props.pop("off", False),
         CachedControlType=kind,
         CachedName=name,
         CachedBoundingRectangle=SimpleNamespace(left=left, top=top, right=right, bottom=bottom),
@@ -77,7 +79,50 @@ def test_names_that_are_not_shared_need_no_place() -> None:
         (50015, {"RangeValueValue": 12.0}, "12"),
         (BUTTON, {"ExpandCollapseExpandCollapseState": 1}, "open"),
         (BUTTON, {}, ""),
+        (MENU_ITEM, {"ToggleToggleState": 0}, "off"),
+        (MENU_ITEM, {"ToggleToggleState": 1}, "on"),
+        (MENU_ITEM, {}, ""),  # off, or a command
     ],
 )
 def test_what_a_control_shows(kind: int, props: dict[str, Any], state: str) -> None:
     assert uia._state(element(kind, "X", **props)) == state
+
+
+def test_the_entries_of_an_open_menu_count_whatever_windows_says(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """.NET says that all but the first entry of an open menu are off the screen."""
+    inside = element(MENU_ITEM, "100%", (10, 30, 90, 50), off=True)
+    shut = element(MENU_ITEM, "Copy", (300, 30, 390, 50), off=True)
+    empty = element(MENU_ITEM, "Zoom", (0, 0, 0, 0), off=True)
+    button = element(BUTTON, "Below", (10, 30, 90, 50), off=True)
+    shown = element(BUTTON, "Apply", (10, 200, 60, 220))
+    monkeypatch.setattr(uia.win, "popups", lambda hwnd: [7])
+    monkeypatch.setattr(uia.win, "window_area", lambda hwnd: (0, 20, 100, 120))
+    assert uia._on_screen(1, [inside, shut, empty, button, shown]) == [inside, shown]
+
+
+def test_an_older_button_is_pressed_without_waiting_for_its_dialog(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pressed: list[int] = []
+    monkeypatch.setattr(uia.win, "press_button", pressed.append)
+    monkeypatch.setattr(uia.win, "class_name", lambda hwnd: "Button" if hwnd == 5 else "Chrome")
+    old, new = element(BUTTON, "Options"), element(BUTTON, "Options")
+    old.CurrentNativeWindowHandle, new.CurrentNativeWindowHandle = 5, 0
+    assert (uia._press_as_message(1, old), uia._press_as_message(1, new)) == (True, False)
+    assert pressed == [5]
+
+
+def test_a_press_that_fails_says_so_and_a_slow_one_is_not_waited_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fails() -> None:
+        raise OSError("gone")
+
+    with pytest.raises(OSError, match="gone"):
+        uia._start(fails)
+    monkeypatch.setattr(uia, "STARTS_S", 0.05)
+    over = threading.Event()
+    uia._start(lambda: over.wait(10))  # a dialog that stays open
+    over.set()

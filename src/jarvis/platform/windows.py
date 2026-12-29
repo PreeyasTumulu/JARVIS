@@ -47,6 +47,22 @@ user32.GetLastActivePopup.restype = wintypes.HWND
 user32.IsWindowEnabled.argtypes = [wintypes.HWND]
 user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
 user32.GetAncestor.restype = wintypes.HWND
+user32.GetParent.argtypes = [wintypes.HWND]
+user32.GetParent.restype = wintypes.HWND
+user32.GetDlgCtrlID.argtypes = [wintypes.HWND]
+user32.WindowFromPoint.argtypes = [wintypes.POINT]
+user32.WindowFromPoint.restype = wintypes.HWND
+user32.ScreenToClient.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+user32.GetMenu.argtypes = [wintypes.HWND]
+user32.GetMenu.restype = wintypes.HMENU
+user32.GetSubMenu.argtypes = [wintypes.HMENU, ctypes.c_int]
+user32.GetSubMenu.restype = wintypes.HMENU
+user32.GetMenuItemCount.argtypes = [wintypes.HMENU]
+user32.GetMenuState.argtypes = [wintypes.HMENU, wintypes.UINT, wintypes.UINT]
+user32.GetMenuState.restype = ctypes.c_int
+user32.GetMenuStringW.argtypes = [
+    wintypes.HMENU, wintypes.UINT, wintypes.LPWSTR, ctypes.c_int, wintypes.UINT,
+]  # fmt: skip
 user32.SendMessageTimeoutW.argtypes = [
     wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM, wintypes.UINT, wintypes.UINT,
     ctypes.POINTER(ctypes.c_size_t),
@@ -168,6 +184,95 @@ def popups(hwnd: int) -> list[int]:
 
     user32.EnumWindows(_EnumProc(visit), 0)
     return found
+
+
+_CB_GETCOUNT, _CB_GETLBTEXT, _CB_GETLBTEXTLEN, _CB_SETCURSEL = 0x146, 0x148, 0x149, 0x14E
+_CBN_SELCHANGE, _WM_COMMAND = 1, 0x111
+_ABORT_IF_HUNG, _ANSWER_MS = 2, 500
+
+
+def _ask(hwnd: int, message: int, wparam: int = 0, lparam: int = 0) -> int:
+    """A window message with a time limit, so that an app that hangs does not hang Jarvis."""
+    answer = ctypes.c_size_t()
+    sent = user32.SendMessageTimeoutW(
+        hwnd, message, wparam, lparam, _ABORT_IF_HUNG, _ANSWER_MS, ctypes.byref(answer)
+    )
+    return ctypes.c_int(answer.value & 0xFFFFFFFF).value if sent else -1
+
+
+def list_entries(hwnd: int) -> list[str]:
+    """What a classic drop-down list offers. Older apps do not tell UI Automation."""
+    if "combobox" not in class_name(hwnd).casefold():
+        return []
+    entries = []
+    for index in range(min(max(_ask(hwnd, _CB_GETCOUNT), 0), 500)):
+        text = ctypes.create_unicode_buffer(max(_ask(hwnd, _CB_GETLBTEXTLEN, index), 0) + 1)
+        _ask(hwnd, _CB_GETLBTEXT, index, ctypes.addressof(text))
+        entries.append(text.value.strip())
+    return entries
+
+
+def choose_entry(hwnd: int, index: int) -> None:
+    """Choose an entry of such a list, and tell its app, as Windows does after a click."""
+    _ask(hwnd, _CB_SETCURSEL, index)
+    told = (_CBN_SELCHANGE << 16) | (user32.GetDlgCtrlID(hwnd) & 0xFFFF)
+    _ask(user32.GetParent(hwnd), _WM_COMMAND, told, hwnd)
+
+
+_BM_CLICK, _WM_MOUSEMOVE, _WM_LBUTTONDOWN, _WM_LBUTTONUP = 0xF5, 0x200, 0x201, 0x202
+
+
+def press_button(hwnd: int) -> None:
+    """Press a classic button. It is only told to: the answer would come after its dialog."""
+    user32.PostMessageW(hwnd, _BM_CLICK, 0, 0)
+
+
+def click_as_message(hwnd: int, x: int, y: int) -> bool:
+    """Click a point of this window's program without moving the mouse. False when another
+    program is there."""
+    spot = wintypes.POINT(x, y)
+    under = user32.WindowFromPoint(spot)
+    if not under or window_pid(under) != window_pid(hwnd):
+        return False
+    user32.ScreenToClient(under, ctypes.byref(spot))
+    place = ((spot.y & 0xFFFF) << 16) | (spot.x & 0xFFFF)
+    for message, buttons in ((_WM_MOUSEMOVE, 0), (_WM_LBUTTONDOWN, 1), (_WM_LBUTTONUP, 0)):
+        user32.PostMessageW(under, message, buttons, place)
+    return True
+
+
+_BY_POSITION, _MF_CHECKED = 0x400, 0x8
+
+
+def has_menu_bar(hwnd: int) -> bool:
+    """Whether a window has a classic menu, which Windows itself draws."""
+    return bool(user32.GetMenu(hwnd))
+
+
+def ticked(hwnd: int) -> set[str]:
+    """The items with a check mark in a window's classic menu, by name, open or not."""
+    found: set[str] = set()
+
+    def visit(menu: int, depth: int) -> None:
+        for index in range(min(max(user32.GetMenuItemCount(menu), 0), 100)):
+            if user32.GetMenuState(menu, index, _BY_POSITION) & _MF_CHECKED:
+                name = ctypes.create_unicode_buffer(128)
+                user32.GetMenuStringW(menu, index, name, 128, _BY_POSITION)
+                found.add(name.value.split("\t")[0].replace("&", "").strip())
+            inside = user32.GetSubMenu(menu, index)
+            if inside and depth < 3:
+                visit(inside, depth + 1)
+
+    menu = user32.GetMenu(hwnd)
+    if menu:
+        visit(menu, 0)
+    return found - {""}
+
+
+def window_area(hwnd: int) -> tuple[int, int, int, int]:
+    rect = wintypes.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(rect))
+    return rect.left, rect.top, rect.right, rect.bottom
 
 
 def is_open(hwnd: int) -> bool:

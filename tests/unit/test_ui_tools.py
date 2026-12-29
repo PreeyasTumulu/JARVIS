@@ -366,7 +366,7 @@ async def test_typing_that_never_arrives_is_said(make_app: MakeApp, desktop: Fak
     desktop.app_text, desktop.reacts = "hi there", False  # it said "hi" before, too
     h = make_app([reply("", ("type_text", {"app": "notepad", "text": "hi"})), reply("Done.")])
     result = await h.app.agent.run_turn("write hi in notepad for me")
-    assert "nothing changed there" in (result.outcomes[0].result.speech or "")
+    assert "I see no change there" in (result.outcomes[0].result.speech or "")
 
 
 @pytest.mark.parametrize("own", [True, False])

@@ -67,7 +67,9 @@ NOT_THERE = "There is nothing called"  # after a rule, the task runner looks fur
 CLICKED = {"left": "clicked", "right": "right-clicked", "double": "double-clicked"}
 SWITCHES = {"on", "off"}
 # These change something you cannot see, so a window that stays the same says nothing.
-QUIET_KEYS = {"Ctrl+C", "Ctrl+S", "Ctrl+Insert", "Escape"}
+QUIET_KEYS = {"Ctrl+C", "Ctrl+S", "Ctrl+A", "Ctrl+Insert", "Escape"}
+# These only move the cursor, which is a line one pixel wide.
+_CURSOR_KEYS = {"Home", "End", "Up", "Down", "Left", "Right", "Page Up", "Page Down", "Tab"}
 
 
 @dataclass(frozen=True)
@@ -234,6 +236,12 @@ def match_control(
         same = [c for c in pool if clean(c.name) == clean(rest)]
         if len(same) >= abs(place):
             return same[place if place < 0 else place - 1]
+    if not any(clean(c.name) == clean(wanted) for c in pool):
+        # "Word Wrap in the Format menu", with only one Word Wrap: where it is adds nothing.
+        for cut in re.finditer(r"\s(?:in|on|of|from|under)\s", wanted):
+            same = [c for c in pool if clean(c.name) == clean(wanted[: cut.start()])]
+            if len(same) == 1:
+                return same[0]
     best, rival = pick(wanted, pool, attrgetter("name"))
     if best is not None:
         same = [c for c in pool if c.kind == best.kind and clean(c.name) == clean(best.name)]
@@ -258,6 +266,22 @@ def match_control(
             "Ask the user which one."
         )
     return best
+
+
+def match_box(controls: list[uia.Control], wanted: str, app: str, exe: str) -> uia.Control:
+    """The box to type in. In an editor with nothing but its text that is the text, also when the
+    model made up a name for it: it wanted the field "Done" of Notepad."""
+    try:
+        return match_control(controls, wanted, app, fields=True)
+    except NotFoundError:
+        boxes = [c for c in controls if c.kind in FIELD_KINDS]
+        if len(boxes) == 1 and boxes[0].kind == "document" and not is_browser(exe):
+            return boxes[0]
+        raise
+
+
+def is_browser(exe: str) -> bool:
+    return exe.casefold().removesuffix(".exe") in guard.BROWSERS
 
 
 async def ocr_window(window: win.WindowInfo, app: str) -> list[ocr.Line]:
@@ -305,7 +329,9 @@ async def type_text(ctx: ToolContext, app: str, text: str, field: str | None = N
     await bring_forward(window, app)
     wanted = None
     if field:
-        wanted = match_control(await read_controls(ctx, window), field, app, fields=True)
+        wanted = match_box(await read_controls(ctx, window), field, app, window.exe)
+    elif ctx.grant is not None:
+        await _one_place(ctx, window)
     try:
         target = await run_com(uia.focus_field, window.hwnd, wanted)
     except uia.UIAError as exc:
@@ -328,7 +354,7 @@ async def type_text(ctx: ToolContext, app: str, text: str, field: str | None = N
     if (now == had if now else before.pixels) and not await seen.changed(ctx, before):
         data["changed"] = False
         return ToolResult.success(
-            data=data, speech=f"I typed it in {app}, but nothing changed there. Have a look."
+            data=data, speech=f"I typed it in {app}, but I see no change there. Have a look."
         )
     if not now:
         return ToolResult.success(data=data, speech=f"Typed it in {app}.")
@@ -340,6 +366,21 @@ async def type_text(ctx: ToolContext, app: str, text: str, field: str | None = N
             "dropped some characters. Please check it.",
         )
     return ToolResult.success(data=data, speech=f"Typed it in {app}.")
+
+
+async def _one_place(ctx: ToolContext, window: win.WindowInfo) -> None:
+    """In a task nobody watches where the cursor is. With several boxes and none of them chosen,
+    the text would land in the first one, which in a browser is the address."""
+    with contextlib.suppress(uia.UIAError):
+        now = await run_com(uia.focused_control, window.hwnd)
+        if now is not None and now.kind in FIELD_KINDS:
+            return
+    controls = await read_controls(ctx, window)
+    boxes = [c.name for c in controls if c.kind == "field" and c.name and not c.password]
+    # Notepad's text is a document too. A web page is one that nobody can write in.
+    editor = not is_browser(window.exe) and any(c.kind == "document" for c in controls)
+    if len(boxes) > 1 and not editor:
+        raise SeenError(f"There are several boxes: {', '.join(boxes[:6])}. Say which one.")
 
 
 async def text_in_focus(window: win.WindowInfo) -> str | None:
@@ -372,7 +413,8 @@ async def _prepare_type_text(ctx: ToolContext, args: dict[str, Any]) -> Prepared
         try:
             if field:
                 controls = await read_controls(ctx, target.window)
-                spot: uia.Control | None = match_control(controls, field, target.app, fields=True)
+                exe = target.window.exe
+                spot: uia.Control | None = match_box(controls, field, target.app, exe)
             else:
                 spot = await run_com(uia.focused_control, target.window.hwnd)
         except uia.UIAError as exc:
@@ -464,7 +506,7 @@ def _clicked(app: str, name: str, how: str, data: dict[str, Any]) -> ToolResult:
     if data["changed"]:
         return ToolResult.success(data=data, speech=f"{CLICKED[how].capitalize()} {name}.")
     return ToolResult.success(
-        data=data, speech=f"I {CLICKED[how]} {name}, but nothing changed in {app}."
+        data=data, speech=f"I {CLICKED[how]} {name}, but I see no change in {app}."
     )
 
 
@@ -547,6 +589,8 @@ def find_setting(controls: list[uia.Control], target: str, value: str, app: str)
             return Setting(match_control(switches, target, app), value.casefold().strip())
         except NotFoundError:
             control = _any_control(controls, target, app)
+        if control.kind == "menu item":  # one without a check mark is off, or only a command
+            return Setting(control, value.casefold().strip())
         if control.kind in ("radio button", "tab", "list item") and value.casefold() == "on":
             return Setting(control, "selected", press=True)
         raise ToolError(f"{app} does not say whether {control.name} is on, so I left it alone.")
@@ -604,6 +648,10 @@ async def set_control(ctx: ToolContext, app: str, target: str, value: str) -> To
     if control.state.casefold() == wanted.casefold():
         speech = f"{name} is already {wanted}."
         return ToolResult.success(data={**data, "changed": False, "already": True}, speech=speech)
+    unmarked = control.kind == "menu item" and not control.state
+    if unmarked and wanted == "off":
+        speech = f"{name} has no check mark, so it is off already."
+        return ToolResult.success(data={**data, "changed": False, "already": True}, speech=speech)
     await bring_forward(window, app)
     area = await run_com(uia.control_area, window.hwnd, control)
     if ctx.services.pointer is not None and area is not None:
@@ -627,6 +675,9 @@ async def set_control(ctx: ToolContext, app: str, target: str, value: str) -> To
     except uia.UIAError as exc:
         raise ToolError(str(exc)) from exc
     now = await _settled(ctx, window, control, wanted)
+    if now != wanted and unmarked:  # its menu is closed again, or it was a command after all
+        speech = f"I clicked {name}, but I can't see whether it is on now."
+        return ToolResult.success(data={**data, "changed": True}, speech=speech)
     if now is None or now.casefold() == wanted.casefold():
         if wanted in SWITCHES:
             return ToolResult.success(
@@ -636,6 +687,11 @@ async def set_control(ctx: ToolContext, app: str, target: str, value: str) -> To
         return ToolResult.success(data={**data, "changed": True}, speech=f"Chose {chose}.")
     shows = f"it is still {now}" if now else "nothing changed"
     raise ToolError(f"I tried to set {name} to {wanted} in {app}, but {shows}.")
+
+
+def _quiet(label: str) -> bool:
+    """Whether these keys show nothing even when they work."""
+    return label in QUIET_KEYS or label.rpartition("+")[2] in _CURSOR_KEYS
 
 
 async def _fill(
@@ -662,7 +718,7 @@ async def _fill(
     now = await text_in_focus(window)
     if now is None:  # the app does not say what stands there
         if before.pixels and not await seen.changed(ctx, before):
-            raise ToolError(f"I typed {value} into {control.name}, but nothing changed there.")
+            raise ToolError(f"I typed {value} into {control.name}, but I see no change there.")
         return f"I typed {value} into {control.name}. Have a look, I can't read that box."
     if _lines(now) != _lines(value):
         raise ToolError(
@@ -760,7 +816,7 @@ async def drag(ctx: ToolContext, app: str, source: str, target: str) -> ToolResu
         return ToolResult.success(data=data, speech=f"Dragged {ends[0].name} to {ends[1].name}.")
     return ToolResult.success(
         data=data,
-        speech=f"I dragged {ends[0].name} to {ends[1].name}, but nothing changed in {app}.",
+        speech=f"I dragged {ends[0].name} to {ends[1].name}, but I see no change in {app}.",
     )
 
 
@@ -796,7 +852,7 @@ async def press_keys(ctx: ToolContext, app: str, keys: str) -> ToolResult:
     window = await live_window(ctx, app)
     await bring_forward(window, app)
     # Inside a task the next step depends on it, so there it looks whether something happened.
-    checks = ctx.grant is not None and not all(combo.label in QUIET_KEYS for combo in combos)
+    checks = ctx.grant is not None and not all(_quiet(combo.label) for combo in combos)
     before = await seen.look(ctx, window) if checks else None
     for index, combo in enumerate(combos):
         await still_in_front(window, app, f" after {index} key presses" if index else "")
@@ -806,7 +862,7 @@ async def press_keys(ctx: ToolContext, app: str, keys: str) -> ToolResult:
         data["changed"] = await seen.changed(ctx, before)
         if not data["changed"]:
             return ToolResult.success(
-                data=data, speech=f"I pressed {describe(combos)}, but nothing changed in {app}."
+                data=data, speech=f"I pressed {describe(combos)}, but I see no change in {app}."
             )
     return ToolResult.success(data=data, speech=f"Pressed {describe(combos)}.")
 

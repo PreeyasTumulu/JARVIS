@@ -14,9 +14,10 @@ import contextlib
 import ctypes
 import functools
 import logging
+import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, ParamSpec, TypeVar
 
 from jarvis.platform import sendinput
@@ -45,7 +46,7 @@ KINDS: dict[int, str] = {
     50030: "document",
     50031: "button",  # split button
 }
-TEXT_KIND, DOCUMENT_KIND, LIST_KIND = 50020, 50030, 50008
+TEXT_KIND, DOCUMENT_KIND, LIST_KIND, MENU_ITEM, BUTTON = 50020, 50030, 50008, 50011, 50000
 # What holds other controls and has a name for them: group, pane, list, tree, table, tool bar.
 HOLDERS = {50026, 50033, 50008, 50023, 50036, 50021, 50025, 50028}
 WEB_VIEW = "Chrome_WidgetWin_0"  # the window of a web page inside another app (WebView2)
@@ -55,8 +56,10 @@ TYPABLE_KINDS = EDITABLE_KINDS | {50003}  # an editable combo box takes typing t
 
 # Pattern ids, tried in this order to press a control without moving the mouse.
 INVOKE, SELECTION_ITEM, EXPAND_COLLAPSE, TOGGLE, TEXT = 10000, 10010, 10005, 10015, 10014
-RANGE_VALUE = 10003
+RANGE_VALUE, LEGACY = 10003, 10018
+STATE_CHECKED = 0x10  # of the accessibility interface before UI Automation
 OPENS_S = 0.3  # a drop-down list unfolds
+STARTS_S = 1.0  # what fails to be pressed says so by then
 TOLD_BY = 3  # lines of text that say which of several buttons it is
 
 
@@ -233,6 +236,8 @@ def _state(element: Any) -> str:
     toggled = _cached(element, "ToggleToggleState")
     if toggled in (0, 1):
         return "on" if toggled else "off"
+    if kind == "menu item":  # without a check mark it can be a command too, so not "off"
+        return "on" if _checked(element) else ""
     if kind in ("radio button", "tab", "list item", "tree item"):
         return "selected" if _cached(element, "SelectionItemIsSelected") is True else ""
     if kind == "combo box":
@@ -241,7 +246,16 @@ def _state(element: Any) -> str:
         value = _cached(element, "RangeValueValue")
         return f"{value:g}" if isinstance(value, int | float) else ""
     unfolded = _cached(element, "ExpandCollapseExpandCollapseState")
-    return {0: "closed", 1: "open"}.get(unfolded, "") if kind != "menu item" else ""
+    return {0: "closed", 1: "open"}.get(unfolded, "")
+
+
+def _checked(element: Any) -> bool:
+    """Whether a menu item has a check mark. Older menus say so only the old way."""
+    with contextlib.suppress(Exception):
+        lib = _get().lib
+        state = element.GetCurrentPropertyValue(lib.UIA_LegacyIAccessibleStatePropertyId)
+        return isinstance(state, int) and bool(state & STATE_CHECKED)
+    return False
 
 
 def _control(element: Any, occurrence: int, where: str = "") -> Control:
@@ -318,6 +332,32 @@ def _inside(inner: Any, outer: Any) -> bool:
     )
 
 
+def _on_screen(hwnd: int, elements: list[Any]) -> list[Any]:
+    """Those you can see. The entries of an open menu count, also when Windows says that they are
+    off the screen: in .NET's menus it says so of all but the first."""
+    menus: list[tuple[int, int, int, int]] | None = None
+    out = []
+    for element in elements:
+        if element.CachedIsOffscreen:
+            if element.CachedControlType != MENU_ITEM:
+                continue
+            if menus is None:
+                menus = [win.window_area(popup) for popup in win.popups(hwnd)]
+            if not any(_within(element.CachedBoundingRectangle, menu) for menu in menus):
+                continue
+        out.append(element)
+    return out
+
+
+def _within(rect: Any, area: tuple[int, int, int, int]) -> bool:
+    left, top, right, bottom = area
+    has_size = rect.right > rect.left and rect.bottom > rect.top
+    return bool(
+        has_size and left <= rect.left and rect.right <= right and top <= rect.top
+        and rect.bottom <= bottom
+    )  # fmt: skip
+
+
 def _popup_elements(hwnd: int, seen: list[Any]) -> list[Any]:
     """What is in the menus and lists this app has open. Those are windows of their own, so a
     menu opened with a right click was not in the window it belongs to."""
@@ -343,8 +383,10 @@ def _walk(
     elements = _elements(hwnd, whole)
     elements += _popup_elements(hwnd, elements)
     if visible_only:
-        elements = [element for element in elements if not element.CachedIsOffscreen]
+        elements = _on_screen(hwnd, elements)
     places = _places(elements)
+    menu = any(element.CachedControlType == MENU_ITEM for element in elements)
+    ticked = win.ticked(hwnd) if menu else set()
     for index, element in enumerate(elements):
         kind = element.CachedControlType
         control: Control | None = None
@@ -354,6 +396,8 @@ def _walk(
                 key = (probe.kind, probe.name.casefold())
                 control = _control(element, seen.get(key, 0), places.get(index, ""))
                 seen[key] = control.occurrence + 1
+                if kind == MENU_ITEM and control.name in ticked:
+                    control = replace(control, state="on")
         out.append((element, control, _text_of(element, kind)))
     return out
 
@@ -442,6 +486,12 @@ def choose(hwnd: int, wanted: Control, option: str) -> None:
         raise UIAError(f"The {wanted.label} is greyed out.")
     with contextlib.suppress(Exception):
         element.SetFocus()
+    handle = element.CurrentNativeWindowHandle or 0
+    if not _entries(hwnd, element) and (offered := win.list_entries(handle)):
+        if option not in offered:
+            raise UIAError(f"There is no '{option}' in the {wanted.label}.")
+        win.choose_entry(handle, offered.index(option))
+        return
     unfold = element.GetCurrentPattern(EXPAND_COLLAPSE)
     if unfold:
         unfold = unfold.QueryInterface(lib.IUIAutomationExpandCollapsePattern)
@@ -473,6 +523,8 @@ def options(hwnd: int, wanted: Control) -> list[str]:
     uia = _get()
     element = find_control(hwnd, wanted)
     names = [(e.CachedName or "").strip() for e in _entries(hwnd, element)]
+    if not names:
+        names = win.list_entries(element.CurrentNativeWindowHandle or 0)
     if not names:
         unfold = element.GetCurrentPattern(EXPAND_COLLAPSE)
         if unfold:
@@ -519,6 +571,8 @@ def press(hwnd: int, wanted: Control) -> str:
     if not element.CachedIsEnabled:
         raise UIAError(f"The {wanted.label} is greyed out.")
     lib = uia.lib
+    if _press_as_message(hwnd, element):
+        return "pressed"
     attempts = (
         (INVOKE, lib.IUIAutomationInvokePattern, "Invoke", "pressed"),
         (TOGGLE, lib.IUIAutomationTogglePattern, "Toggle", "toggled"),
@@ -530,7 +584,7 @@ def press(hwnd: int, wanted: Control) -> str:
             pattern = element.GetCurrentPattern(pattern_id)
             if not pattern:
                 continue
-            getattr(pattern.QueryInterface(interface), method)()
+            _start(getattr(pattern.QueryInterface(interface), method))
             return done
         except Exception as exc:
             log.debug("Pattern %s failed on %s: %r", pattern_id, wanted.label, exc)
@@ -539,6 +593,48 @@ def press(hwnd: int, wanted: Control) -> str:
         raise UIAError(f"The {wanted.label} cannot be pressed.")
     sendinput.click_at((rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2)
     return "clicked"
+
+
+def _press_as_message(hwnd: int, element: Any) -> bool:
+    """Press a button or a menu item of an older app with a window message. UI Automation presses
+    those with a call that lasts as long as the dialog they open, and nothing in that dialog could
+    be read or pressed. In .NET's menus it also waits two seconds and closes the menu around."""
+    kind, handle = element.CachedControlType, element.CurrentNativeWindowHandle or 0
+    if kind == BUTTON and "button" in win.class_name(handle).casefold():
+        win.press_button(handle)
+        return True
+    dotnet = win.class_name(hwnd).startswith("WindowsForms") and not win.has_menu_bar(hwnd)
+    if kind != MENU_ITEM or not dotnet:
+        return False
+    old = element.GetCurrentPattern(LEGACY)
+    if old and any(inside.CachedControlType == MENU_ITEM for inside in below(element)):
+        old = old.QueryInterface(_get().lib.IUIAutomationLegacyIAccessiblePattern)
+        _start(old.DoDefaultAction)  # it opens the next menu, at once
+        return True
+    rect = element.CachedBoundingRectangle
+    middle = (rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2
+    return rect.right > rect.left and win.click_as_message(hwnd, *middle)
+
+
+def _start(act: Callable[[], object]) -> None:
+    """Press without waiting for what comes of it. In older apps the call only returns when a
+    dialog it opened is closed again, and until then nothing else could be read or pressed."""
+    failed: list[Exception] = []
+
+    def work() -> None:
+        import comtypes
+
+        comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+        try:
+            act()
+        except Exception as exc:
+            failed.append(exc)
+
+    thread = threading.Thread(target=work, name="jarvis-press", daemon=True)
+    thread.start()
+    thread.join(STARTS_S)
+    if failed:
+        raise failed[0]
 
 
 def _top_window(element: Any) -> int:

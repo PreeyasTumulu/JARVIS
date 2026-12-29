@@ -12,7 +12,13 @@ from jarvis.core.hands_on import InWindow, step_in_window
 from jarvis.platform.uia import Control, UIAError
 from jarvis.tools.base import Risk, ToolError
 from jarvis.tools.ui.guard import mouse_risk
-from jarvis.tools.ui.tools import SeveralError, find_setting, match_control, match_end
+from jarvis.tools.ui.tools import (
+    SeveralError,
+    _quiet,
+    find_setting,
+    match_control,
+    match_end,
+)
 from tests.conftest import FakeDesktop, Harness, MakeApp, reply
 
 HOME = Control("button", "Save", 0, where="Home address")
@@ -74,6 +80,45 @@ def test_a_whole_name_wins_over_a_place() -> None:
     assert match_control([twin, WORK, save_as], "Save as", "Practice") == save_as
 
 
+def test_where_a_control_is_adds_nothing_when_there_is_one() -> None:
+    wrap, status = Control("menu item", "Word Wrap"), Control("menu item", "Status Bar")
+    for said in ("Word Wrap in the Format menu", "word wrap from Format"):
+        assert match_control([wrap, status], said, "Notepad") == wrap
+
+
+def test_it_asks_when_none_of_two_is_where_you_said() -> None:
+    with pytest.raises(SeveralError, match="2 called 'Save'"):
+        match_control([HOME, WORK], "Save in Billing", "Practice")
+
+
+# Check marks in menus
+
+
+async def test_a_menu_item_without_a_check_mark(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    """It is off, or a command that is never on: what cannot be known is not said."""
+    practice(desktop, Control("menu item", "Word Wrap"))
+    _, said = await run(make_app, "in Practice, turn off word wrap")
+    assert (said, desktop.pressed) == ("Word Wrap has no check mark, so it is off already.", [])
+    _, said = await run(make_app, "in Practice, turn on word wrap")
+    assert desktop.pressed == ["Word Wrap"]
+    assert said == "I clicked Word Wrap, but I can't see whether it is on now."
+
+
+async def test_a_menu_item_with_a_check_mark_is_on(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    practice(desktop, Control("menu item", "Word Wrap", state="on"))
+    _, said = await run(make_app, "in Practice, turn on word wrap")
+    assert (said, desktop.pressed) == ("Word Wrap is already on.", [])
+
+
+@pytest.mark.parametrize(
+    ("label", "quiet"),
+    [("Ctrl+End", True), ("Down", True), ("Shift+Home", True), ("Ctrl+A", True),
+     ("Enter", False), ("Ctrl+V", False), ("Delete", False), ("Ctrl+B", False)],
+)  # fmt: skip
+def test_keys_that_only_move_the_cursor_show_nothing(label: str, quiet: bool) -> None:
+    assert _quiet(label) is quiet
+
+
 def test_a_list_is_only_a_place_to_drop_something() -> None:
     done, item = Control("list", "Done"), Control("list item", "Milk")
     assert match_end([done, item], "the Done list", "Practice") == done
@@ -127,7 +172,7 @@ async def test_a_click_that_changes_nothing_says_so(
     desktop.reacts = False
     h, said = await run(make_app, "click refresh")
     assert desktop.pressed == ["Refresh"]
-    assert said == "I clicked Refresh, but nothing changed in Practice."
+    assert said == "I clicked Refresh, but I see no change in Practice."
     assert ran(h)[0][0] == "click"
 
 
@@ -192,7 +237,7 @@ async def test_dragging_something_to_a_list(make_app: MakeApp, desktop: FakeDesk
     assert said == "Dragged Eggs to Done."
     desktop.reacts = False
     _, said = await run(make_app, "drag eggs to the done list")
-    assert said == "I dragged Eggs to Done, but nothing changed in Practice."
+    assert said == "I dragged Eggs to Done, but I see no change in Practice."
     assert ran(h)[0][0] == "drag"
 
 
@@ -275,7 +320,7 @@ async def test_a_box_that_cannot_be_read_is_not_called_done(
     assert said == "I typed 800 into Width. Have a look, I can't read that box."
     desktop.reacts = False
     _, said = await run(make_app, "in practice, set the width to 900")
-    assert said == "I typed 900 into Width, but nothing changed there."
+    assert said == "I typed 900 into Width, but I see no change there."
 
 
 async def test_a_line_break_in_a_value_never_presses_enter(

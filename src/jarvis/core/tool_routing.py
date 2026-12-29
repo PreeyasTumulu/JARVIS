@@ -131,6 +131,9 @@ STEP_IN_APP = re.compile(
     rf"^(?:please )?in {_APP},? (?:save|choose|pick|select|turn|switch|set|change|press|drag|tick|"
     r"untick|check|uncheck|enable|disable|go to|mark|right[ -]?click|double[ -]?click)\b"
 )
+_TASK_IN_APP = re.compile(
+    rf"^(?:please )?in (?P<app>{_APP}),? (?P<task>(?:save|{_IN_WINDOW})\b.+)$", re.I
+)
 _A_TAB = re.compile(r"\bthe \w+ (?:tab|menu)\b")
 # In a terminal there is only operate_app's refusal, which says why; not a file search instead.
 IN_TERMINAL = re.compile(
@@ -152,6 +155,16 @@ _LOOKS = {"notifications", "mail", "calendar", "clipboard", "screen", "notes", "
 def step_in_app(text: str) -> bool:
     lowered = " ".join(text.casefold().split())
     return bool(STEP_IN_APP.search(lowered)) and not _elsewhere(lowered)
+
+
+def task_in_app(text: str) -> tuple[str, str] | None:
+    """The app and the work, when both are said: "in notepad, replace cat with dog and save" needs
+    no model to choose the tool, and the tool's own words are the answer (ADR-155)."""
+    said = " ".join(text.split())
+    if IN_TERMINAL.search(said.casefold()) or not (steps_in_app(said) or step_in_app(said)):
+        return None
+    match = _TASK_IN_APP.match(said)
+    return (match["app"], match["task"]) if match else None
 
 
 def _elsewhere(lowered: str) -> bool:

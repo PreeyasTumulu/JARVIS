@@ -40,7 +40,7 @@ from jarvis.core.hands_on import (
     whatsapp_call,
 )
 from jarvis.core.moment import Moment
-from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND, steps_in_app
+from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND, steps_in_app, task_in_app
 from jarvis.core.watching import play_call, player_call, search_here_call, tab_call
 from jarvis.platform import windows as win
 from jarvis.services import Services
@@ -336,8 +336,10 @@ def _people(request: RouteRequest) -> dict[str, str]:
 async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
     """What is on the screen (core/hands_on.py): pages, WhatsApp, Claude, the window in front."""
     raw = polite_start(strip_wake_word(" ".join(request.text.split())))
-    if steps_in_app(raw) or _for_another_server(request):
-        return None  # "in notepad, clear everything and write a list": operate_app's work
+    if _for_another_server(request):
+        return None
+    if steps_in_app(raw):  # "in notepad, clear everything and write a list"
+        return await _work_in_app(request, raw)
     names = _people(request)
 
     def known(who: str) -> str | None:
@@ -367,6 +369,8 @@ async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
         app = await _open_window(request, step.app, window)
         if app is not None:
             return step.tool, {"app": app, **step.args}
+    elif (work := await _work_in_app(request, raw)) is not None:
+        return work
     place = named_place(phrase)
     if place is not None:
         entry = await apps.named(place[1])
@@ -385,6 +389,13 @@ async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
     if sends:
         return "press_keys", {"app": app, "keys": "enter"}
     return front_call(phrase, app, browser=browser)
+
+
+async def _work_in_app(request: RouteRequest, said: str) -> Call | None:
+    """Work in an app that is open and named first is for operate_app, which asks once."""
+    found = task_in_app(said)
+    app = await _open_window(request, found[0], None) if found else None
+    return ("operate_app", {"app": app, "task": found[1]}) if found and app else None
 
 
 async def _open_window(

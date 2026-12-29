@@ -195,7 +195,8 @@ groups:
       sorry I have to take this call: model ask_user
   - front: notepad
     say:
-      open that file: model get_selected_file
+      open that file: get_selected_file
+      read this file: get_selected_file
 
   # Again, more, less
   - before: louder

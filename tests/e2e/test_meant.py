@@ -61,8 +61,8 @@ class FirstChoice:
 def fits(said: Said, call: ToolCall | None, text: str) -> bool:
     if said.wanted == "ask":
         return (call is not None and call.name == "ask_user") or (call is None and "?" in text)
-    if call is None:
-        return False
+    if call is None:  # where nothing was asked for, words are as good as a question
+        return "ask_user" in said.tools and text.strip(" .") not in ("", "Done")
     if said.tools:
         return call.name in said.tools
     try:

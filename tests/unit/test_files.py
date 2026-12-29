@@ -233,8 +233,9 @@ async def test_get_selected_file_from_vscode_title(
     make_tree(h.files_root)
     desktop.add("\u25cf README.md - jarvis - Visual Studio Code", "Code")
     monkeypatch.setattr(selection, "explorer_windows", dict)
-    h.llm._script = [reply("", ("get_selected_file", {})), reply("ok")]
-    await h.app.agent.run_turn("open this file")
+    h.llm._script = [reply("ok")]
+    await h.app.agent.run_turn("open this file")  # the rule looks, and the model goes on
+    assert "open_file" in {tool["function"]["name"] for tool in h.llm.tools_seen[0]}
     data = json.loads(h.audit()[0]["result_json"])
     assert data["source"] == "vscode"
     assert data["files"][0]["path"].endswith("README.md")
@@ -244,9 +245,10 @@ async def test_get_selected_file_with_nothing_open(
     make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(selection, "explorer_windows", dict)
-    h = make_app([reply("", ("get_selected_file", {})), reply("Which file?")])
+    h = make_app([reply("There is no such file.")], channel=FakeChannel(answers=["my resume"]))
     await h.app.agent.run_turn("read this file")
-    assert "Ask the user" in h.audit()[0]["error"]
+    assert len(h.channel.questions) == 1
+    assert "my resume" in str(h.llm.requests[0][-1]["content"])  # the model reads both
 
 
 async def test_missing_paths_outside_the_allowlist_are_blocked_not_searched(
@@ -256,6 +258,6 @@ async def test_missing_paths_outside_the_allowlist_are_blocked_not_searched(
     make_tree(h.files_root)
     missing = "C:/Definitely/Not/Here/Resume_Preeyas_2026.pdf"  # name exists inside, path does not
     h.llm._script = [reply("", ("read_file", {"path": missing})), reply("Not allowed.")]
-    await h.app.agent.run_turn("read that file")
+    await h.app.agent.run_turn("read that old file of mine")
     (row,) = h.audit()
     assert row["decision"] == "blocked"

@@ -507,6 +507,7 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
         return []  # never a picture of the real screen
 
     monkeypatch.setattr("jarvis.platform.ocr.read", nothing_to_read)
+    monkeypatch.setattr("jarvis.tools.files.selection.explorer_windows", dict)  # nor of real files
     monkeypatch.setattr(
         "jarvis.tools.web.tabs.open_in", lambda exe, url: fake.pages.append((exe, url)) or True
     )

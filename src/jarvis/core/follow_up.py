@@ -615,11 +615,12 @@ async def _it(rest: str, known: Known) -> Meant | None:
         where = "other screen" if put and " " in put["where"] else put["where"] if put else ""
         verb = where or _IT_VERBS[match["verb"]] if match else where
         here = what.startswith("this")
-        if here and (verb == "open" or what == "this file"):
-            return None  # the file you selected: get_selected_file, and then the model
         thing = moment.thing()
-        if "file" in what and (thing is None or thing.calls.get("read", ("",))[0] != "read_file"):
-            return None  # what it was about is no file
+        a_file = thing is not None and thing.calls.get("read", ("",))[0] == "read_file"
+        if "file" in what and (here or not a_file):  # the one you selected; the model goes on
+            return do(("get_selected_file", {})) if verb in ("open", "read") else None
+        if here and verb == "open":
+            return None
         if here and await known.command(rest) is not None:
             return None  # "close this window" says it all, and a rule knows it
         thing = None if here else moment.thing()

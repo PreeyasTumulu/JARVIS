@@ -26,7 +26,7 @@ from typing import Any
 import httpx
 
 from jarvis.config import load_settings
-from jarvis.platform import web_page, windows
+from jarvis.platform import sendinput, uia, web_page, windows
 from jarvis.platform.browsers import find_brave, find_program
 from jarvis.platform.com import run_com
 from jarvis.tools.apps.front import has_tabs
@@ -129,21 +129,45 @@ class Check:
         except Exception as exc:
             self.note(False, name, f"{type(exc).__name__}: {exc}")
             return False
-        seen = (result.data or {}).get("checked", True)
-        took = time.perf_counter() - started
-        self.note(bool(seen) or not sure, name, f"{result.speech!r} in {took:.1f} s")
-        return bool(seen) or not sure
+        ok = bool((result.data or {}).get("checked", True)) or not sure
+        said = f"{result.speech!r} in {time.perf_counter() - started:.1f} s"
+        if ok:
+            self.note(True, name, said)
+            return True
+        page = await self.page()
+        if "not a bot" in page.replace("\u2019", "'"):  # then nobody can play it on this machine
+            self.note(None, name, "YouTube wants a person to sign in here before it plays")
+        else:
+            self.note(False, name, said)
+            front = windows.foreground_window() == self.window.hwnd
+            self.lines.append(f"    in front: {front}, {await self.player()}")
+            self.lines.append(f"    {await self.address()}: {page[:700]}")
+        return False
+
+    async def page(self) -> str:
+        """The page's words. It is nobody's page, so they can be printed."""
+        with contextlib.suppress(Exception):
+            content, _ = await run_com(uia.read_window, self.window.hwnd, 6000)
+            return " | ".join(content.lines)
+        return ""
+
+    async def came_to(self, part: str) -> bool:
+        """Whether the page's address gets this in it. A page needs a moment to change."""
+        for _ in range(20):
+            if part in await self.address():
+                return True
+            await asyncio.sleep(0.25)
+        return False
 
     async def run(self) -> None:
         second = youtube.at(await self.videos(), 2)
         await self.use("play the second video", youtube.play_youtube, position=2)
-        same = youtube.video_id(await self.address()) == youtube.video_id(second.address)
+        same = await self.came_to(youtube.video_id(second.address))
         self.note(same, "it was the second one", "by its address")
         await self.use_player()
         await self.use("search for jazz piano", sites.search_here, query="jazz piano")
-        self.note(
-            "jazz" in await self.address(), "the results are for jazz piano", "by the address"
-        )
+        found = await self.came_to("search_query=jazz")
+        self.note(found, "the results are for jazz piano", "by the address")
         third = (await self.videos())[2]
         words = " ".join([w for w in youtube.title(third).split() if w.isalnum()][:3])
         await self.use("play a video by its title", youtube.play_youtube, query=words)
@@ -219,6 +243,8 @@ def main() -> int:
     for module in (youtube, sites, tabs):
         module.open_page = window.open_page  # type: ignore[attr-defined]
     youtube.pause_others = nothing
+    if sendinput.is_elevated(os.getpid()):  # GitHub's machines: then Windows blocks nothing
+        sendinput.is_elevated = lambda pid: False
     try:
         done = asyncio.run(check(window))
     finally:

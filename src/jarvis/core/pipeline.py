@@ -27,6 +27,7 @@ from jarvis.core.everyday import (
     search_call,
 )
 from jarvis.core.fast_path import exact_call
+from jarvis.core.filing import IT, filing_call
 from jarvis.core.follow_up import Front, Known, Meant, follow_up, standing
 from jarvis.core.hands_on import (
     browse_call,
@@ -284,6 +285,9 @@ async def template(request: RouteRequest) -> tuple[str, str] | Meant | None:
         contact = _people(request).get(who.casefold())
         if contact is not None:
             return as_json(person_call(contact))
+    filing = _filing(request)
+    if filing is not None:
+        return as_json(filing)
     screen = await _on_screen(request, phrase)
     if screen is not None:
         return as_json(screen)
@@ -318,6 +322,22 @@ def _music(request: RouteRequest) -> Meant | None:
     if not player or match is None or _NOT_MUSIC.search(match["q"]):
         return None
     return Meant(calls=((f"play_{player}", {"query": match["q"].strip()}),))
+
+
+def _filing(request: RouteRequest) -> Call | None:
+    """Files to move, rename, or tidy up. "It" is the file of the last thing done, if that was
+    one, and otherwise what is selected in File Explorer."""
+    call = filing_call(polite_start(strip_wake_word(" ".join(request.text.split()))))
+    if call is None or _for_another_server(request):
+        return None
+    tool, args = call
+    thing = request.moment.thing()
+    path = thing.calls["open"][1].get("path") if thing and "open" in thing.calls else None
+    if path and tool == "move_files" and IT.match(args["files"][0]):
+        return tool, {**args, "files": [path]}
+    if path and tool == "rename_file" and IT.match(args["file"]):
+        return tool, {**args, "file": path}
+    return call
 
 
 def _site_of(entry: AppEntry | None, spoken: str) -> str | None:

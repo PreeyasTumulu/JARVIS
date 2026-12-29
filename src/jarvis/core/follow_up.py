@@ -280,6 +280,8 @@ def undo(done: Done) -> Meant | None:
         call = "focus_end", {}
     elif tool == "keep_awake" and not args.get("stop"):
         call = tool, {"stop": True}
+    elif tool in ("move_files", "rename_file", "sort_files", "make_folder"):
+        call = "undo_files", {}
     elif tool == "remember" and args.get("fact"):
         call = "forget", {"what": args["fact"]}
     else:

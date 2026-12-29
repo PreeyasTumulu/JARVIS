@@ -19,6 +19,13 @@ from jarvis.tools.dev.claude_code import claude_ask, claude_open, claude_session
 from jarvis.tools.dev.claude_desktop import claude_new
 from jarvis.tools.dev.git import git_changes, git_commit, git_push
 from jarvis.tools.dev.ssh import ssh_connect
+from jarvis.tools.files.moving import (
+    make_folder,
+    move_files,
+    rename_file,
+    sort_files,
+    undo_files,
+)
 from jarvis.tools.files.tools import find_file, get_selected_file, open_file, read_file
 from jarvis.tools.interaction import ask_user, speak
 from jarvis.tools.mail.tools import read_email, read_mail, reply_email
@@ -104,6 +111,11 @@ def build_registry() -> Registry:
             open_file,
             read_file,
             get_selected_file,
+            move_files,
+            rename_file,
+            make_folder,
+            sort_files,
+            undo_files,
             vscode_open,
             docker_list,
             docker_logs,

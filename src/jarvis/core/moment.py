@@ -342,6 +342,11 @@ def _thing(done: Done) -> Item | None:
     if tool in ("open_file", "read_file", "vscode_open", "get_selected_file"):
         path = next((p for key in ("opened", "path") if (p := _value(done.data, key))), "")
         return _file(path) if path else None
+    if tool in ("move_files", "rename_file") and isinstance(done.data, dict):
+        moved = done.data.get("moved") or []
+        return _file(str(moved[0]["to"])) if len(moved) == 1 else None
+    if tool == "make_folder" and _value(done.data, "path"):
+        return _file(_value(done.data, "path"))
     if tool in _ON_A_PAGE or (tool == "browser_tab" and done.get("action") != "close"):
         browser = {"browser": done.args["browser"]} if done.args.get("browser") else {}
         calls: dict[str, Call] = {"close": ("browser_tab", {"action": "close", **browser})}

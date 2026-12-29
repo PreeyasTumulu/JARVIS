@@ -219,6 +219,16 @@ GROUPS: dict[str, Group] = {
             r"|\.\w{2,4}\b"
         ),
     ),
+    "filing": Group(
+        ("move_files", "rename_file", "make_folder", "sort_files", "undo_files", "find_file"),
+        re.compile(
+            r"\brename\b|\b(new|make|create|add) (me )?(an? |another )?(new )?(folder|directory)\b|"
+            r"\b(move|put|sort|tidy|organi[sz]e|group|clean up|file away|archive)\b.*"
+            r"\b(files?|folders?|pdfs?|documents?|downloads|desktop|pictures|photos|screenshots?|"
+            r"videos|resume|cv|invoices?|selected)\b|\.\w{2,4}\b.*\b(to|into) \w|"
+            r"\bput (the files|them|everything) back\b"
+        ),
+    ),
     "phone": Group(
         ("ring_phone", "notify_phone", "send_to_phone"),
         re.compile(

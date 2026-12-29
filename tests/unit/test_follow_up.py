@@ -115,6 +115,16 @@ async def test_forgetting_the_history_forgets_the_moment(make_app: MakeApp) -> N
 # "No, ..."
 
 
+async def test_undo_brings_back_what_it_was(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    h = make_app()
+    desktop.volume = 35
+    await say(h, "set the volume to 60", "undo that")
+    assert desktop.volume == 35
+    desktop.brightness = 4
+    await say(h, "dim the screen", "undo that")  # it could only go down by four
+    assert desktop.brightness == 4
+
+
 async def test_a_wrong_timer_is_replaced(make_app: MakeApp) -> None:
     h = make_app()
     await say(h, "set a timer for 5 minutes", "no, 10 minutes")

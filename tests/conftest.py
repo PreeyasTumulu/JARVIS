@@ -502,6 +502,11 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     monkeypatch.setattr("jarvis.tools.ui.tools._view", fake.view)
     monkeypatch.setattr("jarvis.tools.ui.tools.SCROLL_SHOWS_S", 0)
     monkeypatch.setattr("jarvis.platform.ocr.window_rect", lambda hwnd: (0, 0, 800, 600))
+
+    async def nothing_to_read(rect: Any) -> list[Any]:
+        return []  # never a picture of the real screen
+
+    monkeypatch.setattr("jarvis.platform.ocr.read", nothing_to_read)
     monkeypatch.setattr(
         "jarvis.tools.web.tabs.open_in", lambda exe, url: fake.pages.append((exe, url)) or True
     )

@@ -24,6 +24,10 @@ def read(name: str) -> dict[str, Any]:
 DATA = read("meant")
 WINDOWS: dict[str, tuple[str, str]] = {name: tuple(w) for name, w in DATA["windows"].items()}
 BEFORE: dict[str, dict[str, Any]] = DATA["before"]
+APPS = (
+    "Notepad", "Visual Studio Code", "Spotify", "Calculator", "Google Chrome", "Brave", "Word",
+    "Settings",
+)  # fmt: skip
 
 
 @dataclass(frozen=True)

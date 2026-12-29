@@ -427,8 +427,12 @@ def selected_text(hwnd: int, limit: int) -> str:
         if element.CachedIsPassword or _top_window(element) != hwnd:
             return ""
         pattern = element.GetCurrentPattern(TEXT)
-        ranges = pattern.QueryInterface(uia.lib.IUIAutomationTextPattern).GetSelection()
-        parts = [ranges.GetElement(i).GetText(limit) for i in range(ranges.Length)]
+        if pattern:
+            ranges = pattern.QueryInterface(uia.lib.IUIAutomationTextPattern).GetSelection()
+            parts = [ranges.GetElement(i).GetText(limit) for i in range(ranges.Length)]
+        else:  # the old edit field, as in the Notepad of Windows 10
+            start, end = win.edit_selection(element.CurrentNativeWindowHandle or 0)
+            parts = [str(_cached(element, "ValueValue") or "")[start:end]]
     except Exception:
         return ""  # no text pattern here, or the window went away
     return "\n".join(part.strip() for part in parts if part and part.strip())[:limit]

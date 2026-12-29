@@ -1,6 +1,6 @@
 # What you mean: sentences whose meaning depends on what just happened or on what you look at, and
 # the everyday commands from the comparison with Skydive (docs/research/skydive-gap-2026-12.md).
-# Read by tests/unit/test_meant.py (the rules) and scripts/benchmark_meant.py (rules and model).
+# Read by tests/unit/test_meant.py (the rules) and tests/e2e/test_meant.py (the model).
 #
 # before: what Jarvis did just before. A list of "tool" with its arguments and what it answered.
 # groups: the window in front, what came before, and what is said there, with the right answer:
@@ -456,6 +456,8 @@ groups:
     say:
       open youtube: open_url url="https://www.youtube.com" browser="Google Chrome"
       search youtube for lofi: search_site site=youtube query=lofi browser="Google Chrome"
+      forget that I use chrome for web pages: model forget
+      what do you remember: model list_memories
       open github.com in brave: open_url url="https://github.com" browser=Brave
   - standing: ["when I say work time, open visual studio code"]
     say:

@@ -23,8 +23,8 @@ from jarvis.core.pipeline import FAST_STAGES, RouteRequest, route
 from jarvis.core.semantic_routing import SemanticRouter
 from jarvis.llm.client import LLMClient
 from jarvis.llm.types import LLMReply, ToolCall
-from tests.conftest import FakeDesktop, MakeApp
-from tests.meant import WINDOWS, Said, as_args, history, load, note
+from tests.conftest import FakeDesktop, MakeApp, fake_apps
+from tests.meant import APPS, WINDOWS, Said, as_args, history, load, note
 
 pytestmark = pytest.mark.llm
 NUMBER, OF = (int(n) for n in os.environ.get("MEANT_PART", "1/1").split("/"))
@@ -96,6 +96,10 @@ async def test_the_model_knows_what_you_mean(
     h = make_app(llm=model)
     h.app.services.semantic = SemanticRouter(
         h.app.settings.agent, h.app.settings.llm.providers["local"].base_url, tmp_path / "cache"
+    )
+    cfg = h.app.settings.apps
+    h.app.services.apps = fake_apps(
+        *APPS, aliases=cfg.aliases, process_names=cfg.process_names, sounds_like=cfg.sounds_like
     )
     h.app.services.contacts.add("Amma", "+910000000001", ["mom"])
     h.app.services.contacts.add("Ravi Kumar", "+910000000002", ["ravi"])

@@ -24,6 +24,8 @@ WTS_SESSION_INFO_EX = 25
 WTS_FLAGS_INDEX = 4  # SessionFlags, counted in 4-byte values
 WTS_SESSIONSTATE_LOCK, WTS_SESSIONSTATE_UNLOCK = 0, 1
 
+EM_GETSEL, SMTO_ABORTIFHUNG = 0x00B0, 0x0002
+
 _EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 user32.EnumWindows.argtypes = [_EnumProc, wintypes.LPARAM]
 user32.EnumChildWindows.argtypes = [wintypes.HWND, _EnumProc, wintypes.LPARAM]
@@ -43,6 +45,10 @@ user32.IsIconic.argtypes = [wintypes.HWND]
 user32.GetLastActivePopup.argtypes = [wintypes.HWND]
 user32.GetLastActivePopup.restype = wintypes.HWND
 user32.IsWindowEnabled.argtypes = [wintypes.HWND]
+user32.SendMessageTimeoutW.argtypes = [
+    wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM, wintypes.UINT, wintypes.UINT,
+    ctypes.POINTER(ctypes.c_size_t),
+]  # fmt: skip
 user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 user32.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_size_t]
 kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
@@ -180,6 +186,18 @@ def session_locked() -> bool:
     if flags not in (WTS_SESSIONSTATE_LOCK, WTS_SESSIONSTATE_UNLOCK):
         raise OSError(f"Windows reported an unknown lock state: {flags}")
     return flags == WTS_SESSIONSTATE_LOCK
+
+
+def edit_selection(hwnd: int) -> tuple[int, int]:
+    """Where the marked text of an old Windows edit field starts and ends, (0, 0) for none. It
+    cannot say so for a place after the first 65,535 characters."""
+    answer = ctypes.c_size_t()
+    if not user32.SendMessageTimeoutW(
+        hwnd, EM_GETSEL, 0, 0, SMTO_ABORTIFHUNG, 500, ctypes.byref(answer)
+    ):
+        return 0, 0
+    start, end = answer.value & 0xFFFF, answer.value >> 16 & 0xFFFF
+    return (start, end) if start < end else (0, 0)
 
 
 def window_pid(hwnd: int) -> int:

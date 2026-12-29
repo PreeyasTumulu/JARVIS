@@ -12,15 +12,11 @@ from jarvis.tools.base import ToolContext
 from jarvis.tools.web import tabs
 from jarvis.voice.phrases import is_stop_command
 from tests.conftest import FakeDesktop, MakeApp, fake_apps
-from tests.meant import WINDOWS, Said, as_args, load, note
+from tests.meant import APPS, WINDOWS, Said, as_args, load, note
 
 LIST = load("meant")
 LATER = load("meant_new", "meant_unseen")  # written after the rules
 STAGES = ["exact_phrase", "arithmetic", "follow_up", "template", "agent"]
-APPS = (
-    "Notepad", "Visual Studio Code", "Spotify", "Calculator", "Google Chrome", "Brave", "Word",
-    "Settings",
-)  # fmt: skip
 
 
 async def routed(said: Said, make_app: MakeApp, desktop: FakeDesktop) -> tuple[Routed | None, Any]:

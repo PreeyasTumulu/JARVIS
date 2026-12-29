@@ -77,8 +77,9 @@ from jarvis.tools.vision import look_at_screen
 from jarvis.tools.web.browser import open_url
 from jarvis.tools.web.fetch import fetch_page
 from jarvis.tools.web.search import web_search
-from jarvis.tools.web.sites import search_site
+from jarvis.tools.web.sites import search_here, search_site
 from jarvis.tools.web.tabs import browser_tab
+from jarvis.tools.web.youtube import play_youtube, video_control
 from jarvis.tools.writing import improve_prompt, rewrite_selection
 
 
@@ -125,6 +126,9 @@ def build_registry() -> Registry:
             ai_news,
             web_search,
             search_site,
+            search_here,
+            play_youtube,
+            video_control,
             open_url,
             browser_tab,
             fetch_page,

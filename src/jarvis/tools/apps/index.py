@@ -39,6 +39,8 @@ _NOISE = re.compile(r"\((x64|x86|64-bit|32-bit|user)\)|[^\w\s+#]", re.IGNORECASE
 _TITLE_SEPARATORS = re.compile("\\s+[-|\u2013\u2014]\\s+")
 _DIRTY_TITLE = re.compile("(^\\*)|(\\*$)|(^\u25cf)|\\bunsaved\\b", re.IGNORECASE)
 REFRESH_ON_MISS_S = 600
+# What Chrome, Edge, and Brave start for a site that was installed as an app.
+_SITE_STARTERS = {"chrome_proxy", "msedge_proxy", "brave_proxy", "pwahelper"}
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,11 @@ class AppEntry:
     target: str  # AppUserModelID for appsfolder, .lnk path for shortcut
     kind: AppKind
     exe: str | None = None  # executable name without extension, when known
+
+    @property
+    def web_app(self) -> bool:
+        """A site that a browser put in the Start menu ("YouTube", from Chrome)."""
+        return "_crx_" in self.target.casefold() or (self.exe or "").casefold() in _SITE_STARTERS
 
 
 @dataclass(frozen=True)

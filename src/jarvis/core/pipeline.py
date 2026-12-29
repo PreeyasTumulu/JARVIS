@@ -24,7 +24,7 @@ from jarvis.core.everyday import (
     as_json,
     everyday_call,
     person_request,
-    site_address,
+    search_call,
 )
 from jarvis.core.fast_path import exact_call
 from jarvis.core.hands_on import (
@@ -38,12 +38,15 @@ from jarvis.core.hands_on import (
     whatsapp_call,
 )
 from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND, steps_in_app
+from jarvis.core.watching import play_call, player_call, search_here_call, tab_call
 from jarvis.services import Services
-from jarvis.tools.apps.front import in_front
+from jarvis.tools.apps.front import has_tabs, in_front, runs_alone
+from jarvis.tools.apps.index import AppEntry
 from jarvis.tools.office.calculator import calculator_in_front, can_show
 from jarvis.tools.registry import Registry
 from jarvis.tools.system.arithmetic import spoken_math
 from jarvis.tools.ui.guard import BROWSERS, SENDS_WITH_ENTER
+from jarvis.tools.web.addresses import installed_site, site_address, site_shown
 from jarvis.voice.phrases import parse_yes, plain, polite_start, strip_wake_word
 from jarvis.voice.typing import is_literal
 
@@ -61,6 +64,7 @@ OPEN_ENDED = frozenset(
         "type_text",
         "rewrite_selection",
         "search_site",
+        "search_here",
         "play_spotify",
         "send_whatsapp",
         "whatsapp_reply",
@@ -161,9 +165,10 @@ async def template(request: RouteRequest) -> tuple[str, str] | None:
     """Commands with one slot, filled from what is on this laptop ("open {app}", "volume {n}").
 
     "open {app}" matches only when the app is an exact name or alias in the app index, so
-    "open my report" still goes to the model, which knows files and sites ("open youtube"
-    opens the YouTube app only when one is installed). On a fresh data folder the first scan
-    of the Start menu outlives the stage's time limit, and that one request goes to the model.
+    "open my report" still goes to the model, which knows files and sites. "Open youtube" is the
+    site, also when Chrome put it in the Start menu as an app (ADR-142). On a fresh data folder the
+    first scan of the Start menu outlives the stage's time limit, and that one request goes to the
+    model.
 
     Everything else with one obvious meaning is in core/everyday.py.
     """
@@ -192,15 +197,19 @@ async def template(request: RouteRequest) -> tuple[str, str] | None:
     if opened is not None:
         spoken = opened["app"].strip()
         entry = await apps.named(spoken)
-        if entry is not None:
-            return "open_app", json.dumps({"name": entry.name})
-        address = site_address(spoken)
-        if address is not None:  # "open youtube", with no YouTube app
+        the_app = phrase.endswith(" app")
+        address = _site_of(entry, spoken)
+        if address is not None and not (the_app and entry is not None):
             return "open_url", json.dumps({"url": address})
+        if entry is not None:
+            return "open_app", json.dumps({"name": f"{entry.name} app" if address else entry.name})
     about = app_request(phrase)
     if about is not None:
         spoken, call = about
         entry = await apps.named(spoken)
+        wanted = {"focus_app": "switch", "close_app": "close"}.get(call(spoken)[0])
+        if wanted and _site_of(entry, spoken) and not await asyncio.to_thread(runs_alone, spoken):
+            return as_json(("browser_tab", {"action": wanted, "tab": spoken}))
         if entry is not None:
             return as_json(call(entry.name))
     person = person_request(request.text)
@@ -217,6 +226,14 @@ async def template(request: RouteRequest) -> tuple[str, str] | None:
     if everyday is None or (everyday[0] != "open_url" and _for_another_server(request)):
         return None
     return as_json(everyday)
+
+
+def _site_of(entry: AppEntry | None, spoken: str) -> str | None:
+    """The address, when this is a site: no app is called that, or only one that a browser made
+    of the site itself."""
+    if entry is None:
+        return site_address(spoken)
+    return installed_site(entry.name) if entry.web_app else None
 
 
 def _people(request: RouteRequest) -> dict[str, str]:
@@ -242,11 +259,18 @@ async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
     window = await asyncio.to_thread(in_front)
     program = window.exe.casefold().removesuffix(".exe") if window is not None else ""
     in_whatsapp = program.startswith("whatsapp")
+    page = window is not None and has_tabs(window)
+    site = site_shown(window.title) if window is not None and page else None
+    youtube = site == "youtube"
     call = (
         message_call(raw, names)
         or whatsapp_call(raw, known, in_front=in_whatsapp)
         or claude_call(raw, in_front=program == "claude")
         or browse_call(raw)
+        or tab_call(phrase, browser=page)
+        or (player_call(phrase, raw) if youtube else None)
+        or (play_call(raw, youtube=youtube) if search_call(raw) is None else None)
+        or (search_here_call(raw, site) if page else None)
     )
     if call is not None:
         return call

@@ -1,8 +1,10 @@
-"""Your own browser: its tabs, and pages opened in it (ADR-132, ADR-135).
+"""Your own browser: its tabs, and pages opened in it (ADR-132, ADR-135, ADR-143).
 
 Asked for a new tab, the model had no tool for it, switched to Brave, and called that done. Tabs
 are the browser's own keyboard shortcuts, sent only while its window is in front, and the window's
-title tells whether something really happened.
+title tells whether something really happened. A tab that is named ("the YouTube tab") is found in
+the row of tabs, which Windows lists for every browser window. Titles say what you read and who
+writes to you, so none of them is ever part of an answer.
 """
 
 from __future__ import annotations
@@ -11,22 +13,30 @@ import asyncio
 import re
 import subprocess
 import webbrowser
+from dataclasses import dataclass
+from operator import attrgetter
 from typing import Any, Literal
 
-from jarvis.platform import sendinput
+from jarvis.platform import sendinput, uia, web_page
 from jarvis.platform import windows as win
 from jarvis.platform.browsers import default_browser, find_brave, find_program
+from jarvis.platform.com import run_com
 from jarvis.tools.apps import front
+from jarvis.tools.apps.front import has_tabs
 from jarvis.tools.apps.index import AppEntry
 from jarvis.tools.apps.tools import resolve_app, start_and_wait
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
+from jarvis.tools.naming import containing, spoken_position
 from jarvis.tools.policy import app_risk
 from jarvis.tools.registry import tool
 from jarvis.tools.ui.guard import BROWSERS
 from jarvis.tools.ui.keys import describe, parse_keys
 from jarvis.tools.ui.tools import bring_forward, still_in_front
+from jarvis.tools.web.addresses import installed_site, site_address
 
-TabAction = Literal["new", "next", "previous", "reopen", "close", "back", "forward", "refresh"]
+TabAction = Literal[
+    "new", "switch", "next", "previous", "reopen", "close", "back", "forward", "refresh"
+]
 KEYS: dict[str, str] = {
     "new": "ctrl+t",
     "next": "ctrl+tab",
@@ -52,14 +62,6 @@ CHANGE_WAIT_S = 2.0
 POLL_S = 0.05
 _BLANK = re.compile(r"^new (?:private |incognito |inprivate )?tab\b", re.I)
 _ANY = {"", "browser", "the browser", "my browser", "web browser", "default browser"}
-
-
-def has_tabs(window: win.WindowInfo) -> bool:
-    """A normal browser window. A site opened as an app, like Jarvis's own chat window, runs in the
-    same program but has no tabs, and its title does not end with the browser's name."""
-    exe = window.exe.casefold()
-    name = {"msedge": "edge"}.get(exe, exe)
-    return exe in BROWSERS and (name == "arc" or name in window.title.casefold().split(" - ")[-1])
 
 
 async def open_page(url: str, exe: str = "") -> bool | None:
@@ -127,17 +129,133 @@ async def _title(hwnd: int) -> str | None:
     return next((w.title for w in windows if w.hwnd == hwnd), None)
 
 
+@dataclass(frozen=True)
+class OpenTab:
+    window: win.WindowInfo
+    index: int  # its place in the row, from 0
+    name: str
+    selected: bool
+
+
+async def find_tabs(spoken: str, exe: str = "") -> list[OpenTab]:
+    """The open tabs that are meant: by part of their title, or by their place in the window you
+    look at. The browser windows are searched from the front to the back."""
+    windows = [
+        w
+        for w in await asyncio.to_thread(win.list_windows)
+        if has_tabs(w) and exe in ("", w.exe.casefold())
+    ]
+    place = spoken_position(spoken)
+    out: list[OpenTab] = []
+    for window in windows[:1] if place else windows:
+        try:
+            shown = await run_com(web_page.tabs, window.hwnd)
+        except uia.UIAError:
+            continue
+        out += [OpenTab(window, i, tab.name, tab.selected) for i, tab in enumerate(shown)]
+    if place:
+        index = place - 1 if place > 0 else len(out) - 1
+        return out[index : index + 1] if out else []
+    return containing(spoken, out, attrgetter("name"))
+
+
+def _browser_name(window: win.WindowInfo) -> str:
+    exe = window.exe.casefold()
+    return NAMES.get(exe, exe.capitalize())
+
+
+async def show_tab(tab: OpenTab) -> None:
+    """Bring a tab's window to the front and show the tab. Raises when it does not come up."""
+    await bring_forward(tab.window, _browser_name(tab.window))
+    if tab.selected:
+        return
+    try:
+        await run_com(web_page.select_tab, tab.window.hwnd, tab.index, tab.name)
+        for _ in range(max(1, int(CHANGE_WAIT_S / POLL_S))):
+            now = await run_com(web_page.tabs, tab.window.hwnd)
+            if tab.index < len(now) and now[tab.index].selected:
+                return
+            await asyncio.sleep(POLL_S)
+    except uia.UIAError as exc:
+        raise ToolError(str(exc)) from exc
+    raise ToolError(f"I found the tab in {_browser_name(tab.window)}, but it did not come up.")
+
+
+def _next_of(found: list[OpenTab]) -> OpenTab:
+    """The first one, or the one after the tab you look at: said again, it goes through them."""
+    looking = next((i for i, tab in enumerate(found) if tab.selected), None)
+    if looking is None or found[looking].window != found[0].window:
+        return found[0]
+    return found[(looking + 1) % len(found)]
+
+
+def _the_tab(spoken: str) -> str:
+    return f"tab {spoken}" if spoken.isdigit() else f"the {spoken.removeprefix('the ')} tab"
+
+
+async def _switch(ctx: ToolContext, spoken: str, browser: str) -> ToolResult:
+    exe = await browser_exe(ctx, browser)
+    found = await find_tabs(spoken, exe)
+    if found:
+        chosen = _next_of(found)
+        await show_tab(chosen)
+        return ToolResult.success(
+            data={"browser": _browser_name(chosen.window), "action": "switch", "tab": spoken},
+            speech=f"Here is {_the_tab(spoken)}.",
+        )
+    address = _site(spoken)
+    if address is None:
+        raise ToolError(f"I can't find {_the_tab(spoken)}.")
+    shown = await open_page(address, exe)
+    return ToolResult.success(
+        data={"action": "switch", "tab": spoken, "opened": address},
+        speech=f"{spoken.capitalize()} was not open, so I opened it.{front.said(shown)}",
+    )
+
+
+def _site(spoken: str) -> str | None:
+    return site_address(spoken.casefold()) or installed_site(spoken)
+
+
+async def _one_to_close(spoken: str, exe: str) -> OpenTab:
+    """The one tab that is meant. With several it is the one you look at, or none: a wrong tab
+    that closes takes what you typed there with it."""
+    found = await find_tabs(spoken, exe)
+    if not found:
+        raise ToolError(f"I can't find {_the_tab(spoken)}.")
+    windows = await asyncio.to_thread(win.list_windows)
+    first = next((w.hwnd for w in windows if has_tabs(w) and exe in ("", w.exe.casefold())), 0)
+    looking = [tab for tab in found if tab.selected and tab.window.hwnd == first]
+    if len(found) > 1 and not looking:
+        raise ToolError(
+            f"{len(found)} tabs match {spoken}. Go to the one you mean and say: close this tab."
+        )
+    return (looking or found)[0]
+
+
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=30)
-async def browser_tab(ctx: ToolContext, action: TabAction = "new", browser: str = "") -> ToolResult:
-    """Open a new empty tab in the user's own browser, go to the next or previous tab, reopen the
-    one closed last, close the current one, or go back, go forward, or refresh the page: "open a
-    new tab in Brave", "next tab", "close this tab". To open a website or search in a new tab, use
-    open_url or search_site, which make a tab of their own.
+async def browser_tab(
+    ctx: ToolContext, action: TabAction = "new", tab: str = "", browser: str = ""
+) -> ToolResult:
+    """Work with the tabs of the user's own browser: open a new empty tab, go to an open tab by its
+    name ("go to the YouTube tab"), go to the next or previous one, reopen the one closed last,
+    close one, or go back, go forward, or refresh the page: "open a new tab in Brave", "next tab",
+    "close this tab", "close the Gmail tab". To open a website or search in a new tab, use open_url
+    or search_site, which make a tab of their own.
 
     Args:
-        action: "new", "next", "previous", "reopen", "close", "back", "forward", or "refresh".
+        action: "new", "switch" (to an open tab by name), "next", "previous", "reopen", "close",
+            "back", "forward", or "refresh".
+        tab: Only for "switch" and "close": the site or words from the tab's title, for example
+            "youtube", or its place, for example "2" or "last". Leave out for the current tab.
         browser: The browser if the user named one, for example "brave". Leave out otherwise.
     """
+    if action == "switch":
+        return await _switch(ctx, tab, browser)
+    if action == "close" and tab:
+        chosen = await _one_to_close(tab, await browser_exe(ctx, browser))
+        await show_tab(chosen)
+        return await _press(chosen.window, _browser_name(chosen.window), action)
     name, entry, exe = await _browser(ctx, browser)
     window = await _window(exe)
     if window is None:
@@ -151,6 +269,11 @@ async def browser_tab(ctx: ToolContext, action: TabAction = "new", browser: str 
                 speech=f"{name} is open with a new tab.{front.said(shown)}",
             )
     await bring_forward(window, name)
+    return await _press(window, name, action)
+
+
+async def _press(window: win.WindowInfo, name: str, action: TabAction) -> ToolResult:
+    """The browser's own shortcut for this, sent to its window, which is in front."""
     before = await _title(window.hwnd)
     combos = parse_keys(KEYS[action])
     for combo in combos:
@@ -184,6 +307,11 @@ async def _changed(hwnd: int, before: str | None) -> bool:
 @browser_tab.preparer
 async def _prepare_browser_tab(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     action = str(args.get("action") or "new")
+    tab = " ".join(str(args.get("tab") or "").split())
+    if tab.casefold() in _THIS_TAB:
+        tab = ""
+    if action == "switch" or (action == "close" and tab):
+        return await _prepare_named(ctx, action, tab, str(args.get("browser") or ""))
     name, entry, exe = await _browser(ctx, str(args.get("browser") or ""))
     risk, reason = Risk.SAFE, None
     if await _window(exe) is None:
@@ -204,4 +332,30 @@ async def _prepare_browser_tab(ctx: ToolContext, args: dict[str, Any]) -> Prepar
     }[action]
     return Prepared(
         args={"action": action, "browser": name}, summary=what, risk=risk, reason=reason
+    )
+
+
+_THIS_TAB = {"this", "current", "this tab", "current tab", "the current tab", "active", "it"}
+
+
+async def _prepare_named(ctx: ToolContext, action: str, tab: str, spoken_browser: str) -> Prepared:
+    """Before a tab is shown or closed by its name. Only the words that were said are repeated."""
+    if not tab:
+        raise ToolError("Ask the user which tab.")
+    named = {} if spoken_browser.casefold().strip() in _ANY else {"browser": spoken_browser}
+    exe = ""
+    if named:
+        name, _entry, exe = await _browser(ctx, spoken_browser)
+        named = {"browser": name}
+    args = {"action": action, "tab": tab, **named}
+    if action == "switch":
+        if not await find_tabs(tab, exe) and _site(tab) is None:
+            raise ToolError(f"I can't find {_the_tab(tab)}.")
+        return Prepared(args=args, summary=f"Go to {_the_tab(tab)}")
+    found = await _one_to_close(tab, exe)
+    return Prepared(
+        args=args,
+        summary=f"Close {_the_tab(tab)} in {_browser_name(found.window)}",
+        risk=Risk.CONFIRM,
+        reason="what you typed on that page would be lost",
     )

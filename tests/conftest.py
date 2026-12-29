@@ -7,6 +7,7 @@ import ipaddress
 import itertools
 import json
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
@@ -21,8 +22,11 @@ from jarvis.config import Settings, load_settings
 from jarvis.core.channel import ConfirmationRequest
 from jarvis.llm.router import Router
 from jarvis.llm.types import LLMReply, ToolCall
+from jarvis.platform import web_page
+from jarvis.platform.media import MediaState
 from jarvis.platform.notifications import NotificationAccessError, RawNotification
-from jarvis.platform.uia import Control, WindowContent
+from jarvis.platform.uia import Control, UIAError, WindowContent
+from jarvis.platform.web_page import Link, Player, Tab
 from jarvis.platform.windows import WindowInfo
 from jarvis.services import Services
 from jarvis.storage.db import Database
@@ -223,13 +227,22 @@ class FakeYahoo:
         return await api.call(self.name, request)
 
 
+def web_app(name: str) -> AppEntry:
+    """A site that Chrome installed as an app, as it stands in the Start menu."""
+    target = f"Chrome._crx_{name.replace(' ', '').casefold()}"
+    return AppEntry(name=name, target=target, kind="appsfolder", exe="chrome_proxy")
+
+
 def fake_apps(
-    *names: str,
+    *names: str | AppEntry,
     aliases: dict[str, str] | None = None,
     process_names: dict[str, str] | None = None,
     sounds_like: dict[str, str] | None = None,
 ) -> AppIndex:
-    entries = [AppEntry(name=n, target=f"App.{n}", kind="appsfolder") for n in names]
+    entries = [
+        n if isinstance(n, AppEntry) else AppEntry(name=n, target=f"App.{n}", kind="appsfolder")
+        for n in names
+    ]
     return AppIndex(
         sources=[lambda: entries],
         aliases=aliases or {},
@@ -298,6 +311,16 @@ class FakeDesktop:
         self.scrolled: list[int] = []  # wheel notches, up is positive
         self.page = 1000  # how many notches long the page in every window is
         self.pages: list[tuple[str, str]] = []  # (browser, address) opened in a named browser
+        # Browser windows (platform/web_page.py): the row of tabs, and the page that is shown.
+        self.tabs: dict[int, list[Tab]] = {}
+        self.links: dict[int, list[Link]] = {}
+        self.addresses: dict[int, str] = {}
+        self.players: dict[int, Player] = {}
+        self.buttons: list[str] = []  # the player's, pressed
+        self.search_boxes: set[int] = set()  # windows whose page has a search box
+        # What Windows says is playing, and what was done to it: never your own music in a test.
+        self.playing: MediaState | None = None
+        self.media: list[str] = []
 
     def add(self, title: str, exe: str, class_name: str = "Window", pid: int = 1) -> WindowInfo:
         window = WindowInfo(1000 + len(self.windows), title, pid, exe, class_name)
@@ -332,6 +355,70 @@ class FakeDesktop:
     def press(self, hwnd: int, control: Control) -> str:
         self.pressed.append(control.name)
         return "pressed"
+
+    async def now_playing(self, *, details: bool = False) -> MediaState | None:
+        return self.playing
+
+    async def media_control(self, action: str) -> MediaState | None:
+        self.media.append(action)
+        return self.playing
+
+    # A page in the browser. Like a real one, it can be read only while it can be seen.
+
+    def retitle(self, hwnd: int, title: str) -> None:
+        self.windows = [replace(w, title=title) if w.hwnd == hwnd else w for w in self.windows]
+
+    def seen(self, hwnd: int) -> None:
+        if hwnd != self.foreground:
+            raise UIAError(web_page.NO_PAGE)
+
+    def tab_row(self, hwnd: int) -> list[Tab]:
+        title = next((w.title for w in self.windows if w.hwnd == hwnd), "")
+        return self.tabs.get(hwnd) or [Tab(title.rpartition(" - ")[0], True)]
+
+    def select_tab(self, hwnd: int, index: int, name: str) -> None:
+        row = self.tab_row(hwnd)
+        assert row[index].name == name
+        self.tabs[hwnd] = [replace(tab, selected=i == index) for i, tab in enumerate(row)]
+        browser = next(w.title for w in self.windows if w.hwnd == hwnd).rpartition(" - ")[2]
+        self.retitle(hwnd, f"{name} - {browser}")
+
+    def address(self, hwnd: int) -> str:
+        self.seen(hwnd)
+        return self.addresses.get(hwnd, "")
+
+    def page_links(self, hwnd: int) -> list[Link]:
+        self.seen(hwnd)
+        return self.links.get(hwnd, [])
+
+    def press_link(self, hwnd: int, link: Link) -> None:
+        self.seen(hwnd)
+        self.pressed.append(link.name)
+        self.addresses[hwnd] = link.address
+        self.players.setdefault(hwnd, Player(playing=True))
+
+    def player(self, hwnd: int) -> Player | None:
+        self.seen(hwnd)
+        return self.players.get(hwnd)
+
+    def press_player(self, hwnd: int, name: str) -> None:
+        self.seen(hwnd)
+        self.buttons.append(name)
+        part = {"play": "playing", "mute": "muted", "full screen": "full_screen"}.get(name, name)
+        now = self.players[hwnd]
+        if part != "theater":  # it does not say whether it is on
+            self.players[hwnd] = replace(now, **{part: not getattr(now, part)})
+
+    def focus_player(self, hwnd: int) -> None:
+        self.seen(hwnd)
+        self.buttons.append("focus")
+
+    def focus_search(self, hwnd: int) -> bool:
+        self.seen(hwnd)
+        if hwnd not in self.search_boxes:
+            return False
+        self.field[hwnd] = Control("combo box", "Search")
+        return True
 
     def view(self, area: object) -> bytes:
         """What a window shows: something else for every place on its page."""
@@ -414,6 +501,32 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     monkeypatch.setattr(
         "jarvis.tools.web.tabs.open_in", lambda exe, url: fake.pages.append((exe, url)) or True
     )
+    for name, double in (
+        ("tabs", fake.tab_row),
+        ("select_tab", fake.select_tab),
+        ("address", fake.address),
+        ("links", fake.page_links),
+        ("press_link", fake.press_link),
+        ("player", fake.player),
+        ("press_player", fake.press_player),
+        ("focus_player", fake.focus_player),
+        ("focus_search", fake.focus_search),
+    ):
+        monkeypatch.setattr(f"jarvis.platform.web_page.{name}", double)
+    for name in ("tabs", "sites", "youtube"):
+        monkeypatch.setattr(f"jarvis.tools.web.{name}.run_com", _run_inline)
+        monkeypatch.setattr(f"jarvis.tools.web.{name}.POLL_S", 0.01)
+    monkeypatch.setattr("jarvis.platform.media.current", fake.now_playing)
+    monkeypatch.setattr("jarvis.platform.media.control", fake.media_control)
+    monkeypatch.setattr("jarvis.tools.web.youtube.KEY_PAUSE_S", 0)
+    for wait in (
+        "tabs.CHANGE_WAIT_S",
+        "sites.BOX_WAIT_S",
+        "sites.ANSWER_WAIT_S",
+        "youtube.PAGE_WAIT_S",
+        "youtube.PLAY_WAIT_S",
+    ):
+        monkeypatch.setattr(f"jarvis.tools.web.{wait}", 0.1)
     monkeypatch.setattr("jarvis.tools.messaging.chats.run_com", _run_inline)
     monkeypatch.setattr("jarvis.tools.ui.tools.run_com", _run_inline)
     monkeypatch.setattr("jarvis.tools.ui.tools.READBACK_DELAY_S", 0)

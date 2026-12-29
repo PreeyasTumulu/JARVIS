@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
+import functools
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ParamSpec, TypeVar
 
 from jarvis.platform import sendinput
 from jarvis.platform import windows as win
@@ -50,8 +52,31 @@ TYPABLE_KINDS = EDITABLE_KINDS | {50003}  # an editable combo box takes typing t
 INVOKE, SELECTION_ITEM, EXPAND_COLLAPSE, TOGGLE, TEXT = 10000, 10010, 10005, 10015, 10014
 
 
+P = ParamSpec("P")
+R = TypeVar("R")
+
+
 class UIAError(Exception):
     """A window or control could not be used. The message is meant for the user."""
+
+
+def steady(message: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """A page changes while it is read (a message comes in, a search runs), and Windows then
+    fails on an element that is gone. That is a UIAError like any other: look again."""
+
+    def wrap(read: Callable[P, R]) -> Callable[P, R]:
+        @functools.wraps(read)
+        def wrapped(*args: P.args, **kwargs: P.kwargs) -> R:
+            try:
+                return read(*args, **kwargs)
+            except Exception as exc:
+                if type(exc).__name__ != "COMError":  # comtypes loads only where it is needed
+                    raise
+                raise UIAError(message) from exc
+
+        return wrapped
+
+    return wrap
 
 
 @dataclass(frozen=True)
@@ -103,6 +128,8 @@ class _Uia:
             lib.UIA_IsValuePatternAvailablePropertyId,
             lib.UIA_IsTextPatternAvailablePropertyId,
             lib.UIA_BoundingRectanglePropertyId,
+            lib.UIA_ClassNamePropertyId,
+            lib.UIA_SelectionItemIsSelectedPropertyId,
         ):
             self.cache.AddProperty(prop)
 

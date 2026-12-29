@@ -101,7 +101,7 @@ ALL_TOOLS = {
     "docker_stop", "docker_up", "docker_run_code", "claude_open", "claude_sessions", "claude_ask",
     "claude_stop", "git_changes", "git_commit", "git_push", "ssh_connect",
     "play_spotify", "look_at_screen", "rewrite_selection", "ai_news", "web_search", "search_site",
-    "open_url",
+    "search_here", "play_youtube", "video_control", "open_url",
     "fetch_page", "market_data",
     "crypto_price",
     "convert_currency", "weather", "set_volume", "set_brightness", "lock_screen", "screenshot",
@@ -145,6 +145,8 @@ def test_send_whatsapp_always_asks_and_the_browser_counts_as_egress() -> None:
         "web_search",
         "open_url",
         "search_site",
+        "search_here",  # what is typed there goes to the site in front
+        "play_youtube",  # the words go to YouTube
         "play_spotify",  # the song request goes to Spotify
         "git_push",  # commits go to the remote
         "ai_news",  # it fetches the news feeds

@@ -8,12 +8,10 @@ none logs a name or a message.
 
 from __future__ import annotations
 
-import functools
 import re
 import unicodedata
-from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, ParamSpec, TypeVar
+from typing import Any
 
 from jarvis.platform import sendinput, uia
 
@@ -31,27 +29,8 @@ _UNREAD = re.compile(r"\b(\d+) unread\b", re.I)
 _CLOCK = re.compile(r"^\d{1,2}[:.]\d{2}(?:\s?[ap]\.?m\.?)?$", re.I)
 
 
-P = ParamSpec("P")
-R = TypeVar("R")
-
-
-def _steady(read: Callable[P, R]) -> Callable[P, R]:
-    """The page changes while it is read (a message comes in, a search runs), and Windows then
-    fails on an element that is gone. That is a UIAError like any other: look again."""
-
-    @functools.wraps(read)
-    def wrapped(*args: P.args, **kwargs: P.kwargs) -> R:
-        try:
-            return read(*args, **kwargs)
-        except Exception as exc:
-            if type(exc).__name__ != "COMError":  # comtypes loads only where it is needed
-                raise
-            raise uia.UIAError(CHANGED) from exc
-
-    return wrapped
-
-
 CHANGED = "WhatsApp changed while I was looking at it."
+_steady = uia.steady(CHANGED)
 
 
 @dataclass(frozen=True)

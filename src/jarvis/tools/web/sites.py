@@ -4,59 +4,36 @@ The local model does not reliably chain "open the site, find the search box, typ
 (RISKS.md R25), and "search youtube for lofi" became a general web search read aloud. Every
 big site has a search address, so Jarvis builds it and opens it in your default browser (where
 you are signed in). Sites can be added or changed under [search] sites in config.
+
+"Search for lofi", said while you look at a site, uses the search box of that page (ADR-146).
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from typing import Any
 from urllib.parse import quote, quote_plus
 
 from rapidfuzz import fuzz, process
 
+from jarvis.platform import sendinput, uia, web_page
+from jarvis.platform import windows as win
+from jarvis.platform.com import run_com
 from jarvis.tools.apps import front
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.media.spotify import open_uri
 from jarvis.tools.registry import tool
+from jarvis.tools.ui.tools import FIELD_KINDS, bring_forward, still_in_front
+from jarvis.tools.web.addresses import ALIASES, SITES, site_shown
 from jarvis.tools.web.tabs import browser_exe, chosen_browser, open_page
 
-# {q} is the query, form encoded (spaces as +); {p} is the query path encoded (spaces as %20).
-SITES: dict[str, str] = {
-    "youtube": "https://www.youtube.com/results?search_query={q}",
-    "youtube music": "https://music.youtube.com/search?q={q}",
-    "google": "https://www.google.com/search?q={q}",
-    "google maps": "https://www.google.com/maps/search/{p}",
-    "google images": "https://www.google.com/search?tbm=isch&q={q}",
-    "google news": "https://news.google.com/search?q={q}",
-    "wikipedia": "https://en.wikipedia.org/w/index.php?search={q}",
-    "amazon": "https://www.amazon.in/s?k={q}",
-    "flipkart": "https://www.flipkart.com/search?q={q}",
-    "github": "https://github.com/search?q={q}",
-    "reddit": "https://www.reddit.com/search/?q={q}",
-    "stack overflow": "https://stackoverflow.com/search?q={q}",
-    "spotify": "https://open.spotify.com/search/{p}",
-    "x": "https://x.com/search?q={q}",
-    "linkedin": "https://www.linkedin.com/search/results/all/?keywords={q}",
-    "imdb": "https://www.imdb.com/find/?q={q}",
-    "netflix": "https://www.netflix.com/search?q={q}",
-    "duckduckgo": "https://duckduckgo.com/?q={q}",
-    "pypi": "https://pypi.org/search/?q={q}",
-    "npm": "https://www.npmjs.com/search?q={q}",
-    "hugging face": "https://huggingface.co/search/full-text?q={q}",
-    "swiggy": "https://www.swiggy.com/search?query={q}",
-    "zomato": "https://www.zomato.com/search?q={q}",
-}
-ALIASES = {
-    "yt": "youtube",
-    "maps": "google maps",
-    "wiki": "wikipedia",
-    "twitter": "x",
-    "stackoverflow": "stack overflow",
-    "huggingface": "hugging face",
-    "images": "google images",
-    "news": "google news",
-}
 MATCH_THRESHOLD = 80
+BOX_WAIT_S = 2.0
+ANSWER_WAIT_S = 4.0
+POLL_S = 0.2
+CTRL, A = 0x11, 0x41
+MAX_QUERY = 200
 
 
 def known_sites(ctx: ToolContext) -> dict[str, str]:
@@ -129,3 +106,79 @@ async def _prepare_search_site(ctx: ToolContext, args: dict[str, Any]) -> Prepar
         risk=risk,
         reason=reason,
     )
+
+
+@tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=30, egress=True)
+async def search_here(ctx: ToolContext, query: str) -> ToolResult:
+    """Search the website the user is looking at, with the search box of that page: "search for
+    lofi" on YouTube, "search this site for red shoes", "type jazz in the search box". For a site
+    that is not open use search_site, and for an answer from the web use web_search.
+
+    Args:
+        query: What to search for on that site, for example "lofi music".
+    """
+    window = await _page_in_front()
+    site = site_shown(window.title)
+    where = site.title().replace("Youtube", "YouTube") if site else "this site"
+    await bring_forward(window, "the browser")
+    if not await _in_search_box(window):
+        if site is None or site not in known_sites(ctx):
+            raise ToolError("I can't find a search box on this page.")
+        shown = await open_page(ctx_url(ctx, site, query), window.exe.casefold())
+        return ToolResult.success(
+            data={"site": site, "query": query},
+            speech=f"Here are the {where} results for {query}.{front.said(shown)}",
+        )
+    before = await _address(window)
+    await still_in_front(window, "the browser", "")
+    await asyncio.to_thread(sendinput.press_combo, [CTRL], A)  # over what is in the box
+    await asyncio.to_thread(sendinput.type_unicode, query)
+    await still_in_front(window, "the browser", ", with your words typed")
+    await asyncio.to_thread(sendinput.press_combo, [], sendinput.VK_RETURN)
+    for _ in range(max(1, int(ANSWER_WAIT_S / POLL_S))):
+        await asyncio.sleep(POLL_S)
+        now = await _address(window)
+        if now and now != before:
+            return ToolResult.success(
+                data={"site": site, "query": query, "checked": True},
+                speech=f"Here is {query} on {where}.",
+            )
+    return ToolResult.success(
+        data={"site": site, "query": query, "checked": False},
+        speech=f"I searched {where} for {query}, but the page has not changed.",
+    )
+
+
+async def _page_in_front() -> win.WindowInfo:
+    window = await asyncio.to_thread(front.in_front)
+    if window is None or not front.has_tabs(window):
+        raise ToolError("You are not looking at a website. Name one, for example YouTube.")
+    return window
+
+
+async def _address(window: win.WindowInfo) -> str:
+    with contextlib.suppress(uia.UIAError):
+        return await run_com(web_page.address, window.hwnd)
+    return ""
+
+
+async def _in_search_box(window: win.WindowInfo) -> bool:
+    """Put the cursor in the page's search box, and look that it is in a field that takes text."""
+    for _ in range(max(1, int(BOX_WAIT_S / POLL_S))):
+        with contextlib.suppress(uia.UIAError):
+            if not await run_com(web_page.focus_search, window.hwnd):
+                return False
+            await asyncio.sleep(POLL_S)
+            field = await run_com(uia.focused_control, window.hwnd)
+            return field is not None and field.kind in FIELD_KINDS and not field.password
+        await asyncio.sleep(POLL_S)
+    return False
+
+
+@search_here.preparer
+async def _prepare_search_here(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
+    query = " ".join(str(args["query"]).split())
+    if not query or len(query) > MAX_QUERY:
+        raise ToolError("Ask the user what to search for, in a few words.")
+    site = site_shown((await _page_in_front()).title)
+    return Prepared(args={"query": query}, summary=f"Search {site or 'this site'} for {query}")

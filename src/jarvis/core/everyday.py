@@ -17,7 +17,6 @@ import re
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
-from urllib.parse import urlsplit
 
 from jarvis.core.fast_path import exact_call
 from jarvis.tools.base import ToolError
@@ -25,7 +24,7 @@ from jarvis.tools.data.crypto import COIN_ALIASES
 from jarvis.tools.data.currency import currency_code
 from jarvis.tools.system.pc import SETTINGS_PAGES
 from jarvis.tools.system.reminders import parse_at
-from jarvis.tools.web.sites import ALIASES, SITES
+from jarvis.tools.web.addresses import ALIASES, SITES
 from jarvis.voice.phrases import is_stop_command, plain, polite_start, strip_wake_word
 
 Call = tuple[str, dict[str, Any]]
@@ -210,29 +209,6 @@ _SPOTIFY = re.compile(
 )
 # Jarvis's own browser, or your own things: not a results page.
 _NOT_A_SITE_SEARCH = re.compile(r"\b(browser|my (notes|files|documents|mail|inbox))\b", re.I)
-# "Open YouTube" with no YouTube app installed means the site.
-_PAGES = {
-    "gmail": "https://mail.google.com",
-    "google calendar": "https://calendar.google.com",
-    "google drive": "https://drive.google.com",
-    "google docs": "https://docs.google.com",
-    "google sheets": "https://sheets.google.com",
-    "chatgpt": "https://chatgpt.com",
-    "whatsapp web": "https://web.whatsapp.com",
-    "instagram": "https://www.instagram.com",
-    "facebook": "https://www.facebook.com",
-}
-
-
-def site_address(name: str) -> str | None:
-    """The front page of a site Jarvis knows by exactly this name."""
-    known = ALIASES.get(name, name)
-    if known in _PAGES:
-        return _PAGES[known]
-    if known not in SITES:
-        return None
-    parts = urlsplit(SITES[known])
-    return f"{parts.scheme}://{parts.netloc}"
 
 
 def _place(text: str | None) -> str | None:

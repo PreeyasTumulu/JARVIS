@@ -11,9 +11,11 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 
-from jarvis.core.everyday import BROWSER, Call, search_call, site_address
+from jarvis.core.everyday import BROWSER, Call, search_call
+from jarvis.core.watching import play_call
 from jarvis.tools.base import ToolError
 from jarvis.tools.ui.keys import parse_keys
+from jarvis.tools.web.addresses import site_address
 
 # Between two parts of one request: ", ", " and ", " and then ", or nothing but a space.
 _JOIN = r"(?:\s*,?\s*(?:and\s+then|and|then|&)\s+|\s*[,.]\s*|\s+)"
@@ -74,7 +76,7 @@ def browse_call(raw: str) -> Call | None:
         rest, tab, named = trail["rest"], tab or bool(trail["tab"]), trail["a"] or trail["b"]
     if not (tab or named):
         return _on_a_site(raw)
-    call = _on_a_site(rest) or search_call(rest)
+    call = play_call(rest, youtube=False) or _on_a_site(rest) or search_call(rest)
     if call is None:
         search = _SEARCH_FOR.match(rest)
         place = _GO_TO.match(rest)
@@ -84,7 +86,7 @@ def browse_call(raw: str) -> Call | None:
             spoken = re.sub(r"^(?:the |my )", "", place["place"].casefold())
             address = place["place"] if _DOMAIN.match(place["place"]) else site_address(spoken)
             call = ("open_url", {"url": address}) if address else None
-    if call is None or call[0] not in ("search_site", "open_url"):
+    if call is None or call[0] not in ("search_site", "open_url", "play_youtube"):
         return None
     browser = re.sub(r"^(?:the |my )", "", (named or "browser").casefold())
     return call[0], {**call[1], "browser": browser}
@@ -282,7 +284,9 @@ def has_more_to_come(tool: str, args: Mapping[str, object]) -> bool:
     """Whether a command that is whole is often only the start of one: "open a new tab ... and
     search for flights". Voice then waits for the usual pause before it acts."""
     if tool == "browser_tab":
-        return args.get("action") == "new"
+        return args.get("action") in ("new", "switch")
+    if tool in ("play_youtube", "open_url"):  # "play the second video" is whole, "play lofi" not
+        return "query" in args or str(args.get("url")).startswith("https://www.youtube.com")
     return tool == "open_app" and str(args.get("name")).casefold() in _GOES_ON
 
 

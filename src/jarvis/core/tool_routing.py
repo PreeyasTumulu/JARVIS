@@ -102,6 +102,7 @@ SELECTION_EDIT_COMMAND = re.compile(
 TABS = re.compile(
     r"\b(?:new|another|next|previous|closed|current|blank|empty|browser) tabs?\b"
     r"|\b(?:open|close|reopen|add|create)\b[^.]{0,30}\btabs?\b"
+    r"|\b(?:go|switch|jump|change|move|find|show|bring)\b[^.]{0,40}\btab\b"
 )
 OTHER_TABS = re.compile(r"\b(?:sheets?|excel|spreadsheet|notepad|terminal|explorer|code|editor)\b")
 
@@ -197,6 +198,14 @@ GROUPS: dict[str, Group] = {
     "music": Group(
         ("play_spotify", "media_control", "now_playing"),
         re.compile(r"\b(spotify|song|songs|album|playlist|music|play)\b"),
+    ),
+    "videos": Group(
+        ("play_youtube", "video_control", "media_control", "search_site"),
+        re.compile(
+            r"\b(youtube|yt|videos?|clips?|captions?|subtitles?|rewind|fast ?forward|full ?screen|"
+            r"playback|theat(er|re) mode|(double|half|normal) speed|"
+            r"(skip|go|jump) (ahead|forward|back) \w+ (seconds?|minutes?))\b"
+        ),
     ),
     "docker": Group(
         (
@@ -350,7 +359,7 @@ GROUPS: dict[str, Group] = {
         ),
     ),
     "sites": Group(
-        ("search_site", "open_url", "browser_open"),
+        ("search_site", "search_here", "open_url", "browser_open"),
         re.compile(
             r"\b(youtube|yt|wikipedia|wiki|amazon|flipkart|github|reddit|google maps|maps|"
             r"stack ?overflow|spotify|twitter|linkedin|imdb|netflix|pypi|npm|hugging ?face|"

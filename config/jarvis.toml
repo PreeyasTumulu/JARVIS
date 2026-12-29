@@ -261,7 +261,10 @@ enabled = true
 timers = true                # running timers count down beside it
 hide_from_capture = true     # not in screenshots, recordings, or screen sharing
 hide_in_fullscreen = true    # over a game or a presentation, only questions appear
-fps = 30
+lip = true                   # a small lip at the edge of the screen while Jarvis waits
+motion = "windows"           # "windows" follows its Animation effects switch; "full" or "calm"
+graphics = true              # drawn on the graphics chip; false if a driver makes trouble
+fps = 0                      # 0 follows your screen
 scale = 0                    # 0 follows Windows' display scaling; 1.25 makes it bigger
 
 # Modes: "start study mode" sets several things at once, "I'm done studying" puts them back.

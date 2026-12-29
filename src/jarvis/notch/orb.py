@@ -3,14 +3,17 @@
 At rest the dots sit on a slowly turning sphere. While Jarvis thinks they leave it for three
 tilted orbits, like electrons; while it waits for your yes they gather into one ring. Every state
 is a blend of three arrangements (sphere, orbits, ring), so any change is a smooth move and never
-a cut. Pure math with no drawing in it, so the Android app uses the same numbers
-(android/.../Orb.kt, docs/ORB.md) and the tests can check it without a screen.
+a cut. While a tool works they can also fly into its picture (icons.py). Pure math with no drawing
+in it, so the Android app uses the same numbers (android/.../Orb.kt, docs/ORB.md; the phone has no
+pictures yet) and the tests can check it without a screen.
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+
+from jarvis.notch.icons import points
 
 DOTS = 96
 ORBITS = 3
@@ -21,6 +24,9 @@ ORBIT_LEAN = 0.36  # how far each orbit opens towards you: small, so it reads as
 ORBIT_TURNS = (0.0, TURN / 6, TURN / 3)  # the three ellipses cross, like an atom's
 RING_STEP = 4  # only every fourth dot stays lit on the ring, so it reads as dots, not a line
 ORBIT_SPEEDS = (2.6, -2.1, 3.1)  # radians a second; one runs the other way
+ICON_SIZE = 0.86  # a picture's half width; 1 fills the orb's box
+ICON_DOT = 0.030  # every dot of a picture is the same size
+ICON_PACES = tuple(11 + 9 * ((i * 0.61803) % 1) for i in range(DOTS))  # some dots fly ahead
 
 RGB = tuple[int, int, int]
 
@@ -65,6 +71,9 @@ def sphere_point(index: int, count: int = DOTS) -> tuple[float, float, float]:
     return math.cos(a) * r, y, math.sin(a) * r
 
 
+SPHERE = tuple(sphere_point(i) for i in range(DOTS))
+
+
 def orbit_point(index: int, t: float, count: int = DOTS) -> tuple[float, float, float]:
     """A point on one of three tilted orbits. Each orbit's dots trail behind its leader, so it
     reads as something travelling and not as a wheel."""
@@ -91,6 +100,9 @@ def ring_point(index: int, t: float, count: int = DOTS) -> tuple[float, float, f
     return math.cos(a) * r, math.sin(a) * r, 0.0
 
 
+FADES = tuple(orbit_fade(i) for i in range(DOTS))
+
+
 def _towards(now: float, target: float, dt: float, speed: float) -> float:
     """Move a share of the way each frame, the same at any frame rate."""
     return target + (now - target) * math.exp(-speed * dt)
@@ -110,6 +122,9 @@ class Orb:
         self._color = [float(part) for part in look.color]
         self._spin = look.spin
         self._size = look.size
+        self.icon = ""
+        self._formed = [0.0] * DOTS  # how much of its place in the picture each dot has taken
+        self._spots: list[tuple[float, float]] = [(0.0, 0.0)] * DOTS
 
     @property
     def color(self) -> RGB:
@@ -121,8 +136,11 @@ class Orb:
         sphere, orbits, ring = self._weights
         return sphere, orbits, ring
 
-    def step(self, dt: float, state: str, level: float = 0.0) -> None:
-        """Advance by dt seconds. `level` is 0 to 1, how loud you (or Jarvis) are."""
+    def step(
+        self, dt: float, state: str, level: float = 0.0, icon: str = "", calm: bool = False
+    ) -> None:
+        """Advance by dt seconds. `level` is 0 to 1, how loud you (or Jarvis) are. `icon` is a
+        picture for the dots to form. `calm` changes the shape and colour without any movement."""
         dt = min(max(dt, 0.0), 0.1)  # a stalled frame must not throw the dots across the panel
         if state not in LOOKS:
             state = "idle"
@@ -140,8 +158,33 @@ class Orb:
         self._spin = _towards(self._spin, look.spin + self.level * 2.0, dt, 6)
         self._size = _towards(self._size, look.size, dt, 7)
         self.shake = _towards(self.shake, 0.0, dt, 5)
+        self._form(dt, icon)
+        if calm:
+            self._weights = [look.sphere, look.orbits, look.ring]
+            self._formed = [1.0 if icon else 0.0] * DOTS
+            self._spots = list(points(icon, DOTS)) if icon else self._spots
+            self._size, self.shake, self.level = look.size, 0.0, 0.0
+            return
         self.angle = (self.angle + self._spin * dt) % TURN
         self.t += dt
+
+    def _form(self, dt: float, icon: str) -> None:
+        """Send the dots to their places in a picture, or let them go again."""
+        if icon:
+            goals = points(icon, DOTS)
+            if max(self._formed) < 0.02:
+                self._spots = list(goals)
+            else:  # straight from one picture into the next
+                for i, (x, y) in enumerate(goals):
+                    ix, iy = self._spots[i]
+                    pace = ICON_PACES[i]
+                    self._spots[i] = _towards(ix, x, dt, pace), _towards(iy, y, dt, pace)
+        elif not any(self._formed):
+            return
+        self.icon = icon
+        for i, now in enumerate(self._formed):
+            near = _towards(now, 1.0 if icon else 0.0, dt, ICON_PACES[i])
+            self._formed[i] = near if icon or near > 0.004 else 0.0
 
     def dots(self) -> list[Dot]:
         """The dots back to front, so drawing them in order looks solid."""
@@ -154,11 +197,12 @@ class Orb:
         size = self._size * (1 + voice * 0.22)
         offset = math.sin(t * 46) * 0.10 * self.shake
         placed: list[tuple[float, Dot]] = []
+        formed = self._formed if any(self._formed) else None
         for i in range(DOTS):
             x = y = z = 0.0
             fade = 1.0
             if sphere > 0.001:
-                sx, sy, sz = sphere_point(i)
+                sx, sy, sz = SPHERE[i]
                 sx, sz = sx * cos_a + sz * sin_a, sz * cos_a - sx * sin_a
                 ripple = 1 + voice * 0.10 * math.sin(t * 11 + i * 1.7)
                 if speaking:  # a wave runs down the sphere as Jarvis talks
@@ -170,7 +214,7 @@ class Orb:
             if orbits > 0.001:
                 ox, oy, oz = orbit_point(i, t)
                 x, y, z = x + ox * orbits, y + oy * orbits, z + oz * orbits
-                fade -= orbits * (1 - orbit_fade(i))
+                fade -= orbits * (1 - FADES[i])
             if ring > 0.001:
                 rx, ry, rz = ring_point(i, t)
                 x, y, z = x + rx * ring, y + ry * ring, z + rz * ring
@@ -180,16 +224,16 @@ class Orb:
             depth += (0.75 - depth) * ring  # a flat ring has no back
             fade = max(0.0, fade)
             floor = 0.16 + 0.24 * orbits  # thin orbits need more light than a full sphere
-            placed.append(
-                (
-                    z,
-                    Dot(
-                        x=x * size + offset,
-                        y=y * size,
-                        size=0.016 + 0.030 * depth * (0.55 + 0.45 * fade),
-                        alpha=(floor + (1 - floor) * depth) * fade,
-                    ),
-                )
-            )
+            x, y = x * size + offset, y * size
+            radius = 0.016 + 0.030 * depth * (0.55 + 0.45 * fade)
+            alpha = (floor + (1 - floor) * depth) * fade
+            if formed is not None:
+                part = formed[i]
+                ix, iy = self._spots[i]
+                x += (ix * ICON_SIZE + offset - x) * part
+                y += (iy * ICON_SIZE - y) * part
+                radius += (ICON_DOT - radius) * part
+                alpha += (1 - alpha) * part
+            placed.append((z, Dot(x, y, radius, alpha)))
         placed.sort(key=lambda item: item[0])
         return [dot for _, dot in placed]

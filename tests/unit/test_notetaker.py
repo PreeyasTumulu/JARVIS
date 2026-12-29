@@ -414,11 +414,10 @@ async def test_everyone_is_told_when_it_starts_and_stops(tmp_path: Path) -> None
 def test_the_notch_always_shows_that_notes_are_taken() -> None:
     model = NotchModel(lambda: 100.0, show_timers=False)
     model.on_event(NotesChanged(True, BEGAN))
-    shown = model.view(BEGAN + 65).timer
-    assert shown is not None
+    (shown,) = model.view(BEGAN + 65).bubbles
     assert (shown.label, shown.left_s) == ("Taking notes", 65)
     model.on_event(NotesChanged(False, BEGAN))
-    assert model.view(BEGAN + 66).timer is None
+    assert model.view(BEGAN + 66).bubbles == ()
 
 
 # Echoes

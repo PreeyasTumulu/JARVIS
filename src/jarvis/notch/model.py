@@ -32,12 +32,19 @@ from jarvis.core.events import (
     VoiceLevel,
     VoiceStateChanged,
 )
+from jarvis.notch.icons import TOOL_ICONS
 
 ARM_S = 0.6  # a card's buttons ignore clicks this long, so a click meant for the app below
 # (the notch covers the top of whatever you are using) cannot approve something you never read
 HOLD_MIN_S, HOLD_MAX_S, HOLD_PER_CHAR_S = 2.5, 12.0, 0.055  # long enough to read the reply
 NOTICE_S = 7.0
 TIMER_SHOWN_S = 3600.0  # timers ending within this long get a bubble
+MAX_BUBBLES = 3
+ICON_S = 0.8  # a picture stays at least this long, however fast the tool was
+CHECK_S = 0.8  # and then a check mark when it worked
+NEWS_ICON_S = 2.0
+GATHER_S = 1.6  # what you said stays readable this long and a little more for each letter; then
+# the panel closes around the orb until there is something to say
 MAX_TEXT = 220
 LATEST_TEXT = 120
 LOCKED_TEXT = "Unlock to see it."
@@ -80,10 +87,14 @@ class Button:
 
 
 @dataclass(frozen=True)
-class Countdown:
+class Bubble:
+    """Something that runs beside everything else: a timer, or the notetaker."""
+
+    id: str
+    kind: str  # timer or notes
     label: str
-    left_s: float
-    share: float  # 1 at the start, 0 when it is over
+    left_s: float  # for the notetaker, how long it has been listening
+    share: float = 1.0  # 1 at the start, 0 when it is over
 
 
 @dataclass(frozen=True)
@@ -97,11 +108,12 @@ class View:
     armed: bool = False  # whether the buttons take clicks yet
     share: float | None = None  # time left to answer, 1 to 0
     level: float = 0.0
-    timer: Countdown | None = None
+    icon: str = ""  # what the orb's dots form (icons.py); empty is the state's own shape
+    bubbles: tuple[Bubble, ...] = ()
     visible: bool = False
 
 
-@dataclass(frozen=True)
+@dataclass
 class _Card:
     """A question on screen: a confirmation, or a question with options."""
 
@@ -109,7 +121,8 @@ class _Card:
     text: str
     reason: str
     buttons: tuple[Button, ...]
-    shown_at: float
+    asked_at: float
+    seen_at: float  # when it came to the front: only then could you begin to read it
     timeout_s: float | None
 
 
@@ -161,6 +174,8 @@ class NotchModel:
         self._cards: list[_Card] = []
         self._timers: tuple[Timer, ...] = ()
         self._notes_since: float | None = None  # the notetaker is listening
+        self._icons: list[tuple[str, float]] = []  # pictures to come, and until when each stays
+        self._thinking_since = 0.0
 
     # In: events
 
@@ -170,6 +185,10 @@ class NotchModel:
             self._apply(event, now)
 
     def _show(self, state: str, text: str = "", label: str = "", hold: float | None = None) -> None:
+        if state == "thinking" and self._state != "thinking":
+            self._thinking_since = self._clock()
+        if state in ("listening", "error"):
+            self._icons = []
         self._state = state
         self._label = label or LABELS.get(state, "Jarvis")
         self._text = clip(text)
@@ -177,6 +196,7 @@ class NotchModel:
 
     def _hide(self) -> None:
         self._state, self._label, self._text, self._until = "idle", "", "", 0.0
+        self._icons = []
 
     def _apply(self, event: Event, now: float) -> None:
         match event:
@@ -199,9 +219,17 @@ class NotchModel:
                     self._show("thinking", self._text)
             case ToolCallStarted(tool=tool):
                 self._show("tool", self._text, tool_words(tool))
+                icon = TOOL_ICONS.get(tool, "")
+                self._icons = [(icon, now + ICON_S)] if icon else []
             case ToolCallFinished(ok=ok, summary=summary, decision=decision):
-                if not ok and decision not in ("denied", "timeout", "cancelled", "duplicate"):
-                    self._show("error", summary, hold=hold_s(summary))
+                if not ok:
+                    self._icons = []
+                    if decision not in ("denied", "timeout", "cancelled", "duplicate"):
+                        self._show("error", summary, hold=hold_s(summary))
+                elif self._icons:
+                    icon, until = self._icons[0]
+                    until = max(until, now)
+                    self._icons = [(icon, until), ("check", until + CHECK_S)]
             case ConfirmationRequested(request=request):
                 self._cards.append(
                     _Card(
@@ -209,7 +237,8 @@ class NotchModel:
                         text=clip(request.summary),
                         reason=clip(request.reason or "", 90),
                         buttons=(Button("yes", "Yes", primary=True), Button("no", "No")),
-                        shown_at=now,
+                        asked_at=now,
+                        seen_at=now,
                         timeout_s=request.timeout_s,
                     )
                 )
@@ -226,12 +255,14 @@ class NotchModel:
                     self._hide()
             case ReminderDue(kind=kind, text=text):
                 self._show("done", text, kind.capitalize(), hold=NOTICE_S)
+                self._icons = [("clock" if kind == "timer" else "bell", now + NEWS_ICON_S)]
             case Announcement(text=text):
                 self._show("done", text, "Jarvis", hold=NOTICE_S)
             case NotesChanged(active=active, since=since):
                 self._notes_since = since if active else None
                 if active:
                     self._show("done", "I'm listening until you stop it.", "Taking notes", hold=3.0)
+                    self._icons = [("mic", now + NEWS_ICON_S)]
             case HandsFreeChanged(active=active):
                 text = 'Just say it. "Stop listening" ends it.' if active else ""
                 self._show("done", text, f"Hands-free {'on' if active else 'off'}", hold=3.0)
@@ -239,6 +270,7 @@ class NotchModel:
                 if self._turn is None and self._voice == "idle":
                     names = ", ".join(apps[:3])
                     self._show("done", f"{count} new from {names}", "Notifications", hold=4.0)
+                    self._icons = [("bell", now + NEWS_ICON_S)]
 
     def _voice_state(self, state: str) -> None:
         self._voice = state
@@ -272,7 +304,8 @@ class NotchModel:
                         Button(str(i), clip(option, 24), primary=i == 0)
                         for i, option in enumerate(options)
                     ),
-                    shown_at=self._clock(),
+                    asked_at=self._clock(),
+                    seen_at=self._clock(),
                     timeout_s=None,
                 )
             )
@@ -282,7 +315,10 @@ class NotchModel:
             self._drop(card_id)
 
     def _drop(self, card_id: str) -> None:
+        front = self._cards[:1]
         self._cards = [card for card in self._cards if card.id != card_id]
+        if self._cards and self._cards[:1] != front:
+            self._cards[0].seen_at = self._clock()
 
     def set_timers(self, timers: Sequence[Timer]) -> None:
         with self._lock:
@@ -297,7 +333,7 @@ class NotchModel:
             if not self._cards or self._locked():
                 return None
             card = self._cards[0]
-            if self._clock() - card.shown_at < ARM_S:
+            if self._clock() - card.seen_at < ARM_S:
                 return None
             if button_id not in {button.id for button in card.buttons}:
                 return None
@@ -307,48 +343,63 @@ class NotchModel:
         """What to draw now. `wall` is the time of day in seconds, which timers are due by."""
         now = self._clock()
         with self._lock:
-            timer = self._countdown(wall)
+            bubbles = self._bubbles(wall)
             locked = self._locked()
             if self._cards:
                 card = self._cards[0]
                 share = None
                 if card.timeout_s:
-                    share = max(0.0, 1 - (now - card.shown_at) / card.timeout_s)
+                    share = max(0.0, 1 - (now - card.asked_at) / card.timeout_s)
                 view = View(
                     state="confirm",
                     label=card.reason or LABELS["confirm"],
                     text=card.text,
                     buttons=card.buttons,
-                    armed=now - card.shown_at >= ARM_S,
+                    armed=now - card.seen_at >= ARM_S,
                     share=share,
-                    timer=timer,
+                    bubbles=bubbles,
                     visible=True,
                 )
                 # No buttons while locked: nobody at the keyboard has proved who they are.
                 return replace(view, label="", text=LOCKED_TEXT, buttons=()) if locked else view
             showing = self._until is None or now < self._until
+            label, text = self._label, self._text
+            waited = now - self._thinking_since
+            if self._state == "thinking" and waited > GATHER_S + len(text) * HOLD_PER_CHAR_S:
+                label = text = ""
             view = View(
                 state=self._state if showing else "idle",
-                label=self._label if showing else "",
-                text=self._text if showing else "",
+                label=label if showing else "",
+                text=text if showing else "",
                 level=self._level if self._state in ("listening", "speaking") else 0.0,
-                timer=timer,
+                icon=self._icon(now) if showing else "",
+                bubbles=bubbles,
                 visible=showing and (self._state != "idle" or bool(self._text)),
             )
             if locked and view.text:
                 return replace(view, text=LOCKED_TEXT)
             return view
 
-    def _countdown(self, wall: float) -> Countdown | None:
+    def _icon(self, now: float) -> str:
+        if self._state == "tool" and len(self._icons) == 1:
+            return self._icons[0][0]  # for as long as it works
+        for icon, until in self._icons:
+            if now < until:
+                return icon
+        return ""
+
+    def _bubbles(self, wall: float) -> tuple[Bubble, ...]:
+        found = []
         if self._notes_since is not None:
             # Before any timer, and whatever the settings say: a microphone that is taking notes
             # is always shown.
-            return Countdown("Taking notes", max(0.0, wall - self._notes_since), 1.0)
-        if not self._show_timers:
-            return None
-        for timer in self._timers:
+            heard = max(0.0, wall - self._notes_since)
+            found.append(Bubble("notes", "notes", "Taking notes", heard))
+        for timer in self._timers if self._show_timers else ():
             left = timer.due_at - wall
             if 0 < left <= TIMER_SHOWN_S:
                 whole = max(1.0, timer.due_at - timer.started_at)
-                return Countdown(clip(timer.label, 24), left, min(1.0, left / whole))
-        return None
+                key = f"timer {timer.started_at} {timer.due_at} {timer.label}"
+                label = clip(timer.label, 24)
+                found.append(Bubble(key, "timer", label, left, min(1.0, left / whole)))
+        return tuple(found[:MAX_BUBBLES])

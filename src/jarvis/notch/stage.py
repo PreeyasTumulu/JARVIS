@@ -1,0 +1,662 @@
+"""Decides where everything in the notch is and how it moves (ADR-161).
+
+A view goes in ("listening", these words, those buttons), a scene comes out: shapes, dots, and
+words with their places. Between two views nothing is cut. Every part heads for its new place on a
+spring, from wherever it is, so a new event half way through only changes the direction.
+
+The story it tells: Jarvis lives in the edge of the screen like water. When it is called, a drop
+falls out of the lip, opens, and is swallowed again when it is done. Anything else that runs
+(a timer, the notetaker) hangs beside it in a drop of its own, which pinches off and flows back.
+
+Nothing here draws or touches Windows, so the tests can run a whole conversation on it.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+
+from jarvis.notch.draw import DARK, INK, PANEL, QUIET, clock_text, font, mix, wrap
+from jarvis.notch.model import Bubble, View
+from jarvis.notch.motion import Spring, share, towards
+from jarvis.notch.orb import LOOKS, RGB, Orb
+from jarvis.notch.scene import Blob, Mark, Scene, Word
+
+# Unscaled pixels. The window is wide enough for the widest panel with a drop on each side, and
+# high enough for a question with two rows of buttons and the light around it.
+CANVAS_W, CANVAS_H = 768, 240
+TOP = 14
+RADIUS = 28
+MIN_W, MAX_W = 208, 460
+PAD_X, PAD_Y = 16, 12
+ORB_BOX = 44
+GAP = 12
+BALL = 64  # the drop with only the orb in it
+LABEL_PX, TEXT_PX, BUTTON_PX = 12, 15, 13
+LINE_H, LABEL_H = 20, 17
+BUTTON_H, BUTTON_GAP, BUTTON_TOP = 30, 8, 10
+BUBBLE_H, BUBBLE_GAP = 40, 10
+BUBBLES_BESIDE, BUBBLES_ALONE = 2, 3  # how many fit while the panel is open, and while it is not
+
+LIP_HALF_W, LIP_H = 40.0, 4.0
+LIP_AWAY = -44.0  # far enough inside the edge that nothing of it shows
+AWAY = -BALL - 44.0
+REST_PULL, FALL_PULL = 12.0, 34.0
+AMBER: RGB = LOOKS["confirm"].color
+REC: RGB = LOOKS["error"].color
+RIM: RGB = (96, 104, 140)
+
+Box = tuple[int, int, int, int]
+Measure = Callable[[str, int, bool], float]
+
+
+def unscaled(text: str, px: int, strong: bool) -> float:
+    return font(px, strong).getlength(text)
+
+
+@dataclass(frozen=True)
+class Layout:
+    """Where everything goes for one view, in unscaled pixels from the panel's corner."""
+
+    width: int
+    height: int
+    lines: tuple[str, ...]
+    buttons: tuple[tuple[str, str, bool, Box], ...]  # id, label, primary, box
+
+
+def layout(view: View, measure: Measure = unscaled) -> Layout:
+    if not (view.label or view.text or view.buttons):
+        return Layout(BALL, BALL, (), ())
+    room = MAX_W - 2 * PAD_X - ORB_BOX - GAP
+    lines = tuple(wrap(view.text, font(TEXT_PX), room)) if view.text else ()
+    widest = max(
+        [measure(line, TEXT_PX, False) for line in lines] + [measure(view.label, LABEL_PX, True)]
+    )
+    boxes: list[tuple[str, str, bool, Box]] = []
+    left = PAD_X + ORB_BOX + GAP
+    text_h = LABEL_H + LINE_H * len(lines)
+    height = PAD_Y * 2 + max(ORB_BOX, text_h)
+    if view.buttons:
+        x, y = left, PAD_Y + max(text_h, LABEL_H + LINE_H) + BUTTON_TOP
+        for button in view.buttons:
+            w = max(64, round(measure(button.label, BUTTON_PX, True)) + 28)
+            if x > left and x + w > MAX_W - PAD_X:  # options that do not fit go below
+                x, y = left, y + BUTTON_H + BUTTON_GAP
+            boxes.append((button.id, button.label, button.primary, (x, y, x + w, y + BUTTON_H)))
+            x += w + BUTTON_GAP
+        widest = max(widest, max(box[2] for *_, box in boxes) - left)
+        height = y + BUTTON_H + PAD_Y + 4
+    width = round(min(MAX_W, max(MIN_W, left + widest + PAD_X + 6)))
+    return Layout(width, height, lines, tuple(boxes))
+
+
+class _Drop:
+    """A body of the liquid: its middle, its top, and its size."""
+
+    def __init__(self, x: float, top: float, w: float, h: float) -> None:
+        self.x, self.top = Spring(x, 0.42, 0.74), Spring(top, 0.36, 0.72)
+        self.w, self.h = Spring(w, 0.32, 0.76), Spring(h, 0.32, 0.8)
+        self.grown = Spring(1.0, 0.3, 0.8)
+        self.pull = Spring(REST_PULL, 0.4, 1.0)
+        self.parts = (self.x, self.top, self.w, self.h, self.grown, self.pull)
+
+    @property
+    def still(self) -> bool:
+        return all(part.still for part in self.parts)
+
+    def step(self, dt: float) -> None:
+        for part in self.parts:
+            part.step(dt)
+
+    @property
+    def left(self) -> float:
+        return self.x.value - self.w.value / 2
+
+    def blob(self, radius: float) -> Blob:
+        """Falling, a drop is a little longer and thinner, as real ones are."""
+        rush = share(abs(self.top.speed), 0, 1400)
+        grown = max(0.0, self.grown.value)
+        half_h = self.h.value / 2
+        return Blob(
+            self.x.value,
+            self.top.value + half_h,
+            max(0.0, self.w.value / 2 * grown * (1 - rush * 0.14)),
+            max(0.0, half_h * grown * (1 + rush * 0.2)),
+            radius,
+            max(1.0, self.pull.value),
+        )
+
+
+class _Text:
+    """A word on the panel, in pixels from the panel's corner."""
+
+    __slots__ = ("alpha", "goal", "label", "leaving", "px", "strong", "text", "wait", "x", "y")
+
+    def __init__(self, text: str, label: bool, spot: tuple[float, float], wait: float) -> None:
+        self.text, self.label, self.goal, self.wait = text, label, spot, wait
+        self.px, self.strong = (LABEL_PX, True) if label else (TEXT_PX, False)
+        self.x, self.y = spot
+        self.alpha = 0.0
+        self.leaving = False
+
+    @property
+    def settled(self) -> bool:
+        return self.alpha == 1.0 and (self.x, self.y) == self.goal
+
+    def step(self, dt: float) -> None:
+        if self.leaving:
+            self.alpha = towards(self.alpha, 0.0, dt, 36)
+            return
+        self.wait -= dt
+        if self.wait <= 0:
+            self.alpha = towards(self.alpha, 1.0, dt, 16)
+        self.x = towards(self.x, self.goal[0], dt, 22)
+        self.y = towards(self.y, self.goal[1], dt, 22)
+
+
+class _Button:
+    def __init__(self, label: str, primary: bool, box: Box) -> None:
+        self.label, self.primary, self.box = label, primary, box
+        self.shown, self.hover, self.armed = 0.0, 0.0, 0.0
+        self.wait = 0.06  # the panel makes room first
+        self.size = Spring(1.0, 0.2, 0.7)
+
+
+class _Hanging:
+    """A bubble: a timer or the notetaker."""
+
+    def __init__(self, bubble: Bubble, drop: _Drop) -> None:
+        self.bubble, self.drop = bubble, drop
+        self.leaving = False
+        self.named = False
+
+
+class Stage:
+    def __init__(self, scale: float = 1.0, *, lip: bool = True, calm: bool = False) -> None:
+        self.scale = scale
+        # A multiple of 64 wide: rows of such a picture come back from the graphics chip in one go.
+        self.size = (math.ceil(CANVAS_W * scale / 64) * 64, round(CANVAS_H * scale))
+        self.middle = self.size[0] / scale / 2
+        self.lip = lip  # a small lip stays at the edge of the screen while Jarvis waits
+        self.calm = calm  # no movement: Windows' animation effects are off
+        self.orb = Orb()
+        self.boxes: dict[str, Box] = {}  # the buttons that take clicks now, in window pixels
+        self._now = 0.0
+        self._later: list[tuple[float, Callable[[], None]]] = []
+        self._open = self._spread = False
+        self._view = View()
+        self._plan = layout(View())
+        self._planned: tuple[object, ...] = ()
+        self._main = _Drop(self.middle, AWAY, BALL, BALL)
+        self._lip_w = Spring(LIP_HALF_W, 0.4, 0.5)
+        self._lip_h = Spring(LIP_H if lip else LIP_AWAY, 0.36, 0.45)
+        self._texts: dict[tuple[object, ...], _Text] = {}
+        self._old: list[_Text] = []  # words on their way out
+        self._buttons: dict[str, _Button] = {}
+        self._hanging: dict[str, _Hanging] = {}
+        self._light = 0.0
+        self._flash = 0.0
+
+    # What the window asks
+
+    @property
+    def gone(self) -> bool:
+        """The panel is back in the edge of the screen."""
+        return not self._open and self._main.top.value <= AWAY + 1
+
+    @property
+    def still(self) -> bool:
+        """Nothing moves, so the same picture can stay up. A timer's numbers may still change."""
+        return (
+            self.gone
+            and not self._later
+            and not self._texts
+            and not self._old
+            and self._light == 0
+            and self._flash == 0
+            and self._lip_w.still
+            and self._lip_h.still
+            and self._main.still
+            and all(item.drop.still and not item.leaving for item in self._hanging.values())
+        )
+
+    @property
+    def empty(self) -> bool:
+        """There is nothing to see at all, so the window can go."""
+        return self.still and not self.lip and not self._hanging
+
+    def panel(self) -> Box:
+        """The panel itself, in window pixels, without the light around it."""
+        main = self._main
+        spots = main.left, main.top.value, main.left + main.w.value, main.top.value + main.h.value
+        x0, y0, x1, y1 = (round(spot * self.scale) for spot in spots)
+        return x0, y0, x1, y1
+
+    # One picture
+
+    def step(
+        self, view: View, dt: float, mouse: tuple[int, int] | None = None, held: str = ""
+    ) -> Scene:
+        """The scene `dt` seconds later. `mouse` is where the pointer is in window pixels, `held`
+        the button it is holding down."""
+        dt = min(max(dt, 0.0), 0.05)  # after a pause, start at the beginning of the movement
+        self._now += dt
+        due = [action for at, action in self._later if at <= self._now]
+        self._later = [item for item in self._later if item[0] > self._now]
+        for action in due:
+            action()
+        if view.visible:
+            self._view = view
+        self._move_main(view)
+        self._move_bubbles(view.bubbles, dt)
+        self._move_lip()
+        for part in (self._lip_w, self._lip_h):
+            part.step(dt)
+        self._main.step(dt)
+        self._fade(view, dt, mouse, held)
+        self.orb.step(dt, self._view.state, view.level, self._view.icon, self.calm)
+        return self._compose()
+
+    def _after(self, seconds: float, action: Callable[[], None]) -> None:
+        if self.calm:
+            action()
+        else:
+            self._later.append((self._now + seconds, action))
+
+    def _go(self, spring: Spring, goal: float, response: float = 0.0, damping: float = 0.0) -> None:
+        if self.calm:
+            spring.jump(goal)
+        elif spring.goal != goal:
+            spring.go(goal, response, damping)
+
+    def _snap(self, value: float) -> float:
+        """The nearest whole pixel of the screen, where letters and edges are sharp."""
+        return round(value * self.scale) / self.scale
+
+    def _measure(self, text: str, px: int, strong: bool) -> float:
+        return font(max(6, round(px * self.scale)), strong).getlength(text) / self.scale
+
+    # The panel
+
+    def _move_main(self, view: View) -> None:
+        if view.visible and not self._open:
+            self._fall()
+        elif not view.visible and self._open:
+            self._rise()
+        if not self._open:
+            return
+        key = (view.label, view.text, view.buttons)
+        if key == self._planned:
+            return
+        before, self._planned = self._plan, key
+        self._plan = layout(view, self._measure)
+        if self._spread:
+            self._resize(before)
+
+    def _fall(self) -> None:
+        """A drop lets go of the lip, and opens on the way down."""
+        main = self._main
+        self._open, self._planned = True, ()
+        self._later.clear()
+        if main.top.value < -BALL:
+            for spring, start in ((main.w, BALL), (main.h, BALL), (main.top, -BALL - 10.0)):
+                spring.jump(start)
+        self._go(main.top, self._snap(TOP), 0.36, 0.7)
+        if not self.calm:
+            main.pull.jump(FALL_PULL)
+            self._lip_h.speed += 150
+        self._after(0.05, self._unfold)
+        self._after(0.13, lambda: self._go(main.pull, REST_PULL, 0.4, 1.0))
+
+    def _unfold(self) -> None:
+        self._spread = True
+        self._resize(None)
+
+    def _resize(self, before: Layout | None) -> None:
+        plan, main = self._plan, self._main
+        # A word more while you talk only needs a small, quiet step.
+        small = before is not None and plan.height == before.height
+        small = small and before is not None and abs(plan.width - before.width) < 60
+        w = 2 * round(plan.width * self.scale / 2) / self.scale
+        self._go(main.w, w, 0.3 if small else 0.34, 0.9 if small else 0.76)
+        self._go(main.h, self._snap(plan.height), 0.3, 0.82)
+        self._write()
+
+    def _rise(self) -> None:
+        """Everything at once and faster than it came: the drop closes and the edge swallows it."""
+        main = self._main
+        self._open = self._spread = False
+        self._later.clear()
+        self._drop_words(list(self._texts))
+        for spring in (main.w, main.h):
+            self._go(spring, BALL - 16.0, 0.2, 0.95)
+        self._go(main.pull, FALL_PULL, 0.12, 1.0)
+        self._after(0.06, lambda: self._go(main.top, AWAY, 0.3, 1.0))
+        self._after(0.18, self._ripple)
+
+    def _ripple(self) -> None:
+        if not self.calm:
+            self._lip_h.speed += 130
+            self._lip_w.speed += 260
+
+    def _move_lip(self) -> None:
+        self._go(self._lip_h, LIP_H if self.lip else LIP_AWAY)
+        self._go(self._lip_w, LIP_HALF_W)
+
+    # Words
+
+    def _write(self) -> None:
+        """Give every word its place. Words that stay slide there; new ones fade in, one just
+        after the other when the whole text is new; old ones leave at once."""
+        view, plan = self._view, self._plan
+        wanted: dict[tuple[object, ...], tuple[str, bool, tuple[float, float]]] = {}
+        left = PAD_X + ORB_BOX + GAP
+        block = LABEL_H + LINE_H * len(plan.lines)
+        top = PAD_Y + max(0, (ORB_BOX - block) / 2)
+        if view.label:
+            wanted["label", view.label] = view.label, True, (self._snap(left), self._snap(top))
+        seen: dict[str, int] = {}
+        for row, line in enumerate(plan.lines):
+            y = self._snap(top + LABEL_H + LINE_H * row)
+            words, start = line.split(" "), 0
+            for word in words:
+                x = self._snap(left + self._measure(line[:start], TEXT_PX, False))
+                seen[word] = seen.get(word, 0) + 1
+                wanted["text", word, seen[word]] = word, False, (x, y)
+                start += len(word) + 1
+        before = [key for key in self._texts if key[0] == "text"]
+        kept = [key for key in before if key in wanted]
+        # More of the same sentence: its words stay. Another sentence that happens to share a word
+        # is a new one, or that word would wander about between the others.
+        new_text = len(kept) * 2 <= len(before)
+        gone = [key for key in self._texts if key not in wanted or (new_text and key[0] == "text")]
+        self._drop_words(gone)
+        rank = 0
+        for key, (word, label, spot) in wanted.items():
+            text = self._texts.get(key)
+            if text is not None:
+                far = spot[1] != text.goal[1] or abs(spot[0] - text.x) > 40
+                text.goal = spot
+                if far or self.calm:  # on another line now: words do not fly across the text
+                    text.x, text.y = spot
+                continue
+            wait = 0.04 if gone else 0.0
+            if new_text and not label:
+                wait = 0.05 + min(0.12, rank * 0.012)
+                rank += 1
+            self._texts[key] = _Text(word, label, spot, wait)
+
+    def _drop_words(self, keys: Sequence[tuple[object, ...]]) -> None:
+        for key in keys:
+            text = self._texts.pop(key)
+            text.leaving = True
+            if text.alpha > 0:
+                self._old.append(text)
+
+    def _fade(self, view: View, dt: float, mouse: tuple[int, int] | None, held: str) -> None:
+        for text in (*self._texts.values(), *self._old):
+            text.step(dt)
+        self._old = [text for text in self._old if text.alpha > 0]
+        self._press(view, dt, mouse, held)
+        loud = self.orb.level
+        goal = 0.18 + loud * 0.5 if self._open else 0.0
+        self._light = towards(self._light, goal, dt, 12)
+        self._flash = towards(self._flash, 0.0, dt, 4)
+
+    # Buttons
+
+    def _press(self, view: View, dt: float, mouse: tuple[int, int] | None, held: str) -> None:
+        plan = self._plan.buttons if self._spread else ()
+        wanted = {button_id for button_id, *_ in plan}
+        self._buttons = {key: item for key, item in self._buttons.items() if key in wanted}
+        self.boxes = {}
+        main = self._main
+        for button_id, label, primary, box in plan:
+            button = self._buttons.get(button_id)
+            if button is None or (button.label, button.box) != (label, box):
+                button = self._buttons[button_id] = _Button(label, primary, box)
+            place = self._place(box)
+            over = mouse is not None and place[0] <= mouse[0] < place[2]
+            over = over and mouse is not None and place[1] <= mouse[1] < place[3]
+            button.wait -= dt
+            if button.wait <= 0 or self.calm:
+                button.shown = towards(button.shown, 1.0, dt, 16)
+            button.armed = towards(button.armed, float(view.armed), dt, 12)
+            button.hover = towards(button.hover, float(over and view.armed), dt, 22)
+            self._go(button.size, 0.95 if held == button_id else 1.0)
+            button.size.step(dt)
+            near = abs(main.top.value - main.top.goal) < 3 and abs(main.h.value - main.h.goal) < 3
+            if view.visible and view.armed and near and button.shown > 0.9:
+                self.boxes[button_id] = place
+
+    def _place(self, box: Box) -> Box:
+        left, top = self._main.left, self._main.top.value
+        spots = left + box[0], top + box[1], left + box[2], top + box[3]
+        x0, y0, x1, y1 = (round(spot * self.scale) for spot in spots)
+        return x0, y0, x1, y1
+
+    # Bubbles
+
+    def _move_bubbles(self, bubbles: Sequence[Bubble], dt: float) -> None:
+        main = self._main
+        room = BUBBLES_BESIDE if self._open else BUBBLES_ALONE
+        shown = {bubble.id: bubble for bubble in bubbles[:room]}
+        named = sum(bubble.kind == "timer" for bubble in bubbles) > 1
+        for key, item in list(self._hanging.items()):
+            if key in shown:
+                item.bubble = shown[key]
+            elif not item.leaving:
+                self._take_back(item)
+            elif item.drop.grown.value < 0.05 or item.drop.top.value < -BUBBLE_H - 40:
+                del self._hanging[key]
+        for key, bubble in shown.items():
+            item = self._hanging.get(key)  # type: ignore[assignment]
+            if item is None or item.leaving:
+                self._hanging[key] = self._let_go(bubble)
+            self._hanging[key].named = named and bubble.kind == "timer"
+        row = [item for key in shown if not (item := self._hanging[key]).leaving]
+        widths = [self._snap(self._bubble_width(item)) for item in row]
+        # The first hangs on the right of the panel, the second on the left, so that the panel
+        # itself never moves. Alone they share the middle.
+        if self._open:
+            top = TOP + (PAD_Y * 2 + ORB_BOX - BUBBLE_H) / 2
+            width = main.w.goal if self._spread else BALL
+            spots = [
+                self.middle + side * (width / 2 + BUBBLE_GAP + w / 2)
+                for side, w in zip((1, -1), widths, strict=False)
+            ]
+        else:
+            top, spots = TOP, []
+            total = sum(widths) + BUBBLE_GAP * (len(widths) - 1)
+            order = [1, 0, 2][: len(row)] if len(row) > 1 else range(len(row))
+            left, places = self.middle - total / 2, {}
+            for index in order:
+                places[index] = left + widths[index] / 2
+                left += widths[index] + BUBBLE_GAP
+            spots = [places[index] for index in range(len(row))]
+        for item, width, x in zip(row, widths, spots, strict=True):
+            self._go(item.drop.x, self._snap(x), 0.42, 0.74)
+            self._go(item.drop.top, self._snap(top), 0.36, 0.76)
+            self._go(item.drop.w, width, 0.36, 0.76)
+        for item in self._hanging.values():
+            item.drop.step(dt)
+
+    def _let_go(self, bubble: Bubble) -> _Hanging:
+        """A new bubble pinches off the panel, or falls from the lip when there is no panel."""
+        main = self._main
+        drop = _Drop(main.x.value, main.top.value + 14, BUBBLE_H, BUBBLE_H)
+        if self.calm:
+            return _Hanging(bubble, drop)
+        if self._open:
+            drop.grown.value = 0.3
+        else:
+            drop.top.jump(-BUBBLE_H - 24.0)
+            self._lip_h.speed += 90
+        drop.pull.value = 30.0
+        drop.pull.go(BUBBLE_GAP, 0.5, 1.0)
+        drop.grown.goal = 1.0
+        return _Hanging(bubble, drop)
+
+    def _take_back(self, item: _Hanging) -> None:
+        """It flows back into the panel and nudges it, or up into the lip."""
+        item.leaving = True
+        drop = item.drop
+        self._go(drop.pull, 30.0, 0.12, 1.0)
+        if not self._open:
+            self._go(drop.w, BUBBLE_H, 0.22, 0.9)
+            self._go(drop.top, -BUBBLE_H - 44.0, 0.34, 1.0)
+            self._after(0.12, self._ripple)
+            return
+        self._go(drop.x, self._main.x.value, 0.34, 0.9)
+        self._go(drop.w, BUBBLE_H, 0.26, 0.9)
+        self._go(drop.grown, 0.0, 0.4, 1.0)
+        if not self.calm:
+            self._flash = 1.0
+
+            def nudge() -> None:
+                self._main.w.speed += 220
+
+            self._after(0.12, nudge)
+
+    def _bubble_width(self, item: _Hanging) -> float:
+        px, strong = (13, True) if item.named else (TEXT_PX, True)
+        clock = clock_text(item.bubble.left_s)
+        wide = sum(self._measure("0" if part.isdigit() else part, px, strong) for part in clock)
+        if item.named:
+            wide = max(wide, self._measure(item.bubble.label[:10], 10, True))
+        return 38 + wide + 16
+
+    # The picture
+
+    def _compose(self) -> Scene:
+        orb, main, view = self.orb, self._main, self._view
+        flash = self._flash
+        scene = Scene(
+            rim=mix(RIM, orb.color, 0.5 * share(self._light, 0, 0.18)),
+            glow=mix(orb.color, AMBER, flash),
+            glow_share=self._light + flash * 0.5,
+        )
+        lip = self._lip_h.value
+        if lip > LIP_AWAY + 1:
+            half = max(1.0, lip / 2 + 12)
+            wide = max(10.0, self._lip_w.value)
+            scene.blobs.append(Blob(self.middle, lip / 2 - 12, wide, half, 8.0, REST_PULL))
+        if not self.gone:
+            round_off = 1 - share(main.w.value, BALL, BALL + 60)
+            scene.blobs.append(main.blob(RADIUS + (BALL / 2 - RADIUS) * round_off))
+            self._draw_panel(scene, view, len(scene.blobs) - 1)
+        for item in self._hanging.values():
+            scene.blobs.append(item.drop.blob(BUBBLE_H / 2))
+            self._draw_bubble(scene, item, len(scene.blobs) - 1)
+        return scene
+
+    def _draw_panel(self, scene: Scene, view: View, clip: int) -> None:
+        orb, main = self.orb, self._main
+        left, top, w, h = main.left, main.top.value, main.w.value, main.h.value
+        # The orb waits in the middle of the closed drop and makes room when it opens.
+        aside = share(w, BALL + 4, BALL + 90)
+        x = main.x.value + (left + PAD_X + ORB_BOX / 2 - main.x.value) * aside
+        y = top + min(h / 2, PAD_Y + ORB_BOX / 2)
+        half = ORB_BOX / 2 * share(h, 0, BALL - 6)
+        color = orb.color
+        for dot in orb.dots():
+            if dot.alpha >= 0.02:
+                r = dot.size * half * 2
+                scene.marks.append(
+                    Mark(
+                        x + dot.x * half * 0.92,
+                        y + dot.y * half * 0.92,
+                        r,
+                        r,
+                        r,
+                        color,
+                        dot.alpha,
+                        clip=clip,
+                    )
+                )
+        if view.share is not None and self._buttons:
+            seen = min(button.shown for button in self._buttons.values())
+            room = max(0.0, w - 2 * RADIUS)
+            length = room * view.share
+            if length > 3:
+                middle = left + RADIUS + length / 2
+                scene.marks.append(
+                    Mark(middle, top + h - 6, length / 2, 1.5, 1.5, color, seen, clip=clip)
+                )
+        for text in (*self._old, *self._texts.values()):
+            ink = mix(QUIET, color, 0.7) if text.label else INK
+            rise = 0.0 if self.calm or text.leaving else (1 - text.alpha) * 6
+            scene.words.append(
+                Word(
+                    text.text,
+                    text.px,
+                    text.strong,
+                    left + text.x,
+                    top + text.y + rise,
+                    ink,
+                    text.alpha,
+                    clip=clip,
+                )
+            )
+        for button in self._buttons.values():
+            self._draw_button(scene, button, left, top, clip)
+
+    def _draw_button(
+        self, scene: Scene, button: _Button, left: float, top: float, clip: int
+    ) -> None:
+        x0, y0, x1, y1 = button.box
+        color = self.orb.color if button.primary else mix(PANEL, QUIET, 0.18)
+        ink = DARK if button.primary else INK
+        color = mix(color, (255, 255, 255), (0.25 if button.primary else 0.12) * button.hover)
+        # Not taking clicks yet, and it looks it.
+        color = mix(PANEL, color, 0.45 + 0.55 * button.armed)
+        ink = mix(PANEL, ink, 0.6 + 0.4 * button.armed) if not button.primary else ink
+        size, rise = button.size.value, 0.0 if self.calm else (1 - button.shown) * 8
+        x, y = left + (x0 + x1) / 2, top + (y0 + y1) / 2 + rise
+        half_w, half_h = (x1 - x0) / 2 * size, (y1 - y0) / 2 * size
+        scene.marks.append(Mark(x, y, half_w, half_h, half_h, color, button.shown, clip=clip))
+        wide = math.ceil(self._measure(button.label, BUTTON_PX, True) * self.scale) / self.scale
+        spot = self._snap((x0 + x1 - wide) / 2), self._snap((y0 + y1) / 2 - 9)
+        scene.words.append(
+            Word(
+                button.label,
+                BUTTON_PX,
+                True,
+                left + spot[0],
+                top + spot[1] + rise,
+                ink,
+                button.shown,
+                size,
+                clip,
+            )
+        )
+
+    def _draw_bubble(self, scene: Scene, item: _Hanging, clip: int) -> None:
+        drop, bubble = item.drop, item.bubble
+        seen = share(drop.grown.value, 0.6, 1.0)
+        if not self.gone:
+            apart = abs(drop.x.value - self._main.x.value)
+            touching = apart - (drop.w.value + self._main.w.value) / 2
+            seen *= share(touching, -26, -6)
+        if seen <= 0:
+            return
+        left, middle = drop.left, drop.top.value + drop.h.value / 2
+        x = left + 21
+        if bubble.kind == "notes":  # recording, the way every recorder shows it
+            scene.marks.append(Mark(x, middle, 5, 5, 5, REC, seen, clip=clip))
+            scene.marks.append(Mark(x, middle, 10, 10, 10, REC, 0.45 * seen, 1.8, clip=clip))
+        else:
+            scene.marks.append(Mark(x, middle, 10, 10, 10, AMBER, 0.27 * seen, 2.6, clip=clip))
+            scene.marks.append(
+                Mark(x, middle, 10, 10, 10, AMBER, seen, 2.6, bubble.share, clip=clip)
+            )
+        px, y = (13, middle - 3) if item.named else (TEXT_PX, middle - 11)
+        spot = left + 38
+        if item.named:
+            scene.words.append(
+                Word(bubble.label[:10], 10, True, spot, middle - 14, QUIET, seen, clip=clip)
+            )
+        for part in clock_text(bubble.left_s):  # digit by digit, so nothing shakes as it counts
+            scene.words.append(Word(part, px, True, spot, y, INK, seen, clip=clip))
+            spot += self._snap(self._measure("0" if part.isdigit() else part, px, True))

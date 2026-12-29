@@ -276,7 +276,10 @@ class NotchSettings(_Section):
     timers: bool = True  # a running timer counts down in a bubble beside it
     hide_from_capture: bool = True  # not in screenshots, recordings, or screen sharing
     hide_in_fullscreen: bool = True  # over a game or a presentation, only questions appear
-    fps: int = Field(default=30, ge=10, le=60)
+    lip: bool = True  # a small lip stays at the edge of the screen while Jarvis waits
+    motion: Literal["windows", "full", "calm"] = "windows"  # follows Windows' animation switch
+    graphics: bool = True  # draw on the graphics chip; off is plainer and needs no driver
+    fps: int = Field(default=0, ge=0, le=240)  # 0 follows the screen
     scale: float = Field(default=0, ge=0, le=4)  # 0 follows Windows' display scaling
 
 

@@ -41,6 +41,14 @@ jobs:
       - name: Run
         run: uv run --no-sync python ${{ matrix.script }} --out results/${{ matrix.job }}.md
 
+      # Reading the log or the files needs a sign-in, a notice does not.
+      - name: Show the results
+        if: always()
+        shell: bash
+        run: |
+          text=$(head -c 3500 results/${{ matrix.job }}.md | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=${{ matrix.job }}::$text"
+
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@v4

@@ -27,6 +27,7 @@ from tests.conftest import FakeDesktop, MakeApp, fake_apps
 from tests.meant import APPS, WINDOWS, Said, as_args, history, load, note
 
 pytestmark = pytest.mark.llm
+PATIENCE_S = 900  # a machine without a GPU is slow, and this is about what it chooses
 NUMBER, OF = (int(n) for n in os.environ.get("MEANT_PART", "1/1").split("/"))
 LIST = [
     said
@@ -93,7 +94,7 @@ async def test_the_model_knows_what_you_mean(
     tmp_path: Path,
 ) -> None:
     model = FirstChoice(client(tmp_path))
-    h = make_app(llm=model)
+    h = make_app(llm=model, overrides={"agent": {"turn_timeout_s": PATIENCE_S}})
     h.app.services.semantic = SemanticRouter(
         h.app.settings.agent, h.app.settings.llm.providers["local"].base_url, tmp_path / "cache"
     )
@@ -111,12 +112,14 @@ async def test_the_model_knows_what_you_mean(
         note(h.app.agent.moment, said.before)
         h.app.agent.conversation += history(said.before)
     request = RouteRequest(said.text, h.app.registry, h.app.services, moment=h.app.agent.moment)
-    ruled, _ = await route(request, FAST_STAGES, 5000)
+    ruled, _ = await route(request, FAST_STAGES, 60_000)
     if ruled is not None and not (ruled.meant is not None and ruled.meant.request):
         pytest.skip("a rule knows it (tests/unit/test_meant.py)")
     await h.app.agent.run_turn(said.text)
     await model.aclose()
-    assert model.reply is not None
+    if model.reply is None:
+        results.append((False, f"{said.name}: NO ANSWER from the model"))
+        pytest.fail("the model did not answer")
     call = model.reply.tool_calls[0] if model.reply.tool_calls else None
     chosen = f"{call.name} {call.arguments}" if call else f"says {model.reply.text[:80]!r}"
     ok = fits(said, call, model.reply.text)
@@ -127,4 +130,5 @@ async def test_the_model_knows_what_you_mean(
 
 def client(folder: Path) -> Any:
     settings = load_settings(overrides={"data_dir": str(folder)})
-    return LLMClient(settings.llm.providers["local"])
+    local = settings.llm.providers["local"]
+    return LLMClient(local.model_copy(update={"timeout_s": PATIENCE_S}))

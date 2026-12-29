@@ -165,7 +165,9 @@ async def test_short_words_after_an_answer_may_go_on_from_it() -> None:
 
 
 @pytest.mark.parametrize("part", ["by hand", "written_by_a_model", "never_tuned_on"])
-async def test_no_talk_passes_the_rules_by_itself(make_app: MakeApp, part: str) -> None:
+async def test_no_talk_passes_the_rules_by_itself(
+    make_app: MakeApp, desktop: FakeDesktop, part: str
+) -> None:
     """The model decides what is uncertain; what the rules alone let through must be nothing."""
     h = make_app()
     gate = Addressee(h.app.agent.is_command, None)
@@ -173,6 +175,41 @@ async def test_no_talk_passes_the_rules_by_itself(make_app: MakeApp, part: str) 
     assert len(lines) >= 25
     acted_on = [line for line in lines if (await gate.decide(line)).for_jarvis]
     assert acted_on == []
+    # Nor while you watch a video, where "play ..." and "look for ..." mean YouTube.
+    desktop.add("Rain sounds - YouTube - Brave", "brave")
+    acted_on = [line for line in lines if (await gate.decide(line)).for_jarvis]
+    assert acted_on == []
+
+
+async def test_a_film_does_not_control_its_own_player(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    """`strict`: the PC is playing something, so only whole commands count."""
+    desktop.add("Rain sounds - YouTube - Brave", "brave")
+    gate = Addressee(make_app().app.agent.is_command, Judge(0.99))
+    for line in (
+        "slow down",
+        "faster",
+        "start over",
+        "look for the keys",
+        "play with your sister",
+        "search the house",
+        "play the second one",
+    ):
+        assert (await gate.decide(line, strict=True)).why is Why.PLAYING, line
+        assert (await gate.decide(line)).why is not Why.COMMAND, line  # nor certain in silence
+    for line in (
+        "go back 30 seconds",
+        "slow down the video",
+        "full screen",
+        "turn on captions",
+        "could you play the second video please",
+        "next video",
+        "play lofi beats on YouTube",
+        "search this site for rain",
+        "Jarvis, slow down",
+    ):
+        assert (await gate.decide(line, strict=True)).for_jarvis, line
 
 
 @pytest.mark.parametrize(

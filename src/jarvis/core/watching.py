@@ -110,8 +110,13 @@ _ELSEWHERE = re.compile(
 )
 
 
+def _words(said: str) -> str:
+    """What to look for, without the quotation marks that speech recognition likes to add."""
+    return re.sub(r"[\"\u201c\u201d]", "", said).strip(" ',.")
+
+
 def _query(words: str) -> str | None:
-    words = re.sub(rf" {_ON_YT}$", "", words.strip(), flags=re.I).strip(" \"',.")
+    words = _words(re.sub(rf" {_ON_YT}$", "", words.strip(), flags=re.I))
     words = re.sub(r"^(?:some|any) (?=\S)", "", words, flags=re.I)
     return None if not words or _NO_NAME.match(words) or _ELSEWHERE.search(words) else words
 
@@ -309,7 +314,8 @@ _SEARCH_FOR = re.compile(
 _THE_WEB = re.compile(
     r"\b(?:google|bing|the (?:web|internet|net)|online|"
     r"my (?:files?|notes|mail|inbox|e-?mails?|documents?|folders?|messages|calendar|computer|"
-    r"pc)|[\w-]+\.(?:com|in|org|net|io|dev|ai|co))\b|"
+    r"pc)|[\w-]+\.(?:com|in|org|net|io|dev|ai|co|pdf|docx?|xlsx?|txt)|"
+    r"(?:file|folder|document|spreadsheet)s?)\b|"
     rf" in (?:a |the |my |your )?(?:(?:new|another|separate) (?:tab|window)|browser|{BROWSER})\b",
     re.I,
 )
@@ -322,9 +328,28 @@ def search_here_call(raw: str, site: str | None) -> Call | None:
     for shape in _IN_THE_BOX:
         match = shape.match(raw)
         if match:
-            return "search_here", {"query": match["q"].strip(" \"',.")}
+            return "search_here", {"query": _words(match["q"])}
     match = _SEARCH_FOR.match(raw) if site in SEARCHED else None
-    query = match["q"].strip(" \"',.") if match else ""
-    return (
-        ("search_here", {"query": query}) if query and not site_address(query.casefold()) else None
-    )
+    query = _words(match["q"]) if match else ""
+    if not query or query.casefold().startswith("and ") or site_address(query.casefold()):
+        return None
+    return "search_here", {"query": query}
+
+
+# With YouTube in front, "slow down" and "look for the keys" are commands. They are also what
+# people say to each other, and what the film itself says.
+
+_ABOUT_A_VIDEO = re.compile(
+    r"\b(?:videos?|captions?|subtitles?|full ?screen|theat(?:er|re) mode|rewind|fast ?forward|skip|"
+    r"seconds?|minutes?|(?:normal|double|half|\d(?:\.\d+)?) speed)\b"
+)
+
+
+def needs_the_page(tool: str, raw: str, phrase: str) -> bool:
+    """Whether a sentence is a command only because of the site in front. Hands-free listening
+    then asks as well whether it was meant for Jarvis (ADR-127)."""
+    if tool == "play_youtube":
+        return play_call(raw, youtube=False) is None
+    if tool == "search_here":
+        return search_here_call(raw, None) is None
+    return tool == "video_control" and _ABOUT_A_VIDEO.search(phrase) is None

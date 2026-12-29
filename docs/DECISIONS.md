@@ -1012,6 +1012,7 @@ Yours, asked 2026-11-01, all as recommended.
 
 - **Decision:** with YouTube, Amazon, Wikipedia, or another searchable site in front, "search for X" uses the search box of that page (`search_here`). On any other page it needs "search this site for X". "Search the web for X", "search Google for X", and a site by name work as before.
 - "Play X" means YouTube only while YouTube is in front. Playlists, albums, Spotify, and your own files are left alone.
+- **Hands-free is stricter.** A sentence that is a command only because of the page in front ("slow down", "look for the keys", "play ...") does not count as certain: a film that plays would control its own player. Then the model is asked as well, and while the PC plays something it needs "Jarvis". "Go back 30 seconds", "full screen", and "play the second video" count at once.
 - **Measured on every sentence in the tests and docs** before it was switched on. That found more than ten that would have changed their meaning, such as "go ahead", which is a yes and not a way to skip.
 
 ## Open decisions

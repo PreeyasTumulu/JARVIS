@@ -1350,7 +1350,7 @@ It was checked in all seven states, light and dark, at 1000 by 680 and 390 by 84
 2. "Open YouTube." It must be a tab in Brave, not Chrome.
 3. "Search for lofi beats." The same tab, with YouTube's own search box.
 4. "Play the second video." Then "go back", and "play the video about ..." with two or three words from a title you see.
-5. While it plays: "skip ahead 30 seconds", "full screen", "exit full screen", "turn on captions", "play it at 1.5 speed", "normal speed", "pause".
+5. While it plays: "skip ahead 30 seconds", "full screen", "exit full screen", "turn on captions", "play it at 1.5 speed", "normal speed", "pause". Hands-free, "faster" and "slow down" need "Jarvis" in front while something plays, so that a film cannot do it.
 6. "Open Gmail." Then "go to the YouTube tab", and "go to the Gmail tab".
 7. "Play ... on YouTube" with a song you like, from another app.
 8. "Close the YouTube tab." It must ask first. Say no, then again and yes.

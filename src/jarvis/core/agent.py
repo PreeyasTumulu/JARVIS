@@ -39,6 +39,7 @@ from jarvis.core.tool_routing import (
     needs_meaning,
     select_tools,
 )
+from jarvis.core.watching import needs_the_page
 from jarvis.llm.router import Router
 from jarvis.llm.types import ChatModel, LLMError, ToolCall
 from jarvis.services import Services
@@ -47,6 +48,7 @@ from jarvis.tools.base import ContextFlags, Sensitivity, ToolContext
 from jarvis.tools.mcp.tools import register_all
 from jarvis.tools.recall import FORGET_HISTORY, after_turn, relevant_memories
 from jarvis.tools.registry import Registry
+from jarvis.voice.phrases import plain, polite_start, strip_wake_word
 
 log = logging.getLogger(__name__)
 
@@ -180,8 +182,11 @@ class Agent:
 
     async def is_command(self, text: str) -> bool:
         """Whether this is a whole command that needs no model, also one that ends in your own
-        words. Hands-free listening asks once you have finished speaking (ADR-127)."""
-        return await self._routed(text) is not None
+        words. Hands-free listening asks once you have finished speaking (ADR-127). What is a
+        command only on the page in front ("slow down" on YouTube) is not certain enough."""
+        routed = await self._routed(text)
+        raw = polite_start(strip_wake_word(" ".join(text.split())))  # as the router reads it
+        return routed is not None and not needs_the_page(routed.name, raw, plain(text))
 
     async def _routed(self, text: str) -> Routed | None:
         request = RouteRequest(text, self.registry, self.services, self._offer_pending)

@@ -394,6 +394,9 @@ async def test_a_search_needs_a_website_in_front(app: Harness, desktop: FakeDesk
         ("search my downloads for the invoice", "youtube", None),
         ("search for pizza near me in a new tab", "youtube", None),
         ("search for it", "youtube", None),
+        ('Search for the file "Budget.xlsx".', "youtube", None),
+        ("Search for and open my Word document", "youtube", None),
+        ('Search for "happy music".', "youtube", "happy music"),
         ("search amazon", "youtube", None),
     ],
 )

@@ -179,7 +179,8 @@ async def _serve(
             background.append(asyncio.create_task(_show_notch(app, notch, console), name="notch"))
         await app.start_background(_announcer(runtime, console))
         background.append(asyncio.create_task(_check_model(app, console), name="model-check"))
-        # MCP servers (Docker) connect now, not on the first command.
+        # The app list and the MCP servers (Docker) are ready before the first command needs them.
+        background.append(asyncio.create_task(app.services.apps.entries(), name="app-list"))
         background.append(asyncio.create_task(app.agent.prepare_tools(), name="mcp"))
         if app.services.semantic is not None:
             background.append(

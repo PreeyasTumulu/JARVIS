@@ -258,10 +258,14 @@ async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
         return front_call(place[0], entry.name, browser=exe in BROWSERS) if entry else None
     if window is None:
         return None
+    sends = program in SENDS_WITH_ENTER and sends_it(raw)
+    browser = program in BROWSERS
+    if not sends and front_call(phrase, program, browser=browser) is None:
+        return None  # not about this window, so it does not wait for the app list (ADR-141)
     app = await apps.window_name(window.title, window.exe)
-    if program in SENDS_WITH_ENTER and sends_it(raw):
+    if sends:
         return "press_keys", {"app": app, "keys": "enter"}
-    return front_call(phrase, app, browser=program in BROWSERS)
+    return front_call(phrase, app, browser=browser)
 
 
 def _for_another_server(request: RouteRequest) -> bool:

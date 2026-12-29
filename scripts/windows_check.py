@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import ctypes
+import os
 import re
 import shutil
 import sqlite3
@@ -58,6 +59,13 @@ class Failed(Exception):
 def check(condition: object, message: str) -> None:
     if not condition:
         raise Failed(message)
+
+
+def annotate(name: str, note: str) -> None:
+    """On GitHub, say on the run's own page what failed. Its log needs a sign-in to read."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        text = f"{name}: {note[:600]}".replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+        print(f"::error title=Windows check::{text}", flush=True)
 
 
 def alike(wanted: str, got: str) -> float:
@@ -163,8 +171,6 @@ class Jarvis:
 
     @property
     def environment(self) -> dict[str, str]:
-        import os
-
         return {**os.environ, "JARVIS_CONFIG_DIR": str(self.config), "PYTHONUNBUFFERED": "1"}
 
     def command(self, *args: str) -> list[str]:
@@ -282,6 +288,7 @@ class Checks:
             if not isinstance(exc, Failed):
                 traceback.print_exc()
             self.picture("failed-" + re.sub(r"\W+", "-", name))
+            annotate(name, note)
         print(f"   {verdict}: {note}", flush=True)
         self.rows.append((name, verdict, note))
         return verdict == "pass"

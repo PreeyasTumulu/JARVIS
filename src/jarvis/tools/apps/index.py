@@ -128,11 +128,14 @@ class AppIndex:
     async def get(self, exact_name: str) -> AppEntry | None:
         return (await self.entries()).get(normalize(exact_name))
 
+    async def kept_entries(self) -> dict[str, AppEntry]:
+        """The entries, for a router stage. A first scan of the Start menu outlives its time
+        limit, and cancelling the scan would only make the next request start it again."""
+        return await asyncio.shield(self.entries())
+
     async def named(self, spoken: str) -> AppEntry | None:
         """The app with exactly this name, alias, or a name that sounds the same. No guessing."""
-        # Shielded: a first scan of the Start menu outlives a router stage's time limit, and
-        # cancelling it would only make the next request scan again.
-        return self._exact(await asyncio.shield(self.entries()), spoken)
+        return self._exact(await self.kept_entries(), spoken)
 
     def _exact(self, entries: dict[str, AppEntry], spoken: str) -> AppEntry | None:
         """An app's real name goes before what it sounds like: with an app called Cloud
@@ -142,7 +145,7 @@ class AppIndex:
 
     async def window_name(self, title: str, exe: str) -> str:
         """What to call the app a window belongs to, so that the name finds that window again."""
-        entries = await self.entries()
+        entries = await self.kept_entries()
         program = normalize(exe)
         for name, runs_as in self._process_names.items():
             if normalize(runs_as) == program:

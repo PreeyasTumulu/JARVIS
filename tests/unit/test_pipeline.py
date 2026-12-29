@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from typing import Any
 
 import pytest
 
 from jarvis.core import pipeline
 from jarvis.core.pipeline import RouteRequest, route
-from tests.conftest import Harness, MakeApp
+from jarvis.platform.windows import WindowInfo
+from jarvis.tools.apps.index import AppEntry, AppIndex
+from tests.conftest import FakeDesktop, Harness, MakeApp
 
 STAGES = ["exact_phrase", "arithmetic", "template", "agent"]
 
@@ -96,3 +99,31 @@ async def test_a_match_for_a_missing_tool_is_ignored(make_app: MakeApp) -> None:
     request = RouteRequest("what's 12 times 7", Registry(), h.app.services)  # no tools at all
     found, _ = await route(request, STAGES, 1000)
     assert found is None
+
+
+async def test_the_first_look_at_the_start_menu_holds_nothing_up(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    """On a new PC the first scan takes seconds, more than a stage may (ADR-141)."""
+    scans = 0
+
+    def slow_scan() -> list[AppEntry]:
+        nonlocal scans
+        scans += 1
+        time.sleep(0.3)
+        return [AppEntry(name="Notepad", target="App.Notepad", kind="appsfolder")]
+
+    h = make_app()
+    h.app.services.apps = AppIndex(sources=[slow_scan])
+    desktop.windows = [WindowInfo(5, "notes.txt - Notepad", 50, "notepad", "Notepad")]
+
+    async def said(text: str) -> str | None:
+        found, _ = await route(RouteRequest(text, h.app.registry, h.app.services), STAGES, 50)
+        return None if found is None else found.name
+
+    assert await said("what time is it?") == "tell_time"  # needs no app list
+    assert scans == 0
+    assert await said("scroll down") is None  # needs it, and it is not there yet
+    await asyncio.sleep(0.5)
+    assert await said("scroll down") == "scroll"
+    assert scans == 1  # the first scan was kept

@@ -202,7 +202,7 @@ def parts(hwnd: int) -> list[Part]:
         kind = uia.KINDS.get(element.CachedControlType, "text")
         value = ""
         if kind in ("field", "combo box", "document") and not element.CachedIsPassword:
-            value = _value(element) or uia._document_text(element) or ""
+            value = _value(element) or uia.box_text(element) or ""
         name = (element.CachedName or "").strip()
         if name or value:
             out.append(Part(kind, name, value))

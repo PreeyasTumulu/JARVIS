@@ -12,8 +12,8 @@ from jarvis.platform import uia
 
 press = uia.press  # the real one: conftest replaces it for every test
 
-BUTTON, CHECK, COMBO, MENU_ITEM, RADIO, TEXT, GROUP, PANE = (
-    50000, 50002, 50003, 50011, 50013, 50020, 50026, 50033,
+BUTTON, CHECK, COMBO, EDIT, MENU_ITEM, RADIO, TEXT, GROUP, PANE = (
+    50000, 50002, 50003, 50004, 50011, 50013, 50020, 50026, 50033,
 )  # fmt: skip
 
 
@@ -141,3 +141,19 @@ def test_a_menu_that_windows_draws_gets_a_real_click(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(uia.sendinput, "click_at", lambda x, y: clicks.append((x, y)))
     assert press(1, uia.Control("menu item", "Format")) == "clicked"
     assert clicks == [(30, 30)]
+
+
+def test_an_empty_box_does_not_hold_its_own_label(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen in Edge on 2026-12-29: an empty "Add location" was read out as the place."""
+    boxes = [
+        element(EDIT, "Add location"),
+        element(EDIT, "Message Body"),
+        element(EDIT, "Note"),
+    ]
+    for box in boxes:
+        box.CachedIsPassword = False
+        box.props["IsTextPatternAvailable"] = True
+    boxes[2].props["ValueValue"] = "Note"  # somebody wrote just that
+    texts = {"Add location": "Add location", "Message Body": "On my way", "Note": "Note"}
+    monkeypatch.setattr(uia, "_document_text", lambda box: texts[box.CachedName])
+    assert [uia._text_of(box, EDIT) for box in boxes] == [None, "On my way", "Note"]

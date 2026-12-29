@@ -410,8 +410,15 @@ def _text_of(element: Any, kind: int) -> str | None:
         if isinstance(value, str) and value.strip():
             return value.strip()
         if _cached(element, "IsTextPatternAvailable"):
-            return _document_text(element)
+            return box_text(element)
     return None
+
+
+def box_text(element: Any) -> str | None:
+    """What stands in a box that gives no value. Browsers answer with its label when it is empty:
+    "Message Body" is then no text that somebody wrote."""
+    text = _document_text(element)
+    return None if text == (element.CachedName or "").strip() else text
 
 
 def _document_text(element: Any, limit: int = 20000) -> str | None:
@@ -724,7 +731,7 @@ def focused_text(hwnd: int) -> str | None:
     if isinstance(value, str) and value:
         return value
     if _cached(element, "IsTextPatternAvailable"):
-        return _document_text(element) or ""
+        return box_text(element) or ""
     return ""
 
 

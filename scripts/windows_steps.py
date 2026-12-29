@@ -189,7 +189,7 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
             Say(
                 "schedule a meeting tomorrow at 4",
                 {"saved": "Meeting / in 1 days / 4:00pm / 5:00pm"},
-                "Meeting is in your calendar",
+                r"^Meeting is in your calendar: [^:]+, 4:00pm to 5:00pm\.$",  # no place
             ),
             Say(
                 "put lunch with ravi at the corner cafe on my calendar tomorrow from 1 to 2:30",

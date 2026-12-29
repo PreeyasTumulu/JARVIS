@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from jarvis.platform import uia, windows
+from jarvis.platform import com, uia, windows
 from jarvis.platform.uia import selected_text  # the real one: conftest puts a fake in its place
 
 TEXT = "The first line.\r\nThe second line."
@@ -56,6 +56,7 @@ def field(request: pytest.FixtureRequest) -> Iterator[int]:
 
 @pytest.mark.parametrize("field", ["EDIT", "RICHEDIT50W"], indirect=True)
 def test_what_is_marked_in_a_real_text_field(field: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    com._initialize()  # as on Jarvis's own COM thread; importing comtypes does it only once
     client = uia._get().client
 
     class Focused:

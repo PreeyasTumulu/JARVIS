@@ -1,0 +1,36 @@
+name: YouTube check
+
+# The browser tools on the real YouTube, on a real Windows desktop (Phase 45). YouTube changes its
+# page now and then, and this says so before you notice. It can also refuse GitHub's machines:
+# then the result says "not checked".
+on:
+  push:
+    branches: ["phase/**"]
+    paths:
+      - "src/jarvis/platform/web_page.py"
+      - "src/jarvis/tools/web/youtube.py"
+      - "scripts/youtube_check.py"
+      - ".github/workflows/youtube-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  youtube:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Use it
+        env:
+          PYTHONUTF8: "1"
+        run: uv run --no-sync python scripts/youtube_check.py

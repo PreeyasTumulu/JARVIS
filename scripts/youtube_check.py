@@ -1,0 +1,234 @@
+"""The browser tools on the real YouTube, in a browser window of their own (Phase 45).
+
+Opens a muted window with an empty profile, then plays, skips, searches, and changes tabs with the
+same code Jarvis uses, and looks at the page after every step. Your own tabs and windows are never
+read: the tools are shown this one window and no other. It takes the front for about a minute, so
+keep your hands off the keyboard meanwhile.
+
+Usage:
+    uv run python scripts/youtube_check.py
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import httpx
+
+from jarvis.config import load_settings
+from jarvis.platform import web_page, windows
+from jarvis.platform.browsers import find_brave, find_program
+from jarvis.platform.com import run_com
+from jarvis.tools.apps.front import has_tabs
+from jarvis.tools.web import sites, tabs, youtube
+
+ROOT = Path(__file__).resolve().parents[1]
+RESULTS = "https://www.youtube.com/results?search_query=lofi+beats"
+LONGEST_S = 170
+
+
+class Skipped(Exception):
+    """YouTube did not show what the check needs. Not Jarvis's fault, and not a pass either."""
+
+
+class Window:
+    """A browser window with a profile of its own, deleted afterwards."""
+
+    def __init__(self, url: str) -> None:
+        program = find_brave() or find_program("msedge") or find_program("chrome")
+        if program is None:
+            raise SystemExit("No Brave, Edge, or Chrome found.")
+        self.profile = Path(tempfile.mkdtemp(prefix="youtube-check-"))
+        self.command = [str(program), f"--user-data-dir={self.profile}", "--mute-audio"]
+        self.command += ["--no-first-run", "--no-default-browser-check", "--window-size=1200,900"]
+        before = {w.hwnd for w in windows.list_windows()}
+        self.process = subprocess.Popen([*self.command, url])
+        self.hwnd = 0
+        end = time.monotonic() + 40
+        while not self.hwnd and time.monotonic() < end:
+            time.sleep(0.3)
+            new = [w for w in windows.list_windows() if w.hwnd not in before and has_tabs(w)]
+            self.hwnd = new[0].hwnd if new else 0
+        if not self.hwnd:
+            self.close()
+            raise SystemExit("The browser window did not open.")
+        self._all_windows = windows.list_windows
+
+    def only(self) -> list[windows.WindowInfo]:
+        return [w for w in self._all_windows() if w.hwnd == self.hwnd]
+
+    def title(self) -> str:
+        return next((w.title for w in self.only()), "")
+
+    async def open_page(self, url: str, exe: str = "") -> bool:
+        before = self.title()
+        await asyncio.to_thread(subprocess.Popen, [*self.command, url])
+        for _ in range(50):
+            await asyncio.sleep(0.2)
+            if self.title() != before:
+                break
+        return True
+
+    def close(self) -> None:
+        subprocess.run(
+            ["taskkill", "/PID", str(self.process.pid), "/T", "/F"],
+            capture_output=True,
+            check=False,
+        )
+        time.sleep(1)
+        shutil.rmtree(self.profile, ignore_errors=True)
+
+
+class Check:
+    def __init__(self, window: Window, ctx: Any) -> None:
+        self.window, self.ctx = window, ctx
+        self.lines: list[str] = []
+        self.failed = 0
+
+    def note(self, ok: bool | None, name: str, text: str) -> None:
+        self.failed += ok is False
+        word = {True: "ok", False: "FAILED", None: "not checked"}[ok]
+        self.lines.append(f"{word:11} {name}: {text}")
+        print(self.lines[-1], flush=True)
+
+    async def address(self) -> str:
+        with contextlib.suppress(Exception):
+            return await run_com(web_page.address, self.window.hwnd)
+        return ""
+
+    async def player(self) -> web_page.Player | None:
+        with contextlib.suppress(Exception):
+            return await run_com(web_page.player, self.window.hwnd)
+        return None
+
+    async def videos(self) -> list[web_page.Link]:
+        for _ in range(40):
+            with contextlib.suppress(Exception):
+                found = youtube.videos(await run_com(web_page.links, self.window.hwnd))
+                if len(found) > 3:
+                    return found
+            windows.focus_window(self.window.hwnd)
+            await asyncio.sleep(0.5)
+        raise Skipped("YouTube showed no list of videos")
+
+    async def use(self, name: str, tool: Any, *, sure: bool = True, **args: Any) -> bool:
+        """One call of a tool. `sure`: it has to have seen for itself that it worked."""
+        started = time.perf_counter()
+        try:
+            result = await tool.fn(self.ctx, **args)
+        except Exception as exc:
+            self.note(False, name, f"{type(exc).__name__}: {exc}")
+            return False
+        seen = (result.data or {}).get("checked", True)
+        took = time.perf_counter() - started
+        self.note(bool(seen) or not sure, name, f"{result.speech!r} in {took:.1f} s")
+        return bool(seen) or not sure
+
+    async def run(self) -> None:
+        second = youtube.at(await self.videos(), 2)
+        await self.use("play the second video", youtube.play_youtube, position=2)
+        same = youtube.video_id(await self.address()) == youtube.video_id(second.address)
+        self.note(same, "it was the second one", "by its address")
+        await self.use_player()
+        await self.use("search for jazz piano", sites.search_here, query="jazz piano")
+        self.note(
+            "jazz" in await self.address(), "the results are for jazz piano", "by the address"
+        )
+        third = (await self.videos())[2]
+        words = " ".join([w for w in youtube.title(third).split() if w.isalnum()][:3])
+        await self.use("play a video by its title", youtube.play_youtube, query=words)
+        await self.use(
+            "play a video by a search", youtube.play_youtube, query="how to tie a bow tie"
+        )
+        await self.use_tabs()
+
+    async def use_player(self) -> None:
+        now = await self.player()
+        if now is None or not now.playing:
+            self.note(None, "the player", "the video does not play here")
+            return
+        control = youtube.video_control
+        await self.use("skip ahead 30 seconds", control, action="forward", amount=30)
+        await self.use("go back 10 seconds", control, action="back", amount=10)
+        for action in ("full_screen", "exit_full_screen", "mute", "unmute"):
+            await self.use(action.replace("_", " "), control, action=action)
+        if (await self.player() or now).captions is None:
+            self.note(None, "captions", "this video has none")
+        else:
+            await self.use("captions on", control, action="captions_on")
+            await self.use("captions off", control, action="captions_off")
+        await self.use("theater mode", control, sure=False, action="theater")
+        for speed in (2.0, 1.0):
+            await self.use(f"speed {speed:g}", control, sure=False, action="speed", amount=speed)
+            measured = await self.speed()
+            right = None if measured is None else abs(measured - speed) < 0.4
+            self.note(right, f"it plays at {speed:g}", f"measured {measured}")
+        await self.use("start over", control, action="restart")
+
+    async def speed(self) -> float | None:
+        """Seconds of video in a second, from where the video is."""
+        first, started = await self.player(), time.perf_counter()
+        await asyncio.sleep(6)
+        last, took = await self.player(), time.perf_counter() - started
+        was = youtube.times(first.place) if first else None
+        now = youtube.times(last.place) if last else None
+        return round((now[0] - was[0]) / took, 2) if was and now else None
+
+    async def use_tabs(self) -> None:
+        before = len(await run_com(web_page.tabs, self.window.hwnd))
+        self.note(before == 2, "the search opened a tab of its own", f"{before} tabs")
+        tab = tabs.browser_tab
+        await self.use("go to the first tab", tab, action="switch", tab="first")
+        await self.use("go to the bow tie tab", tab, action="switch", tab="bow tie")
+        await self.use("close the bow tie tab", tab, action="close", tab="bow tie")
+        after = len(await run_com(web_page.tabs, self.window.hwnd))
+        self.note(after == before - 1, "one tab fewer", f"{after} tabs")
+
+
+async def nothing() -> None:
+    """In place of pausing what plays: that could be your own music."""
+
+
+async def check(window: Window) -> Check:
+    settings = load_settings(ROOT / "config", include_local=False)
+    async with httpx.AsyncClient() as http:
+        services = SimpleNamespace(data=SimpleNamespace(api=SimpleNamespace(http=http)))
+        done = Check(window, SimpleNamespace(settings=settings, services=services))
+        try:
+            await asyncio.wait_for(done.run(), LONGEST_S)
+        except Skipped as exc:
+            done.note(None, "the rest", str(exc))
+        except Exception as exc:
+            done.note(False, "the check itself", f"{type(exc).__name__}: {exc}")
+        return done
+
+
+def main() -> int:
+    window = Window(RESULTS)
+    windows.list_windows = window.only  # type: ignore[assignment]
+    for module in (youtube, sites, tabs):
+        module.open_page = window.open_page  # type: ignore[attr-defined]
+    youtube.pause_others = nothing
+    try:
+        done = asyncio.run(check(window))
+    finally:
+        window.close()
+    if os.environ.get("GITHUB_ACTIONS") == "true":  # its log needs a sign-in to read
+        kind = "error" if done.failed else "notice"
+        text = "\n".join(done.lines).replace("%", "%25").replace("\n", "%0A")
+        print(f"::{kind} title=YouTube check::{text}", flush=True)
+    return 1 if done.failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

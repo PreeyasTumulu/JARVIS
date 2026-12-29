@@ -15,7 +15,7 @@ import asyncio
 import contextlib
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from jarvis.platform import ocr, uia
 from jarvis.platform import windows as win
@@ -44,6 +44,7 @@ class Look:
     pixels: bytes  # one pixel in STRIDE, four bytes each; empty when there is no picture
     width: int
     content: tuple[object, ...] | None  # None: not read, it takes this window too long
+    behind: Look | None = None  # of a dialog: the window that opened it, where "Replace All" works
 
 
 def _picture(area: Area) -> tuple[bytes, int]:
@@ -92,7 +93,12 @@ async def look(
         if time.monotonic() - began > SLOW_READ_S:
             summary = None
     front = await asyncio.to_thread(win.foreground_window)
-    return Look(window, front, area, pixels, width, summary)
+    behind = None
+    opener = await asyncio.to_thread(win.opener, window.hwnd)
+    if opener and await asyncio.to_thread(win.is_open, opener):  # many apps own a hidden one
+        title = await asyncio.to_thread(win.window_title, opener)
+        behind = await look(ctx, replace(window, hwnd=opener, title=title), read=read)
+    return Look(window, front, area, pixels, width, summary, behind)
 
 
 async def changed(
@@ -114,15 +120,20 @@ async def _different(ctx: ToolContext, before: Look, own: Area | None) -> str:
     """What is different, in a word for the log and never with what is on the screen, or ""."""
     if not await asyncio.to_thread(win.is_open, before.window.hwnd):
         return "it closed"
-    windows = {w.hwnd: w for w in await asyncio.to_thread(win.list_windows)}
-    now = windows.get(before.window.hwnd)
-    if now is not None and now.title != before.window.title:
-        return "its title"
-    base = now or before.window
-    if (await asyncio.to_thread(win.with_dialog, base)).hwnd != before.window.hwnd:
+    if (await asyncio.to_thread(win.with_dialog, before.window)).hwnd != before.window.hwnd:
         return "a dialog opened"
     if await asyncio.to_thread(win.foreground_window) != before.front:
         return "another window is in front"
+    if why := await _looks_different(ctx, before, own):
+        return why
+    if before.behind is not None and (why := await _looks_different(ctx, before.behind, own)):
+        return f"behind the dialog, {why}"
+    return ""
+
+
+async def _looks_different(ctx: ToolContext, before: Look, own: Area | None) -> str:
+    if await asyncio.to_thread(win.window_title, before.window.hwnd) != before.window.title:
+        return "its title"
     area = before.area
     if area is not None and before.pixels:
         with contextlib.suppress(ocr.OcrError):

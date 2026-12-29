@@ -283,13 +283,15 @@ def parse_plan(reply: str) -> Plan:
 def in_your_words(plan: Plan, task: str, *, boxes: bool) -> Plan:
     """What you asked to write, as you said it. The model made three texts of "Milk, eggs and
     bread", which ran together, and it typed a part of the task itself. `boxes`: the window has
-    boxes, and two texts can belong in two of them."""
+    several boxes, and two texts can belong in two of them."""
     steps: deque[Step] = deque()
     said = task.lower()
     ends = -1  # where in the task the text of the step before ends
     for step in plan.steps:
         at = said.find(step.text.lower(), max(ends, 0)) if step.do == "type" else -1
-        if at >= 0 and len(plan.steps) > 1 and _ORDER.search(step.text):
+        # A part of what you asked for, or only the comma after what you said.
+        extra = _ORDER.search(step.text) or _LISTED.fullmatch(step.text)
+        if step.do == "type" and len(plan.steps) > 1 and extra and step.text.lower() in said:
             continue
         listed = at >= 0 and ends >= 0 and _LISTED.fullmatch(task[ends:at])
         if listed and not (boxes or step.field or steps[-1].field):
@@ -494,7 +496,7 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
             plan = Plan(deque([Step(do="click", target=only)]), whole=True)
         else:
             plan = await watched(make_plan(ctx, session, screen), watch)
-            boxes = any(control.kind == "field" for control in controls)
+            boxes = sum(control.kind == "field" for control in controls) > 1
             plan = in_your_words(plan, task, boxes=boxes)
         while session.steps < cfg.max_steps:
             if time.monotonic() > ends:
@@ -512,6 +514,11 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
                 step = await in_menu(ctx, app, plan.steps.popleft(), plan)
                 if step.do in CLICKS:
                     there, why = await name_there(ctx, app, step.name)
+                    if there is None and (way := await menu_between(ctx, session, menus)):
+                        plan.steps.appendleft(step)
+                        step, there = Step(do="click", target=way), way
+                    if there is None and not plan.steps and _needless(session, step):
+                        continue  # the plan is through
                     if there is None:
                         # The window is not what the plan expected: look, then decide.
                         session.done.append(f"wanted to click '{step.name}', but {why}")
@@ -626,6 +633,28 @@ async def next_box(ctx: ToolContext, app: str, last: str) -> str:
     labels = [box.label for box in boxes]
     after = boxes[labels.index(last) + 1 :] if last in labels else []
     return after[0].name if after else ""
+
+
+def _needless(session: Session, step: Step) -> bool:
+    """A last OK that nobody asked for, in a window that has none: the model ends many plans so."""
+    return session.changed and _words(step.name) == {"ok"} and "ok" not in _words(session.task)
+
+
+async def menu_between(ctx: ToolContext, session: Session, before: set[str]) -> str:
+    """The entry of an open menu that the task names and the plan forgot: "set the zoom to 150% in
+    the View menu" was planned as View and then 150%, which is behind Zoom. `before`: the entries
+    that were there when the task began, which are no open menu."""
+    task = _words(session.task)
+    done = {name for _, name in session.worked | session.idle_steps}
+    controls = await read_controls(ctx, await live_window(ctx, session.app))
+    named = {
+        control.name
+        for control in controls
+        if control.kind == "menu item" and control.enabled and control.name not in before
+        if (words := _words(control.name)) and words <= task
+        if control.name.casefold() not in done
+    }
+    return named.pop() if len(named) == 1 else ""
 
 
 async def in_menu(ctx: ToolContext, app: str, step: Step, plan: Plan) -> Step:

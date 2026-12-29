@@ -794,6 +794,7 @@ def typed(*texts: str, task: str, boxes: bool = False) -> list[str]:
         (("A poem", "about rain"), "write something nice", ["A poem", "about rain"]),
         (("Dear team,", " and then insert the time"), "write Dear team, and then insert the time",
          ["Dear team,"]),
+        (("Dear team,", ", "), "write Dear team, on the first line", ["Dear team,"]),
         (("mix it then press the red button",), "write mix it then press the red button",
          ["mix it then press the red button"]),
     ],
@@ -858,3 +859,54 @@ async def test_setting_an_entry_of_a_menu_opens_it_and_clicks_the_value(
     h = make_app([reply("", ("operate_app", task)), steps, reply("Ok.")], overrides=FAST)
     await h.app.agent.run_turn("could you work in paint for me")
     assert pressed == ["Zoom", "150%"]
+
+
+@pytest.mark.parametrize("entry", ["Zoom", "Toolbars"])
+async def test_the_menu_that_a_plan_forgot_is_opened_when_the_task_names_it(
+    make_app: MakeApp, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch, entry: str
+) -> None:
+    """The real Hermes planned View and then 150%, and 150% is behind Zoom."""
+    hwnd = paint(desktop, Control("menu item", "View"))
+    pressed: list[str] = []
+    opens = {"View": entry, entry: "150%"}
+
+    def menu(window: int, control: Control) -> str:
+        pressed.append(control.name)
+        if control.name in opens:
+            desktop.controls[hwnd].append(Control("menu item", opens[control.name]))
+        return "opened"
+
+    monkeypatch.setattr("jarvis.platform.uia.press", menu)
+    task = {"app": "paint", "task": "set the zoom to 150% in the View menu"}
+    steps = plan({"do": "click", "target": "View"}, {"do": "click", "target": "150%"})
+    stuck = step(do="stuck", say="there is no 150%")
+    h = make_app([reply("", ("operate_app", task)), steps, stuck, reply("Ok.")], overrides=FAST)
+    await h.app.agent.run_turn("could you work in paint for me")
+    assert pressed == (["View", "Zoom", "150%"] if entry == "Zoom" else ["View"])
+
+
+@pytest.mark.parametrize("boxes", [1, 2])
+async def test_a_list_goes_into_the_only_box_as_one_text(
+    make_app: MakeApp, desktop: FakeDesktop, boxes: int
+) -> None:
+    """The text of the older Notepad is a box too: "Milk", "eggs", "bread" became Milkeggsbread."""
+    paint(desktop, *[Control("field", f"Box {n}") for n in range(boxes)])
+    task = {"app": "paint", "task": "write the words Milk, eggs and bread"}
+    steps = plan(*({"do": "type", "text": text} for text in ("Milk", "eggs", "bread")))
+    h = make_app([reply("", ("operate_app", task)), steps, reply("Ok.")], overrides=FAST)
+    await h.app.agent.run_turn("could you work in paint for me")
+    typed = [json.loads(r["args_json"])["text"] for r in h.audit() if r["tool"] == "type_text"]
+    assert typed[0] == ("Milk, eggs and bread" if boxes == 1 else "Milk")
+
+
+@pytest.mark.parametrize("asked", [False, True])
+async def test_a_last_ok_that_nobody_asked_for_is_left_out(
+    make_app: MakeApp, desktop: FakeDesktop, asked: bool
+) -> None:
+    paint(desktop, SAVE)
+    task = {"app": "paint", "task": "save it and press OK" if asked else "save it"}
+    steps = plan({"do": "click", "target": "Save"}, {"do": "click", "target": "OK"})
+    stuck = step(do="stuck", say="there is no OK")
+    h = make_app([reply("", ("operate_app", task)), steps, stuck, reply("Ok.")], overrides=FAST)
+    await h.app.agent.run_turn("could you work in paint for me")
+    assert len(h.llm.requests) == (4 if asked else 3)

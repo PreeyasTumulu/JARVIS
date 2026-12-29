@@ -29,6 +29,8 @@ class Screen:
         self.front = 7
         self.open = True
         self.dialog: WindowInfo | None = None
+        self.opener = 0
+        self.text_behind = ["The cat sat."]
         self.area = AREA
         self.pixels = bytearray(400 * 300 * 4)
         self.controls = [BUTTON]
@@ -44,7 +46,12 @@ class Screen:
     def read(self, hwnd: int, limit: int) -> tuple[WindowContent, bool]:
         if not self.readable:
             raise UIAError("no answer")
+        if hwnd == self.opener:
+            return WindowContent(list(self.text_behind), []), False
         return WindowContent(list(self.lines), list(self.controls)), False
+
+    def title(self, hwnd: int) -> str:
+        return next((w.title for w in self.windows if w.hwnd == hwnd), "")
 
     def paint(self, left: int, top: int, right: int, bottom: int) -> None:
         for y in range(top, bottom):
@@ -65,7 +72,10 @@ def screen(monkeypatch: pytest.MonkeyPatch) -> Screen:
     async def inline(fn: Callable[..., Any], *args: Any) -> Any:
         return fn(*args)
 
-    monkeypatch.setattr("jarvis.platform.windows.list_windows", lambda: list(fake.windows))
+    monkeypatch.setattr("jarvis.platform.windows.window_title", fake.title)
+    monkeypatch.setattr(
+        "jarvis.platform.windows.opener", lambda hwnd: fake.opener if hwnd == WINDOW.hwnd else 0
+    )
     monkeypatch.setattr("jarvis.platform.windows.foreground_window", lambda: fake.front)
     monkeypatch.setattr("jarvis.platform.windows.is_open", lambda hwnd: fake.open)
     monkeypatch.setattr("jarvis.platform.windows.with_dialog", lambda window: fake.dialog or window)
@@ -73,6 +83,7 @@ def screen(monkeypatch: pytest.MonkeyPatch) -> Screen:
     monkeypatch.setattr("jarvis.platform.ocr.grab", fake.grab)
     monkeypatch.setattr("jarvis.platform.uia.read_window", fake.read)
     monkeypatch.setattr("jarvis.tools.ui.seen.run_com", inline)
+    monkeypatch.setattr("jarvis.tools.ui.seen.look", real_look)
     return fake
 
 
@@ -149,3 +160,13 @@ async def test_a_window_that_stops_answering_did_not_change_for_that(
     tool_ctx: ToolContext, screen: Screen
 ) -> None:
     assert not await happened(tool_ctx, screen, lambda: setattr(screen, "readable", False))
+
+
+async def test_replace_all_works_behind_its_dialog(tool_ctx: ToolContext, screen: Screen) -> None:
+    """The dialog stays as it was, and the words in the window behind it are others. Jarvis said
+    that nothing had changed, and the model tried something else."""
+    screen.opener = 5
+    assert not await happened(tool_ctx, screen, lambda: None)
+    assert await happened(
+        tool_ctx, screen, lambda: setattr(screen, "text_behind", ["The dog sat."])
+    )

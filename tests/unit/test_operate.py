@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from jarvis.config import SafetySettings
-from jarvis.core.tool_routing import select_tools
+from jarvis.core.tool_routing import select_tools, task_in_app
 from jarvis.platform.uia import Control
 from jarvis.tools.base import Risk, UiGrant
 from jarvis.tools.catalog import build_registry
@@ -557,6 +557,21 @@ def test_braces_in_the_text_are_kept() -> None:
 )
 def test_requests_for_several_steps_are_offered_the_tool(text: str) -> None:
     assert "operate_app" in {t.name for t in select_tools(text, build_registry())}
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "in Word, change the page margins to narrow",
+            ("Word", "change the page margins to narrow"),
+        ),
+        ("in Word, turn on the page numbers", ("Word", "turn on the page numbers")),
+        ("in Brave, change the page to google.com", None),  # that is work for the browser's tools
+    ],
+)
+def test_a_part_of_the_app_is_no_web_page(text: str, expected: tuple[str, str] | None) -> None:
+    assert task_in_app(text) == expected
 
 
 @pytest.mark.parametrize("text", ["what's the weather", "message mom I'm late", "set a timer"])

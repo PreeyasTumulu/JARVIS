@@ -134,7 +134,11 @@ STEP_IN_APP = re.compile(
 _TASK_IN_APP = re.compile(
     rf"^(?:please )?in (?P<app>{_APP}),? (?P<task>(?:save|{_IN_WINDOW})\b.+)$", re.I
 )
-_A_TAB = re.compile(r"\bthe \w+ (?:tab|menu)\b")
+# Parts of the app itself: "the Notes tab" is not your notes, and page margins are no web page.
+_ITS_OWN = re.compile(
+    r"\bthe \w+ (?:tab|menu)\b"
+    r"|\bpage (?:margins?|numbers?|layout|setup|size|orientation|breaks?|borders?)\b"
+)
 # In a terminal there is only operate_app's refusal, which says why; not a file search instead.
 IN_TERMINAL = re.compile(
     rf"^(?:please )?in (?:the |a )?(?:windows )?(?:terminal|powershell|command prompt),? {_EDIT}\b"
@@ -168,8 +172,8 @@ def task_in_app(text: str) -> tuple[str, str] | None:
 
 
 def _elsewhere(lowered: str) -> bool:
-    """Whether other tools do this work. "The Notes tab" of an app is not your notes."""
-    return bool(_NOT_AN_APP & set(matched_groups(_A_TAB.sub("", lowered))))
+    """Whether other tools do this work."""
+    return bool(_NOT_AN_APP & set(matched_groups(_ITS_OWN.sub("", lowered))))
 
 
 def look_first(text: str) -> tuple[str, str] | None:

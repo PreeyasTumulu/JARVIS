@@ -55,7 +55,7 @@ async def find_file(
 ) -> ToolResult:
     """Search the user's folders for files or folders by name and return their full paths.
     Use this first whenever the user names a file or document (resume, readme, invoice), before
-    open_file, read_file, or vscode_open.
+    open_file, read_file, or vscode_open. Not needed to move, rename, or tidy up files.
 
     Args:
         query: Words from the name, for example "resume" or "invoice march pdf".

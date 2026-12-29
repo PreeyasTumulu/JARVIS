@@ -63,7 +63,8 @@ _PATTERNS: tuple[tuple[str, str], ...] = (
     ),
     (
         "duplicates",
-        rf"{_ANY}(?:duplicates?|doubles?|repeated)(?:\s+(?:values|entries|names))?{_IN}",
+        rf"{_ANY}(?:duplicates?|doubles?|repeated)(?:\s+(?:values|entries|names|rows|lines))?"
+        rf"(?:{_IN})?",
     ),
     ("empty", rf"{_ANY}(?:empty|blank|missing)(?:\s+(?:cells?|values|ones))?{_IN}"),
     (

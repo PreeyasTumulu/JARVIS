@@ -65,6 +65,8 @@ def chart(values: str, by: str, kind: str) -> tuple[str, dict[str, Any]]:
             ("sheet_sort", {"column": "amount", "descending": True}),
         ),
         ("highlight the duplicates in name", mark("name", "duplicates")),
+        ("mark the duplicate rows in this sheet", mark("", "duplicates")),
+        ("highlight the duplicates in red", mark("", "duplicates", colour="red")),
         ("highlight amounts above 500 in red", mark("amounts", "above", value="500", colour="red")),
         ("mark every amount that is less than 100", mark("amount", "below", value="100")),
         ("highlight the top 3 amounts", mark("amounts", "highest", value="3")),
@@ -143,6 +145,14 @@ def test_the_arithmetic() -> None:
         "Month",
         [("2026-11", 12450.0), ("2026-12", 1200.5)],
     )
+
+
+def test_rows_that_are_there_twice() -> None:
+    table = the_table()
+    assert excel.marks(table, "", "duplicates", "") == ([0, 1, 2, 3], [], "row")
+    table.rows.append([str(cell).upper() if cell == "Rent" else cell for cell in table.rows[1]])
+    assert excel.marks(table, "", "duplicates", "")[1] == [1, 5]
+    assert excel.marks(table, "category", "duplicates", "")[::2] == ([1], "cell")
 
 
 def test_which_cells_are_marked() -> None:
@@ -276,7 +286,7 @@ def test_excel_sorts_colours_and_draws_and_takes_it_back(book: Any) -> None:
     assert int(sheet.Range("B3").Interior.Color) == 255  # the colour went with its row
     back(book)
     assert looks(sheet) == before
-    back = excel.fill(table, 1, [0, 1, 2], excel.COLOURS["yellow"])
+    back = excel.fill(table, [1, 2], [0, 1, 2], excel.COLOURS["yellow"])
     assert int(sheet.Range("B4").Interior.Color) == excel.COLOURS["yellow"]
     back(book)
     assert looks(sheet) == before

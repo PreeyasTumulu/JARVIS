@@ -293,6 +293,17 @@ def to_mark(table: Table, column: int, which: str, value: str) -> list[int]:
     return [i for i, n in numbers if (n >= edge if which == "highest" else n <= edge)]
 
 
+def marks(table: Table, column: str, which: str, value: str) -> tuple[list[int], list[int], str]:
+    """The columns and the rows to colour, and what to call them. Duplicates without a column are
+    rows that are the same all through, and then the whole row is meant."""
+    if which == "duplicates" and not column.strip():
+        rows = [tuple(_name(cell).casefold() for cell in row) for row in table.rows]
+        again = [i for i, row in enumerate(rows) if any(row) and rows.count(row) > 1]
+        return list(range(len(table.titles))), again, "row"
+    at = table.column(column)
+    return [at], to_mark(table, at, which, value), "cell"
+
+
 # Changing (on the COM thread)
 
 
@@ -366,12 +377,12 @@ def sort_table(table: Table, column: int, descending: bool) -> Callable[[Any], N
     return back
 
 
-def fill(table: Table, column: int, rows: list[int], colour: int) -> Callable[[Any], None]:
+def fill(table: Table, columns: list[int], rows: list[int], colour: int) -> Callable[[Any], None]:
     """Colour cells, and remember what colour each of them had."""
     sheet, name = table.sheet, str(table.sheet.Name)
-    letter = letters(table.left + column)
+    named = [letters(table.left + column) for column in columns]
     before: list[tuple[str, int | None]] = []
-    for area in _areas([f"{letter}{table.top + row}" for row in rows]):
+    for area in _areas([f"{letter}{table.top + row}" for row in rows for letter in named]):
         cells = sheet.Range(area)
         if cells.Interior.ColorIndex == NO_FILL:
             before.append((area, None))
@@ -643,8 +654,8 @@ async def _prepare_sort(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
 @tool(risk=Risk.CONFIRM, sensitivity=Sensitivity.PRIVATE, timeout_s=90)
 async def sheet_highlight(
     ctx: ToolContext,
-    column: str,
     which: Which,
+    column: str = "",
     value: str = "",
     colour: Literal["yellow", "red", "green", "blue", "orange"] = "yellow",
     file: str = "",
@@ -653,8 +664,8 @@ async def sheet_highlight(
     above 500 in red", "show where Planned and Actual are different".
 
     Args:
-        column: The title of the column.
         which: Which cells.
+        column: The title of the column. Leave it out for rows that are there twice.
         value: The number or text to compare with; how many for highest and lowest; the title of
             the other column for different.
         colour: The colour, if the user named one.
@@ -662,21 +673,22 @@ async def sheet_highlight(
     """
 
     def work(workbook: Any, table: Table) -> ToolResult:
-        at = table.column(column)
-        rows = to_mark(table, at, which, value)
+        columns, rows, one = marks(table, column, which, value)
+        where = f" in {table.titles[columns[0]]}" if one == "cell" else ""
         if not rows:
             return ToolResult.success(
                 data={"marked": 0},
-                speech=f"There are none in {table.titles[at]}, so I changed nothing.",
+                speech=f"There are none{where}, so I changed nothing.",
             )
-        if len(rows) > MAX_MARKED:
-            raise ToolError(f"That is {len(rows)} cells. I colour up to {MAX_MARKED}.")
-        back = fill(table, at, rows, COLOURS[colour])
+        if len(rows) * len(columns) > MAX_MARKED:
+            count = len(rows) * len(columns)
+            raise ToolError(f"That is {count} cells. I colour up to {MAX_MARKED}.")
+        back = fill(table, columns, rows, COLOURS[colour])
         _remember(Change(_book(workbook), "the colour", back))
-        cells = "1 cell" if len(rows) == 1 else f"{len(rows)} cells"
+        cells = f"1 {one}" if len(rows) == 1 else f"{len(rows)} {one}s"
         return ToolResult.success(
             data={"file": _shown(_book(workbook)), "marked": len(rows)},
-            speech=f"Coloured {cells} in {table.titles[at]} {colour}. {NOT_SAVED}",
+            speech=f"Coloured {cells}{where} {colour}. {NOT_SAVED}",
         )
 
     return await with_table(ctx, file, work)
@@ -685,11 +697,12 @@ async def sheet_highlight(
 @sheet_highlight.preparer
 async def _prepare_highlight(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     def say(table: Table) -> str:
-        at = table.column(args["column"])
-        count = len(to_mark(table, at, args["which"], args.get("value") or ""))
+        value = args.get("value") or ""
+        columns, rows, one = marks(table, args.get("column") or "", args["which"], value)
         what = " ".join(part for part in (args["which"], args.get("value") or "") if part)
         colour = args.get("colour") or "yellow"
-        return f"Colour {count} cells in {table.titles[at]} {colour} ({what})"
+        where = f" in {table.titles[columns[0]]}" if one == "cell" else ""
+        return f"Colour {len(rows)} {one}s{where} {colour} ({what})"
 
     return await _asked(ctx, args, say)
 

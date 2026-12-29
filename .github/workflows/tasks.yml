@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+# A newer push makes the answer of an older one worthless, and these take long.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   part:
     runs-on: windows-latest

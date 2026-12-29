@@ -94,6 +94,7 @@ dwmapi.DwmGetWindowAttribute.argtypes = [
 ]
 
 GW_OWNER = 4
+GA_ROOT = 2
 GWL_EXSTYLE = -20
 WS_EX_TOOLWINDOW = 0x00000080
 DWMWA_CLOAKED = 14
@@ -279,15 +280,18 @@ def is_open(hwnd: int) -> bool:
     return bool(user32.IsWindowVisible(hwnd))
 
 
-GA_ROOTOWNER = 3
-
-
 def same_family(one: int, other: int) -> bool:
     """Whether two windows belong together, as a dialog does to the window that opened it."""
-    if one == other:
-        return True
-    root = user32.GetAncestor(one, GA_ROOTOWNER)
-    return bool(root) and root == user32.GetAncestor(other, GA_ROOTOWNER)
+    return one == other or _opened_first(one) == _opened_first(other)
+
+
+def _opened_first(hwnd: int) -> int:
+    """The window at the start of a row of dialogs. GetAncestor(GA_ROOTOWNER) should say this, but
+    it only knows the owner of a window in the "popup" style, which .NET's dialogs are not."""
+    first = int(user32.GetAncestor(hwnd, GA_ROOT) or hwnd)
+    while owner := user32.GetWindow(first, GW_OWNER):
+        first = int(owner)
+    return first
 
 
 def class_name(hwnd: int) -> str:

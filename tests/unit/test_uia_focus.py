@@ -7,11 +7,12 @@ from typing import Any
 
 import pytest
 
-from jarvis.platform import uia
+from jarvis.platform import uia, windows
 
 PANE, EDIT = 50033, 50004
 HWND = 42
-focused_text = uia.focused_text  # the real one: conftest replaces it for every test
+# The real ones: conftest replaces them for every test.
+focused_text, same_family = uia.focused_text, windows.same_family
 
 
 def element(kind: int, value: str = "") -> Any:
@@ -44,7 +45,7 @@ def window(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     )
     lib = SimpleNamespace(UIA_HasKeyboardFocusPropertyId=1, TreeScope_Descendants=4)
     monkeypatch.setattr(uia, "_get", lambda: SimpleNamespace(client=client, lib=lib, cache="cache"))
-    monkeypatch.setattr(uia, "_top_window", lambda _e: state["top"])
+    monkeypatch.setattr(uia, "_windows_around", lambda _e: [7, state["top"]])
     monkeypatch.setattr(
         uia,
         "_cached",
@@ -78,3 +79,32 @@ def test_focus_in_another_window_is_not_read(window: dict[str, Any]) -> None:
     window["top"] = 7
     window["inside"] = [element(EDIT, "hello")]
     assert focused_text(HWND) is None
+
+
+def test_a_box_in_a_dialog_is_in_the_dialog_and_in_the_window_behind_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Paint's size dialog: Jarvis typed into Width and could not read it back."""
+    root = SimpleNamespace(CurrentNativeWindowHandle=1, parent=None)
+    main = SimpleNamespace(CurrentNativeWindowHandle=HWND, parent=root)
+    dialog = SimpleNamespace(CurrentNativeWindowHandle=777, parent=main)
+    group = SimpleNamespace(CurrentNativeWindowHandle=0, parent=dialog)
+    box = SimpleNamespace(CurrentNativeWindowHandle=9, parent=group)
+    client = SimpleNamespace(
+        ControlViewWalker=SimpleNamespace(GetParentElement=lambda e: e.parent),
+        GetRootElement=lambda: root,
+        CompareElements=lambda one, other: one is other,
+    )
+    monkeypatch.setattr(uia, "_get", lambda: SimpleNamespace(client=client))
+    assert uia._windows_around(box) == [9, 777, HWND]
+
+
+def test_a_dialog_belongs_to_the_window_that_opened_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    owners = {777: HWND, 778: 777}  # a dialog, and one it opened
+    fake = SimpleNamespace(
+        GetAncestor=lambda hwnd, _which: {9: 777}.get(hwnd, hwnd),
+        GetWindow=lambda hwnd, _which: owners.get(hwnd),
+    )
+    monkeypatch.setattr(windows, "user32", fake)
+    assert all(same_family(one, HWND) for one in (HWND, 777, 778, 9))
+    assert not same_family(777, 500)

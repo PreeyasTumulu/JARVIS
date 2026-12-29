@@ -637,22 +637,21 @@ def _start(act: Callable[[], object]) -> None:
         raise failed[0]
 
 
-def _top_window(element: Any) -> int:
-    """The top-level window an element belongs to (works for WebView2 and other child processes,
-    where the element's process is not the window's)."""
+def _windows_around(element: Any) -> list[int]:
+    """The windows an element is in, from the inside out (also for WebView2 and other child
+    processes, where the element's process is not the window's). For UI Automation a dialog is a
+    part of the window that opened it, so a box in a dialog is in both."""
     uia = _get()
     walker = uia.client.ControlViewWalker
     root = uia.client.GetRootElement()
-    current, handle = element, 0
+    current, handles = element, []
     for _ in range(MAX_PARENT_STEPS):
         if not current or uia.client.CompareElements(current, root):
             break
-        handle = current.CurrentNativeWindowHandle or handle
-        parent = walker.GetParentElement(current)
-        if not parent or uia.client.CompareElements(parent, root):
-            return int(current.CurrentNativeWindowHandle or handle or 0)
-        current = parent
-    return int(handle or 0)
+        if handle := current.CurrentNativeWindowHandle:
+            handles.append(int(handle))
+        current = walker.GetParentElement(current)
+    return handles
 
 
 def focused_control(hwnd: int) -> Control | None:
@@ -663,7 +662,7 @@ def focused_control(hwnd: int) -> Control | None:
         element = element.BuildUpdatedCache(uia.cache)
     except Exception:
         return None
-    if _top_window(element) != hwnd:
+    if hwnd not in _windows_around(element):
         return None
     if element.CachedControlType not in TYPABLE_KINDS and not _cached(
         element, "IsValuePatternAvailable"
@@ -695,7 +694,7 @@ def focused_text(hwnd: int) -> str | None:
         element = uia.client.GetFocusedElement().BuildUpdatedCache(uia.cache)
     except Exception:
         return None
-    if _top_window(element) != hwnd:
+    if hwnd not in _windows_around(element):
         return None
     if element.CachedControlType not in TYPABLE_KINDS:
         # A WebView2 app reports its host pane as focused; the real field is inside it.
@@ -713,7 +712,7 @@ def selected_text(hwnd: int, limit: int) -> str:
     uia = _get()
     try:
         element = uia.client.GetFocusedElement().BuildUpdatedCache(uia.cache)
-        if element.CachedIsPassword or _top_window(element) != hwnd:
+        if element.CachedIsPassword or hwnd not in _windows_around(element):
             return ""
         pattern = element.GetCurrentPattern(TEXT)
         if pattern:

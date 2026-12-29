@@ -367,3 +367,28 @@ async def test_typing_that_never_arrives_is_said(make_app: MakeApp, desktop: Fak
     h = make_app([reply("", ("type_text", {"app": "notepad", "text": "hi"})), reply("Done.")])
     result = await h.app.agent.run_turn("write hi in notepad for me")
     assert "nothing changed there" in (result.outcomes[0].result.speech or "")
+
+
+@pytest.mark.parametrize("own", [True, False])
+async def test_a_field_of_the_apps_own_dialog_is_not_another_program(
+    make_app: MakeApp, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch, own: bool
+) -> None:
+    """Putting the cursor in "Replace with:" brings Notepad's Replace dialog to the front."""
+    hwnd, dialog = notepad(desktop, Control("field", "Replace with:")), 777
+    focus = desktop.focus_field
+
+    def brings_dialog(window: int, wanted: Control | None = None) -> Control:
+        found = focus(window, wanted)
+        desktop.foreground = dialog
+        return found
+
+    monkeypatch.setattr("jarvis.platform.uia.focus_field", brings_dialog)
+    monkeypatch.setattr(
+        "jarvis.platform.windows.same_family",
+        lambda one, other: one == other or (own and {one, other} == {hwnd, dialog}),
+    )
+    typing = ("type_text", {"app": "notepad", "text": "dog", "field": "Replace with"})
+    h = make_app([reply("", typing), reply("Done.")])
+    result = await h.app.agent.run_turn("write dog in replace with in notepad for me")
+    assert desktop.typed == (["dog"] if own else [])
+    assert result.outcomes[0].result.ok is own

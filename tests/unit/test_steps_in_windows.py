@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from jarvis.core.hands_on import InWindow, step_in_window
-from jarvis.platform.uia import Control
+from jarvis.platform.uia import Control, UIAError
 from jarvis.tools.base import Risk, ToolError
 from jarvis.tools.ui.guard import mouse_risk
 from jarvis.tools.ui.tools import SeveralError, find_setting, match_control, match_end
@@ -249,6 +249,44 @@ async def test_a_box_gets_a_new_value_in_place_of_the_old_one(
     desktop.app_text = "1152"
     _, said = await run(make_app, "in practice, set the width to 800")
     assert said == "I wrote 800 into Width in Practice, but it shows something else."
+
+
+@pytest.mark.parametrize("had", ["one line\nand another", "a long letter " * 20])
+async def test_a_longer_text_is_never_replaced(
+    make_app: MakeApp, desktop: FakeDesktop, had: str
+) -> None:
+    """The page of an old Notepad is a "field" for Windows, like a box in a form."""
+    practice(desktop, Control("field", "Text editor"))
+    desktop.app_text = had
+    _, said = await run(make_app, "in practice, set the text editor to hello")
+    assert (desktop.typed, desktop.keys) == ([], [])
+    assert said == "Text editor holds a longer text, so I did not replace it."
+
+
+async def test_a_box_that_cannot_be_read_is_not_called_done(
+    make_app: MakeApp, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def silent(hwnd: int) -> str:
+        raise UIAError("no text")
+
+    monkeypatch.setattr("jarvis.platform.uia.focused_text", silent)
+    practice(desktop, Control("field", "Width"))
+    _, said = await run(make_app, "in practice, set the width to 800")
+    assert said == "I typed 800 into Width. Have a look, I can't read that box."
+    desktop.reacts = False
+    _, said = await run(make_app, "in practice, set the width to 900")
+    assert said == "I typed 900 into Width, but nothing changed there."
+
+
+async def test_a_line_break_in_a_value_never_presses_enter(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    practice(desktop, Control("field", "Name"))
+    desktop.app_text = "Asha Rao"
+    call = ("set_control", {"app": "practice", "target": "Name", "value": "Asha\nRao\n"})
+    h = make_app([reply("", call), reply("Done.")])
+    await h.app.agent.run_turn("fill my name into that window for me, would you")
+    assert desktop.typed == ["Asha Rao"]
 
 
 async def test_a_password_is_never_set(make_app: MakeApp, desktop: FakeDesktop) -> None:

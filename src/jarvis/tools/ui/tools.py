@@ -61,6 +61,7 @@ VIEW_CHANGED = 4  # a blinking cursor changes one or two of them
 SCROLL_SHOWS_S = 0.15
 OCR_PREFIX = "ocr:"  # a click target found by reading the screen, not by UI Automation
 PAGE_LISTS_S = 4.0
+BOX_CHARS = 200  # more than that is not a box in a form, and is not replaced
 FRONT_WAIT_S = 0.6  # Windows says for a moment that no window is in front while the focus moves
 NOT_THERE = "There is nothing called"  # after a rule, the task runner looks further (core/graph.py)
 CLICKED = {"left": "clicked", "right": "right-clicked", "double": "double-clicked"}
@@ -608,8 +609,8 @@ async def set_control(ctx: ToolContext, app: str, target: str, value: str) -> To
     if ctx.services.pointer is not None and area is not None:
         await ctx.services.pointer(*middle(area))
     if setting.fill:
-        await _fill(window, control, wanted, app)
-        return ToolResult.success(data={**data, "changed": True}, speech=f"{name} is now {wanted}.")
+        speech = await _fill(ctx, window, control, wanted, app)
+        return ToolResult.success(data=data, speech=speech)
     try:
         if setting.press or wanted in SWITCHES:
             await run_com(uia.press, window.hwnd, control)
@@ -637,8 +638,10 @@ async def set_control(ctx: ToolContext, app: str, target: str, value: str) -> To
     raise ToolError(f"I tried to set {name} to {wanted} in {app}, but {shows}.")
 
 
-async def _fill(window: win.WindowInfo, control: uia.Control, value: str, app: str) -> None:
-    """Write in a box in place of what is there, and read it back."""
+async def _fill(
+    ctx: ToolContext, window: win.WindowInfo, control: uia.Control, value: str, app: str
+) -> str:
+    """Write in a box in place of what is there, read it back, and say how it went."""
     try:
         target = await run_com(uia.focus_field, window.hwnd, control)
     except uia.UIAError as exc:
@@ -646,16 +649,26 @@ async def _fill(window: win.WindowInfo, control: uia.Control, value: str, app: s
     if target.password:
         raise ToolError(f"Blocked: {PASSWORD_REASON}.")
     front = await front_after_focus(window, app)
+    before = await seen.look(ctx, window, read=False)
+    had = (await text_in_focus(window) or "").strip()
+    if len(had) > BOX_CHARS or "\n" in had or "\r" in had:
+        # The whole page of an old Notepad is a "field" too. Nobody asked to lose that.
+        raise ToolError(f"{control.name} holds a longer text, so I did not replace it.")
     (everything,) = parse_keys("ctrl+a")
     await asyncio.to_thread(sendinput.press_combo, everything.modifier_vks, everything.vk)
     await still_in_front(front, app, "")
     await asyncio.to_thread(sendinput.type_unicode, value)
     await asyncio.sleep(READBACK_DELAY_S)
     now = await text_in_focus(window)
-    if now is not None and _lines(now) != _lines(value):
+    if now is None:  # the app does not say what stands there
+        if before.pixels and not await seen.changed(ctx, before):
+            raise ToolError(f"I typed {value} into {control.name}, but nothing changed there.")
+        return f"I typed {value} into {control.name}. Have a look, I can't read that box."
+    if _lines(now) != _lines(value):
         raise ToolError(
             f"I wrote {value} into {control.name} in {app}, but it shows something else."
         )
+    return f"{control.name} is now {value}."
 
 
 def _number(value: str) -> float:
@@ -682,7 +695,8 @@ async def _settled(
 async def _prepare_set_control(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     found = await find_target(ctx, args["app"], may_start=False)
     assert found.window is not None
-    target, value = str(args["target"]).strip(), str(args["value"]).strip()
+    # On one line: a line break would press Enter, and that can send a form.
+    target, value = str(args["target"]).strip(), " ".join(str(args["value"]).split())
     if not value:
         raise ToolError("Ask the user what it should be set to.")
     controls = await read_controls(ctx, found.window)

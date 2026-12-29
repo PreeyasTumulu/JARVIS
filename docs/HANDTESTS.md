@@ -19,6 +19,8 @@ Run on 2026-12-30 on the laptop, in windows outside the visible screen, so that 
 | 49.7 | the mouse over a button, a press, a press that ends elsewhere, a press while another question comes | pass |
 | 49.8 | Windows' animation switch off | pass: in place at once, only fading |
 | 49.9 | the graphics chip failing again and again | pass: three tries, then the plain notch |
+| 49.10 | 10,000 pictures, 50 restarts of the engine, and two times 45 s of random events in the real window | pass: no growth while drawing, no crash. Each restart leaves one small handle behind in the graphics driver, also without any of our code |
+| 49.11 | GitHub's Windows check | "Hey Jarvis" was missed once: it heard its name and then ran nothing. Not explained. It said too little about why, so now it tries five times and shows what Jarvis did |
 
 **What the checks found, all fixed:**
 

@@ -537,7 +537,6 @@ class Checks:
                 missed.append(f"heard {self.jarvis.commands()[before:]}\n" + "\n".join(did))
         said = f"{len(waited)} of {WAKE_TRIES}, after {', '.join(waited)} ms"
         check(not missed, f"{said}; {self._wake_score()}\n" + "\n---\n".join(missed))
-        annotate("Hey Jarvis", said, "notice")
         return said
 
     @staticmethod
@@ -724,6 +723,7 @@ class Checks:
         lines += ["", f"Errors in the log: {len(errors)}", *(f"- {e[:300]}" for e in errors[:20])]
         (self.out / "results.md").write_text("\n".join(lines) + "\n", "utf-8")
         print("\n".join(lines))
+        annotate("Results", "\n".join(f"{b}: {a}: {c[:110]}" for a, b, c in self.rows), "notice")
         return sum(verdict != "pass" for _, verdict, _ in self.rows)
 
 

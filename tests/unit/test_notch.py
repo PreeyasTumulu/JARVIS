@@ -778,7 +778,7 @@ async def test_the_notch_moves_to_a_new_screen_and_survives_a_hiccup(
         assert rig.windows[1].size[0] > rig.windows[0].size[0]
         assert rig.windows[1].x == (2560 - rig.windows[1].size[0]) // 2
         rig.broken.set()
-        await rig.until(lambda: len(rig.windows) == 3)
+        await rig.until(lambda: len(rig.windows) >= 3)  # it goes on trying, so maybe more
         rig.broken.clear()
         await rig.until(lambda: rig.windows[-1].shown)
         assert rig.windows[1].closed

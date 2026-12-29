@@ -72,11 +72,13 @@ EXAMPLES: dict[str, tuple[str, ...]] = {
         "did my manager write back",
         "anything new in my inbox from the bank",
         "answer ravi's message saying yes",
+        "write to my manager about my leave",
     ),
     "calendar": (
         "what do I have going on tomorrow",
         "when is my next call",
         "am I booked on friday afternoon",
+        "block an hour for the dentist on monday",
     ),
     "meetings": (
         "write down what everyone says in here",

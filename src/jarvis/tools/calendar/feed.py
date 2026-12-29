@@ -9,14 +9,16 @@ turned into this laptop's time zone.
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 import os
 import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 import httpx
 
@@ -41,6 +43,7 @@ class Event:
     end: datetime
     all_day: bool
     location: str = ""
+    edit_id: str = ""  # of its page in Google Calendar, or "" when it has none
 
     def spoken_time(self) -> str:
         if self.all_day:
@@ -90,7 +93,25 @@ def _as_local(value: Any, tz: Any) -> tuple[datetime, bool]:
     return datetime.combine(value, datetime.min.time(), tz), True  # an all-day date
 
 
-def parse_events(ics: bytes, start: datetime, end: datetime) -> list[Event]:
+def edit_id(uid: str, instance: datetime | None, calendar: str) -> str:
+    """The name of an event's page. It is made of its id and the calendar's, as Google's own links
+    are; one of a series carries the time of that one."""
+    if not calendar or not uid.endswith("@google.com"):
+        return ""
+    own = uid.removesuffix("@google.com")
+    if instance is not None:
+        own += f"_{instance:%Y%m%dT%H%M%SZ}"
+    return base64.urlsafe_b64encode(f"{own} {calendar}".encode()).decode().rstrip("=")
+
+
+def calendar_of(url: str) -> str:
+    """Whose calendar a secret iCal link is: Google writes it into the link. "" for others."""
+    parts = urlsplit(url)
+    match = re.match(r"/calendar/ical/([^/]+)/", parts.path)
+    return unquote(match[1]) if match and parts.hostname == "calendar.google.com" else ""
+
+
+def parse_events(ics: bytes, start: datetime, end: datetime, whose: str = "") -> list[Event]:
     """Events (repeats expanded) overlapping [start, end), sorted by start."""
     import icalendar
     import recurring_ical_events
@@ -100,6 +121,7 @@ def parse_events(ics: bytes, start: datetime, end: datetime) -> list[Event]:
         calendar = icalendar.Calendar.from_ical(ics)
     except ValueError as exc:
         raise CalendarError("The calendar link did not return a calendar.") from exc
+    series = {str(e.get("UID", "")) for e in calendar.walk("VEVENT") if e.get("RRULE")}
     found = []
     for component in recurring_ical_events.of(calendar).between(start, end):
         if str(component.get("STATUS", "")).upper() == "CANCELLED":
@@ -110,6 +132,9 @@ def parse_events(ics: bytes, start: datetime, end: datetime) -> list[Event]:
         first, all_day = _as_local(begin.dt, tz)
         finish = component.get("DTEND")
         last = _as_local(finish.dt, tz)[0] if finish is not None else first
+        uid = str(component.get("UID", ""))
+        original = component.get("RECURRENCE-ID") or begin
+        one_of_many = _as_local(original.dt, tz)[0].astimezone(UTC) if uid in series else None
         found.append(
             Event(
                 title=" ".join(str(component.get("SUMMARY", "")).split()) or "(no title)",
@@ -117,6 +142,7 @@ def parse_events(ics: bytes, start: datetime, end: datetime) -> list[Event]:
                 end=last,
                 all_day=all_day,
                 location=" ".join(str(component.get("LOCATION", "")).split()),
+                edit_id=edit_id(uid, one_of_many, whose),
             )
         )
     found.sort(key=lambda e: (not e.all_day, e.start))
@@ -135,7 +161,7 @@ class Calendar:
         self._http = http
         self._clock = clock
         self._urls = urls
-        self._cached: list[bytes] = []
+        self._cached: list[tuple[str, bytes]] = []  # whose calendar, and what is in it
         self._fetched = float("-inf")
         self._lock = asyncio.Lock()
 
@@ -143,7 +169,7 @@ class Calendar:
     def urls() -> list[str]:
         return [u for u in re.split(r"[\s,]+", os.environ.get(URL_ENV, "")) if u]
 
-    async def _feeds(self) -> list[bytes]:
+    async def _feeds(self) -> list[tuple[str, bytes]]:
         urls = self._urls if self._urls is not None else self.urls()
         if not urls:
             raise CalendarError(
@@ -163,7 +189,7 @@ class Calendar:
                             f"The calendar link answered {response.status_code}; it may have "
                             "been reset. Copy the secret iCal address again."
                         )
-                    feeds.append(response.content)
+                    feeds.append((calendar_of(url), response.content))
             except httpx.HTTPError as exc:
                 raise CalendarError(f"I couldn't download the calendar ({exc}).") from exc
             finally:
@@ -175,7 +201,7 @@ class Calendar:
     async def events(self, start: datetime, end: datetime) -> list[Event]:
         feeds = await self._feeds()
         found: list[Event] = []
-        for feed in feeds:
-            found += await asyncio.to_thread(parse_events, feed, start, end)
+        for whose, feed in feeds:
+            found += await asyncio.to_thread(parse_events, feed, start, end, whose)
         found.sort(key=lambda e: (not e.all_day, e.start))
         return found

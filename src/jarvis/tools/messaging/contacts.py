@@ -17,6 +17,7 @@ from rapidfuzz import fuzz
 
 from jarvis.config import ContactsSettings
 from jarvis.storage.db import Database
+from jarvis.tools.base import ToolError
 
 MIN_DIGITS = 8
 MAX_DIGITS = 15  # E.164
@@ -33,19 +34,27 @@ class ContactError(ValueError):
 class Contact:
     id: int
     name: str
-    phone: str  # E.164, for example +919876543210
+    phone: str  # E.164, for example +919876543210; "" for someone you only email
     aliases: tuple[str, ...] = ()
     notes: str = ""
+    email: str = ""
 
     @property
     def last_digits(self) -> str:
         return self.phone[-4:]
+
+    def number(self) -> str:
+        """The phone number, for what cannot be done without one."""
+        if not self.phone:
+            raise ToolError(f"I have no phone number for {self.name}, only an email address.")
+        return self.phone
 
     def as_dict(self) -> dict[str, object]:
         return {
             "id": self.id,
             "name": self.name,
             "phone": self.phone,
+            "email": self.email,
             "aliases": list(self.aliases),
             "notes": self.notes,
         }
@@ -83,6 +92,14 @@ def normalize_phone(raw: str, default_country_code: str = "") -> str:
     return "+" + digits
 
 
+def normalize_email(raw: str) -> str:
+    """An email address in small letters, or "" for none. Raises ContactError for anything else."""
+    address = raw.strip().casefold()
+    if address and not re.fullmatch(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", address):
+        raise ContactError(f"'{raw}' does not look like an email address.")
+    return address
+
+
 class ContactBook:
     def __init__(self, db: Database, settings: ContactsSettings) -> None:
         self._db = db
@@ -94,7 +111,14 @@ class ContactBook:
         for row in self._db.execute("SELECT contact_id, alias FROM contact_aliases ORDER BY alias"):
             aliases.setdefault(row["contact_id"], []).append(row["alias"])
         return [
-            Contact(r["id"], r["name"], r["phone"], tuple(aliases.get(r["id"], [])), r["notes"])
+            Contact(
+                r["id"],
+                r["name"],
+                r["phone"],
+                tuple(aliases.get(r["id"], [])),
+                r["notes"],
+                r["email"],
+            )
             for r in rows
         ]
 
@@ -110,19 +134,27 @@ class ContactBook:
         raise ContactError(f"There is no contact called '{name}'.")
 
     def add(
-        self, name: str, phone: str, aliases: list[str] | None = None, notes: str = ""
+        self,
+        name: str,
+        phone: str = "",
+        aliases: list[str] | None = None,
+        notes: str = "",
+        email: str = "",
     ) -> Contact:
         name = " ".join(name.split())
         if not key(name):
             raise ContactError("A contact needs a name.")
-        number = normalize_phone(phone, self._settings.default_country_code)
+        address = normalize_email(email)
+        if not phone.strip() and not address:
+            raise ContactError("A contact needs a phone number or an email address.")
+        number = normalize_phone(phone, self._settings.default_country_code) if phone else ""
         if any(key(c.name) == key(name) for c in self.all()):
             raise ContactError(f"There is already a contact called '{name}'.")
         with self._db.transaction() as conn:
             cursor = conn.execute(
-                "INSERT INTO contacts (name, name_key, phone, notes, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (name, key(name), number, notes.strip(), datetime.now(UTC).isoformat()),
+                "INSERT INTO contacts (name, name_key, phone, notes, created_at, email) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (name, key(name), number, notes.strip(), datetime.now(UTC).isoformat(), address),
             )
             contact_id = int(cursor.lastrowid or 0)
             for alias in aliases or []:
@@ -130,6 +162,18 @@ class ContactBook:
         found = self.get(contact_id)
         assert found is not None
         return found
+
+    def set_email(self, name: str, email: str) -> Contact:
+        """Save an address for someone. A name that is new becomes a contact without a phone."""
+        address = normalize_email(email)
+        if not address:
+            raise ContactError("There is no email address to save.")
+        if not any(key(c.name) == key(name) for c in self.all()):
+            return self.add(name, email=address)
+        contact = self.named(name)
+        with self._db.transaction() as conn:
+            conn.execute("UPDATE contacts SET email = ? WHERE id = ?", (address, contact.id))
+        return self.named(contact.name)
 
     def add_alias(self, name: str, alias: str) -> Contact:
         contact = self.named(name)
@@ -175,11 +219,12 @@ class ContactBook:
         skipped: list[str] = []
         for card in parse_vcards(text):
             name = card.name or "(no name)"
-            if not card.phones:
-                skipped.append(f"{name}: no phone number")
+            if not card.phones and not card.email:
+                skipped.append(f"{name}: no phone number and no email address")
                 continue
             try:
-                contact = self.add(card.name, card.phones[0], aliases=card.nicknames)
+                phone = card.phones[0] if card.phones else ""
+                contact = self.add(card.name, phone, aliases=card.nicknames, email=card.email)
             except ContactError as exc:
                 skipped.append(f"{name}: {exc}")
                 continue
@@ -209,6 +254,7 @@ class ContactBook:
 class VCard:
     name: str = ""
     phones: list[str] | None = None
+    email: str = ""  # the first one
     nicknames: list[str] | None = None
 
 
@@ -256,6 +302,8 @@ def parse_vcards(text: str) -> list[VCard]:
             (mobiles if "CELL" in upper or "MOBILE" in upper else others).append(
                 value.removeprefix("tel:")
             )
+        elif prop == "EMAIL" and value and not card.email:
+            card.email = value.removeprefix("mailto:")
         elif prop == "NICKNAME" and value and card.nicknames is not None:
             card.nicknames.extend(n.strip() for n in value.split(",") if n.strip())
     return cards

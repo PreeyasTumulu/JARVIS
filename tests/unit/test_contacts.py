@@ -113,12 +113,22 @@ VERSION:3.0
 FN:Pizza Place
 EMAIL:order@example.com
 END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+FN:Old Office
+END:VCARD
 """
 
 
 def test_vcards_are_parsed_with_mobile_numbers_first() -> None:
     cards = parse_vcards(VCF.replace("\n", "\r\n"))
-    assert [c.name for c in cards] == ["Ravi Kumar", "अम्मा", "Priya Sharma", "Pizza Place"]
+    assert [c.name for c in cards] == [
+        "Ravi Kumar",
+        "अम्मा",
+        "Priya Sharma",
+        "Pizza Place",
+        "Old Office",
+    ]
     assert cards[0].phones == ["+91 90000 00001", "040 2345 6789"]
     assert cards[0].nicknames == ["Ravi", "RK"]
     assert cards[2].phones == ["+91-90000-00003"]
@@ -133,9 +143,10 @@ def test_folded_vcard_lines_are_joined() -> None:
 def test_import_adds_what_it_can_and_says_why_it_skipped_the_rest(book: ContactBook) -> None:
     book.add("Priya Sharma", "+91 90000 00003")
     result = book.import_vcard(VCF)
-    assert result.added == ["Ravi Kumar", "अम्मा"]
+    assert result.added == ["Ravi Kumar", "अम्मा", "Pizza Place"]
+    assert book.named("pizza place").email == "order@example.com"
     assert result.skipped == [
         "Priya Sharma: There is already a contact called 'Priya Sharma'.",
-        "Pizza Place: no phone number",
+        "Old Office: no phone number and no email address",
     ]
     assert book.find("RK")[0].name == "Ravi Kumar"

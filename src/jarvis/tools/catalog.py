@@ -9,6 +9,7 @@ from jarvis.tools.apps.tools import close_app, focus_app, open_app, schedule_app
 from jarvis.tools.apps.vscode import vscode_open
 from jarvis.tools.briefing import briefing
 from jarvis.tools.browser.tools import browser_click, browser_open, browser_read, browser_type
+from jarvis.tools.calendar.entry import add_event, move_event, save_event
 from jarvis.tools.calendar.tools import calendar_events
 from jarvis.tools.chat_window import open_chat
 from jarvis.tools.data.crypto import crypto_price
@@ -28,6 +29,7 @@ from jarvis.tools.files.moving import (
 )
 from jarvis.tools.files.tools import find_file, get_selected_file, open_file, read_file
 from jarvis.tools.interaction import ask_user, speak
+from jarvis.tools.mail.compose import save_email_address, send_email, write_email
 from jarvis.tools.mail.tools import read_email, read_mail, reply_email
 from jarvis.tools.media.spotify import play_spotify
 from jarvis.tools.meetings import meeting_notes, start_notes, stop_notes
@@ -216,7 +218,13 @@ def build_registry() -> Registry:
             read_mail,
             read_email,
             reply_email,
+            write_email,
+            send_email,
+            save_email_address,
             calendar_events,
+            add_event,
+            move_event,
+            save_event,
             remember,
             list_memories,
             forget,

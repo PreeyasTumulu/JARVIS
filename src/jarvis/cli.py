@@ -81,10 +81,16 @@ def build_parser() -> argparse.ArgumentParser:
     actions.add_parser("list", help="show every contact (the default)")
     add = actions.add_parser("add", help="add a contact")
     add.add_argument("name", help='the name, in quotes if it has spaces, e.g. "Ravi Kumar"')
-    add.add_argument("phone", help="the number with its country code, e.g. +919876543210")
+    add.add_argument(
+        "phone", nargs="?", help="the number with its country code, e.g. +919876543210"
+    )
+    add.add_argument("--email", help="their email address")
     add.add_argument(
         "--alias", action="append", default=[], help="another name you use, e.g. Mom (repeatable)"
     )
+    email = actions.add_parser("email", help="save someone's email address")
+    email.add_argument("name")
+    email.add_argument("email")
     alias = actions.add_parser("alias", help="give a contact another name")
     alias.add_argument("name")
     alias.add_argument("alias")
@@ -371,8 +377,12 @@ def manage_contacts(settings: Settings, args: argparse.Namespace, console: Conso
     try:
         action = args.action or "list"
         if action == "add":
-            contact = book.add(args.name, args.phone, args.alias)
-            console.print(f"Added {escape(contact.name)} ({contact.phone}).")
+            contact = book.add(args.name, args.phone or "", args.alias, email=args.email or "")
+            reach = " and ".join(filter(None, (contact.phone, contact.email)))
+            console.print(f"Added {escape(contact.name)} ({escape(reach)}).")
+        elif action == "email":
+            contact = book.set_email(args.name, args.email)
+            console.print(f"{escape(contact.name)}: {escape(contact.email)}.")
         elif action == "alias":
             contact = book.add_alias(args.name, args.alias)
             console.print(f"{escape(contact.name)} is also {escape(', '.join(contact.aliases))}.")
@@ -390,11 +400,14 @@ def manage_contacts(settings: Settings, args: argparse.Namespace, console: Conso
                 console.print(f"[dim]skipped {escape(line)}[/dim]")
         else:
             table = Table(title=f"{len(book.all())} contacts")
-            for column in ("name", "phone", "also called"):
+            for column in ("name", "phone", "email", "also called"):
                 table.add_column(column)
             for contact in book.all():
                 table.add_row(
-                    escape(contact.name), contact.phone, escape(", ".join(contact.aliases))
+                    escape(contact.name),
+                    contact.phone,
+                    escape(contact.email),
+                    escape(", ".join(contact.aliases)),
                 )
             console.print(table)
     except (ContactError, OSError) as exc:

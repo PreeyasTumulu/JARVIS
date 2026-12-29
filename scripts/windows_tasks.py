@@ -128,10 +128,12 @@ class Page:
     """The shop in Edge, from a server on this machine that hears what is done on the page."""
 
     now: ClassVar[State] = {}
+    file, title = "shop.html", "Mug shop"
 
     class Shop(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            self.answer((PRACTICE / "shop.html").read_bytes())
+            name = self.path.partition("?")[0].strip("/") or "shop.html"
+            self.answer((PRACTICE / Path(name).name).read_bytes())
 
         def do_POST(self) -> None:
             body = self.rfile.read(int(self.headers["Content-Length"]))
@@ -156,10 +158,12 @@ class Page:
         assert edge is not None
         self.profile = tempfile.mkdtemp(prefix="edge-")
         flags = ["--no-first-run", "--no-default-browser-check", f"--user-data-dir={self.profile}"]
-        address = f"http://127.0.0.1:{self.server.server_port}/"
-        self.process = subprocess.Popen([str(edge), *flags, "--new-window", address])
+        self.address = f"http://127.0.0.1:{self.server.server_port}/"
+        self.start = [str(edge), *flags]
+        first = self.address + self.file
+        self.process = subprocess.Popen([*self.start, "--new-window", first])
         wait_until(lambda: Page.now, 40, "the page")
-        in_front("Mug shop")
+        in_front(self.title)
 
     def state(self) -> State:
         return dict(Page.now)

@@ -18,10 +18,12 @@ import contextlib
 import ctypes
 import logging
 import re
+import subprocess
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -31,6 +33,9 @@ from jarvis.app import App, build_app
 from jarvis.config import load_settings
 from jarvis.platform import sendinput, uia, windows
 from jarvis.platform.com import run_com
+from jarvis.tools.calendar import entry
+from jarvis.tools.calendar.feed import Event
+from jarvis.tools.mail import compose
 from windows_tasks import Calculator, Pad, Page, Paint, Person, PracticeApp
 
 State = dict[str, str]
@@ -49,6 +54,38 @@ class PadMenus(Pad):
 
 class NewPage(Page):
     """A page that has only just opened, where the browser is still busy with itself."""
+
+
+class Mail(Page):
+    """A page with the names that Gmail gives a new message, in place of Gmail (ADR-159)."""
+
+    file, title = "start.html?sent=no", "Start page"
+
+    def ready(self, app: App) -> None:
+        """Everything that would go to Google goes to the practice page instead."""
+        compose.COMPOSE = self.address + "mail.html"
+        compose.GMAIL = replace(compose.GMAIL, host="127.0.0.1")
+        entry.NEW = self.address + "calendar.html"
+        entry.EDIT = self.address + "calendar.html?event={}"
+        entry.GOOGLE = replace(entry.GOOGLE, host="127.0.0.1")
+        for module in (compose, entry):
+            module.open_page = self.open_page  # type: ignore[attr-defined]
+        app.services.calendar.events = self.events  # type: ignore[method-assign]
+
+    async def open_page(self, url: str, exe: str = "") -> bool:
+        await asyncio.to_thread(subprocess.Popen, [*self.start, url])
+        return True
+
+    async def events(self, start: datetime, end: datetime) -> list[Event]:
+        ten = datetime.now().replace(hour=10, minute=0, second=0, microsecond=0)
+        first = (ten + timedelta(days=1)).astimezone()
+        return [Event("Dentist", first, first + timedelta(minutes=45), False, edit_id="abc")]
+
+
+class Calendar(Mail):
+    """The same with the names of Google Calendar's page for an event."""
+
+    file = "start.html?saved=no"
 
 
 WORDS = [f"line {n} is right" for n in range(1, 9)]
@@ -130,6 +167,42 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
         ]
         * 4,  # it went wrong once in two runs of the same code
     ),
+    (
+        Mail,
+        [
+            Say("ravi's email is ravi at example dot com", {}, "Saved ravi@example.com for ravi"),
+            Say(
+                "email ravi saying i will be late",
+                {"sent": "ravi@example.com / I will be late / I will be late"},
+                "^Sent to ravi",
+            ),
+            Say(
+                "send an email to asha at example dot com about dinner saying it is at 8",
+                {"sent": "asha@example.com / Dinner / It is at 8"},
+                "^Sent to asha@example.com",
+            ),
+        ],
+    ),
+    (
+        Calendar,
+        [
+            Say(
+                "schedule a meeting tomorrow at 4",
+                {"saved": "Meeting / in 1 days / 4:00pm / 5:00pm"},
+                "Meeting is in your calendar",
+            ),
+            Say(
+                "put lunch with ravi at the corner cafe on my calendar tomorrow from 1 to 2:30",
+                {"saved": "Lunch with ravi / in 1 days / 1:00pm / 2:30pm / the corner cafe"},
+                "in your calendar",
+            ),
+            Say(
+                "move the dentist to 5",
+                {"saved": "Dentist / in 1 days / 5:00pm / 5:45pm"},
+                "Dentist is in your calendar",
+            ),
+        ],
+    ),
 ]
 
 
@@ -209,6 +282,8 @@ async def main() -> int:
         window = None
         try:
             window = place("")
+            if isinstance(window, Mail):
+                window.ready(app)
             await asyncio.sleep(1.5)
             for step in steps:
                 Skipped.said.clear()

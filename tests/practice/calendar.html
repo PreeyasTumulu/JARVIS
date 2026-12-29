@@ -1,0 +1,60 @@
+<!doctype html>
+<!-- A practice page with the names that Google Calendar gives the parts of an event (ADR-159). It
+     is not Google's: it only shows whether Jarvis can read, change, and save such a page. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>Event details</title>
+<body>
+<p id="loading">Loading</p>
+<div id="event" hidden>
+  <input aria-label="Title" id="title" size="50"> <button aria-label="Save" id="save">Save</button>
+  <div>
+    <input aria-label="Start date" id="day"> <input aria-label="Start time" id="from" role="combobox">
+    to <input aria-label="End time" id="to" role="combobox"> <input aria-label="End date" id="last">
+  </div>
+  <input aria-label="Add location" id="place">
+</div>
+<script>
+const asked = new URLSearchParams(location.search), find = id => document.getElementById(id);
+const tell = state => fetch("/", {method: "POST", body: JSON.stringify(state)});
+const MINUTE = 60000, months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+const date = d => `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+const clock = d => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${d.getHours() < 12 ? "am" : "pm"}`;
+const read = s => new Date(+s.slice(0, 4), s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(9, 11), +s.slice(11, 13));
+let start, end;
+if (asked.get("dates")) [start, end] = asked.get("dates").split("/").map(read);
+else {  // the event that is there already: tomorrow from ten to a quarter to eleven
+  start = new Date(); start.setDate(start.getDate() + 1); start.setHours(10, 0, 0, 0);
+  end = new Date(+start + 45 * MINUTE);
+}
+const show = () => {
+  find("day").value = date(start); find("from").value = clock(start);
+  find("to").value = clock(end); find("last").value = date(end);
+};
+const moved = () => {  // as Google does: what is typed counts once the field is left
+  const long = end - start, time = find("from").value.match(/^(\d+):(\d+) ?([ap])m$/i);
+  const day = new Date(find("day").value);
+  if (time && !isNaN(day)) {
+    day.setHours(time[1] % 12 + (time[3].toLowerCase() == "p" ? 12 : 0), +time[2]);
+    start = day; end = new Date(+day + long);
+  }
+  show();
+};
+find("day").addEventListener("change", moved);
+find("from").addEventListener("change", moved);
+setTimeout(() => {
+  find("loading").remove();
+  find("title").value = asked.get("text") || "Dentist";
+  find("place").value = asked.get("location") || "";
+  show();
+  find("event").hidden = false;
+  tell({saved: "no"});
+}, 1200);
+find("save").addEventListener("click", () => {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = Math.floor((start - today) / (24 * 60 * MINUTE));
+  const saved = [find("title").value, `in ${days} days`, clock(start), clock(end), find("place").value];
+  document.body.innerHTML = "<p role='alert'>Event saved</p>";
+  tell({saved: saved.filter(Boolean).join(" / ")});
+});
+</script>

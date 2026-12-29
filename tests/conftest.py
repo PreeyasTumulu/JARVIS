@@ -6,6 +6,7 @@ import asyncio
 import ipaddress
 import itertools
 import json
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -26,7 +27,7 @@ from jarvis.platform import web_page
 from jarvis.platform.media import MediaState
 from jarvis.platform.notifications import NotificationAccessError, RawNotification
 from jarvis.platform.uia import Control, UIAError, WindowContent
-from jarvis.platform.web_page import Link, Player, Tab
+from jarvis.platform.web_page import Link, Part, Player, Tab
 from jarvis.platform.windows import WindowInfo
 from jarvis.services import Services
 from jarvis.storage.db import Database
@@ -325,6 +326,8 @@ class FakeDesktop:
         self.players: dict[int, Player] = {}
         self.buttons: list[str] = []  # the player's, pressed
         self.search_boxes: set[int] = set()  # windows whose page has a search box
+        self.parts: dict[int, list[Part]] = {}  # what is on a page (ADR-159)
+        self.on_button: Callable[[int], None] = lambda hwnd: None  # what the page's button does
         # What Windows says is playing, and what was done to it: never your own music in a test.
         self.playing: MediaState | None = None
         self.media: list[str] = []
@@ -447,6 +450,23 @@ class FakeDesktop:
             return False
         self.field[hwnd] = Control("combo box", "Search")
         return True
+
+    def page_parts(self, hwnd: int) -> list[Part]:
+        self.seen(hwnd)
+        return self.parts.get(hwnd, [])
+
+    def press_button(self, hwnd: int, name: re.Pattern[str]) -> None:
+        found = [p for p in self.page_parts(hwnd) if p.kind == "button" and name.search(p.name)]
+        if len(found) != 1:
+            raise UIAError("It is not there.")
+        self.pressed.append(found[0].name)
+        self.on_button(hwnd)
+
+    def focus_part(self, hwnd: int, name: re.Pattern[str]) -> None:
+        found = next((p for p in self.page_parts(hwnd) if name.search(p.name)), None)
+        if found is None:
+            raise UIAError("It is not there.")
+        self.field[hwnd] = Control("field", found.name)
 
     def view(self, area: object) -> bytes:
         """What a window shows: something else for every place on its page."""
@@ -575,9 +595,12 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
         ("press_player", fake.press_player),
         ("focus_player", fake.focus_player),
         ("focus_search", fake.focus_search),
+        ("parts", fake.page_parts),
+        ("press_button", fake.press_button),
+        ("focus_field", fake.focus_part),
     ):
         monkeypatch.setattr(f"jarvis.platform.web_page.{name}", double)
-    for name in ("tabs", "sites", "youtube"):
+    for name in ("tabs", "sites", "youtube", "filled"):
         monkeypatch.setattr(f"jarvis.tools.web.{name}.run_com", _run_inline)
         monkeypatch.setattr(f"jarvis.tools.web.{name}.POLL_S", 0.01)
     monkeypatch.setattr("jarvis.platform.media.current", fake.now_playing)
@@ -589,8 +612,12 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
         "sites.ANSWER_WAIT_S",
         "youtube.PAGE_WAIT_S",
         "youtube.PLAY_WAIT_S",
+        "filled.PAGE_WAIT_S",
+        "filled.GONE_WAIT_S",
     ):
         monkeypatch.setattr(f"jarvis.tools.web.{wait}", 0.1)
+    monkeypatch.setattr("jarvis.tools.calendar.entry.run_com", _run_inline)
+    monkeypatch.setattr("jarvis.tools.calendar.entry.SETTLE_S", 0)
     monkeypatch.setattr("jarvis.tools.messaging.chats.run_com", _run_inline)
     monkeypatch.setattr("jarvis.tools.ui.tools.run_com", _run_inline)
     monkeypatch.setattr("jarvis.tools.ui.tools.READBACK_DELAY_S", 0)

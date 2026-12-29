@@ -13,6 +13,10 @@ on:
       - "src/jarvis/core/pipeline.py"
       - "src/jarvis/platform/**"
       - "src/jarvis/tools/ui/**"
+      - "src/jarvis/tools/web/filled.py"
+      - "src/jarvis/tools/mail/compose.py"
+      - "src/jarvis/tools/calendar/**"
+      - "src/jarvis/core/writing.py"
       - ".github/workflows/steps.yml"
   workflow_dispatch:
 
@@ -32,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        window: [pad, padmenus, practiceapp, page, newpage, paint, calculator]
+        window: [pad, padmenus, practiceapp, page, newpage, paint, calculator, mail, calendar]
     steps:
       - uses: actions/checkout@v4
 

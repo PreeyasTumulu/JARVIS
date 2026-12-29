@@ -147,6 +147,7 @@ graph TD;
 	await_confirmation -.-> think;
 	execute -.-> follow_up;
 	execute -.-> gate;
+	execute -.-> guard;
 	execute -.-> think;
 	follow_up -.-> guard;
 	follow_up -.-> respond;

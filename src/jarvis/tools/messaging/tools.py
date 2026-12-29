@@ -103,7 +103,7 @@ async def _prepare_send_whatsapp(ctx: ToolContext, args: dict[str, Any]) -> Prep
         raise ToolError(f"That message is longer than {limit} characters; shorten it.")
     contact = await resolve_contact(ctx, str(args["contact"]))
     return Prepared(
-        args={"contact": f"{contact.name} <{contact.phone}>", "message": message},
+        args={"contact": f"{contact.name} <{contact.number()}>", "message": message},
         summary=(
             f"Send this WhatsApp message to {contact.name} (number ending "
             f'{contact.last_digits}): "{message}"'

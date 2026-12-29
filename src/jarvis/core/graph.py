@@ -81,6 +81,8 @@ NODE_STATES = {
 }
 MAX_QUESTIONS = 2  # in one turn, when no model is involved; then the model takes over
 NOTHING_DONE = "Okay, I left it."
+# What the first fills in on a page, the second reads out, asks about, and sends or saves.
+AND_THEN = {"write_email": "send_email", "add_event": "save_event", "move_event": "save_event"}
 SKIPPED = {"ok": False, "error": "Not done: they changed the request before this step."}
 RECURSION_LIMIT = 200  # LangGraph's own step limit; the guard and max_iterations stop far sooner
 DONE = "Done."
@@ -211,7 +213,9 @@ class AgentGraph:
             builder.add_conditional_edges(
                 "await_confirmation", _after_answer, ["execute", "gate", "think", "follow_up"]
             )
-            builder.add_conditional_edges("execute", _after_call, ["gate", "think", "follow_up"])
+            builder.add_conditional_edges(
+                "execute", _after_execute, ["guard", "gate", "think", "follow_up"]
+            )
             builder.add_conditional_edges("follow_up", _go, ["guard", "think", "respond"])
             builder.add_edge("respond", END)
             # In memory, one thread per turn, deleted when the turn ends (ADR-083): it says
@@ -360,6 +364,7 @@ class AgentGraph:
         for checked in screened.passed:
             rt.checked[checked.call.id] = checked
             queue.append(checked.call.id)
+        queue += [call_id for call_id in state.get("queue") or [] if call_id not in queue]
         if queue:
             return {"queue": queue, "go": "gate"}
         if state.get("handled_by") in FAST_STAGES:
@@ -435,7 +440,21 @@ class AgentGraph:
             raise
         rt.add_time("tool_ms", outcome.duration_ms)
         await self._settle(rt, outcome, rt.checked[call_id])
+        after = self._what_follows(outcome)
+        if after is not None:
+            self._propose(rt, (after,))
+            return {"verdict": "next"}
         return {"verdict": "done"}
+
+    @staticmethod
+    def _what_follows(outcome: CallOutcome) -> Call | None:
+        """An email or an event that is filled in on its page is read out and asked about at once,
+        by code: a model may say that it is sent (ADR-159)."""
+        then = AND_THEN.get(outcome.call.name)
+        data = outcome.result.data
+        if then is None or not outcome.result.ok or not isinstance(data, dict):
+            return None
+        return (then, dict(data["next"])) if "next" in data else None
 
     async def follow_up(self, state: TurnState, runtime: Any) -> TurnState:
         rt: TurnRuntime = runtime.context
@@ -691,6 +710,10 @@ def _after_call(state: TurnState) -> str:
     if state.get("handled_by") in FAST_STAGES:
         return "follow_up"
     return "think"
+
+
+def _after_execute(state: TurnState) -> str:
+    return "guard" if state.get("verdict") == "next" else _after_call(state)
 
 
 def _after_gate(state: TurnState) -> str:

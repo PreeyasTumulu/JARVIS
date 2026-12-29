@@ -194,7 +194,7 @@ async def _open_by_number(window: win.WindowInfo, contact: Contact) -> str:
     """Through WhatsApp's own link. It may show another name than your contact book does, so what
     counts is that the open chat changed, and the answer says whose it is."""
     before = await _ask(whatsapp_ui.open_chat, window.hwnd)
-    url = CHAT_URL.format(phone=contact.phone.lstrip("+"))
+    url = CHAT_URL.format(phone=contact.number().lstrip("+"))
     try:
         await asyncio.to_thread(os.startfile, url)
     except OSError as exc:

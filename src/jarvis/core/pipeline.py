@@ -45,6 +45,7 @@ from jarvis.core.open_windows import may_be_work, names_of, work_in
 from jarvis.core.spreadsheets import sheet_call
 from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND, steps_in_app, task_in_app
 from jarvis.core.watching import play_call, player_call, search_here_call, tab_call
+from jarvis.core.writing import event_call, mail_call
 from jarvis.platform import windows as win
 from jarvis.services import Services
 from jarvis.tools.apps.front import CHAT_TITLE, has_tabs, in_front, runs_alone
@@ -286,6 +287,10 @@ async def template(request: RouteRequest) -> tuple[str, str] | Meant | None:
         contact = _people(request).get(who.casefold())
         if contact is not None:
             return as_json(person_call(contact))
+    words = polite_start(strip_wake_word(" ".join(request.text.split())))
+    written = mail_call(words) or event_call(words)
+    if written is not None and not _for_another_server(request):
+        return as_json(written)
     sheet = await _in_a_sheet(request)
     if sheet is not None:
         return as_json(sheet)

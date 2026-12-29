@@ -358,6 +358,10 @@ def _thing(done: Done) -> Item | None:
         return Item("the reminder", {"cancel": ("cancel_reminder", which)})
     if tool in ("whatsapp_open", "whatsapp_read") and done.get("chat"):
         return _chat(done.get("chat"))
+    if tool == "write_email":
+        return Item("the email", {"send off": ("send_email", {"to": _value(done.data, "to")})})
+    if tool in ("add_event", "move_event"):
+        return Item("the event", {"save": ("save_event", {})})
     if tool == "read_email" and done.get("message"):
         return Item("the email", {"read": done.call, "open": done.call})
     return None

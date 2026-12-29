@@ -113,7 +113,10 @@ ALL_TOOLS = {
     "whatsapp_open", "whatsapp_read", "whatsapp_reply", "claude_new", "scroll",
     "hang_up", "ring_phone", "notify_phone", "send_to_phone", "open_chat",
     "media_control", "now_playing", "read_notifications", "read_mail", "read_email",
-    "reply_email", "calendar_events",
+    "reply_email", "calendar_events", "write_email", "send_email", "save_email_address",
+    "add_event", "move_event", "save_event", "move_files", "rename_file", "make_folder",
+    "sort_files", "undo_files", "sheet_total", "sheet_sort", "sheet_highlight", "sheet_chart",
+    "undo_sheet",
     "remember", "list_memories", "forget", "recall", "briefing", "forget_history",
     "clipboard_history", "clipboard_restore", "clipboard_forget",
     "focus_start", "focus_end", "focus_status", "calculate",
@@ -150,6 +153,9 @@ def test_send_whatsapp_always_asks_and_the_browser_counts_as_egress() -> None:
         "play_youtube",  # the words go to YouTube
         "play_spotify",  # the song request goes to Spotify
         "git_push",  # commits go to the remote
+        "write_email",  # who and what go to Gmail in the page's address (ADR-159)
+        "add_event",  # and what, when, and where to Google Calendar
+        "move_event",
         "ai_news",  # it fetches the news feeds
         "notify_phone",  # by ntfy over the internet when the phone is away (ADR-098)
         "claude_ask",  # the prompt goes to Anthropic (ADR-105)

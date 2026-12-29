@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- A practice page with the names that Gmail gives the parts of a new message (ADR-159). It is not
+     Gmail: it only shows whether Jarvis can read such a page and press its button. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>Compose Mail</title>
+<body>
+<p id="loading">Loading</p>
+<div id="message" role="dialog" aria-label="New Message" hidden>
+  <h2>New Message</h2>
+  <div>To <span id="chips"></span> <input aria-label="To recipients" role="combobox"></div>
+  <div><input name="subjectbox" aria-label="Subject" placeholder="Subject" size="60"></div>
+  <div id="body" aria-label="Message Body" role="textbox" aria-multiline="true" contenteditable="true"
+       style="min-height: 160px; border: 1px solid #999"></div>
+  <div role="button" tabindex="0" id="send" aria-label="Send &#8234;(Ctrl-Enter)&#8236;">Send</div>
+  <div role="button" tabindex="0" aria-label="More send options">v</div>
+</div>
+<script>
+const asked = new URLSearchParams(location.search), find = id => document.getElementById(id);
+const tell = state => fetch("/", {method: "POST", body: JSON.stringify(state)});
+setTimeout(() => {
+  find("loading").remove();
+  for (const to of asked.get("to").split(",")) {
+    const chip = document.createElement("span");
+    chip.textContent = to; chip.setAttribute("email", to); find("chips").append(chip, " ");
+  }
+  document.querySelector("[name=subjectbox]").value = asked.get("su");
+  find("body").innerText = asked.get("body");
+  find("message").hidden = false;
+  tell({sent: "no"});
+}, 1200);
+find("send").addEventListener("click", () => {
+  const to = [...document.querySelectorAll("[email]")].map(chip => chip.textContent).join(" ");
+  const sent = [to, document.querySelector("[name=subjectbox]").value, find("body").innerText];
+  document.body.innerHTML = "<p role='alert'>Message sent</p>";
+  tell({sent: sent.join(" / ")});
+});
+</script>

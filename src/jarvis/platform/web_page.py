@@ -54,6 +54,16 @@ class Player:
     place: str = ""  # "1 Minutes 5 Seconds of 4 Minutes 0 Seconds"
 
 
+@dataclass(frozen=True)
+class Part:
+    """One thing on a page, in the order of the page: a text, a field and what stands in it, a
+    button."""
+
+    kind: str
+    name: str
+    value: str = ""
+
+
 # The player's buttons by class name, which is the same in every language.
 PLAYER_BUTTONS = {
     "play": "ytp-play-button",
@@ -182,6 +192,43 @@ def links(hwnd: int) -> list[Link]:
             )
         )
     return out
+
+
+@uia.steady(CHANGED)
+def parts(hwnd: int) -> list[Part]:
+    """Everything with a name or a value on the page. Never what stands in a password field."""
+    out = []
+    for element in uia.below(_page(hwnd)):
+        kind = uia.KINDS.get(element.CachedControlType, "text")
+        value = ""
+        if kind in ("field", "combo box", "document") and not element.CachedIsPassword:
+            value = _value(element) or uia._document_text(element) or ""
+        name = (element.CachedName or "").strip()
+        if name or value:
+            out.append(Part(kind, name, value))
+    return out
+
+
+@uia.steady(CHANGED)
+def focus_field(hwnd: int, name: re.Pattern[str]) -> None:
+    """Put the cursor in the field with such a name, never in a password field."""
+    for element in _find(_page(hwnd), EDIT, COMBO):
+        usable = element.CachedIsEnabled and not element.CachedIsPassword
+        if usable and name.search((element.CachedName or "").strip()):
+            element.SetFocus()
+            return
+    raise uia.UIAError("It is not there.")
+
+
+@uia.steady(CHANGED)
+def press_button(hwnd: int, name: re.Pattern[str]) -> None:
+    """The one button on the page with such a name."""
+    found = [b for b in _find(_page(hwnd), BUTTON) if name.search((b.CachedName or "").strip())]
+    if len(found) != 1:
+        raise uia.UIAError("It is not there." if not found else "There are several.")
+    if not found[0].CachedIsEnabled:
+        raise uia.UIAError("It is greyed out.")
+    _invoke(found[0])
 
 
 @uia.steady(CHANGED)

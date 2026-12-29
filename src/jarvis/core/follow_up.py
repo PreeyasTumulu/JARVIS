@@ -24,6 +24,7 @@ from jarvis.core.moment import PLACES, Call, Done, Item, Moment, app_calls, thin
 from jarvis.core.standing import OWN_MEANING, Standing
 from jarvis.core.standing import rule as standing_rule
 from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND
+from jarvis.tools.mail.compose import spoken_address
 from jarvis.tools.naming import containing, spoken_position
 from jarvis.tools.system.pc import SETTINGS_PAGES
 from jarvis.tools.web.addresses import ALIASES, SITES
@@ -599,6 +600,7 @@ _PUT_IT = re.compile(
     r"(?:other|next|second) (?:screen|monitor|display))(?: (?:half|side))?(?: of the screen)?$"
 )
 _SEND_IT = re.compile(r"^(?:send|share|push) (?:it|that|this) to (?:my |the )?(?:phone|mobile)$")
+_SEND_OFF = re.compile(r"^(?:press |click )?send(?: (?:it|this|that|the e?mail))?(?: now)?$")
 _SAVE_IT = re.compile(r"^save (?:it|this|that)$")
 _FULL = re.compile(r"^make (?:it|that) (?:full ?screen|(?:as )?big(?: as possible)?|bigger)$")
 _DROP_IT = re.compile(
@@ -651,6 +653,10 @@ async def _it(rest: str, known: Known) -> Meant | None:
     for shape, verb in ((_SEND_IT, "send"), (_FULL, "maximize"), (_DROP_IT, "cancel")):
         if shape.match(rest):
             return do(thing.calls[verb]) if thing is not None and verb in thing.calls else None
+    if thing is not None and "send off" in thing.calls and _SEND_OFF.match(rest):
+        return do(thing.calls["send off"])
+    if thing is not None and "save" in thing.calls and _SAVE_IT.match(rest):
+        return do(thing.calls["save"])
     if _SAVE_IT.match(rest):
         front = await known.front()
         if front is None or front.browser:
@@ -934,6 +940,10 @@ async def correction(
                 call = done.tool if done.tool != "open_url" else "open_app", {"name": name}
         if call is not None:
             return do(call)
+    if answering and done.tool == "write_email" and done.error:  # it lacked one of these two
+        address = spoken_address(raw)
+        lacked = {"to": address} if address else {"text": raw} if "say" in done.error else None
+        return do((done.tool, {**done.args, **lacked})) if lacked else None
     same = _same_kind(done, value) if said_no or answering or instead else None
     if same is not None:
         return do(same)
@@ -1060,6 +1070,7 @@ _QUESTION_SHAPES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"(?P<w>what) (?P<n>.+?) should (?P<x>\w+)", "{w} should {n} {x}?"),
         (r"(?P<w>whom?|what) (?P<n>the \w+) is (?P<x>\w+)", "{w} is {n} {x}?"),
         (r"(?P<w>which \w+) in (?P<x>.+)", "{w} in {x}?"),
+        (r"(?P<w>what) (?P<n>.+'s email address) is", "{w} is {n}?"),
         (r"(?P<w>whose \w+) to (?P<x>.+)", "{w} should I {x}?"),
         (r"(?P<w>when)\b.*", "When?"),
         (r"(?P<w>which \w+|how \w+)\b.*", "{w}?"),

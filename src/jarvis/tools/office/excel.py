@@ -542,15 +542,15 @@ async def sheet_total(
     only: str = "",
     file: str = "",
 ) -> ToolResult:
-    """Work something out from a spreadsheet: "what is the total of Amount", "the average price",
-    "how much did I spend on groceries", "the total by category". Changes nothing.
+    """Work something out from a spreadsheet: "what is the total of Amount", "how much did I spend
+    on groceries", "the average by category". Changes nothing.
 
     Args:
-        column: The column with the numbers, for example "Amount". Empty if the user named none.
-        how: "sum", "average", "count", "highest", or "lowest".
-        by: A column to group by, for example "Category", or "month" or "year".
-        only: Count only the rows that say this somewhere, for example "groceries".
-        file: The spreadsheet, if the user named one. Leave it out for the one open in Excel.
+        column: The column with the numbers. Empty if the user named none.
+        how: How they come together.
+        by: A column to group by, or "month" or "year".
+        only: Only the rows that say this somewhere, for example "groceries".
+        file: The spreadsheet, if the user named one.
     """
 
     def work(workbook: Any, table: Table) -> ToolResult:
@@ -613,7 +613,7 @@ async def sheet_sort(
     Args:
         column: The title of the column to sort by.
         descending: True for highest, newest, or Z first.
-        file: The spreadsheet, if the user named one. Leave it out for the one open in Excel.
+        file: The spreadsheet, if the user named one.
     """
 
     def work(workbook: Any, table: Table) -> ToolResult:
@@ -650,16 +650,15 @@ async def sheet_highlight(
     file: str = "",
 ) -> ToolResult:
     """Colour cells of one column in Excel: "highlight the duplicates in Name", "mark amounts
-    above 500 in red", "highlight the top 3", "show where Planned and Actual are different".
+    above 500 in red", "show where Planned and Actual are different".
 
     Args:
         column: The title of the column.
-        which: Which cells: "duplicates", "empty", "above", "below", "equal", "contains",
-            "highest", "lowest", or "different" from another column.
-        value: The number or text for above, below, equal, and contains; how many for highest and
-            lowest; the title of the other column for different.
+        which: Which cells.
+        value: The number or text to compare with; how many for highest and lowest; the title of
+            the other column for different.
         colour: The colour, if the user named one.
-        file: The spreadsheet, if the user named one. Leave it out for the one open in Excel.
+        file: The spreadsheet, if the user named one.
     """
 
     def work(workbook: Any, table: Table) -> ToolResult:
@@ -704,15 +703,15 @@ async def sheet_chart(
     how: How = "sum",
     file: str = "",
 ) -> ToolResult:
-    """Make a chart, or a small table of totals, from a spreadsheet in Excel, on a new sheet:
-    "a pie chart of amount by category", "chart sales by month", "a table of hours per person".
+    """Make a chart, or a table of totals, from a spreadsheet in Excel, on a new sheet: "a pie
+    chart of amount by category", "a table of hours per person".
 
     Args:
         values: The title of the column with the numbers.
-        by: The column to group by, for example "Category", or "month" or "year".
-        kind: "column", "bar", "line", "pie", or "table" for the totals without a chart.
-        how: How the numbers of one group come together: "sum", "average", or "count".
-        file: The spreadsheet, if the user named one. Leave it out for the one open in Excel.
+        by: The column to group by, or "month" or "year".
+        kind: The kind of chart, or "table" for the totals alone.
+        how: How the numbers of one group come together.
+        file: The spreadsheet, if the user named one.
     """
 
     def work(workbook: Any, table: Table) -> ToolResult:

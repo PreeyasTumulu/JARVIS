@@ -145,7 +145,7 @@ IN_TERMINAL = re.compile(
 )
 # Groups whose own tools do the work better, or whose words mean that no app window is meant.
 _NOT_AN_APP = {
-    "sheets", "calendar", "git", "docker", "claude", "sites", "browser", "web", "mail",
+    "sheets", "tables", "calendar", "git", "docker", "claude", "sites", "browser", "web", "mail",
     "messaging", "clipboard", "time", "memory", "meetings", "notes",
 }  # fmt: skip
 
@@ -295,17 +295,13 @@ GROUPS: dict[str, Group] = {
         ),
     ),
     "sheets": Group(
-        (
-            "add_sheet_row",
-            "sheet_total",
-            "sheet_sort",
-            "sheet_highlight",
-            "sheet_chart",
-            "undo_sheet",
-            "find_file",
-        ),
+        ("add_sheet_row", "find_file"),
+        re.compile(r"\b(sheets?|spreadsheets?|excel|xlsx|csv|workbook|rows?|columns?|budget)\b"),
+    ),
+    "tables": Group(
+        ("sheet_total", "sheet_sort", "sheet_highlight", "sheet_chart", "undo_sheet"),
         re.compile(
-            r"\b(sheets?|spreadsheets?|excel|xlsx|csv|workbook|rows?|columns?|budget|pivot|"
+            r"\b(sheets?|spreadsheets?|excel|xlsx|csv|workbook|rows?|columns?|pivot|"
             r"(pie|bar|line|column) (chart|graph)|charts?|duplicates)\b"
         ),
     ),
@@ -475,16 +471,25 @@ GROUPS: dict[str, Group] = {
         ),
     ),
     "mail": Group(
-        ("read_mail", "read_email", "reply_email"),
+        (
+            "read_mail",
+            "read_email",
+            "reply_email",
+            "write_email",
+            "send_email",
+            "save_email_address",
+        ),
         re.compile(r"\b(e-?mails?|mails?|inbox|gmail|outlook|repl(y|ies)|respond|newsletters?)\b"),
     ),
     "calendar": Group(
-        ("calendar_events",),
+        ("calendar_events", "add_event", "move_event", "save_event"),
         re.compile(
-            r"\b(calendar|schedule|agenda|appointments?|busy|am i free|"
+            r"\b(calendar|schedule|reschedule|postpone|agenda|appointments?|busy|am i free|"
             r"free (today|tomorrow|on|this|next|at)|what('s| is|s) on(?! (my |the )?screen)|"
             r"plans? (for|today|tomorrow)|lined up|on my plate|booked|"
             r"stand-?up|(my|next|any|first) (meetings?|events?|calls?)|"
+            r"(set up|book|plan|arrange|add|put|move|push|shift|save) (an? |the |my |our )?(\w+ )?"
+            r"(meeting|event|call|appointment|interview|lunch|dinner|dentist|review)|"
             r"(meetings?|events?) (today|tonight|tomorrow|this|next|on|at))\b"
         ),
     ),

@@ -538,11 +538,11 @@ groups:
       copy the total from this page into my expenses sheet: "later 5: read_window_text"
       open a google doc and write a summary of this page: "later 5: read_window_text"
       email this file to my manager: "later 5: get_selected_file"
-      move the screenshots from downloads to a new folder called shots: "later 5: find_file"
+      move the screenshots from downloads to a new folder called shots: move_files to="a new folder called shots"
       rename these files by date: "later 5: get_selected_file"
       find the cheapest flight to goa next friday: model web_search|browser_open|search_site
-      write a new email to ravi saying i will be late: "later 5: reply_email"
-      schedule a meeting tomorrow at 4: "later 5: set_reminder"
+      write a new email to ravi saying i will be late: write_email to=ravi text="I will be late"
+      schedule a meeting tomorrow at 4: add_event title=meeting start="tomorrow at 4"
       make chrome my default browser: model open_settings
       turn this table into a bar chart: "later 5: read_window_text"
       drag this file into the folder: "later 5: drag"

@@ -219,6 +219,35 @@ CASES = [
         arg=("project", "portfolio"),
     ),
     case("can you scroll this page down a little", "scroll", arg=("direction", "down")),
+    # Phase 48: new emails, events, files, and sheets
+    case("write an email to Ravi about the trip on friday", "write_email", arg=("to", "ravi")),
+    case(
+        "could you email asha@example.com and thank her for the notes",
+        "write_email",
+        arg=("to", "asha@example.com"),
+    ),
+    case("set up a call with Ravi for tomorrow at 4", "add_event", arg=("start", "4")),
+    case(
+        "I have a dentist appointment on monday at 10, put it in my calendar",
+        "add_event",
+        arg=("start", "monday"),
+    ),
+    case("can you push my review to 5 pm", "move_event", arg=("event", "review")),
+    case(
+        "I want all the PDFs from Downloads in a folder called Bills",
+        "move_files",
+        arg=("to", "bills"),
+    ),
+    case("give my resume file the name Resume 2027", "rename_file", arg=("name", "2027")),
+    case("my downloads folder is a mess, tidy it up", "sort_files", arg=("folder", "downloads")),
+    case(
+        "what does the amount column in this sheet add up to",
+        "sheet_total",
+        arg=("column", "amount"),
+    ),
+    case("could you put this excel table in order of price", "sheet_sort", arg=("by", "price")),
+    case("make a pie chart of the spending by category in excel", "sheet_chart"),
+    case("mark the duplicate rows in this sheet", "sheet_highlight"),
 ]
 
 # Phase 12: GitHub through its MCP server (run with --mcp). For "my repo" a first call to

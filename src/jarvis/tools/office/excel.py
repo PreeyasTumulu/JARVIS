@@ -561,7 +561,7 @@ async def sheet_total(
         how: How they come together.
         by: A column to group by, or "month" or "year".
         only: Only the rows that say this somewhere, for example "groceries".
-        file: The spreadsheet, if the user named one.
+        file: Only if the user names one. Otherwise it is the open sheet.
     """
 
     def work(workbook: Any, table: Table) -> ToolResult:
@@ -624,7 +624,7 @@ async def sheet_sort(
     Args:
         column: The title of the column to sort by.
         descending: True for highest, newest, or Z first.
-        file: The spreadsheet, if the user named one.
+        file: Only if the user names one. Otherwise it is the open sheet.
     """
 
     def work(workbook: Any, table: Table) -> ToolResult:
@@ -669,7 +669,7 @@ async def sheet_highlight(
         value: The number or text to compare with; how many for highest and lowest; the title of
             the other column for different.
         colour: The colour, if the user named one.
-        file: The spreadsheet, if the user named one.
+        file: Only if the user names one. Otherwise it is the open sheet.
     """
 
     def work(workbook: Any, table: Table) -> ToolResult:
@@ -724,7 +724,7 @@ async def sheet_chart(
         by: The column to group by, or "month" or "year".
         kind: The kind of chart, or "table" for the totals alone.
         how: How the numbers of one group come together.
-        file: The spreadsheet, if the user named one.
+        file: Only if the user names one. Otherwise it is the open sheet.
     """
 
     def work(workbook: Any, table: Table) -> ToolResult:

@@ -41,9 +41,12 @@ _ORDERS = (
     r"(?P<up>(?:the\s+)?(?:lowest|smallest|oldest|cheapest|earliest)(?:\s+first)?|ascending|"
     r"(?:from\s+)?(?:low(?:est)? to high(?:est)?|a to z|old to new)))"
 )
+_IT = (
+    r"(?:(?:this|the|my|it|them|everything|all|rows?|table|sheet|list|data|spreadsheet|excel)\s+)*"
+)
 _SORT = re.compile(
-    rf"^(?:sort|order|arrange)\s+(?:(?:this|the|my|it|them|everything|all|rows?|table|sheet|list|"
-    rf"data|spreadsheet)\s+)*by\s+(?:the\s+)?(?P<column>.+?)(?:,?\s+{_ORDERS}(?:\s+order)?)?$",
+    rf"^(?:(?:sort|order|arrange)\s+{_IT}by|put\s+{_IT}in\s+(?:the\s+)?order\s+(?:of|by))\s+"
+    rf"(?:the\s+)?(?P<column>.+?)(?:,?\s+{_ORDERS}(?:\s+order)?)?$",
     re.I,
 )
 _COLOUR = r"(?:\s+(?:(?:in|with|as)\s+)?(?P<colour>yellow|red|green|blue|orange))?"

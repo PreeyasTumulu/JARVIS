@@ -245,7 +245,7 @@ CASES = [
         "sheet_total",
         arg=("column", "amount"),
     ),
-    case("could you put this excel table in order of price", "sheet_sort", arg=("by", "price")),
+    case("could you put this excel table in order of price", "sheet_sort", arg=("column", "price")),
     case("make a pie chart of the spending by category in excel", "sheet_chart"),
     case("mark the duplicate rows in this sheet", "sheet_highlight"),
 ]

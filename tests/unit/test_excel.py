@@ -91,6 +91,15 @@ def chart(values: str, by: str, kind: str) -> tuple[str, dict[str, Any]]:
         ("chart the sales by month", chart("sales", "month", "line")),
         ("create a bar graph of hours per person", chart("hours", "person", "bar")),
         ("make a pivot table of amount by category", chart("amount", "category", "table")),
+        (
+            "put this excel table in order of price",
+            ("sheet_sort", {"column": "price", "descending": False}),
+        ),
+        (
+            "put it in order of date, newest first",
+            ("sheet_sort", {"column": "date", "descending": True}),
+        ),
+        ("put the kettle on", None),
         ("sort my downloads", None),
         ("mark Bread as important", None),
         ("what's the weather", None),
@@ -100,7 +109,7 @@ def chart(values: str, by: str, kind: str) -> tuple[str, dict[str, Any]]:
 def test_what_is_asked_of_a_sheet(said: str, call: Any) -> None:
     found = sheet_call(said)
     assert (found[0] if found else None) == call
-    assert found is None or found[1] is ("sheet" in said or "pivot" in said)
+    assert found is None or found[1] is any(word in said for word in ("sheet", "pivot", "excel"))
 
 
 def test_a_sheet_that_is_named() -> None:

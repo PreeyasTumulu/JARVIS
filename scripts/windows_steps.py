@@ -101,7 +101,8 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
         [
             Say("put the calculator in scientific mode", {"mode": "scientific"}, "Pressed Alt"),
             Say("in Calculator, switch to standard", {"mode": "standard"}, "Pressed Alt"),
-        ],
+        ]
+        * 4,  # it went wrong once in two runs of the same code
     ),
 ]
 
@@ -133,10 +134,9 @@ async def facts(window: Any, result: Any) -> str:
         with contextlib.suppress(Exception):
             focus = client.client.GetFocusedElement().BuildUpdatedCache(client.cache)
             shows = uia._text_of(focus, focus.CachedControlType)
-            out.append(
-                f"cursor in {focus.CachedControlType} '{focus.CachedName}' "
-                f"{focus.CurrentClassName} of {uia._top_window(focus):#x}, shows {shows!r}"
-            )
+            around = [hex(hwnd) for hwnd in uia._windows_around(focus)]
+            what = f"{focus.CachedControlType} '{focus.CachedName}' {focus.CurrentClassName}"
+            out.append(f"cursor in {what} of {around}, shows {shows!r}")
         with contextlib.suppress(Exception):
             shown = uia.read_window(front, 2000)[0].controls
             out.append("controls " + ", ".join(f"{c.label}={c.state}" for c in shown[:25]))

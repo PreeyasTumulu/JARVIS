@@ -36,6 +36,7 @@ from jarvis.platform import sendinput, uia, windows
 from jarvis.platform.browsers import find_program
 from jarvis.platform.com import run_com
 from jarvis.storage.repositories import utc_now
+from jarvis.tools.ui.keys import parse_keys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -170,6 +171,17 @@ class Page:
         shutil.rmtree(self.profile, ignore_errors=True)
 
 
+def with_com(read: Callable[..., Any], *args: Any) -> Any:
+    with ThreadPoolExecutor(1) as other:  # this thread has a loop of its own
+        return other.submit(lambda: asyncio.run(run_com(read, *args))).result()
+
+
+def written_in(hwnd: int) -> list[str]:
+    """What the boxes of a window hold, in order."""
+    walk = uia._walk(hwnd)
+    return [text or "?" for _, control, text in walk if control and control.kind == "field"]
+
+
 class Installed:
     """An app of Windows itself, if this machine has it. What it shows is read as Jarvis reads."""
 
@@ -187,12 +199,8 @@ class Installed:
         return found[0]
 
     def shown(self) -> str:
-        def read() -> str:
-            content, _ = asyncio.run(run_com(uia.read_window, self.window().hwnd, 4000))
-            return " ".join([*content.lines, *(c.name for c in content.controls)])
-
-        with ThreadPoolExecutor(1) as other:  # this thread has a loop of its own
-            return other.submit(read).result()
+        content, _ = with_com(uia.read_window, self.window().hwnd, 4000)
+        return " ".join([*content.lines, *(c.name for c in content.controls)])
 
     def close(self) -> None:
         window = self.window()
@@ -207,9 +215,33 @@ class Installed:
 class Paint(Installed):
     program, title = "mspaint", "Paint"
 
+    canvas = "not shown"
+
     def state(self) -> State:
         size = re.search(r"(\d+) ?[x\u00d7] ?(\d+) ?px", self.shown().replace("\u200e", ""))
-        return {"canvas": f"{size[1]} x {size[2]}" if size else "not shown"}
+        if size:
+            self.canvas = f"{size[1]} x {size[2]}"
+        elif self.dialog() is None:  # while it is open, nothing is decided yet
+            self.canvas = self.asked()
+        return {"canvas": self.canvas}
+
+    def dialog(self) -> int | None:
+        window = self.window()
+        found = windows.with_dialog(window).hwnd
+        return found if found != window.hwnd else None
+
+    def asked(self) -> str:
+        """An older Paint shows the size in its status bar, which cannot be read, and in the
+        dialog behind Ctrl+E, which can."""
+        windows.focus_window(self.window().hwnd)
+        for keys, there in (("ctrl+e", True), ("escape", False)):
+            (combo,) = parse_keys(keys)
+            sendinput.press_combo(combo.modifier_vks, combo.vk)
+            wait_until(lambda there=there: (self.dialog() is not None) is there, 5, keys)
+            if there:
+                time.sleep(0.3)
+                sizes = with_com(written_in, self.dialog())
+        return " x ".join(sizes[:2])
 
 
 class Calculator(Installed):

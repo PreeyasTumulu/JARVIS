@@ -15,6 +15,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import asyncio
 import contextlib
 import ctypes
 import os
@@ -23,6 +24,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 from collections.abc import Callable, Iterator
@@ -38,7 +40,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from jarvis.config import default_data_dir  # noqa: E402
-from jarvis.platform import windows  # noqa: E402
+from jarvis.platform import uia, windows  # noqa: E402
+from jarvis.platform.browsers import find_program  # noqa: E402
+from jarvis.platform.com import run_com  # noqa: E402
 from voice_selftest import sapi_speech, silence  # noqa: E402
 
 user32 = ctypes.windll.user32
@@ -50,6 +54,11 @@ LONG = (
     "Two people still have to check the numbers in the second table.",
     "After that we can send everything to the customer.",
 )
+
+
+PAGE = """<!doctype html><title>Marked text check</title><p>Not this one.</p>
+<p id="this">Black holes bend light.</p><p>Nor this one.</p>
+<script>onload = () => getSelection().selectAllChildren(document.getElementById("this"))</script>"""
 
 
 class Failed(Exception):
@@ -338,6 +347,58 @@ class Checks:
             f"(first frame {(frames[0][0] - begun) * 1000:.0f} ms after opening)"
         )
 
+    # What you marked, for "explain this"
+
+    @staticmethod
+    def _marked(window: int, wanted: str) -> str:
+        """As Jarvis reads it. A browser needs a moment before it tells Windows about its page."""
+        got = ""
+
+        def there() -> bool:
+            nonlocal got
+            got = asyncio.run(run_com(uia.selected_text, window, 4000))
+            return bool(got)
+
+        with contextlib.suppress(Failed):
+            wait_until(there, 15, "the marked text")
+        check(got == wanted, f"marked {wanted!r}, Jarvis read {got!r}")
+        return f"read {got!r}"
+
+    def marked_in_notepad(self) -> str:
+        pad = Notepad()
+        try:
+            pad.write("The first line.\r\nThe second line.")
+            edit = user32.FindWindowExW(pad.window, None, "Edit", None)
+            user32.SendMessageW(edit, 0x00B1, 17, 33)  # from the second line's start to its end
+            return self._marked(pad.window, "The second line.")
+        finally:
+            pad.close()
+
+    def marked_on_a_page(self) -> str:
+        browser = find_program("msedge") or find_program("chrome")
+        check(browser, "no browser here")
+        folder = Path(tempfile.mkdtemp(prefix="marked-"))
+        (folder / "page.html").write_text(PAGE, "utf-8")
+        quiet = ["--no-first-run", "--no-default-browser-check", f"--user-data-dir={folder / 'p'}"]
+        page = (folder / "page.html").as_uri()
+        process = subprocess.Popen([str(browser), *quiet, "--new-window", page])
+        try:
+            window = wait_until(
+                lambda: next(
+                    (w.hwnd for w in windows.list_windows() if "Marked text check" in w.title), None
+                ),
+                40,
+                "the page",
+            )
+            windows.focus_window(window)
+            return self._marked(window, "Black holes bend light.")
+        finally:
+            self.picture("marked-on-a-page")
+            tree = ["taskkill", "/F", "/T", "/PID", str(process.pid)]
+            subprocess.run(tree, capture_output=True, check=False)
+            time.sleep(1)
+            shutil.rmtree(folder, ignore_errors=True)
+
     # Starting
 
     def start(self) -> str:
@@ -617,6 +678,8 @@ class Checks:
         if voice:
             self.run("how late the microphone is", self.microphone_tail)
         self.run("the notch, and screenshots without it", self.notch)
+        self.run("what you marked in Notepad", self.marked_in_notepad)
+        self.run("what you marked on a page", self.marked_on_a_page)
         try:
             if self.run("jarvis serve --wake starts", self.start) and voice:
                 self.notepad = Notepad()

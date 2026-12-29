@@ -124,6 +124,11 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
             Say("in Practice, turn the sounds off", {"Sounds": "false"}, "Sounds is now off"),
             Say("in Practice, choose Large as the text size", {"size": "large"}, "Chose Large"),
             Say("in Practice, set the language to Telugu", {"language": "telugu"}, "Chose Telugu"),
+            # The list is open already: what it shows then has to reach the app as well.
+            Say("in Practice, click Language", {}, "licked Language"),
+            Say("in Practice, set the language to French", {"language": "french"}, "Chose French"),
+            Say("in Practice, click Language", {}, "licked Language"),
+            Say("in Practice, set the language to Hindi", {"language": "hindi"}, "Chose Hindi"),
             Say("in Practice, press Refresh", {}, "clicked Refresh, but I see no change"),
             Say("in Practice, press Upgrade", {}, "greyed out"),
             Say("click Save in Work address", {"saved work": "1"}, "Clicked Save"),

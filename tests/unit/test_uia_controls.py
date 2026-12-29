@@ -10,10 +10,10 @@ import pytest
 
 from jarvis.platform import uia
 
-press = uia.press  # the real one: conftest replaces it for every test
+press, choose = uia.press, uia.choose  # the real ones: conftest replaces them for every test
 
-BUTTON, CHECK, COMBO, EDIT, MENU_ITEM, RADIO, TEXT, GROUP, PANE = (
-    50000, 50002, 50003, 50004, 50011, 50013, 50020, 50026, 50033,
+BUTTON, CHECK, COMBO, EDIT, LIST_ITEM, MENU_ITEM, RADIO, TEXT, GROUP, PANE = (
+    50000, 50002, 50003, 50004, 50007, 50011, 50013, 50020, 50026, 50033,
 )  # fmt: skip
 
 
@@ -157,3 +157,21 @@ def test_an_empty_box_does_not_hold_its_own_label(monkeypatch: pytest.MonkeyPatc
     texts = {"Add location": "Add location", "Message Body": "On my way", "Note": "Note"}
     monkeypatch.setattr(uia, "_document_text", lambda box: texts[box.CachedName])
     assert [uia._text_of(box, EDIT) for box in boxes] == [None, "On my way", "Note"]
+
+
+def test_a_choice_in_an_open_list_reaches_the_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen on 2026-12-29: selected in the open list, "French" showed and the app kept Hindi."""
+    box = element(COMBO, "Language")
+    box.CachedIsEnabled, box.CurrentNativeWindowHandle = True, 7
+    box.SetFocus = lambda: None
+    told: list[tuple[int, int]] = []
+    monkeypatch.setattr(uia, "_get", lambda: SimpleNamespace(lib=None))
+    monkeypatch.setattr(uia, "find_control", lambda hwnd, wanted: box)
+    monkeypatch.setattr(uia, "_entries", lambda hwnd, found: [element(LIST_ITEM, "French")])
+    monkeypatch.setattr(uia.win, "list_entries", lambda handle: ["English", "French"])
+    monkeypatch.setattr(uia.win, "choose_entry", lambda handle, n: told.append((handle, n)))
+    language = uia.Control(name="Language", kind="combo box")
+    choose(1, language, "French")
+    assert told == [(7, 1)]
+    with pytest.raises(uia.UIAError, match="no 'Tamil'"):
+        choose(1, language, "Tamil")

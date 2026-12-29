@@ -494,7 +494,9 @@ def choose(hwnd: int, wanted: Control, option: str) -> None:
     with contextlib.suppress(Exception):
         element.SetFocus()
     handle = element.CurrentNativeWindowHandle or 0
-    if not _entries(hwnd, element) and (offered := win.list_entries(handle)):
+    # Also when the list is open: an entry that is only selected there shows, and the app does not
+    # hear of it.
+    if offered := win.list_entries(handle):
         if option not in offered:
             raise UIAError(f"There is no '{option}' in the {wanted.label}.")
         win.choose_entry(handle, offered.index(option))

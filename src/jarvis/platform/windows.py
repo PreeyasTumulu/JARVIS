@@ -194,6 +194,7 @@ def popups(hwnd: int) -> list[int]:
 
 
 _CB_GETCOUNT, _CB_GETLBTEXT, _CB_GETLBTEXTLEN, _CB_SETCURSEL = 0x146, 0x148, 0x149, 0x14E
+_CB_SHOWDROPDOWN = 0x14F
 _CBN_SELCHANGE, _WM_COMMAND = 1, 0x111
 _ABORT_IF_HUNG, _ANSWER_MS = 2, 500
 
@@ -221,6 +222,7 @@ def list_entries(hwnd: int) -> list[str]:
 
 def choose_entry(hwnd: int, index: int) -> None:
     """Choose an entry of such a list, and tell its app, as Windows does after a click."""
+    _ask(hwnd, _CB_SHOWDROPDOWN, 0)
     _ask(hwnd, _CB_SETCURSEL, index)
     told = (_CBN_SELCHANGE << 16) | (user32.GetDlgCtrlID(hwnd) & 0xFFFF)
     _ask(user32.GetParent(hwnd), _WM_COMMAND, told, hwnd)

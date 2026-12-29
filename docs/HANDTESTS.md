@@ -15,8 +15,9 @@ Run on 2026-12-29. Your own tabs and pages were never read: the live checks use 
 | 45.3 | 352 sentences said in a room, with a YouTube page in front | **fail**: "play with your sister for a while" was a command, and a film saying "slow down" would have been one; fixed |
 | 45.4 | three searches on the real YouTube without a browser | pass: 18 or 19 videos in 0.75 to 0.98 s |
 | 45.5 | real YouTube in Edge on GitHub's Windows machine (`scripts/youtube_check.py`): "play the second video" | pass: the second one opened; YouTube does not play videos for that machine ("confirm you're not a bot") |
-| 45.6 | the same: "search for jazz piano" | pass: typed in YouTube's own box, the results after 0.7 s |
-| 45.7 | the same: "go to the first tab", "go to the bow tie tab", "close the bow tie tab" | pass: 0.1 to 0.4 s each |
+| 45.6 | the same: "search for jazz piano" | **fail**: typed in YouTube's own box, and Jarvis said it was there after 0.7 s, but the old videos stayed for 2.4 s more, and "play the first video" would have played one of them; fixed |
+| 45.7 | the same: a video by three words of its title, and one that is not on the page | pass: the first in the same tab, the second in a tab of its own |
+| 45.8 | the same: "go to the first tab", "go to the bow tie tab", "close the bow tie tab" | pass: 0.1 to 0.4 s each |
 
 ## Phase 44: on the laptop, without a person speaking
 

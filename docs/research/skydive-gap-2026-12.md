@@ -2,7 +2,7 @@
 
 Written on 2026-12-29. It replaces the short comparison in [PLAN.md](../PLAN.md) section 3 as the working list. The phase order at the end is a proposal until you agree to it.
 
-**Where it stands:** steps 0 and 1 of section 8 are built (Phase 45, version 1.32.0). The tables below describe Jarvis before that.
+**Where it stands:** steps 0, 1, and 2 of section 8 are built (Phases 45 and 46, version 1.33.0) and wait for your test. The tables below describe Jarvis before that.
 
 ## 1. The short answer
 
@@ -173,11 +173,11 @@ S is a day or two of building, M under a week, L more.
 | 0 | **The open faults of Phase 44:** the crash of 2026-12-28 and the failing Windows check on GitHub | | S to M | a day of use without a crash; the check is green |
 | 1 | **Your browser, properly:** sites open in your default browser, "play X on YouTube", the first, second, or named video, playback keys, tabs by name, the search box of the site in front | 12, 15 to 19 | M | "open YouTube", "search for lofi", "play the second one", "full screen", "go to the Gmail tab": all in Brave, ten times in a row |
 | 2 | **What you mean:** the note of the moment, follow-ups, corrections mid-task, standing instructions, the test list | 5 to 8, 13, 44 | M | 90 percent of the test list, and it asks instead of guessing on the rest |
-| 3 | **It sees what it did** (Phase 46 in the plan) and all mouse actions | 22, 23, 25, 27, 28, 30 | L | 20 of 30 tasks finish without help; "done" is never said when nothing changed |
+| 3 | **It sees what it did** (Phase 47 in the plan) and all mouse actions | 22, 23, 25, 27, 28, 30 | L | 20 of 30 tasks finish without help; "done" is never said when nothing changed |
 | 4 | **Everyday work:** new emails, calendar events, moving and renaming files, more in sheets | 24, 31 to 35 | L | each works by voice, with a yes before anything is sent or moved |
-| 5 | **Across apps, and starting early** (Phase 48) | 9, 10, 14, 20, 21, 26, 36 | L | "put the prices of these three into my sheet" works |
+| 5 | **Across apps, and starting early** (Phase 49) | 9, 10, 14, 20, 21, 26, 36 | L | "put the prices of these three into my sheet" works |
 | 6 | **Show me how:** point, circle, step by step | 37 to 39 | M | "where do I turn on captions" circles the button |
-| 7 | **Your voice, your languages** (Phase 47), and a small vision model for apps without names | 4, 11, 29 | L | another person's "open Notepad" does nothing; one Hindi or Telugu command works |
+| 7 | **Your voice, your languages** (Phase 48), and a small vision model for apps without names | 4, 11, 29 | L | another person's "open Notepad" does nothing; one Hindi or Telugu command works |
 
 Step 1 comes before the bigger ones because it is what you meet every day, it is mostly rules and not models, and the note of the moment in step 2 needs the page reading it adds.
 

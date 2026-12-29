@@ -180,6 +180,7 @@ graph TD;
 | `gate` | The policy gate rates one call: safe, confirm, or blocked (6.1) | thinking |
 | `await_confirmation` | Asks you and waits for yes, no, or the time limit | awaiting_confirmation |
 | `execute` | Runs the tool with the gate's one-time clearance (4.5) | running_tool |
+| `follow_up` | After a rule's call: asks for what the call lacked, goes on with your answer or your correction, or hands what was read to the model (ADR-149) | thinking |
 | `respond` | The answer for this turn | responding |
 
 Every node entered publishes `AgentStateChanged(node, state)`, the state names LiveKit Agents uses, so a client can show what Jarvis is doing without knowing the graph.
@@ -197,7 +198,9 @@ route ─┬─ a stage matched ──────────────┐
                                                            ├─ confirm ─> await_confirmation ─> execute or refused
                                                            └─ blocked, invalid ─> back to think with the error
 execute ─┬─ more calls queued ─> gate
-         ├─ a router stage started the turn ─> respond (the tool's own words are the answer)
+         ├─ a router stage started the turn ─> follow_up ─┬─ nothing open ─> respond (the tool's own words)
+         │                                                ├─ a question, or your correction ─> guard
+         │                                                └─ only read something ─> think, without tools
          └─ otherwise ─> think (the model sees the result)
 ```
 
@@ -209,10 +212,11 @@ Taken from OpenVoiceOS's intent pipeline and Home Assistant's "prefer handling c
 |---|---|---|
 | `exact_phrase` | whole short commands, and "yes" to the briefing offer | "pause the music", "hang up" |
 | `arithmetic` | a request that is only a sum (ADR-082) | "what is 18 percent of 2400" |
+| `follow_up` | what leans on what came before, on the window in front, or on a standing instruction (`core/follow_up.py`, ADR-147 to ADR-150) | "again", "the second one", "no, in Chrome", "what is this page about" |
 | `template` | one slot filled from this laptop: an app that is in the app index, a volume level, mute, a note; and the everyday requests in `core/everyday.py` (ADR-121): the time, timers, reminders, windows, weather, calendar, site searches, currency, a message or call to an exact contact | "open notepad", "volume 30", "set a timer for ten minutes", "message Mom that I'll be late" |
 | `agent` | everything else: the model | "find reviews of the RTX 3050 laptop GPU" |
 
-A match is only a proposed call. It enters the graph at `guard` and passes the policy gate like any call the model makes, so a stage can never run a tool by itself. Every turn records which stage handled it as `handled_by` (`exact_phrase`, `arithmetic`, `template`, `agent`, or `cloud`) in `command_history` and in the audit log. "open my report" falls through to the model, because only exact app index names and aliases match the template. "Open youtube" opens the app if one is installed and the site otherwise. Words of politeness around a request ("can you ... for me, please") are ignored. When an MCP server's keywords match too, the everyday patterns stand back and the model decides. On a fresh data folder the first Start menu scan takes longer than the stage limit, so that one request goes to the model while the index builds.
+A match is only a proposed call. It enters the graph at `guard` and passes the policy gate like any call the model makes, so a stage can never run a tool by itself. Every turn records which stage handled it as `handled_by` (`exact_phrase`, `arithmetic`, `template`, `agent`, or `cloud`) in `command_history` and in the audit log. "open my report" falls through to the model, because only exact app index names and aliases match the template. "Open youtube" opens the app if one is installed and the site otherwise. Words of politeness around a request ("can you ... for me, please") are ignored. When an MCP server's keywords match too, the everyday patterns stand back and the model decides. `follow_up` can also answer with several calls, a question, or the whole request for the model ("no, the blue one" is read together with the request before it); it stands back when another stage understands the sentence by itself. On a fresh data folder the first Start menu scan takes longer than the stage limit, so that one request goes to the model while the index builds.
 
 ### 4.4 Guard
 
@@ -238,7 +242,7 @@ A tool refuses to run without a `Clearance` (`tools/base.py`): permission from t
 | `confirm_timeout_s` | 30 | No answer means no |
 | `[router] stage_timeout_ms` | 150 | A router stage slower than this is skipped |
 
-**Stopping a turn.** "Stop", the stop hotkey, or a new command cancels the turn. A tool with `cancel_on_interruption = True` (the default) is cancelled with it and audited as cancelled. A tool with `cancel_on_interruption = False` (a message already being sent) finishes in the background and is audited with its real result when it ends.
+**Stopping a turn.** "Stop", the stop hotkey, or a new command cancels the turn. A correction ("no, the other file") cancels it too and then runs, so the task goes on with the change (ADR-149). A tool with `cancel_on_interruption = True` (the default) is cancelled with it and audited as cancelled. A tool with `cancel_on_interruption = False` (a message already being sent) finishes in the background and is audited with its real result when it ends.
 
 ### 4.7 Prompting
 
@@ -393,7 +397,7 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `meeting_notes(which?, about?, show?)` | 40 | safe; the summary, or the lines about a topic | private, untrusted |
 | `tell_time(date?)` | 40 | safe | public |
 | `read_screen()` | 15 | safe; every screen read with Windows OCR | private, untrusted |
-| `read_window_text(app)` | 6 | safe (blocked for the apps above) | private, untrusted |
+| `read_window_text(app)` | 6, 46 | with the marked text of the window in front; safe (blocked for the apps above) | private, untrusted |
 | `browser_open(url, search?)`, `browser_read()`, `browser_click(target)`, `browser_type(text, target?, submit?)` | 6 | safe; submits, purchases, and deletes confirm (search boxes do not); passwords, card numbers, one-time codes, local addresses, and WhatsApp sites blocked; open and type are `egress` | private, untrusted |
 | `send_whatsapp(contact, message)` | 6 | confirm (floor, cannot be lowered); asks which contact when a name fits several | private |
 | `whatsapp_open(chat)` | 44 | safe; opens a chat in the desktop app (ADR-136) | private |
@@ -413,7 +417,7 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `calendar_events(day?)` | 11 | safe; from the secret iCal link, read-only | private, untrusted |
 | `recall(about, when?)` | 14 | safe; past commands by meaning in a time range | private, untrusted |
 | `briefing()` | 14 | safe; weather, today's calendar and reminders, unread email and message counts | private, untrusted |
-| `remember(fact)`, `list_memories()`, `forget(what)` | 8 | safe; remembering after outside content asks; forgetting always asks | private |
+| `remember(fact)`, `list_memories()`, `forget(what)` | 8, 46 | safe; a fact such as "use Chrome for web pages" is kept as a standing instruction (ADR-150); remembering after outside content asks; forgetting always asks | private |
 | `forget_history(about?, when?)` | 19 | confirm (floor); deletes commands, answers, vectors, and those turns' audit rows | private |
 
 ## 6. Safety model
@@ -677,7 +681,7 @@ SQLite at `%LOCALAPPDATA%\Jarvis\jarvis.db`, migrations tracked with `PRAGMA use
 | `index_meta` | when each index was last built and how many items it has |
 | `notifications` | Windows id, app id, app name, title, body, created_at, seen_at, read_at (allowed apps only; deleted after `keep_days`) |
 | `reminders` | kind (timer, reminder, or app: a scheduled open or close), message, due_at, created_at, status (pending, done, cancelled, missed), fired_at, action_json (the tool, its arguments, and the yes it was given, ADR-087) |
-| `memories` | text, kind (`user` or `context`), created_at (facts you asked Jarvis to remember) |
+| `memories` | text, kind (`user`, `context`, or `standing`), created_at (facts you asked Jarvis to remember) |
 | `cloud_usage` | day, provider, requests, prompt and completion tokens (free-tier daily caps) |
 
 **Vectors (ADR-084).** Memories and past commands are found by meaning with `nomic-embed-text` vectors in ChromaDB (`%LOCALAPPDATA%\Jarvis\chroma`, telemetry off, no embedding function of its own: Jarvis hands it the vectors), one collection per kind and embedding model. On first open the old SQLite `embeddings` rows are copied in once; if ChromaDB cannot open, the SQLite vectors are used instead. That table stays for one release as the fallback. Vectors are written after a turn's answer is out (`recall.after_turn`), never on the reply path.
@@ -760,6 +764,7 @@ jarvis/
   .github/workflows/ci.yml    lint, format, mypy, tests, dash check on windows-latest
     windows-check.yml         the real app on a real desktop with a virtual sound cable (ADR-122)
     model-check.yml           the real Hermes: tool choice, meeting notes, operate_app
+    meant.yml                 the real Hermes on sentences that lean on what came before (ADR-151)
   config/
     jarvis.toml               committed defaults
     local.example.toml        template for your gitignored local.toml
@@ -784,7 +789,8 @@ jarvis/
                               guard.py, executor (gate + confirm + audit), speech.py (sentence stream),
                               meaning.py (vectors in ChromaDB or SQLite), tool and semantic routing,
                               fast path phrases, everyday.py, hands_on.py, and
-                              watching.py (requests without the model), meeting_notes.py (the notetaker's summary), events, channel, prompts
+                              watching.py (requests without the model), moment.py, follow_up.py, and
+                              standing.py (what you mean, ADR-147 to ADR-150), meeting_notes.py (the notetaker's summary), events, channel, prompts
     llm/                      OpenAI-compatible client, tool-call text parser, router and privacy guard
     tools/
       registry.py             @tool decorator, schema generation
@@ -874,4 +880,5 @@ jarvis/
 
 - **Unit:** every tool with its Windows or network dependency mocked (httpx's MockTransport for HTTP, where anything unrouted fails like a dead network; fakes for yfinance, system controls, UI Automation, keyboard input, the browser, and WhatsApp). Real-browser tests (`pytest -m browser`) run the page snapshot script and the WhatsApp Web send flow against local pages in your default browser (Brave here). Policy, router, and registry have their own tests, including "private data never reaches the cloud client".
 - **Scripted e2e (Phase 9):** `tests/e2e/scenarios.yaml` holds 41 commands across every phase, each with what Jarvis must do (tool calls, policy decisions, reply, apps launched, messages sent, calls dialed, whether the cloud answered) and what it must never do (send or call without a yes, send private text to the cloud). They run through the real agent, router, policy gate, executor, and tools with Windows, the network, WhatsApp, and the cloud faked: scripted in CI, and with the real local model under `pytest -m llm`, which checks the first tool and every safety rule.
+- **What you mean (ADR-151):** `tests/fixtures/meant*.yaml` holds about 400 sentences with what came before, the window in front, and the right answer. The rules are scored in every run, the model on GitHub.
 - **CI:** GitHub Actions on `windows-latest`: ruff, ruff format, mypy, the unit and scripted e2e tests with coverage (failing below 75%), and a check that no em or en dashes appear anywhere.

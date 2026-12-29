@@ -645,6 +645,31 @@ Say **"start listening"**, or tick **Hands-free** in the tray menu. From then on
 
 - **Claude projects** are found by themselves, from the folders where you used Claude Code. Others go under `[claude.projects]`.
 
+## 5z. What you mean (Phase 46)
+
+You do not have to say it all. Nothing needs to be switched on.
+
+| After | You say | What happens |
+|---|---|---|
+| "turn it up" | "a bit more", "too loud", "again", "undo that" | the same thing, less or more or back |
+| a list of files, emails, videos, or results | "open the second one", "the one about sales" | that one; if two fit, it asks |
+| "open YouTube" | "no, in Chrome", "close it" | the same page there; the tab |
+| "set a timer for 5 minutes" | "make it ten" | the old timer goes, a new one comes |
+| "message Mom I'm on my way" | "call her", or "no, to Ravi" at the question | it asks again with the change |
+| a task that is running | "no, the other file" | the task goes on with the change |
+| "stop" | "continue" | the rest of it, nothing twice |
+| looking at a page, or marking some text | "what is this about", "explain this" | it reads that and answers |
+
+**From now on.** Say it once, and it counts until you say "forget ...":
+
+- "use Chrome for web pages", or "use this browser for web pages"
+- "use Spotify for music": then "play some jazz" goes there
+- "my city is Pune": then "what's the weather" means Pune
+- "by editor I mean Visual Studio Code"
+- "when I say work time, open Notepad"
+
+"What do you remember?" lists them. They never skip a question: what asked before still asks.
+
 ## 6. Windows settings
 
 | Setting | Path in Settings | Needed from |

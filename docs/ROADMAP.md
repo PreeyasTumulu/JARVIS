@@ -1361,6 +1361,28 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 
 **Exit criteria:** steps 2 to 6 ten times in a row without the mouse.
 
+## Phase 46: What you mean
+
+**Goal:** you do not have to say it all. Jarvis knows what "it", "again", and "the second one" are about, takes a correction, and asks instead of guessing (ADR-147 to ADR-151). Step 2 of [the comparison with Skydive](research/skydive-gap-2026-12.md).
+
+**Scope:** a note of what was just done; follow-ups; corrections, also in the middle of a task; going on after a stop; short questions; what you told it to do from now on; the window and the marked text in front; lists to measure it all.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu, then `uv run jarvis serve --tray`.
+2. "Open YouTube." Then "no, in Edge". It asks first, unless you let Edge open freely. Then "close it", which asks too.
+3. "Turn the volume up." Then "a bit more", "too loud", and "undo that".
+4. "Find my ..." with a word that several of your files have. Then "open the second one".
+5. Mark a paragraph on a web page or in Word. "Explain this." Then, with nothing marked, "what is this page about?" It has been tried in a real browser and Notepad on GitHub, not in Word.
+6. "In Settings, turn on night light." While it works: "stop". Then "continue". Then again, and while it works: "no, Bluetooth".
+7. "Message ... hello" with one of your contacts. At the question say "no, to ..." with another one. It must ask again with the new name. Say "no", and nothing is sent.
+8. "From now on use Edge for web pages." Then "open YouTube". Then "forget that I use Edge for web pages".
+9. With no video page in front, wait five minutes, then say "the second one" out of the blue. With the key it must ask, and hands-free it must do nothing.
+
+**Measured:** see HANDTESTS.md, Phase 46. With the real model, 64 of 70 sentences that nothing was tuned for are right (91 percent). The second half of the goal is met only by the rules: they ask, the model rarely does.
+
+**Exit criteria:** 90 percent of the sentences right, and a question on the rest, not a guess.
+
 ## Beyond 1.0
 
 Ideas from [RESEARCH.md](RESEARCH.md), in the order they would pay off. Each would be a phase of its own, with its decisions asked first.

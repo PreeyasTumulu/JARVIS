@@ -11,7 +11,7 @@
 
 Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools to do it, and answers out loud. It opens apps, types and clicks in them, takes dictation into any app, controls your music, searches sites in your browser, reads your WhatsApp notifications and your email, tells you what's on your calendar, sends messages and email replies, places calls through your phone, answers data questions from free APIs, and remembers what you tell it. It can also answer Claude Code's questions for you by voice. Everything runs on your laptop by default; a free cloud model helps with hard public questions, and nothing private is ever sent to it.
 
-> **New in v1.32.0:** your browser, properly. "Open YouTube" is a tab in the browser you use. "Search for lofi beats", "play the second video", "go back 30 seconds", "full screen", "go to the Gmail tab". And since v1.31.0 your apps: "open the chat with Ravi", dictate, "send it", and it goes out after your yes. See the [changelog](CHANGELOG.md).
+> **New in v1.33.0:** it knows what you mean. "Again", "a bit more", "undo that", "the second one", "no, in Chrome", "continue", and one short question instead of a guess. Since v1.32.0 your browser, properly: "Open YouTube" is a tab in the browser you use. "Search for lofi beats", "play the second video", "go back 30 seconds", "full screen", "go to the Gmail tab". And since v1.31.0 your apps: "open the chat with Ravi", dictate, "send it", and it goes out after your yes. See the [changelog](CHANGELOG.md).
 >
 > **Status:** Phases 0 to 43 are on `main`. Phases 0 to 32 are hand tested and logged in [docs/HANDTESTS.md](docs/HANDTESTS.md). Phases 33 to 43 pass their tests, also on real Windows desktops in CI, but parts of them still need hands-on checks ([docs/RELEASING.md](docs/RELEASING.md)), and the Android app has not run on a phone yet. The chat window in the GIF above is the real interface: `jarvis ui` opens it, and `jarvis chat` works in a terminal. What comes next is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -20,6 +20,8 @@ Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools
 | | Examples |
 |---|---|
 | Apps and windows | "open VS Code" (and how long it took), "close Spotify in 20 minutes", "switch to WhatsApp", "close the calculator", "type hello world in Notepad", "click Save in Paint", "what does Notepad say", "what's on my screen" (OCR where apps show no text) |
+| Without saying it all | "again", "a bit more", "too loud", "undo that", "open the second one", "close it", "no, the other file" (also while it works), "stop" and later "continue", "explain this" about the text you marked |
+| From now on | "use Chrome for web pages", "use Spotify for music", "by editor I mean VS Code", "when I say work time, open Notepad"; "forget ..." ends it |
 | Your apps by voice | "what's new on WhatsApp", "open the chat with Ravi", "reply I'll be there" (reads it back, sends after your yes), "open a new tab and search for flights to Goa", "scroll down", "click Reply", "open Claude, switch to my portfolio project, and start a new session" |
 | Files and projects | "open my resume", "read the README in Downloads", "open this file in VS Code", "show the logs of the postgres container" |
 | Notes and sheets | "note that the plumber comes on Tuesday", "what did I note yesterday", "open my notes", "add groceries and 450 to my budget sheet" (asks first), "show 18 percent of 2400 in the calculator" |

@@ -389,7 +389,7 @@ It compiles, and its rules are unit tested, but it has not run on a phone. It ch
 
 ### R83. The phone's way to the PC
 
-Until Phase 50 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
+Until Phase 51 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
 
 ### R84. Android's rules may tighten
 
@@ -419,7 +419,7 @@ Hands-free listening (ADR-127) decides from words alone who you are talking to. 
 
 After "type", whatever the microphone hears is written, a song or another person included. It ends after 20 quiet seconds and when you switch windows. Another tab in the same window is not noticed. Look at the text before you send it.
 
-Jarvis presses the keys and does not check that the text arrived. In one test on 2026-12-27 Notepad had just been started, was still bringing back ten tabs, and lost two sentences; with Notepad open it worked every time. Checking is part of Phase 46.
+Jarvis presses the keys and does not check that the text arrived. In one test on 2026-12-27 Notepad had just been started, was still bringing back ten tabs, and lost two sentences; with Notepad open it worked every time. Checking is part of Phase 47.
 
 ### R91. Whether the PC is playing something
 
@@ -464,3 +464,14 @@ Jarvis finds videos, the player, and the search box by how YouTube and the brows
 - Speed uses Shift with the comma and the full stop. On a keyboard layout where those are elsewhere it does nothing, and Jarvis cannot see that.
 - Shorts, playlists, and videos inside other websites are not covered. An advert before a video cannot be skipped by voice.
 - With no YouTube in front, a name is looked up and the first result plays. It can be the wrong one: say "play the second video for ..." or choose from the results.
+
+### R99. What you mean can be read wrong
+
+Short sentences lean on what came before, and Jarvis can pick the wrong thing. "No, ..." and "undo that" then put it right, and what cannot be undone still asks first. Known limits:
+
+- **Reading the window in front depends on the app.** The marked text and the text of a page come from Windows UI Automation. Browsers and Notepad were tried; Word should offer both too. Some apps offer neither. Then Jarvis reads the letters from a picture of the window, and cannot tell what you marked.
+- A page is read as far as the browser shows it, so a long article can be cut off.
+- "Her" and "him" are the person of the last message, call, or chat. Jarvis does not know who is meant by anything else.
+- "Undo that" is the opposite step, not a time machine: an app that was closed opens again without what was not saved, and a window goes back to its normal size, not always to its old place. A sent message cannot be brought back, and Jarvis says so.
+- Hands-free, somebody who says "no, the other one" within 20 seconds of a command, or while a task runs, can change it. Jarvis does not know your voice yet (Phase 48).
+- The rules know English only.

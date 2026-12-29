@@ -6,6 +6,28 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-29: Phase 46
+
+What you mean. The second step of the [comparison with Skydive](docs/research/skydive-gap-2026-12.md).
+
+### Added
+- **Follow-ups without a model:** "again", "a bit more", "too loud", "the other way", "undo that", "the second one", "the one about sales", "close it", "call her", "and tomorrow?" (ADR-147, ADR-148).
+- **Corrections:** "no, in Chrome", "not lofi, jazz", "make it ten". Said while a task runs, it changes the task instead of waiting for its end. Said to a question ("no, to Mom"), it is a no and Jarvis asks again with the change (ADR-149).
+- **"Continue"** goes on with a task you stopped, and does not repeat what was already done.
+- **One short question instead of a guess** when "it" could be several things or nothing (ADR-149).
+- **From now on:** "use Chrome for web pages", "use Spotify for music", "my city is Pune", "by editor I mean VS Code", "when I say work time, open Notepad". The rules that answer without a model follow them too (ADR-150).
+- **What you look at:** "what is this page about", "sum this up", and "explain this", which also sees the text you marked.
+- Three lists of sentences with the right answer for each, and a check of what is left with the real model on GitHub (ADR-151).
+
+### Changed
+- A sentence that says all there is to say keeps its own meaning, whatever came before.
+- "Cancel that" right after a timer or a reminder cancels it.
+- The phases planned as 46 to 52 are now 47 to 53.
+
+### Fixed
+- Closing Jarvis could hang, and use a whole processor core, when a background task had finished a moment before.
+- "Open that file" with no file mentioned before could open one that nobody meant. Now it is the file you selected, or a question.
+
 ## [1.32.0] - 2026-12-29: Phase 45
 
 Your browser, properly. The first step of the [comparison with Skydive](docs/research/skydive-gap-2026-12.md).

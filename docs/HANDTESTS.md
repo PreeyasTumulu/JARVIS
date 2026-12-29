@@ -4,6 +4,23 @@ Each phase is tested by hand on the laptop, not only with unit tests. Every row 
 
 The harness that drives `jarvis chat` through pipes is `scripts/drive_chat.py`, described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Phase 46: on lists of sentences
+
+Run on 2026-12-29. Nothing was opened, typed, or sent on the laptop: the rules ran against fake windows, and the real model on GitHub's machines, where only its first choice is looked at and no tool runs.
+
+| # | Check | Result |
+|---|---|---|
+| 46.1 | `meant.yaml`, before anything was built: 198 sentences for the rules (206 today), 12 that need a question | **fail**: 38 right, 5 did something else, none asked |
+| 46.2 | the same afterwards | pass: all of them; the rules were made with this list, so it says little about other words |
+| 46.3 | `meant_new.yaml`: 81 other sentences, written before looking at the rules again | **fail**: 47 right, 28 went to the model, 6 wrong; the rules were widened, then 79 right and none wrong |
+| 46.4 | `meant_unseen.yaml`: 70 more, scored once | 58 right, 11 went to the model, one asked where the model should have answered, none wrong |
+| 46.5 | 5,996 sentences from the tests and docs, each after every "before": does a follow-up take one that means something by itself? | **fail**: "make it louder" after dimming changed the brightness, "open the chat with Ravi" after an email opened the email, "message ravi hi" too; fixed, then only "turn it up" right after dimming and "undo that" change their meaning, as intended |
+| 46.6 | the recorded talk between people, right after a command | **fail**: "wait for me downstairs" was a weather follow-up; fixed, then none of them counts |
+| 46.7 | the 32 sentences no rule knows, with the real Hermes on GitHub, first choice only | 22 right, 10 not. With the rules, that makes 64 of the 70 in `meant_unseen.yaml` (91 percent). Where it should ask, it mostly does not: "open both" and "make it smaller" got no question. "Undo" with nothing done and no window in front turned the volume down |
+| 46.8 | the marked text in a real Notepad and on a real page in Edge, on GitHub's Windows desktop | **fail**: the page was right, but the old Notepad does not say what is marked when asked the usual way; it is now asked directly, then pass |
+
+**Needs your hands:** the steps in ROADMAP.md, Phase 46. Voice corrections were tested with scripted speech, not with a person talking over a task.
+
 ## Phase 45: in a browser window of its own
 
 Run on 2026-12-29. Your own tabs and pages were never read: the live checks use a muted window with an empty profile.
@@ -19,6 +36,7 @@ Run on 2026-12-29. Your own tabs and pages were never read: the live checks use 
 | 45.7 | the same: a video by three words of its title, and one that is not on the page | pass: the first in the same tab, the second in a tab of its own |
 | 45.8 | the same: "go to the first tab", "go to the bow tie tab", "close the bow tie tab" | pass: 0.1 to 0.4 s each |
 | 45.9 | the player on this laptop, in a muted Brave window: skip, captions, speed, full screen, start over | not run: the window was gone after five seconds, just as the laptop was used again |
+| 45.10 | the first tool for 141 commands with the real model, on GitHub | 128 right (91%); of the four new ones only "start the third video on that youtube page" was right; two of the other three are rules since Phase 46 |
 
 **Needs your hands:** the eight steps in ROADMAP.md, Phase 45. Above all step 5, the player: its keys and captions have only been tried with a fake page.
 

@@ -886,7 +886,7 @@ Yours, asked 2026-11-01, all as recommended.
 - **While the PC plays sound** nothing is guessed: only the name or a whole command counts, because a film speaks in sentences too.
 - **Off by default.** `[voice] hands_free = true`, the tray, or "start listening". The tray and the notch say when it is on.
 - **Cost:** about 1 in 7 commands has to be repeated or said with the name, and a judged one starts about half a second later. The microphone is open all the time.
-- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 47.
+- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 48.
 
 ### ADR-128: Typing by voice
 
@@ -1014,6 +1014,57 @@ Yours, asked 2026-11-01, all as recommended.
 - "Play X" means YouTube only while YouTube is in front. Playlists, albums, Spotify, and your own files are left alone.
 - **Hands-free is stricter.** A sentence that is a command only because of the page in front ("slow down", "look for the keys", "play ...") does not count as certain: a film that plays would control its own player. Then the model is asked as well, and while the PC plays something it needs "Jarvis". "Go back 30 seconds", "full screen", and "play the second video" count at once.
 - **Measured on every sentence in the tests and docs** before it was switched on. That found more than ten that would have changed their meaning, such as "go ahead", which is a yes and not a way to skip.
+
+### ADR-147: A note of the moment
+
+- **Context:** "the second one", "again", and "no, the other one" mean nothing without what came before. The 8B model had to work that out from the conversation, was given a general set of tools for it, and guessed.
+- **Decision:** Jarvis keeps a note in code (`core/moment.py`): the last eight things it did with their arguments and results, the last list it showed, and the task you stopped. Rules look things up there before any model is asked.
+- It counts for five minutes, a stopped task for half an hour. After an answer that was only words there is nothing for "it" to be, so the note is left alone.
+- **It holds names of files, chats, and emails.** It lives in memory only: it is not logged, not saved, not sent, and "forget what I asked" empties it.
+
+### ADR-148: Follow-ups are looked up, not guessed
+
+- **Decision:** a new stage of the router, `follow_up`, runs before the templates. It covers more and less, again, undo, an item from the last list by its place or its words, "it" and "her", the window in front, and the page or the marked text in front.
+- **What says all there is to say keeps its meaning.** If a rule understands the sentence by itself, what came before does not matter. Two exceptions: "undo that", and "turn it up" right after dimming.
+- **Names must fit exactly.** A close match is fine for "open the march report", where nothing else is meant. In a follow-up it opened an email for "message Ravi hi".
+- For "no, the second one" the videos of the page are noted, because the page with that list is gone once a video plays.
+- **"Undo that" does the opposite, where there is one:** the volume goes back to what it was, a closed tab opens again, what was opened closes (which asks), a timer is cancelled. After typing, or when Jarvis has changed nothing, it is Ctrl+Z in the window in front. For the rest Jarvis says that it cannot take it back.
+- **A match is a proposal like any other.** It passes the guard and the policy gate.
+
+### ADR-149: Corrections, and one question instead of a guess
+
+- **Decision:** "no, in Chrome" changes the last step and does it again. While a task runs, it stops the task and goes on with the change instead of waiting in the queue. What is done stays done.
+- **"Continue" does only the rest.** A step that could not be stopped, such as a message on its way, counts as done, so it is never sent twice.
+- **To a question, "no, to Mom" is a no first.** The call you were asked about is refused, and the new one is asked again with the new name. A yes never carries over.
+- **Steps that were planned after it are dropped,** because they belonged to the request you changed.
+- **When something is open, a rule asks.** At most two questions in a turn, then the model takes over. If the answer is another request, that is done.
+- Hands-free, a follow-up counts as certain only for 20 seconds after what it is about. Later it needs "Jarvis" or the judge.
+- "Open that file", with no file talked about before, looks up the selected one first. Left to itself, the model opened "my resume", the example in the description of that tool.
+- After a page or a file was read for "what is this about", the model answers without any tools: what it read cannot ask for one.
+
+### ADR-150: What you told it to do from now on
+
+- **Context:** memories reached the model, but "open YouTube" is answered by a rule, which did not read them.
+- **Decision:** a few kinds of memory are read by the rules as well: the browser for web pages, the player for music, your city, a word of your own, and a phrase that stands for a request (`core/standing.py`). The newest of a kind counts. They are listed and forgotten like other memories.
+- **They fill in only what you did not say,** and never skip a question: "when I say X, send ..." still asks before it sends.
+- "Stop", "yes", "no", and Jarvis's own commands cannot get another meaning.
+- A page cannot plant one: remembering something after reading outside content asks, as before (ADR-046).
+
+### ADR-151: Lists of what you mean, and what the scores say
+
+- **Decision:** the right answer for each sentence is in `tests/fixtures/meant*.yaml`, with what came before and the window in front. The rules' part runs in every test run. The part left to the model runs on GitHub (`tests/e2e/test_meant.py`): the real agent and the real Hermes, where only the first choice counts and no tool runs.
+- **Three lists, because the first one flatters.** The rules were made with it, so all of it is right.
+
+| List | Sentences | First try |
+|---|---|---|
+| `meant.yaml`, before this phase | 198 for the rules, 12 to ask about | 38 right, 5 wrong, none asked |
+| `meant_new.yaml`, written after the first version | 81 | 47 right, 28 to the model, 6 wrong |
+| `meant_unseen.yaml`, written after widening the rules, scored once | 70 | 58 right, 1 asked, 11 to the model, none wrong |
+
+- The third line is the honest one for the rules: of 60 sentences that a rule should know, 49 were right at once, and the other 11 went to the model instead of being done wrong.
+- **With the real model:** of the 32 sentences left to it, 22 were right. Rules and model together get 64 of the 70 unseen sentences (91 percent), 5 of the other 6 wrong at the model and 1 asked without need.
+- **The model does not ask.** The questions come from the rules. Left to Hermes 3 8B, "open both" got an empty answer, and "undo" with nothing to undo turned the volume down.
+- 25 sentences are marked for later steps of the plan, such as "circle the save button", and are not in any score.
 
 ## Open decisions
 

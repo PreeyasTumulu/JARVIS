@@ -97,6 +97,18 @@ async def test_the_answer_to_a_question_is_carried_out(
     assert h.llm.requests == []
 
 
+def test_what_came_last_is_known_when_the_clock_stands_still() -> None:
+    moment = Moment(Clock())  # Windows' clock moves every 16 ms
+    note(moment, "louder")
+    moment.over("tell me a joke", [], by_rule=False)
+    assert moment.talked
+    moment.stop("find my report", None, more=True)
+    assert moment.stopped is not None
+    note(moment, "louder")
+    assert not moment.talked
+    assert moment.stopped is None
+
+
 async def test_after_an_answer_in_words_the_model_knows_what_you_mean(make_app: MakeApp) -> None:
     h = make_app([reply("Here is a joke."), reply("Here is another.")])
     note(h.app.agent.moment, "louder")

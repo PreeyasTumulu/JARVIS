@@ -87,7 +87,14 @@ class Moment:
         self._stopped: Stopped | None = None
         self._turn = 0
         self._talked_at = float("-inf")
+        self._latest = float("-inf")
         self.answer = ""  # the last thing Jarvis said, for "say that again"
+
+    def _stamp(self) -> float:
+        """The time, and always later than the one before: Windows' clock moves every 16 ms, and
+        what came last must not be a tie."""
+        self._latest = max(self._clock(), self._latest + 1e-6)
+        return self._latest
 
     def over(self, said: str, outcomes: Iterable[CallOutcome], *, by_rule: bool) -> None:
         """A turn is over. What you refused was not done, and what failed counts only when nothing
@@ -101,7 +108,7 @@ class Moment:
         kept = [outcome for outcome in did if outcome.result.ok] or did[-1:]
         self._turn += 1
         if not did:
-            self._talked_at = self._clock()
+            self._talked_at = self._stamp()
         for outcome in kept[-1:] if by_rule else kept:
             result = outcome.result
             self.add(
@@ -115,10 +122,10 @@ class Moment:
     def add(
         self, said: str, tool: str, args: dict[str, Any], data: Any = None, error: str | None = None
     ) -> None:
-        self._done.append(Done(said, tool, args, data, error, self._clock(), self._turn))
+        self._done.append(Done(said, tool, args, data, error, self._stamp(), self._turn))
 
     def stop(self, said: str, call: Call | None, *, more: bool) -> None:
-        self._stopped = Stopped(said, call, more, self._clock())
+        self._stopped = Stopped(said, call, more, self._stamp())
 
     def clear(self) -> None:
         self._done.clear()
@@ -168,10 +175,6 @@ class Moment:
         if stopped is not None and stopped.call is not None:
             return Done(stopped.said, *stopped.call, at=stopped.at)
         return None if stopped is not None else self.last
-
-    def before(self, done: Done) -> list[Done]:
-        """What was done before that, the latest first."""
-        return [d for d in reversed(self._done) if d.at < done.at]
 
     def together(self, done: Done) -> int:
         """How many things that one request took."""

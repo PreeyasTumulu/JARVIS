@@ -40,11 +40,12 @@ from jarvis.core.hands_on import (
     whatsapp_call,
 )
 from jarvis.core.moment import Moment
+from jarvis.core.open_windows import may_be_work, names_of, work_in
 from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND, steps_in_app, task_in_app
 from jarvis.core.watching import play_call, player_call, search_here_call, tab_call
 from jarvis.platform import windows as win
 from jarvis.services import Services
-from jarvis.tools.apps.front import has_tabs, in_front, runs_alone
+from jarvis.tools.apps.front import CHAT_TITLE, has_tabs, in_front, runs_alone
 from jarvis.tools.apps.index import AppEntry
 from jarvis.tools.office.calculator import calculator_in_front, can_show
 from jarvis.tools.registry import Registry
@@ -289,7 +290,11 @@ async def template(request: RouteRequest) -> tuple[str, str] | Meant | None:
     now = datetime.fromtimestamp(request.services.reminders.clock())
     everyday = everyday_call(request.text, now)
     if everyday is None:
-        return _music(request)
+        music = _music(request)
+        if music is not None:
+            return music
+        work = await _work_in_a_window(request)
+        return as_json(work) if work is not None else None
     if everyday[0] != "open_url" and _for_another_server(request):
         return None
     return as_json(everyday)
@@ -389,6 +394,22 @@ async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
     if sends:
         return "press_keys", {"app": app, "keys": "enter"}
     return front_call(phrase, app, browser=browser)
+
+
+async def _work_in_a_window(request: RouteRequest) -> Call | None:
+    """Something to do in a window that is open and named, in words no rule knows (ADR-156)."""
+    said = polite_start(strip_wake_word(" ".join(request.text.split())))
+    if not may_be_work(said) or _for_another_server(request):
+        return None
+    windows = await asyncio.to_thread(win.list_windows)
+    name = request.services.apps.window_name
+    shown = [
+        names_of(await name(window.title, window.exe), window.exe, window.title)
+        for window in windows
+        if not window.title.startswith(CHAT_TITLE)
+    ]
+    found = work_in(said, shown)
+    return ("operate_app", {"app": found[0], "task": found[1]}) if found else None
 
 
 async def _work_in_app(request: RouteRequest, said: str) -> Call | None:

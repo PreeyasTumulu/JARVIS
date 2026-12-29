@@ -660,15 +660,23 @@ sequenceDiagram
 
 `server/mcp_server.py` decides what is offered and runs calls; `server/mcp_stdio.py` is the command clients start. Only public tools listed in `[mcp_server] tools` are offered (ADR-085): an MCP client usually sends results to a cloud model. Calls run one at a time with voice and chat turns, and never enter the conversation. `/mcp/` sits behind the same checks as the rest of the local API (127.0.0.1, Host header, no Origin, the token).
 
-### 9.6 The notch (Phase 36)
+### 9.6 The notch (Phases 36 and 49)
 
 ```text
-event bus -> NotchModel (lock) -> View -> Painter (Pillow) -> LayeredWindow (Win32)
-                                                                   | click
-NotchChannel <- FirstAnswerChannel race  <-  pressed(card, button) <-+
+event bus -> NotchModel (lock) -> View -> Stage (springs) -> Scene -> Canvas -> LayeredWindow
+                                                                                     | mouse
+NotchChannel <- FirstAnswerChannel race  <-  pressed(card, button) <-----------------+
 ```
 
-`NotchModel` holds no pixels and `Painter` knows no Windows, so both are tested anywhere. The window has its own thread, because a Windows window belongs to the thread that made it and painting must not hold up the microphone. When nothing shows, the thread only waits. The pointer for `operate_app` and `click` is a second small window on the same thread (`Services.pointer`).
+| Part | What it decides |
+|---|---|
+| `model.py` | what is shown: the state, the words, the buttons, the picture, the bubbles |
+| `stage.py`, `motion.py`, `orb.py`, `icons.py` | where everything is at this moment, and how it moves there (ADR-161, ADR-162) |
+| `scene.py` | one moment as a list of shapes, dots, and words |
+| `gpu.py` on `platform/direct3d.py`, or `draw.py` with Pillow | the pixels (ADR-160) |
+| `presence.py`, `platform/layered.py` | the thread, the window, the mouse, how often |
+
+Only the last two rows know Windows, so everything above them is tested anywhere, and the drawing is tested with Windows' software renderer. The window has its own thread, because a Windows window belongs to the thread that made it and painting must not hold up the microphone. When nothing moves, nothing is painted and the thread only waits. The pointer for `operate_app` and `click` is a second small window on the same thread (`Services.pointer`).
 
 ### 9.7 The phone app (Phase 39)
 

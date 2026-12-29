@@ -886,7 +886,7 @@ Yours, asked 2026-11-01, all as recommended.
 - **While the PC plays sound** nothing is guessed: only the name or a whole command counts, because a film speaks in sentences too.
 - **Off by default.** `[voice] hands_free = true`, the tray, or "start listening". The tray and the notch say when it is on.
 - **Cost:** about 1 in 7 commands has to be repeated or said with the name, and a judged one starts about half a second later. The microphone is open all the time.
-- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 49.
+- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 52.
 
 ### ADR-128: Typing by voice
 
@@ -1181,6 +1181,34 @@ Yours, asked 2026-11-01, all as recommended.
 - **It replaces the part of ADR-058** that said there is no tool for writing to new people. Replies still go through `reply_email`.
 - **Cost:** who, what, and when are in the address, so they stay in the browser's history. An email can be about 2,000 characters long at most and has no attachment.
 - **Not tested with a real account.** Nobody but you is signed in. The practice pages use the names that Gmail and Google Calendar are said to give their fields; whether they still do is step 6 of your test.
+
+### ADR-160: The notch is drawn on the graphics chip, with Direct3D 11 through ctypes
+
+- **Context:** you chose eight of twenty demos on 2026-12-30, starting with the drawing engine. Pillow needs about 8 to 11 ms a picture and half of a processor core at 60 pictures a second, and it cannot draw liquid at all.
+- **Decision:** a small engine of our own (`platform/direct3d.py`, `notch/gpu.py`): Direct3D 11 is part of Windows, and ctypes is part of Python, so there is nothing to install. The finished picture is read back and shown in the same window as before, so clicks, screenshots, and full-screen games behave as they did.
+- **Measured on your laptop:** 0.4 to 0.8 ms a picture. The whole notch costs 7 to 9 percent of one core at 60 pictures a second while it moves and half a percent at rest. The old one took 23 percent at 30. It needs about 50 MB more memory.
+- **Two fallbacks:** Windows' own software renderer draws the same pictures without a graphics chip, 30 a second. If Direct3D does not start at all, Pillow draws a plain notch without the liquid. After three failures in a row Jarvis stops trying the chip. `[notch] graphics = false` does that by hand.
+- **Rejected:** OpenGL, which was as quick but cost 18 to 25 percent of a core on this laptop, because the driver waits busily; a browser window as the notch, which costs a few hundred MB; Qt, which is a large package for one small panel.
+- **Speed:** as many pictures as your screen shows, every second one above 100 a second (72 on your 144 Hz screen). `[notch] fps` sets it by hand.
+
+### ADR-161: Everything in the notch moves on springs, decided apart from Windows
+
+- **Context:** the old notch played fixed fades. Something new half way through a fade looked like a cut.
+- **Decision:** `notch/stage.py` turns what Jarvis is doing into places and sizes, and `notch/motion.py` has the springs that lead there. A spring starts from where a thing is and how fast it is going, so nothing jumps when you interrupt. Both know nothing of Windows, so whole conversations run in the tests.
+- **Quick before pretty:** the panel can be read after 0.2 s and is out of sight 0.15 s after it is done. Leaving is quicker than coming. Words appear within 0.2 s, however many there are.
+- **The panel never moves aside.** Timers and the notetaker hang beside it, two at most, or three when it is closed. The notetaker always shows, also with timers turned off.
+- **The lip:** a small dark edge, 4 pixels high, stays at the top of the screen while Jarvis waits, because a drop has to come from somewhere. It goes away while something fills the screen. `[notch] lip = false` removes it.
+- **A long thought gathers:** when you have had time to read your own words, the panel closes around the orb until there is something to say.
+- **No movement for those who do not want it:** Windows' own switch (Settings, Accessibility, Visual effects, Animation effects) is followed. Everything is then in its place at once and only fades. `[notch] motion` can decide otherwise.
+- **Buttons** lighten under the mouse and give way when pressed. A press counts when it starts and ends on the same button, and is forgotten when another question comes.
+- **An old gap, closed:** buttons take no clicks for 0.6 s after a question appears, so that a click meant for the app below approves nothing. A second question that had waited behind the first took clicks at once. Now the 0.6 s count from when you can see it.
+
+### ADR-162: The dots form a picture of what the tool does
+
+- **Context:** the label says "Sending the message", but you have to read it.
+- **Decision:** the 96 dots of the orb fly into one of 26 simple pictures (`notch/icons.py`) while a tool works, and into a check mark when it is done. A picture stays at least 0.8 s, also when the tool was quicker. After a failure there is no check mark.
+- **Made of the same dots,** so that it stays one thing and no icon files are needed. Every tool that shows something has a picture; only the question tool keeps its ring, and tools from MCP servers keep the orbits. A test fails when a picture belongs to a tool that no longer exists.
+- **Not on the phone yet.** The app has the same orb without the pictures.
 
 ## Open decisions
 

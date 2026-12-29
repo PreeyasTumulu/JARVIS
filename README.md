@@ -11,7 +11,7 @@
 
 Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools to do it, and answers out loud. It opens apps, types and clicks in them, takes dictation into any app, controls your music, searches sites in your browser, reads your WhatsApp notifications and your email, tells you what's on your calendar, sends messages and email replies, places calls through your phone, answers data questions from free APIs, and remembers what you tell it. It can also answer Claude Code's questions for you by voice. Everything runs on your laptop by default; a free cloud model helps with hard public questions, and nothing private is ever sent to it.
 
-> **New in v1.35.0:** everyday work. "Move the PDFs in Downloads to Bills", "what is the total by category", "email Ravi that I'll be late", "schedule a meeting tomorrow at 4", each with a yes before anything is sent or moved. Since v1.34.0 it sees what it did. "In Settings, turn on night light", "right click ...", "drag ... to ...", and "I clicked it, but I see no change" instead of a wrong "Done". Since v1.33.0 it knows what you mean. "Again", "a bit more", "undo that", "the second one", "no, in Chrome", "continue", and one short question instead of a guess. Since v1.32.0 your browser, properly: "Open YouTube" is a tab in the browser you use. "Search for lofi beats", "play the second video", "go back 30 seconds", "full screen", "go to the Gmail tab". And since v1.31.0 your apps: "open the chat with Ravi", dictate, "send it", and it goes out after your yes. See the [changelog](CHANGELOG.md).
+> **New in v1.36.0:** the living notch. It falls out of the edge of the screen like a drop, timers split off and flow back, and the dots of the orb form a picture of what Jarvis is doing. Since v1.35.0 everyday work. "Move the PDFs in Downloads to Bills", "what is the total by category", "email Ravi that I'll be late", "schedule a meeting tomorrow at 4", each with a yes before anything is sent or moved. Since v1.34.0 it sees what it did. "In Settings, turn on night light", "right click ...", "drag ... to ...", and "I clicked it, but I see no change" instead of a wrong "Done". Since v1.33.0 it knows what you mean. "Again", "a bit more", "undo that", "the second one", "no, in Chrome", "continue", and one short question instead of a guess. Since v1.32.0 your browser, properly: "Open YouTube" is a tab in the browser you use. "Search for lofi beats", "play the second video", "go back 30 seconds", "full screen", "go to the Gmail tab". And since v1.31.0 your apps: "open the chat with Ravi", dictate, "send it", and it goes out after your yes. See the [changelog](CHANGELOG.md).
 >
 > **Status:** Phases 0 to 43 are on `main`. Phases 0 to 32 are hand tested and logged in [docs/HANDTESTS.md](docs/HANDTESTS.md). Phases 33 to 43 pass their tests, also on real Windows desktops in CI, but parts of them still need hands-on checks ([docs/RELEASING.md](docs/RELEASING.md)), and the Android app has not run on a phone yet. The chat window in the GIF above is the real interface: `jarvis ui` opens it, and `jarvis chat` works in a terminal. What comes next is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -51,9 +51,9 @@ Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools
 
 ## The notch and the orb
 
-A small panel at the top of the screen shows what Jarvis hears, does, and asks. The orb tells you the state before you read a word: a sphere while it listens, three orbits while it thinks, one ring while it waits for your yes ([how it is made](docs/ORB.md)).
+A small panel at the top of the screen shows what Jarvis hears, does, and asks. It moves like a liquid: it drops out of the edge of the screen, opens, and is swallowed again. Timers and the notetaker hang beside it in drops of their own. The orb tells you the state before you read a word: a sphere while it listens, three orbits while it thinks, one ring while it waits for your yes, and a picture of the task while it works ([how it is made](docs/ORB.md)).
 
-![The notch in eight states: listening, thinking, working, asking with Yes and No, speaking, an error, and with a timer](docs/notch.png)
+![The notch in ten states: listening, thinking, gathered around the orb, searching, sending, asking with Yes and No, speaking, an error, and with timers and the notetaker beside it](docs/notch.png)
 
 `uv run jarvis notch demo` plays every state without a running Jarvis.
 
@@ -140,7 +140,7 @@ Copy `.env.example` to `.env` only for the services you want (all optional: a fr
 | Cloud (optional, public questions only) | Groq gpt-oss-120b, then OpenRouter's free Nemotron, both free tiers |
 | Voice | openWakeWord ("hey jarvis"), Silero VAD, faster-whisper on the GPU, Piper or Windows SAPI |
 | Automation | Windows UI Automation (comtypes), SendInput, Playwright driving your default browser (Brave, Chrome, or Edge) |
-| Interface | the notch (Pillow on a Win32 layered window), the chat window (served by Jarvis, shown in Brave's app mode), a rich CLI, a pystray tray icon, and a local FastAPI and WebSocket API |
+| Interface | the notch (Direct3D 11 through ctypes on a Win32 layered window, with Pillow as a fallback), the chat window (served by Jarvis, shown in Brave's app mode), a rich CLI, a pystray tray icon, and a local FastAPI and WebSocket API |
 | Phone | Kotlin with Android's accessibility service, no other libraries |
 | Storage | SQLite (local audit log, history, contacts, memories) |
 

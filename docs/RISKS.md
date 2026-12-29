@@ -373,7 +373,7 @@ The folder is read-only and the network is off by default, but the image itself 
 
 ### R79. The notch
 
-Its window code is new Win32 work that was written and tested away from Windows: the pictures were checked, the window itself first runs in CI and on your desktop. Things to look at there: the position and sharpness at 125 and 150 percent scaling, a second screen (it stays on the main one), and whether Windows honours "keep out of screen captures" for this kind of window (if not, the log says so, and the notch then shows in screenshots and in what the vision tool sees). Text in scripts that Segoe UI does not cover, such as Devanagari and Telugu, shows as boxes. A few full-screen apps do not report themselves as full screen, and the notch then shows over them.
+Things to look at on your own desktop: the position and sharpness at 125 and 150 percent scaling, a second screen (it stays on the main one), and whether Windows honours "keep out of screen captures" for this kind of window (if not, the log says so, and the notch then shows in screenshots and in what the vision tool sees). Text in scripts that Segoe UI does not cover, such as Devanagari and Telugu, shows as boxes. A few full-screen apps do not report themselves as full screen, and the notch then shows over them.
 
 ### R80. How well the local model works through a task
 
@@ -389,7 +389,7 @@ It compiles, and its rules are unit tested, but it has not run on a phone. It ch
 
 ### R83. The phone's way to the PC
 
-Until Phase 52 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
+Until Phase 55 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
 
 ### R84. Android's rules may tighten
 
@@ -473,7 +473,7 @@ Short sentences lean on what came before, and Jarvis can pick the wrong thing. "
 - A page is read as far as the browser shows it, so a long article can be cut off.
 - "Her" and "him" are the person of the last message, call, or chat. Jarvis does not know who is meant by anything else.
 - "Undo that" is the opposite step, not a time machine: an app that was closed opens again without what was not saved, and a window goes back to its normal size, not always to its old place. A sent message cannot be brought back, and Jarvis says so.
-- Hands-free, somebody who says "no, the other one" within 20 seconds of a command, or while a task runs, can change it. Jarvis does not know your voice yet (Phase 49).
+- Hands-free, somebody who says "no, the other one" within 20 seconds of a command, or while a task runs, can change it. Jarvis does not know your voice yet (Phase 52).
 - The rules know English only.
 
 ### R100. "I see no change" and "it worked" are both guesses
@@ -527,3 +527,11 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **While a cell is being edited** Excel refuses everything. Press Enter or Escape first.
 - **Two tables on one sheet** can be taken for one. Jarvis goes by the table around the cell you are in, or the first one.
 - **Merged cells and formulas** that refer to a fixed row can be wrong after sorting, as when you sort by hand.
+
+### R105. The graphics driver runs inside Jarvis
+
+- **A faulty driver can take Jarvis down with it.** Drawing on the graphics chip loads the driver into Jarvis's own process, as in every program that uses it. An error that the driver reports is caught, and the notch starts again. A crash inside the driver cannot be caught. If Jarvis ever ends by itself, set `[notch] graphics = false` and see whether it stays up.
+- **Measured on one laptop only:** AMD Radeon graphics, Windows 11, one screen. Nvidia and Intel chips are untried. GitHub's machines have no graphics chip and use the software renderer.
+- **About 50 MB more memory** while Jarvis runs.
+- **A few apps have buttons at the very top in the middle of the screen,** where the lip and the panel are. Clicks go through both, except while Jarvis asks something.
+- **On a touch screen** the light around a question takes a tap that lands on it, because Windows says where a finger is only when it touches.

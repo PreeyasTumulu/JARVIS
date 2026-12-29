@@ -1431,6 +1431,29 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 
 **Exit criteria:** each works by voice, with a yes before anything is sent or moved. Met for files and Excel on this laptop, and for emails and events on practice pages only. Gmail and Google Calendar themselves wait for steps 6 to 8.
 
+## Phase 49: The living notch
+
+**Goal:** a notch that people like to look at and that is quick (ADR-160 to ADR-162). The first three of the eight demos you chose: liquid (1), splits like a drop (3), and dots that become things (6).
+
+**Scope:** an engine that draws on the graphics chip, with two fallbacks; springs for every movement; up to three timers and the notetaker as drops; 26 pictures made of the orb's dots; buttons that react; Windows' animation switch.
+
+**Not in it:** the orb that leaves to do something, live steps, and hold to say yes (Phase 50); light around the screen and the first hello (Phase 51); the chat window and the phone, which look as before.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git checkout phase/49-living-notch`.
+2. `uv run jarvis notch demo` and look at the top of your screen for 50 seconds. When it asks, move the mouse over Yes and No and press them (they answer nothing there).
+3. Does it feel quick? Is anything too much, too bright, or too bouncy? The numbers are easy to change.
+4. `uv run jarvis serve --tray --wake`. Say a few of your usual commands, one of them with a question, and press Yes with the mouse.
+5. "Set a tea timer for one minute" and "set an egg timer for two minutes". Two drops, with their names. Say something else while they run.
+6. Look at the small lip at the top edge while nothing happens, for a while and in your usual apps. If it disturbs you: `[notch] lip = false`.
+7. Play a video in full screen. The lip must be gone.
+8. In Windows, Settings, Accessibility, Visual effects, turn off **Animation effects**, and give a command. Nothing may move, only fade. Turn it on again.
+
+**Measured:** see HANDTESTS.md, Phase 49.
+
+**Exit criteria:** the three demos run in the real notch, readable within a quarter of a second, for less of the processor than before. Met on this laptop in windows outside the screen. Whether you like it is yours to say.
+
 ## Beyond 1.0
 
 Ideas from [RESEARCH.md](RESEARCH.md), in the order they would pay off. Each would be a phase of its own, with its decisions asked first.

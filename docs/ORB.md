@@ -22,6 +22,10 @@ The numbers live in `LOOKS` in [`src/jarvis/notch/orb.py`](../src/jarvis/notch/o
 | speaking | 1 | 0 | 0 | `#78EBAA` | 0.7 | 0.76 |
 | error | 1 | 0 | 0 | `#FF7070` | 0.2 | 0.72 |
 
+## Pictures
+
+While a tool works, the dots leave their arrangement and form a picture: a letter, a clock, a folder, a magnifier, and so on, and a check mark when it worked (ADR-162). The lines are in [`src/jarvis/notch/icons.py`](../src/jarvis/notch/icons.py) on a grid of 24 by 24, with the tools that use them. The dots are spread evenly along the lines, the lowest dots go to the lowest places, and some fly ahead of the others. The phone does not have the pictures yet.
+
 ## The recipe
 
 - **Sphere:** dot `i` sits at height `1 - 2(i + 0.5) / 96` and at an angle of `i` times the golden angle. The ball leans 0.42 radians towards you.
@@ -29,5 +33,6 @@ The numbers live in `LOOKS` in [`src/jarvis/notch/orb.py`](../src/jarvis/notch/o
 - **Ring:** the dots stand in a circle that breathes by 6 percent. Three of every four fade out, so it reads as dots and not as a line.
 - **Movement:** every value moves towards its target by `1 - e^(-speed * dt)` a frame, which looks the same at 15 or 120 frames a second. Your voice swells it quickly (18) and lets it settle slowly (6).
 - **An error** shakes it once from side to side.
+- **Without movement** (Windows' Animation effects are off) it does not turn, swell, or shake. Shape and colour still tell the state.
 
 See every state: `uv run jarvis notch preview --out notch.png` (any machine), or `uv run jarvis notch demo` on Windows.

@@ -6,6 +6,25 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
+## [1.36.0] - 2026-12-30: Phase 49
+
+The living notch: the first three of the eight motion demos, in the real thing.
+
+### Added
+- **Liquid:** the notch falls out of a small lip at the top of the screen as a drop, opens, and is swallowed again when it is done. Everything moves on springs, so nothing jumps when you interrupt (ADR-161).
+- **Drops:** up to three timers and the notetaker split off the panel, hang beside it, and flow back when they are over. With more than one timer each shows its name.
+- **Pictures:** while a tool works, the dots of the orb form a letter, a clock, a folder, a magnifier, and so on, and a check mark when it worked (ADR-162).
+- **Buttons** lighten under the mouse and give way when pressed.
+- `[notch] lip`, `motion`, and `graphics`. With Windows' Animation effects off, nothing moves.
+
+### Changed
+- The notch is drawn on the graphics chip with Direct3D 11, at the speed of your screen, for a third of the processor time it took before. It needs about 50 MB more memory. Without a graphics chip Windows' software renderer draws the same, and Pillow is the last fallback (ADR-160).
+- `[notch] fps` is 0 by default, which follows your screen.
+- When Jarvis thinks for longer than you need to read your own words, the panel closes around the orb.
+
+### Fixed
+- A question that had waited behind another one took clicks the moment it appeared. Now you have the same 0.6 seconds as with the first.
+
 ## [1.35.0] - 2026-12-29: Phase 48
 
 Everyday work. The fourth step of the [comparison with Skydive](docs/research/skydive-gap-2026-12.md).

@@ -175,9 +175,9 @@ S is a day or two of building, M under a week, L more.
 | 2 | **What you mean:** the note of the moment, follow-ups, corrections mid-task, standing instructions, the test list | 5 to 8, 13, 44 | M | 90 percent of the test list, and it asks instead of guessing on the rest |
 | 3 | **It sees what it did** (Phase 47 in the plan) and all mouse actions | 22, 23, 25, 27, 28, 30 | L | 20 of 30 tasks finish without help; "done" is never said when nothing changed |
 | 4 | **Everyday work:** new emails, calendar events, moving and renaming files, more in sheets | 24, 31 to 35 | L | each works by voice, with a yes before anything is sent or moved |
-| 5 | **Across apps, and starting early** (Phase 50) | 9, 10, 14, 20, 21, 26, 36 | L | "put the prices of these three into my sheet" works |
+| 5 | **Across apps, and starting early** (Phase 53) | 9, 10, 14, 20, 21, 26, 36 | L | "put the prices of these three into my sheet" works |
 | 6 | **Show me how:** point, circle, step by step | 37 to 39 | M | "where do I turn on captions" circles the button |
-| 7 | **Your voice, your languages** (Phase 49), and a small vision model for apps without names | 4, 11, 29 | L | another person's "open Notepad" does nothing; one Hindi or Telugu command works |
+| 7 | **Your voice, your languages** (Phase 52), and a small vision model for apps without names | 4, 11, 29 | L | another person's "open Notepad" does nothing; one Hindi or Telugu command works |
 
 Step 1 comes before the bigger ones because it is what you meet every day, it is mostly rules and not models, and the note of the moment in step 2 needs the page reading it adds.
 

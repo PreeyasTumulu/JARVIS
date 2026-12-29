@@ -431,7 +431,7 @@ def test_clock_text(seconds: float, text: str) -> None:
 def test_preview_saves_every_state(tmp_path: Path) -> None:
     path = demo.preview(tmp_path / "notch.png", scale=1.0)
     with Image.open(path) as sheet:
-        assert sheet.size[0] == Stage(1.0).size[0] * 2
+        assert sheet.size[0] == (Stage(1.0).size[0] - 2 * 144) * 2
 
 
 # The window's thread, with a fake window

@@ -4,6 +4,32 @@ Each phase is tested by hand on the laptop, not only with unit tests. Every row 
 
 The harness that drives `jarvis chat` through pipes is `scripts/drive_chat.py`, described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Phase 49: the living notch
+
+Run on 2026-12-30 on the laptop, in windows outside the visible screen, so that nothing disturbed you. Nobody has watched it move on a real screen yet, apart from GitHub's Windows check.
+
+| # | Check | Result |
+|---|---|---|
+| 49.1 | eight movements (opening, talking, closing, a timer leaving and coming back, dots into a picture, a question, gathering), picture by picture, every 30 to 40 ms | pass, after the fixes below |
+| 49.2 | every state at 100, 125, and 200 percent, and all 26 pictures | pass |
+| 49.3 | how long it takes | readable after 200 ms, at rest after 450 ms, out of sight 146 ms after the end |
+| 49.4 | one picture, at 100 and 150 percent | graphics chip 0.4 and 0.8 ms, Windows' software renderer 1.7 and 2.7 ms, Pillow 10.8 and 11.8 ms |
+| 49.5 | the processor, in the real window and loop | listening 6 to 7% of one core at 60 pictures a second, thinking 9%, a timer that only counts under 1%, at rest 0.5%. Pillow: 34% at 30 pictures |
+| 49.6 | memory | 54 to 58 MB with the graphics chip, 5 MB with Pillow |
+| 49.7 | the mouse over a button, a press, a press that ends elsewhere, a press while another question comes | pass |
+| 49.8 | Windows' animation switch off | pass: in place at once, only fading |
+| 49.9 | the graphics chip failing again and again | pass: three tries, then the plain notch |
+
+**What the checks found, all fixed:**
+
+- A question that had waited behind another one took clicks the moment it appeared, so a double click could answer both. This was there before this phase (ADR-161).
+- A finger held down on Yes while the next question arrived would have answered that one.
+- A word that two sentences share wandered across the panel while the others faded.
+- A timer showed its numbers on top of the text while it was still inside the panel.
+- A PC without a graphics card would have drawn 60 pictures a second with the processor, because Windows offers its software renderer as if it were a card.
+
+**Needs your hands:** the eight steps in ROADMAP.md, Phase 49.
+
 ## Phase 48: everyday work
 
 Run on 2026-12-29. On the laptop only with files and workbooks made for the test, in an Excel that is never shown. Your files, your mailbox, and your calendar were not touched.

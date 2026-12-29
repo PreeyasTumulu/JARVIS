@@ -206,7 +206,7 @@ _UNDO_TAB = {"close": "reopen", "reopen": "close", "new": "close", "next": "prev
 _OPENED_A_TAB = {"open_url", "search_site", "play_youtube"}
 _LOOKED = {  # nothing changed, so "undo that" is about the app in front
     "find_file", "web_search", "read_mail", "whatsapp_read", "clipboard_history", "list_reminders",
-    "claude_sessions", "weather", "calendar_events", "market_data", "crypto_price",
+    "claude_sessions", "weather", "calendar_events", "market_data", "crypto_price", "sheet_total",
 }  # fmt: skip
 _BY_CTRL_Z = {"type_text", "press_keys", "click", "rewrite_selection", "improve_prompt"}
 CANNOT_UNDO = "I can't take that back."
@@ -282,6 +282,8 @@ def undo(done: Done) -> Meant | None:
         call = tool, {"stop": True}
     elif tool in ("move_files", "rename_file", "sort_files", "make_folder"):
         call = "undo_files", {}
+    elif tool in ("sheet_sort", "sheet_highlight", "sheet_chart"):
+        call = "undo_sheet", {}
     elif tool == "remember" and args.get("fact"):
         call = "forget", {"what": args["fact"]}
     else:

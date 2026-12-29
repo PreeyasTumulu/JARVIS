@@ -39,6 +39,13 @@ from jarvis.tools.news import ai_news
 from jarvis.tools.notes import open_notes, read_notes, take_note
 from jarvis.tools.notifications.tools import read_notifications
 from jarvis.tools.office.calculator import calculator_show
+from jarvis.tools.office.excel import (
+    sheet_chart,
+    sheet_highlight,
+    sheet_sort,
+    sheet_total,
+    undo_sheet,
+)
 from jarvis.tools.office.sheets import add_sheet_row
 from jarvis.tools.phone import notify_phone, ring_phone, send_to_phone
 from jarvis.tools.recall import forget_history, recall
@@ -106,6 +113,11 @@ def build_registry() -> Registry:
             read_notes,
             open_notes,
             add_sheet_row,
+            sheet_total,
+            sheet_sort,
+            sheet_highlight,
+            sheet_chart,
+            undo_sheet,
             calculator_show,
             find_file,
             open_file,

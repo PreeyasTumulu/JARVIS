@@ -120,8 +120,9 @@ asyncio_default_fixture_loop_scope = "function"
 markers = [
     "llm: needs a running Ollama with the Jarvis models (run with -m llm)",
     "browser: needs Playwright's Chromium (uv run playwright install chromium; run with -m browser)",
+    "excel: needs Microsoft Excel, which runs hidden (run with -m excel)",
 ]
-addopts = "-m 'not llm and not browser'"
+addopts = "-m 'not llm and not browser and not excel'"
 
 [tool.coverage.run]
 source = ["jarvis"]

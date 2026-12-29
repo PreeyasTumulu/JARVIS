@@ -42,6 +42,7 @@ from jarvis.core.hands_on import (
 )
 from jarvis.core.moment import Moment
 from jarvis.core.open_windows import may_be_work, names_of, work_in
+from jarvis.core.spreadsheets import sheet_call
 from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND, steps_in_app, task_in_app
 from jarvis.core.watching import play_call, player_call, search_here_call, tab_call
 from jarvis.platform import windows as win
@@ -285,6 +286,9 @@ async def template(request: RouteRequest) -> tuple[str, str] | Meant | None:
         contact = _people(request).get(who.casefold())
         if contact is not None:
             return as_json(person_call(contact))
+    sheet = await _in_a_sheet(request)
+    if sheet is not None:
+        return as_json(sheet)
     filing = _filing(request)
     if filing is not None:
         return as_json(filing)
@@ -322,6 +326,17 @@ def _music(request: RouteRequest) -> Meant | None:
     if not player or match is None or _NOT_MUSIC.search(match["q"]):
         return None
     return Meant(calls=((f"play_{player}", {"query": match["q"].strip()}),))
+
+
+async def _in_a_sheet(request: RouteRequest) -> Call | None:
+    """ "Sort by amount": a request for Excel while you look at it, or when you name the sheet."""
+    found = sheet_call(polite_start(strip_wake_word(" ".join(request.text.split()))))
+    if found is None or _for_another_server(request):
+        return None
+    call, says_so = found
+    window = None if says_so else await asyncio.to_thread(in_front)
+    in_excel = window is not None and window.exe.casefold().removesuffix(".exe") == "excel"
+    return call if says_so or in_excel else None
 
 
 def _filing(request: RouteRequest) -> Call | None:

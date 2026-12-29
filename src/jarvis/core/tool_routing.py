@@ -295,8 +295,19 @@ GROUPS: dict[str, Group] = {
         ),
     ),
     "sheets": Group(
-        ("add_sheet_row", "find_file"),
-        re.compile(r"\b(sheets?|spreadsheets?|excel|xlsx|csv|workbook|row|budget)\b"),
+        (
+            "add_sheet_row",
+            "sheet_total",
+            "sheet_sort",
+            "sheet_highlight",
+            "sheet_chart",
+            "undo_sheet",
+            "find_file",
+        ),
+        re.compile(
+            r"\b(sheets?|spreadsheets?|excel|xlsx|csv|workbook|rows?|columns?|budget|pivot|"
+            r"(pie|bar|line|column) (chart|graph)|charts?|duplicates)\b"
+        ),
     ),
     "market": Group(
         ("market_data", "crypto_price", "convert_currency"),

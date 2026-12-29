@@ -759,7 +759,7 @@ jarvis/
     local.example.toml        template for your gitignored local.toml
     ollama/*.Modelfile        local model aliases with num_ctx (8B and 3B)
   docs/                       this documentation, plus benchmarks/
-  scripts/                    benchmark_tools.py, benchmark_addressee.py and hands_free_selftest.py (ADR-127),
+  scripts/                    benchmark_tools.py, youtube_check.py (R98), benchmark_addressee.py and hands_free_selftest.py (ADR-127),
                               check_dashes.py, build_ui_demos.py, capture_ui_demos.py
   ui-demos/                   six standalone UI concepts with one shared kit (_kit.js) and screenshots (ADR-100)
   src/jarvis/

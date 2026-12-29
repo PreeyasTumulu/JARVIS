@@ -457,7 +457,7 @@ The log of 2026-12-27 to 2026-12-29 has 15 times when the open microphone sent n
 
 ### R98. YouTube is read from its page
 
-Jarvis finds videos, the player, and the search box by how YouTube and the browser name them today. YouTube changes its page often. Then Jarvis says that it can't see any videos, or shows the results to choose from; it does not press something else. Known limits:
+Jarvis finds videos, the player, and the search box by how YouTube and the browser name them today. YouTube changes its page often. Then Jarvis says that it can't see any videos, or shows the results to choose from; it does not press something else. `scripts/youtube_check.py` uses the tools on the real YouTube, and the "YouTube check" workflow runs it on GitHub. Known limits:
 
 - The page has to be visible, so the browser comes to the front. A minimised or covered window lists only its tabs.
 - Whether something plays, is muted, or fills the screen is read from English button names. In another language the buttons still work, but Jarvis says less about the result.

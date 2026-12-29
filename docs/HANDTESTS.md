@@ -4,6 +4,20 @@ Each phase is tested by hand on the laptop, not only with unit tests. Every row 
 
 The harness that drives `jarvis chat` through pipes is `scripts/drive_chat.py`, described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Phase 45: in a browser window of its own
+
+Run on 2026-12-29. Your own tabs and pages were never read: the live checks use a muted window with an empty profile.
+
+| # | Check | Result |
+|---|---|---|
+| 45.1 | 74 commands in Skydive's style with this laptop's real list of apps, from the words to the tool | 32 at once by a rule, all right; before this phase 13, 4 of them wrong ("open YouTube", Gmail, and Drive went to Chrome) |
+| 45.2 | every sentence in the tests and docs, looking for ones the new phrases take by mistake | **fail**: more than ten, such as "go ahead" and "open youtube in a new tab"; fixed |
+| 45.3 | 352 sentences said in a room, with a YouTube page in front | **fail**: "play with your sister for a while" was a command, and a film saying "slow down" would have been one; fixed |
+| 45.4 | three searches on the real YouTube without a browser | pass: 18 or 19 videos in 0.75 to 0.98 s |
+| 45.5 | real YouTube in Edge on GitHub's Windows machine (`scripts/youtube_check.py`): "play the second video" | pass: the second one opened; YouTube does not play videos for that machine ("confirm you're not a bot") |
+| 45.6 | the same: "search for jazz piano" | pass: typed in YouTube's own box, the results after 0.7 s |
+| 45.7 | the same: "go to the first tab", "go to the bow tie tab", "close the bow tie tab" | pass: 0.1 to 0.4 s each |
+
 ## Phase 44: on the laptop, without a person speaking
 
 Run on 2026-12-28 with a scratch data folder. WhatsApp was only read, and only counts and times were written down.

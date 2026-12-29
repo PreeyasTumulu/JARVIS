@@ -16,6 +16,7 @@ Your browser, properly. The first step of the [comparison with Skydive](docs/res
 - **Tabs by name:** "go to the Gmail tab", "go to the last tab", "close the YouTube tab" (asks first), "open a new YouTube tab" (ADR-143).
 - **The site in front:** "search for red shoes" uses the search box of the site you look at (ADR-146).
 - The full comparison with Skydive, and the order to close the gaps in.
+- A check of these tools on the real YouTube, on GitHub's Windows machines.
 
 ### Changed
 - **"Open YouTube" is a tab in your default browser**, also when Chrome put YouTube in the Start menu as an app. The same for Gmail, Drive, Docs, Sheets, and Slides. "Open the YouTube app" opens the app (ADR-142).

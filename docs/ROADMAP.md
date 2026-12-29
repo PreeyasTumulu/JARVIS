@@ -1357,6 +1357,8 @@ It was checked in all seven states, light and dark, at 1000 by 680 and 390 by 84
 
 **Measured:** of 74 commands in Skydive's style, 32 are answered at once by a rule, without the model. Before this phase it was 13, and 4 of those did the wrong thing.
 
+On the real YouTube, on GitHub's Windows machine: choosing a video by its place, the site's search box, and going to and closing tabs by name work. YouTube does not play videos for that machine, so the player has to be tried on yours (HANDTESTS.md, Phase 45).
+
 **Exit criteria:** steps 2 to 6 ten times in a row without the mouse.
 
 ## Beyond 1.0

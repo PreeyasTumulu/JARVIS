@@ -94,6 +94,7 @@ class Check:
         self.window, self.ctx = window, ctx
         self.lines: list[str] = []
         self.failed = 0
+        self.data: dict[str, Any] = {}  # of the last tool that ran
 
     def note(self, ok: bool | None, name: str, text: str) -> None:
         self.failed += ok is False
@@ -111,11 +112,13 @@ class Check:
             return await run_com(web_page.player, self.window.hwnd)
         return None
 
-    async def videos(self) -> list[web_page.Link]:
+    async def videos(self, before: list[web_page.Link] | None = None) -> list[web_page.Link]:
+        """The videos on the page. After a search the old ones (`before`) stay for a moment."""
+        old = {link.address for link in before or []}
         for _ in range(40):
             with contextlib.suppress(Exception):
                 found = youtube.videos(await run_com(web_page.links, self.window.hwnd))
-                if len(found) > 3:
+                if len(found) > 3 and not old & {link.address for link in found[:3]}:
                     return found
             windows.focus_window(self.window.hwnd)
             await asyncio.sleep(0.5)
@@ -129,7 +132,8 @@ class Check:
         except Exception as exc:
             self.note(False, name, f"{type(exc).__name__}: {exc}")
             return False
-        ok = bool((result.data or {}).get("checked", True)) or not sure
+        self.data = result.data or {}
+        ok = bool(self.data.get("checked", True)) or not sure
         said = f"{result.speech!r} in {time.perf_counter() - started:.1f} s"
         if ok:
             self.note(True, name, said)
@@ -165,12 +169,17 @@ class Check:
         same = await self.came_to(youtube.video_id(second.address))
         self.note(same, "it was the second one", "by its address")
         await self.use_player()
+        before = await self.videos()  # beside the video, or the same results
         await self.use("search for jazz piano", sites.search_here, query="jazz piano")
         found = await self.came_to("search_query=jazz")
         self.note(found, "the results are for jazz piano", "by the address")
-        third = (await self.videos())[2]
+        started = time.perf_counter()
+        third = (await self.videos(before))[2]
+        self.note(True, "the new list was there", f"{time.perf_counter() - started:.1f} s later")
         words = " ".join([w for w in youtube.title(third).split() if w.isalnum()][:3])
         await self.use("play a video by its title", youtube.play_youtube, query=words)
+        source = f"{words!r}, by {self.data.get('from')}"
+        self.note(self.data.get("from") == "the page", "it was found on the page", source)
         await self.use(
             "play a video by a search", youtube.play_youtube, query="how to tie a bow tie"
         )

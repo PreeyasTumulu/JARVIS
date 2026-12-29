@@ -4,6 +4,37 @@ Each phase is tested by hand on the laptop, not only with unit tests. Every row 
 
 The harness that drives `jarvis chat` through pipes is `scripts/drive_chat.py`, described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Phase 48: everyday work
+
+Run on 2026-12-29. On the laptop only with files and workbooks made for the test, in an Excel that is never shown. Your files, your mailbox, and your calendar were not touched.
+
+| # | Check | Result |
+|---|---|---|
+| 48.1 | files moved, renamed, sorted, and put back, on real files in a folder of their own | pass; also with a name that is taken, a file in use, and a file that somebody moved in between |
+| 48.2 | totals, sorting, highlighting, a chart, and taking each back, in the real Excel | pass |
+| 48.3 | an email written, read out, and sent, on a stand-in for Gmail's page | pass: also after a no, a change after the yes, a page that cannot be read, a page that stays open, and a sign-in page |
+| 48.4 | an event added, one moved, on a stand-in for Google Calendar's page | pass, with the same cases |
+| 48.5 | the same emails and events on practice pages in a real browser window (`windows_steps.py` on GitHub) | pass, 6 of 6. With the steps of Phase 47 and four new ones: 82 of 82 |
+| 48.6 | the first tool for 153 commands, twelve of them new | 137 right (90%). The 141 older ones: 128 (127 in Phase 47). The twelve new ones: 5 at first, 9 after fixes that were made for them, so that 9 is no measure of sentences nobody has seen. Rules catch the other three before the model is asked |
+| 48.7 | about 100 awkward sentences for the new rules, read one by one | the faults below, all fixed and now tested |
+| 48.8 | the thirty tasks and the ten harder ones, with the real model | 30 of 30 and 7 of 10, as in Phase 47. The three that failed say so. One run before that called "switch Practice to Hindi" done when it was not, see below |
+| 48.9 | sentences that lean on what came before, with the real model | 22 of 32 (23 in Phase 47) |
+| 48.10 | the older model check, four tasks in Notepad | 3 of 4, with the same miss as in Phase 47 |
+
+**What the checks found, all fixed:**
+
+- A browser hands back the label of an empty box as its text, so an event without a place was read out as "at Add location". Only the real browser window showed it.
+- "Email Ravi and Asha at example dot com" became one address, raviandasha@example.com.
+- With two people in an email, one that the page showed only by name could be left out of the question.
+- "Every Monday at 10" became one event called "Meeting every". "Next week at 4" would have been today or tomorrow at 4.
+- "Move my 3 o'clock standup" took the first standup of the day.
+- "Gmail is slow" opened an email to "is slow".
+- "Highlight the rows where amount is more than 500" looked for a column called "rows where amount".
+- **A false "Done", older than this phase.** When a drop-down list of an older app was already open, Jarvis selected the entry in it. The window showed "Hindi", the app was never told, and Jarvis said "Done". Now the app is told, and the list closes.
+- For wishes like "my downloads folder is a mess, tidy it up" the model was not even offered the tools for files.
+
+**Needs your hands:** the nine steps in ROADMAP.md, Phase 48. Steps 6 to 8 matter most: Jarvis has never seen the real Gmail and Google Calendar pages.
+
 ## Phase 47: in real windows
 
 Run on 2026-12-29 on GitHub's Windows machines, in windows of our own. Nothing was opened, clicked, or typed on the laptop, apart from two small test apps on a desktop that is never shown.

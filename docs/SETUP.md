@@ -192,6 +192,8 @@ trusted_ui_apps = ["Notepad", "Calculator"]
 uv run jarvis contacts add "Amma" "+91 98765 43210" --alias Mom --alias Mummy
 uv run jarvis contacts add "Ravi Kumar" "+91 90000 00001" --alias Ravi
 uv run jarvis contacts alias "Ravi Kumar" RK
+uv run jarvis contacts email "Ravi Kumar" ravi@example.com
+uv run jarvis contacts add "Asha" --email asha@example.com   # no phone number
 uv run jarvis contacts import C:\Users\you\Downloads\contacts.vcf
 uv run jarvis contacts                      # list them
 uv run jarvis contacts remove "Ravi Kumar"
@@ -684,6 +686,24 @@ Name the app, or say "on this page" for the page you look at. Nothing needs to b
 | "in Notepad, replace cat with dog everywhere, using Replace in the Edit menu" | several steps, after one yes |
 
 Afterwards Jarvis looks at the window. "I clicked it, but I see no change" means just that.
+
+## 5ab. Everyday work (Phase 48)
+
+Nothing needs to be switched on. For emails and events you have to be signed in to Google in the browser that Jarvis opens.
+
+| You say | What happens |
+|---|---|
+| "move all the PDFs in Downloads to a folder called Bills" | the question names the files; after your yes they move |
+| "rename my resume to Resume 2027", "tidy up my Downloads folder" | the same |
+| "undo that", "put the files back" | they go back where they were |
+| "what is the total of Amount by category" | an answer from the sheet that is open in Excel |
+| "sort by Amount, highest first", "highlight the duplicates in Name", "make a pie chart of Amount by Category" | done in Excel after your yes, and not saved |
+| "email Ravi that I'll be late" | Gmail opens with it filled in, Jarvis reads it out, and your yes sends it |
+| "Ravi's email is ravi at example dot com" | kept in the contact book after your yes |
+| "schedule a call with Ravi tomorrow from 4 to 5" | Google Calendar opens with it filled in, and your yes saves it |
+| "move the dentist to Friday at 5", "push the review by 30 minutes" | the same for an event that is there; needs the calendar's secret link (5k) |
+
+An hour without "am" or "pm" is taken as one between 8 in the morning and 8 in the evening. The question always says which.
 
 ## 6. Windows settings
 

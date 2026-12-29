@@ -6,6 +6,24 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
+## [1.35.0] - 2026-12-29: Phase 48
+
+Everyday work. The fourth step of the [comparison with Skydive](docs/research/skydive-gap-2026-12.md).
+
+### Added
+- **Files:** "move the screenshots from Downloads to a new folder called Shots", "rename my resume to Resume 2027", "tidy up my Downloads folder", "make a folder called Trips". Jarvis asks first, overwrites nothing, and "undo that" puts everything back (ADR-157).
+- **Excel:** "what is the total of Amount by category", "sort by Amount, highest first", "highlight the duplicates in Name", "show where Planned and Actual are different", "make a pie chart of Amount by Category". Jarvis never saves the workbook, and "undo that" takes its last change back (ADR-158).
+- **New emails:** "email Ravi that I'll be late" opens Gmail with everything filled in. Jarvis reads the page out, and only your yes sends it (ADR-159).
+- **Calendar:** "schedule a meeting tomorrow at 4" and "move the dentist to Friday at 5" in Google Calendar, in the same way.
+- **Email addresses in the contact book:** "Ravi's email is ravi at example dot com", `jarvis contacts email`, and from imported vCards. A contact no longer needs a phone number.
+
+### Fixed
+- A choice in a drop-down list that was already open could show in the window without reaching the app, and Jarvis called it done.
+- An empty box on a web page is no longer read as its own label.
+
+### Not tested
+- Gmail and Google Calendar with a real account. The checks use practice pages with the names that Google is said to use. When Jarvis cannot read the real page, it says so and leaves the button to you (R103).
+
 ## [1.34.0] - 2026-12-29: Phase 47
 
 It sees what it did. The third step of the [comparison with Skydive](docs/research/skydive-gap-2026-12.md).

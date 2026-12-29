@@ -389,7 +389,7 @@ It compiles, and its rules are unit tested, but it has not run on a phone. It ch
 
 ### R83. The phone's way to the PC
 
-Until Phase 51 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
+Until Phase 52 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
 
 ### R84. Android's rules may tighten
 
@@ -473,7 +473,7 @@ Short sentences lean on what came before, and Jarvis can pick the wrong thing. "
 - A page is read as far as the browser shows it, so a long article can be cut off.
 - "Her" and "him" are the person of the last message, call, or chat. Jarvis does not know who is meant by anything else.
 - "Undo that" is the opposite step, not a time machine: an app that was closed opens again without what was not saved, and a window goes back to its normal size, not always to its old place. A sent message cannot be brought back, and Jarvis says so.
-- Hands-free, somebody who says "no, the other one" within 20 seconds of a command, or while a task runs, can change it. Jarvis does not know your voice yet (Phase 48).
+- Hands-free, somebody who says "no, the other one" within 20 seconds of a command, or while a task runs, can change it. Jarvis does not know your voice yet (Phase 49).
 - The rules know English only.
 
 ### R100. "I see no change" and "it worked" are both guesses
@@ -502,3 +502,28 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **A sentence that names an open window is taken as work there** (ADR-156), unless it is a question or belongs to another tool. A window with an ordinary word as its name can be meant by mistake. Jarvis asks before it starts, and "no" ends it.
 - **Known keys** (Paint's canvas, Calculator's modes) belong to Windows' own apps in their present versions. An update can move them, and the check "Steps" on GitHub only sees the versions that are installed there.
 
+### R102. Files that move
+
+- **Another program may expect a file where it was:** a project, a shortcut, a document that links to a picture. Jarvis cannot see that. "Undo that" puts everything back.
+- **OneDrive** may move or download a file while Jarvis works. A file that is only in the cloud is downloaded when it goes to another drive, which takes time.
+- **A file in use** stays where it is, and Jarvis names it. The others move.
+- **"The invoices"** are found by their names, not by what is in them. The question says which files it found, so read it.
+
+### R103. Gmail and Google Calendar are read from their pages
+
+- **Never tried with a real account.** The names of the fields come from forum posts and from the community's list of links, not from Google. If they are different, Jarvis says that it cannot read the page and leaves Send or Save to you.
+- **English only.** With Gmail in another language the button is not found, and the last click is yours.
+- **Google can change these pages any day.** The practice pages cannot show that.
+- **Who, what, and when stay in the browser's history,** because they are in the page's address.
+- **The browser's own account counts.** With several accounts Google opens the first one.
+- **Somebody you add to the email yourself** is read out when the page shows an address. If Gmail shows only a name that Jarvis did not fill in, it is not read out, so look at the page before you say yes.
+- **"Sent" means that the page went away.** Gmail can still fail to deliver it, and shows that only later in the inbox.
+- **Moving an event types into its page.** Jarvis reads the new time back before it asks, and does not save when it is wrong. One event of a series: Google asks which ones you mean, and that answer is yours.
+- **An event that you added a moment ago** may not be in the calendar's secret link yet, so moving it can fail for a while.
+
+### R104. Excel, from outside
+
+- **Ctrl+Z does not take back what Jarvis did,** and it also loses what you did before it. "Undo that" takes back Jarvis's last change.
+- **While a cell is being edited** Excel refuses everything. Press Enter or Escape first.
+- **Two tables on one sheet** can be taken for one. Jarvis goes by the table around the cell you are in, or the first one.
+- **Merged cells and formulas** that refer to a fixed row can be wrong after sorting, as when you sort by hand.

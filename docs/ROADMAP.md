@@ -1407,6 +1407,30 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 
 **Exit criteria:** Paint's canvas, Calculator's modes, and typing in Notepad work every time; 20 of the 30 tasks finish without help; "Done" is never said when nothing changed. The first two are met on GitHub's machines. The third is met in the forty known tasks, and once in the twenty fresh ones it was not.
 
+## Phase 48: Everyday work
+
+**Goal:** files, sheets, new emails, and calendar events by voice, with a yes before anything is sent or moved (ADR-157 to ADR-159). Step 4 of [the comparison with Skydive](research/skydive-gap-2026-12.md).
+
+**Scope:** move, rename, and tidy up files, and put them back; totals, sorting, highlighting, and charts in Excel, and taking them back; new emails on Gmail's page; events added and moved on Google Calendar's page; email addresses in the contact book.
+
+**Not in it:** other chat apps than WhatsApp, attachments in new emails, Google Sheets, and settings that Windows lets only you change (the default browser).
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu, then `uv run jarvis serve --tray`.
+2. "Move the screenshots from Downloads to a new folder called Shots", with any files you like. The question must name the right files. Yes, look, then "undo that".
+3. "Rename ... to ..." with a file of yours, then "undo that".
+4. "Tidy up my Downloads folder." Read what it would do. Say no, or yes and then "undo that".
+5. Open a copy of a table in Excel. "What is the total of ...", "sort by ..., highest first", "highlight the duplicates in ...", "make a pie chart of ... by ...", and "undo that" after each. Close it without saving.
+6. In Brave, signed in to Gmail: "email", your own address ("name at gmail dot com"), "that this is a test". It must read out the right address and text. Say no, change a word on the page, say "send it", and then yes. **This has never run with a real account.**
+7. "Schedule a test meeting tomorrow at 4", yes, and look in the calendar. **Neither has this.**
+8. With the calendar's secret link set (SETUP, 5k): "move the ... to 5", with an event that is already there.
+9. "Ravi's email is ... at ... dot com", with somebody you know, then "email Ravi". It must ask what to say. Answer, and say no at the end.
+
+**Measured:** see HANDTESTS.md, Phase 48.
+
+**Exit criteria:** each works by voice, with a yes before anything is sent or moved. Met for files and Excel on this laptop, and for emails and events on practice pages only. Gmail and Google Calendar themselves wait for steps 6 to 8.
+
 ## Beyond 1.0
 
 Ideas from [RESEARCH.md](RESEARCH.md), in the order they would pay off. Each would be a phase of its own, with its decisions asked first.

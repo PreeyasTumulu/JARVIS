@@ -886,7 +886,7 @@ Yours, asked 2026-11-01, all as recommended.
 - **While the PC plays sound** nothing is guessed: only the name or a whole command counts, because a film speaks in sentences too.
 - **Off by default.** `[voice] hands_free = true`, the tray, or "start listening". The tray and the notch say when it is on.
 - **Cost:** about 1 in 7 commands has to be repeated or said with the name, and a judged one starts about half a second later. The microphone is open all the time.
-- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 48.
+- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 49.
 
 ### ADR-128: Typing by voice
 
@@ -1142,6 +1142,45 @@ Yours, asked 2026-11-01, all as recommended.
 - **Names that are ordinary words** (Word, Settings, Paint, Photos) count only after "in". "Set my settings back" is no window.
 - **Cost:** such a sentence now costs a yes and some seconds of planning, also where one click would have done. A wrong guess costs a "no".
 - **Rejected:** more verbs. The next list would have been wrong in the same way.
+
+### ADR-157: Files move after a yes, and can be put back
+
+- **Context:** Jarvis found, opened, and read files, but could not move, rename, or group them (gap 34).
+- **Decision:** `move_files`, `rename_file`, `make_folder`, `sort_files` (by kind or by month), and `undo_files` (`tools/files/moving.py`). Moving always asks, and what you say yes to is the list of files and the folder, not your words for them.
+- **Both ends stay inside the allowed folders.** A file that looks like a secret does not move, and neither does one of the allowed folders itself.
+- **Nothing is deleted or overwritten.** If the name is taken, the file that moves gets " (2)" behind its own.
+- **Putting it back:** the moves are written down before the first file goes. "Undo that" puts back what really went, also the next day. A file that is not where it was left stays alone.
+- **Tidying up touches only loose files.** Folders, shortcuts, and downloads that are not finished stay.
+- **At most 300 files at once.** More is a mistake more often than a wish.
+- **Rejected:** a tool that deletes files. Nothing you asked for needs it.
+
+### ADR-158: Sheets are changed in Excel itself, and never saved
+
+- **Context:** Jarvis could add a row and nothing else (gap 35).
+- **Decision:** `sheet_total` (sum, average, count, highest, lowest, also by category or month), `sheet_sort`, `sheet_highlight` (duplicates, empty cells, above, below, the top three, the difference between two columns), and `sheet_chart` (with a table of the totals on a new sheet) work in the workbook you look at, through Excel. You see every change.
+- **Jarvis never saves the workbook.** Closing it without saving takes everything back.
+- **`undo_sheet` is needed** because Excel forgets its own undo history as soon as another program changes something: after a change by Jarvis, Ctrl+Z does nothing.
+- **Code adds up, not the model.** An 8B model gets sums wrong.
+- **A line of totals at the bottom** is not counted and stays at the bottom when the rows are sorted.
+- **Totals change nothing and do not ask.** The other four ask.
+- **Cost:** it needs Excel. A closed workbook is opened first. Google Sheets in the browser is not covered.
+
+### ADR-159: New emails and events are filled in on their own page
+
+- **Context:** Jarvis could answer an email (ADR-058) and read the calendar, but not write to somebody new or add an event (gaps 32 and 33). You chose Gmail and Google Calendar in Brave over an app password and over a Google Cloud project: nothing to set up, and it is the account you are signed in to.
+- **Decision:** `write_email` and `add_event` open a page whose address already holds everything ([Gmail and Calendar links, documented by the community](https://github.com/InteractionDesignFoundation/add-event-to-calendar-docs/blob/master/services/google.md)). Opening it sends and saves nothing. `send_email` and `save_event` press the button, after a yes.
+- **The page counts, not what Jarvis wrote.** You may have changed it. So the page is read out, and after your yes it is read again. If one word is different, nothing is sent.
+- **When the page cannot be read,** because Google changed it or shows it in another language, Jarvis says so and leaves the button to you. The email is still written.
+- **"Sent" needs proof:** the fields have to be gone twice in a row. If the page stays, Jarvis says that it pressed the button and that you should look.
+- **An address is never made up.** It comes from you or from the contact book, which now keeps email addresses ("Ravi's email is ravi at example dot com", after a yes). Without one, Jarvis asks.
+- **Everybody is read out.** With several people, each of them has to be seen on the page, or Jarvis does not offer to send.
+- **A time that Jarvis does not fully understand is asked about,** never guessed: "next week at 4" has no day in it, and "a meeting tomorrow" has no hour. An event that repeats ("every Monday") is not added; you choose the repeat on the page.
+- **Moving an event** opens its own page and types the new day and time there. Its name in the address is built from the calendar's secret link (SETUP, 5k), so without that link Jarvis cannot find it and says what to do instead.
+- **The two halves are joined in code** (`AND_THEN` in `core/graph.py`): after `write_email` the graph itself proposes `send_email`, which goes through the policy gate like any call. The model cannot leave out the question or answer it.
+- **What a rule leaves to the model:** an email that still has to be worded ("write to my manager about my leave") and one with "she" or "them" in it, which has to be turned around.
+- **It replaces the part of ADR-058** that said there is no tool for writing to new people. Replies still go through `reply_email`.
+- **Cost:** who, what, and when are in the address, so they stay in the browser's history. An email can be about 2,000 characters long at most and has no attachment.
+- **Not tested with a real account.** Nobody but you is signed in. The practice pages use the names that Gmail and Google Calendar are said to give their fields; whether they still do is step 6 of your test.
 
 ## Open decisions
 

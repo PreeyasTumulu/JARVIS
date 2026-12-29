@@ -364,6 +364,10 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `docker_logs(container, lines?)` | 3 | safe | private, untrusted |
 | `docker_start(container)`, `docker_stop(container)` | 3 | confirm (floor) | private |
 | `find_file(query, kind?)` | 3 | safe, searches only allowed folders | private |
+| `move_files(files, to)`, `rename_file(file, name)`, `sort_files(folder, by?)`, `undo_files()` | 48 | confirm (floor); only inside the allowed folders, nothing is overwritten (ADR-157) | private |
+| `make_folder(name, where?)` | 48 | safe; a new, empty folder inside the allowed ones | private |
+| `sheet_total(column, how?, by?, only?, file?)` | 48 | safe; changes nothing (ADR-158) | private |
+| `sheet_sort(...)`, `sheet_highlight(...)`, `sheet_chart(...)`, `undo_sheet()` | 48 | confirm (floor); in the open Excel, never saved | private |
 | `open_file(path)` | 3 | safe inside allowlist; confirm for programs and scripts; blocked outside, for secrets, and for .reg | private |
 | `read_file(path)` | 3 | safe inside allowlist; blocked outside and for secret-looking files | private, untrusted |
 | `get_selected_file()` | 3 | safe | private |
@@ -414,8 +418,13 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `read_notifications(person?)` | 7 | safe; only apps on `notifications.apps` | private, untrusted |
 | `read_mail(sender?, unread_only?)`, `read_email(message)` | 11 | safe; the folder is opened read-only and nothing is marked read | private, untrusted |
 | `reply_email(message, text, reply_all?)` | 11 | confirm (floor); only to the people on that email, addresses read out | private |
+| `write_email(to, text?, subject?)` | 48 | safe, egress; opens a filled-in message in Gmail, which sends nothing; then the graph proposes `send_email` (ADR-159) | private |
+| `send_email()` | 48 | confirm (floor); read from the page, and again after your yes | private |
+| `save_email_address(contact, address)` | 48 | confirm (floor) | private |
 | `<server>_<tool>` from MCP servers (`[mcp.servers]`) | 12 | confirm (floor); safe only when the server marks it read-only and you marked the server trusted; offered only by the server's keywords | private (configurable), untrusted |
 | `calendar_events(day?)` | 11 | safe; from the secret iCal link, read-only | private, untrusted |
+| `add_event(title, start, end?, place?)`, `move_event(event, start, end?)` | 48 | safe, egress; open the event's page filled in; then the graph proposes `save_event` (ADR-159) | private |
+| `save_event()` | 48 | confirm (floor); read from the page, and again after your yes | private |
 | `recall(about, when?)` | 14 | safe; past commands by meaning in a time range | private, untrusted |
 | `briefing()` | 14 | safe; weather, today's calendar and reminders, unread email and message counts | private, untrusted |
 | `remember(fact)`, `list_memories()`, `forget(what)` | 8, 46 | safe; a fact such as "use Chrome for web pages" is kept as a standing instruction (ADR-150); remembering after outside content asks; forgetting always asks | private |
@@ -793,7 +802,8 @@ jarvis/
                               guard.py, executor (gate + confirm + audit), speech.py (sentence stream),
                               meaning.py (vectors in ChromaDB or SQLite), tool and semantic routing,
                               fast path phrases, everyday.py, hands_on.py, watching.py, and
-                              open_windows.py (requests without the model), moment.py, follow_up.py, and
+                              open_windows.py, filing.py, spreadsheets.py, writing.py (requests
+                              without the model), moment.py, follow_up.py, and
                               standing.py (what you mean, ADR-147 to ADR-150), meeting_notes.py (the notetaker's summary), events, channel, prompts
     llm/                      OpenAI-compatible client, tool-call text parser, router and privacy guard
     tools/
@@ -812,6 +822,7 @@ jarvis/
                               claude_code.py (claude_open, claude_sessions, claude_ask, claude_stop; ClaudeRuns,
                               the background runs, ADR-105), claude_desktop.py (claude_new, ADR-138)
       office/                 sheets.py (add_sheet_row: Excel, openpyxl, CSV, ADR-089),
+                              excel.py (totals, sorting, highlighting, charts, ADR-158),
                               calculator.py (calculator_show, ADR-090)
       writing.py              rewrite_selection (ADR-108), improve_prompt (ADR-129)
       secrets.py              hides secret-looking values in text tools read
@@ -823,11 +834,13 @@ jarvis/
       ui/                     type_text, click, press_keys, set_control, drag, scroll, read_window_text;
                               seen.py (did a step do anything, ADR-153); key parsing; risk rules
       files/                  guard (allowlist, secrets), index and search (Everything or SQLite),
-                              readers (text, PDF, docx), "this file" from Explorer or VS Code
+                              readers (text, PDF, docx), "this file" from Explorer or VS Code,
+                              moving.py (move, rename, tidy up, put back, ADR-157)
       web/                    search, open_url, fetch_page, search_site (sites.py),
                               tabs.py (browser_tab, pages in a named browser, ADR-132, ADR-135, ADR-143),
                               addresses.py (sites by name, ADR-142), youtube.py (play_youtube,
-                              video_control, ADR-144, ADR-145)
+                              video_control, ADR-144, ADR-145), filled.py (a page that Jarvis filled in,
+                              and its one button, ADR-159)
       browser/                Jarvis's browser (Playwright, two profiles), page snapshot script,
                               browser_open, browser_read, browser_click, browser_type
       data/                   market chain, weather, currency,
@@ -835,8 +848,10 @@ jarvis/
       messaging/              contact book and vCard import, send_whatsapp, call_contact, WhatsApp Web and desktop,
                               WhatsApp Web selectors, chats.py (chats in the desktop app, ADR-136)
       notifications/          store and allowlist, watcher (polling), read_notifications
-      mail/                   mailbox.py (IMAP read-only, SMTP, parsing), read_mail, read_email, reply_email
-      calendar/               feed.py (iCal download, repeats, day ranges), calendar_events
+      mail/                   mailbox.py (IMAP read-only, SMTP, parsing), read_mail, read_email, reply_email;
+                              compose.py (new emails on Gmail's page, ADR-159)
+      calendar/               feed.py (iCal download, repeats, day ranges), calendar_events;
+                              when.py (days and times as people say them), entry.py (events on their page)
       mcp/                    hub.py (one task per server, stdio or HTTP, calls), tools.py (risk, schemas, registration)
       system/                 volume, brightness, lock, screenshot, clipboard, timers and reminders,
                               media (play, pause, next, now playing), listening.py (hands_free, ADR-127)

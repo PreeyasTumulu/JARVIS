@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import subprocess
 import time
 from dataclasses import dataclass, field
@@ -450,6 +451,14 @@ async def main() -> None:
     print(f"\nWrote {args.out}")
     for r in reports:
         print(f"{r.model}: {r.accuracy:.0%} correct, median {r.latency(0.5)} ms, {r.placement}")
+        if os.environ.get("GITHUB_ACTIONS") == "true":  # its log and files need a sign-in to read
+            right = sum(row.correct for row in r.rows)
+            missed = [
+                f"{x.case.text!r}: {x.chosen} {x.args or x.error}" for x in r.rows if not x.correct
+            ]
+            text = "\n".join([f"{right} of {len(r.rows)} right", *missed])
+            text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+            print(f"::notice title=Model benchmark {args.part}::{text}", flush=True)
 
 
 if __name__ == "__main__":

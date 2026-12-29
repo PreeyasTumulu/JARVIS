@@ -116,13 +116,17 @@ class Check:
         """The videos on the page. After a search the old ones (`before`) stay for a moment."""
         old = {link.address for link in before or []}
         for _ in range(40):
-            with contextlib.suppress(Exception):
-                found = youtube.videos(await run_com(web_page.links, self.window.hwnd))
-                if len(found) > 3 and not old & {link.address for link in found[:3]}:
-                    return found
+            found = await self.listed()
+            if len(found) > 3 and not old & {link.address for link in found[:3]}:
+                return found
             windows.focus_window(self.window.hwnd)
             await asyncio.sleep(0.5)
         raise Skipped("YouTube showed no list of videos")
+
+    async def listed(self) -> list[web_page.Link]:
+        with contextlib.suppress(Exception):
+            return youtube.videos(await run_com(web_page.links, self.window.hwnd))
+        return []
 
     async def use(self, name: str, tool: Any, *, sure: bool = True, **args: Any) -> bool:
         """One call of a tool. `sure`: it has to have seen for itself that it worked."""
@@ -169,7 +173,7 @@ class Check:
         same = await self.came_to(youtube.video_id(second.address))
         self.note(same, "it was the second one", "by its address")
         await self.use_player()
-        before = await self.videos()  # beside the video, or the same results
+        before = await self.listed()  # the videos beside this one, if there are any
         await self.use("search for jazz piano", sites.search_here, query="jazz piano")
         found = await self.came_to("search_query=jazz")
         self.note(found, "the results are for jazz piano", "by the address")
@@ -240,7 +244,8 @@ async def check(window: Window) -> Check:
         try:
             await asyncio.wait_for(done.run(), LONGEST_S)
         except Skipped as exc:
-            done.note(None, "the rest", str(exc))
+            # Without any list at the start YouTube is not there for us; later it is a failure.
+            done.note(False if done.lines else None, "the rest", str(exc))
         except Exception as exc:
             done.note(False, "the check itself", f"{type(exc).__name__}: {exc}")
         return done

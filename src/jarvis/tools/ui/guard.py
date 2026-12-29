@@ -114,6 +114,10 @@ def target_risk(label: str, *, kind: str = "", exe: str = "") -> tuple[Risk, str
     """`kind` and `exe` say what it is and where, when that is known."""
     if kind == "menu item" and label.strip() == "Format" and exe.casefold() not in FILE_MANAGERS:
         return Risk.SAFE, None  # opens the menu with fonts and word wrap
+    if kind in ("field", "document"):
+        return Risk.SAFE, None  # the box "Replace with:" only gets the cursor
+    if kind == "menu item" and re.fullmatch(r"replace(?:\.\.\.|\u2026)", label.strip(), re.I):
+        return Risk.SAFE, None  # the dots mean that it opens a dialog, and replaces nothing yet
     if DESTRUCTIVE.search(label):
         return Risk.CONFIRM, f"'{label}' looks like it sends, deletes, buys, or closes something"
     return Risk.SAFE, None
@@ -131,6 +135,14 @@ def keys_risk(combos: list[KeyCombo]) -> tuple[Risk, str | None]:
     risky = [combo.label for combo in combos if combo.label in DESTRUCTIVE_KEYS]
     if risky:
         return Risk.CONFIRM, f"{risky[0]} can close or delete things"
+    return Risk.SAFE, None
+
+
+def mouse_risk(how: str, exe: str) -> tuple[Risk, str | None]:
+    """In a file manager a double click starts programs, and dragging moves files."""
+    if how in ("double", "drag") and exe.casefold() in FILE_MANAGERS:
+        what = "can start a program" if how == "double" else "moves files"
+        return Risk.CONFIRM, f"a {'double click' if how == 'double' else 'drag'} here {what}"
     return Risk.SAFE, None
 
 

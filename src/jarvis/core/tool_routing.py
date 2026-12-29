@@ -116,8 +116,14 @@ _APP = (
     r"(?:the )?(?!(?:my|our|this|that|a|an|one|short|detail|english|hindi|telugu)\b)"
     r"[a-z]\w*(?: \w+)?"
 )
+# What is done in a window that is named first. "Open the report in Word" is not, so not above.
+_IN_WINDOW = (
+    rf"(?:{_EDIT}|choose|pick|open|go to|press|drag|tick|untick|check|uncheck|enable|disable|"
+    r"right[ -]?click|double[ -]?click|mark)"
+)
 STEPS_IN_APP = re.compile(
-    rf"^(?:please )?in {_APP},? {_EDIT}\b.+\b(?:and|then) (?:then )?{_EDIT}\b"
+    rf"^(?:please )?in {_APP},? {_IN_WINDOW}\b.+\b(?:and|then) (?:then )?{_IN_WINDOW}\b"
+    rf"|^(?:please )?in {_APP},? {_IN_WINDOW}\b.+\bin the [a-z]+ menu\b"
     rf"|^(?:please )?{_EDIT}\b.+ in {_APP},? (?:and|then) (?:then )?{_EDIT}\b"
 )
 # In a terminal there is only operate_app's refusal, which says why; not a file search instead.
@@ -341,18 +347,30 @@ GROUPS: dict[str, Group] = {
         ),
     ),
     "ui": Group(
-        ("type_text", "click", "press_keys", "scroll", "read_window_text", "open_app"),
+        (
+            "type_text",
+            "click",
+            "press_keys",
+            "scroll",
+            "read_window_text",
+            "open_app",
+            "set_control",
+            "drag",
+        ),
         re.compile(
             r"\b(type|typing|write|click|tap|press|hit|keys?|shortcut|ctrl|control|alt|button|"
+            r"drag|tick|untick|uncheck|check ?box|drop-?down|"
             r"scroll\w*|"
             r"menu|window says|what does .{1,40}? say|read (the |that )?.{0,30}window|in notepad|"
             r"into notepad)\b"
         ),
     ),
     "operate": Group(
-        ("operate_app", "open_app", "click", "type_text"),
+        ("operate_app", "open_app", "click", "type_text", "set_control"),
         re.compile(
             r"\b(operate|take over|work in|do (it|this|that) for me|step by step|"
+            r"(fill|choose|select|tick|turn|switch|add|set|change) .{0,60}(on|in) this "
+            r"(page|form|window|site)|"
             r"(turn|switch) (on|off) .{2,40} in \w+|in (the )?settings|"
             r"in \w+( \w+)?,? (make|change|set|create|add|find|resize|draw|insert|turn|switch|"
             r"clear|erase|delete|remove|replace))\b"

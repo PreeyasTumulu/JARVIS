@@ -429,6 +429,8 @@ groups:
       summarize this document: read_window_text app=Word
   - front: explorer
     say:
+      right click on the desktop: click target=desktop how=right
+      double click the report: click target=report how=double
       what is this file: get_selected_file
 
   # Nothing to point at: one question instead of a guess
@@ -543,9 +545,7 @@ groups:
       schedule a meeting tomorrow at 4: "later 5: set_reminder"
       make chrome my default browser: model open_settings
       turn this table into a bar chart: "later 5: read_window_text"
-      drag this file into the folder: "later 5: click"
-      right click on the desktop: "later 5: click"
-      double click the report: "later 5: click"
+      drag this file into the folder: "later 5: drag"
   - front: notepad
     say:
       zoom in: press_keys app=Notepad keys=ctrl+plus

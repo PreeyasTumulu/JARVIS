@@ -95,6 +95,14 @@ def _page(hwnd: int) -> Any:
     return max(documents, key=_area)
 
 
+@uia.steady(CHANGED)
+def ready(hwnd: int) -> bool:
+    """Whether the window lists what is on its page. A browser does so only once somebody asks,
+    and the first answer has nothing but the browser's own buttons."""
+    documents = _find(_window(hwnd), DOCUMENT)
+    return bool(documents) and bool(uia.below(max(documents, key=_area)))
+
+
 def _value(element: Any) -> str:
     value = uia._cached(element, "ValueValue")
     return value if isinstance(value, str) else ""

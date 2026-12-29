@@ -51,12 +51,18 @@ class ToolError(Exception):
     """An expected tool failure. The message is shown to the model and the user."""
 
 
+class SeenError(ToolError):
+    """A failure that names what is on the screen: "There is no Print. Some that are: ...". A
+    button can carry a person's name, so only the local model may read it."""
+
+
 class ToolResult(BaseModel):
     ok: bool
     data: Any = None
     speech: str | None = None
     error: str | None = None
     hint: str | None = None  # Jarvis's own note to the model, kept outside untrusted content
+    seen: bool = False  # a failure that names what is on the screen
 
     @classmethod
     def success(
@@ -65,8 +71,8 @@ class ToolResult(BaseModel):
         return cls(ok=True, data=data, speech=speech, hint=hint)
 
     @classmethod
-    def failure(cls, error: str) -> ToolResult:
-        return cls(ok=False, error=error)
+    def failure(cls, error: str | ToolError) -> ToolResult:
+        return cls(ok=False, error=str(error), seen=isinstance(error, SeenError))
 
 
 @dataclass(frozen=True)

@@ -162,7 +162,7 @@ async def test_the_model_cannot_name_another_app(make_app: MakeApp, desktop: Fak
         make_app, step(do="click", target="Save", app="Notes"), step(do="done", say="ok")
     )
     clicks = [json.loads(r["args_json"]) for r in h.audit() if r["tool"] == "click"]
-    assert clicks == [{"app": "paint", "target": "Save"}]
+    assert clicks == [{"app": "paint", "target": "Save", "how": "left"}]
 
 
 # What stays off limits
@@ -463,7 +463,12 @@ async def test_replies_that_are_not_steps_get_two_more_tries(
     make_app: MakeApp, desktop: FakeDesktop
 ) -> None:
     paint(desktop)
-    h = await operate(make_app, reply("I will click Save now."), step(do="done", say="ok"))
+    h = await operate(
+        make_app,
+        reply("I will click Save now."),
+        step(do="click", target="Save"),
+        step(do="done", say="ok"),
+    )
     assert outcome(h)["ok"] == 1
     h = await operate(make_app, *[reply("Hmm.")] * 5)
     assert "couldn't work out" in outcome(h)["error"]
@@ -555,3 +560,124 @@ def test_requests_for_several_steps_are_offered_the_tool(text: str) -> None:
 @pytest.mark.parametrize("text", ["what's the weather", "message mom I'm late", "set a timer"])
 def test_other_requests_are_not(text: str) -> None:
     assert "operate_app" not in {t.name for t in select_tools(text, build_registry())}
+
+
+# "Done" is for a window that changed (ADR-153)
+
+
+async def test_a_step_that_changed_nothing_ends_the_plan(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop, SAVE, Control("button", "Apply"), Control("button", "OK"))
+    desktop.reacts = [False, True]
+    h = await operate(
+        make_app,
+        plan({"do": "click", "target": "Apply"}, {"do": "click", "target": "Save"}),
+        step(do="click", target="OK"),
+        step(do="done", say="Applied."),
+    )
+    assert desktop.pressed == ["Apply", "OK"]  # not Save: the plan was no longer true
+    assert "nothing changed in" in h.llm.requests[2][-1]["content"]
+    assert outcome(h)["ok"] == 1
+
+
+async def test_done_is_not_said_when_the_last_step_changed_nothing(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop)
+    desktop.reacts = False
+    h = await operate(
+        make_app, plan({"do": "click", "target": "Save"}), step(do="done", say="It is saved.")
+    )
+    assert outcome(h)["ok"] == 0
+    assert "I'm not sure that worked. I clicked Save, but nothing changed" in outcome(h)["error"]
+
+
+async def test_the_same_useless_step_is_not_tried_again(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop)
+    desktop.reacts = False
+    h = await operate(
+        make_app, plan({"do": "click", "target": "Save"}), step(do="click", target="Save")
+    )
+    assert desktop.pressed == ["Save"]
+    assert "not sure that worked" in outcome(h)["error"]
+
+
+async def test_done_without_a_single_step_is_not_believed(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop)
+    h = await operate(make_app, plan(), step(do="done", say="All set."))
+    assert "changed nothing" in outcome(h)["error"]
+
+
+@pytest.mark.parametrize(("state", "pressed"), [("on", []), ("off", ["Grid"])])
+async def test_turning_something_on_never_turns_it_off(
+    make_app: MakeApp, desktop: FakeDesktop, state: str, pressed: list[str]
+) -> None:
+    paint(desktop, Control("check box", "Grid", state=state))
+    start = reply("", ("operate_app", {"app": "paint", "task": "turn on the grid"}))
+    h = make_app(
+        [start, plan({"do": "click", "target": "Grid"}), reply("All done.")], overrides=FAST
+    )
+    await h.app.agent.run_turn("do this for me in paint: the grid should be shown")
+    assert desktop.pressed == pressed
+    assert outcome(h)["ok"] == 1
+
+
+async def test_the_model_sees_states_and_where_a_control_belongs(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    twins = [
+        Control("button", "Save", i, where=f"{w} address") for i, w in enumerate(("Home", "Work"))
+    ]
+    paint(desktop, Control("check box", "Grid", state="on"), *twins)
+    h = await operate(
+        make_app,
+        plan({"do": "click", "target": "Save"}),
+        step(do="click", target="Save (button) in Work address"),
+        step(do="done", say="Saved."),
+    )
+    shown = h.llm.requests[1][-1]["content"]
+    assert "- Grid (check box, on)" in shown
+    assert "- Save (button) in Work address" in shown
+    assert "There are 2 called 'Save'" in h.llm.requests[2][-1]["content"]
+    clicks = [json.loads(r["args_json"]) for r in h.audit() if r["tool"] == "click"]
+    assert [c["target"] for c in clicks] == ["Save in Work address"]
+
+
+async def test_the_other_mouse_actions_in_a_task(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    paint(desktop, Control("list item", "Milk"), Control("list", "Done"))
+    await operate(
+        make_app,
+        plan(
+            {"do": "right click", "target": "Milk (list item)"},
+            {"do": "double_click", "target": "Milk"},
+            {"do": "drag", "target": "Milk", "to": "Done"},
+        ),
+    )
+    assert [how for how, _ in desktop.mouse] == ["right", "double"]
+    assert desktop.drags == [((50, 10), (50, 30))]
+
+
+@pytest.mark.parametrize(
+    ("target", "name"),
+    [
+        ("Save (button) in Work address", "Save in Work address"),
+        ("Sounds (check box, on)", "Sounds"),
+        ("Bold (Ctrl+B)", "Bold (Ctrl+B)"),
+    ],
+)
+def test_a_name_copied_from_the_list(target: str, name: str) -> None:
+    (one,) = parse_plan(json.dumps({"do": "click", "target": target})).steps
+    assert one.name == name
+
+
+def test_values_as_models_write_them() -> None:
+    steps = parse_plan(
+        '{"steps": [{"do": "set", "target": "Grid", "value": true}, '
+        '{"do": "set", "target": "Size", "value": 12}, {"do": "set", "target": "Grid"}]}'
+    ).steps
+    assert [s.value for s in steps] == ["on", "12"]

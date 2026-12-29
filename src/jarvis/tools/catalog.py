@@ -67,10 +67,12 @@ from jarvis.tools.system.reminders import (
 from jarvis.tools.ui.operate import operate_app
 from jarvis.tools.ui.tools import (
     click,
+    drag,
     press_keys,
     read_screen,
     read_window_text,
     scroll,
+    set_control,
     type_text,
 )
 from jarvis.tools.vision import look_at_screen
@@ -166,6 +168,8 @@ def build_registry() -> Registry:
             cancel_reminder,
             type_text,
             click,
+            set_control,
+            drag,
             press_keys,
             scroll,
             operate_app,

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
 
 from jarvis.core.everyday import BROWSER, Call, search_call
 from jarvis.core.watching import play_call
@@ -444,6 +446,118 @@ def named_place(phrase: str) -> tuple[str, str] | None:
     if match is None or match["what"] in ("click", "tap", "press"):  # "click on save"
         return None
     return match["what"], match["app"]
+
+
+# One step in a window, said as people say it: "tick the newsletter box", "in Paint, turn on the
+# grid", "on this page, choose Express delivery" (ADR-155).
+# "Here" alone is not a place: "open the window, it's hot in here".
+_HERE = r"(?:(?:on|in) (?:this|the) (?:page|window|site|form|dialog|screen))"
+_HERE_FIRST = re.compile(rf"^{_HERE},? (?P<what>.+)$", re.I)
+_HERE_LAST = re.compile(rf"^(?P<what>.+?),? {_HERE}$", re.I)
+_APP_NAME = r"(?:the |my )?(?P<app>[\w .+#-]{2,40}?)(?: app| window)?"
+_VERB = (
+    r"(?:turn|switch|enable|disable|tick|untick|check|uncheck|set|change|choose|select|pick|"
+    r"right[ -]?click|double[ -]?click|drag|click|press)\b"
+)
+_LOOKS_IN = r"(?:go to|open|show|expand)\b"  # "open YouTube in Brave" is about the app, not in it
+_APP_FIRST = re.compile(rf"^in {_APP_NAME},? (?P<what>(?:{_VERB}|{_LOOKS_IN}).+)$", re.I)
+_APP_LAST = re.compile(rf"^(?P<what>{_VERB}.+) in {_APP_NAME}$", re.I)
+_SWITCH = re.compile(
+    r"^(?:turn|switch) (?:(?P<way>on|off) (?:the |my )?(?P<what>.+)"
+    r"|(?:the |my )?(?P<what2>.+?) (?P<way2>on|off))$",
+    re.I,
+)
+_TICK = re.compile(
+    r"^(?P<way>tick|untick|check|uncheck|enable|disable) (?:the |my )?(?P<what>.+?)"
+    r"(?: (?:check ?)?box)?$",
+    re.I,
+)
+_TICKS_OFF = {"untick", "uncheck", "disable"}
+_SET = re.compile(r"^(?:set|change|switch) (?:the |my )?(?P<what>.+?) to (?P<value>.+)$", re.I)
+_CHOOSE = re.compile(
+    r"^(?:choose|select|pick) (?P<value>.+?)"
+    r"(?: (?:as|for|from|in) (?:the |my )?(?P<what>.+?)(?: list)?)?$",
+    re.I,
+)
+_MOUSE = re.compile(r"^(?P<how>right|double)[ -]?click(?: on)?(?: the)? (?P<what>.+)$", re.I)
+_DRAG = re.compile(
+    r"^drag (?:the )?(?P<what>.+?) (?:on ?to|over to|into|to) (?:the )?(?P<to>.+)$", re.I
+)
+_TO_TAB = re.compile(r"^(?:go to|open|show) (?:the )?(?P<what>.+?) (?:tab|section)$", re.I)
+_UNFOLD = re.compile(r"^(?:open|expand|show) (?:the )?(?P<what>.+)$", re.I)
+_BASKET = re.compile(
+    r"^(?:add|put) (?:the )?(?P<what>.+) (?:to|in|into) (?:the |my )?"
+    r"(?P<where>basket|cart|bag)$",
+    re.I,
+)
+_FORM = re.compile(r"^(?:please )?fill (?:in|out) (?:the|this) form\b", re.I)
+_ADDRESS = re.compile(r"\b(?:at|on) \S+\.[a-z]{2,}\b", re.I)
+# More than one step, or something only the model can work out.
+_NOT_ONE_STEP = re.compile(
+    r"[,;:]|\b(?:and|then|menu|it|this|that|these|those|them|everything|all)\b", re.I
+)
+
+
+@dataclass(frozen=True)
+class InWindow:
+    """A step in a window: the tool, its arguments without the app, and where it was said to be:
+    an app's name, or nothing for the window in front."""
+
+    tool: str
+    args: dict[str, Any]
+    app: str = ""
+
+
+def step_in_window(said: str, *, page: bool) -> InWindow | None:
+    """What a sentence about one control means, or None when it is not that. `page`: a browser is
+    in front."""
+    text = said.strip().rstrip(".!")
+    if _FORM.match(text) and not _ADDRESS.search(text):
+        return InWindow("operate_app", {"task": text})
+    here = _HERE_FIRST.match(text) or _HERE_LAST.match(text)
+    app = None if here else _APP_FIRST.match(text) or _APP_LAST.match(text)
+    what = here["what"] if here else app["what"] if app else text
+    place = app["app"] if app else ""
+    if _NOT_ONE_STEP.search(what):
+        # Several steps on the page you look at. In an app that is named, tool_routing knows them.
+        several = here and re.match(rf"{_VERB}|{_LOOKS_IN}|(?:add|write|type|fill)\b", what, re.I)
+        return InWindow("operate_app", {"task": text}) if several else None
+    found = _one_step(what, named=bool(here or app), here=bool(here), page=page)
+    return InWindow(found[0], found[1], place) if found else None
+
+
+def _one_step(what: str, *, named: bool, here: bool, page: bool) -> Call | None:
+    mouse = _MOUSE.match(what)
+    if mouse:
+        return "click", {"target": mouse["what"], "how": mouse["how"].casefold()}
+    drag = _DRAG.match(what)
+    if drag:
+        return "drag", {"source": drag["what"], "target": drag["to"]}
+    basket = _BASKET.match(what) if page else None
+    if basket:
+        return "click", {"target": f"add {basket['what']} to {basket['where']}"}
+    tick = _TICK.match(what)
+    # "Check the weather" and "enable bluetooth" are about something else, without a place.
+    if tick and (named or tick["way"].casefold() in ("tick", "untick")):
+        way = "off" if tick["way"].casefold() in _TICKS_OFF else "on"
+        return "set_control", {"target": tick["what"], "value": way}
+    if not named:
+        return None
+    switch = _SWITCH.match(what)
+    if switch:
+        way = (switch["way"] or switch["way2"]).casefold()
+        return "set_control", {"target": switch["what"] or switch["what2"], "value": way}
+    to = _SET.match(what)
+    if to:
+        return "set_control", {"target": to["what"], "value": to["value"]}
+    chosen = _CHOOSE.match(what)
+    if chosen:
+        return "set_control", {"target": chosen["what"] or "", "value": chosen["value"]}
+    tab = _TO_TAB.match(what) or (_UNFOLD.match(what) if here else None)
+    if tab:
+        return "click", {"target": tab["what"]}
+    click = _CLICK.match(what)
+    return ("click", {"target": click["what"]}) if click else None
 
 
 def front_call(phrase: str, app: str, *, browser: bool) -> Call | None:

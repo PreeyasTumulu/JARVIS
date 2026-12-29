@@ -14,6 +14,7 @@ import contextlib
 import ctypes
 import functools
 import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, ParamSpec, TypeVar
@@ -34,15 +35,19 @@ KINDS: dict[int, str] = {
     50004: "field",
     50005: "link",
     50007: "list item",
+    50008: "list",
     50011: "menu item",
     50013: "radio button",
+    50015: "slider",
     50019: "tab",
     50024: "tree item",
     50029: "item",
     50030: "document",
     50031: "button",  # split button
 }
-TEXT_KIND, DOCUMENT_KIND = 50020, 50030
+TEXT_KIND, DOCUMENT_KIND, LIST_KIND = 50020, 50030, 50008
+# What holds other controls and has a name for them: group, pane, list, tree, table, tool bar.
+HOLDERS = {50026, 50033, 50008, 50023, 50036, 50021, 50025, 50028}
 WEB_VIEW = "Chrome_WidgetWin_0"  # the window of a web page inside another app (WebView2)
 PAGE_SHARE = 0.8  # a page that fills this much of the window is the app
 EDITABLE_KINDS = {50004, 50030}  # edit, document
@@ -50,6 +55,9 @@ TYPABLE_KINDS = EDITABLE_KINDS | {50003}  # an editable combo box takes typing t
 
 # Pattern ids, tried in this order to press a control without moving the mouse.
 INVOKE, SELECTION_ITEM, EXPAND_COLLAPSE, TOGGLE, TEXT = 10000, 10010, 10005, 10015, 10014
+RANGE_VALUE = 10003
+OPENS_S = 0.3  # a drop-down list unfolds
+TOLD_BY = 3  # lines of text that say which of several buttons it is
 
 
 P = ParamSpec("P")
@@ -87,10 +95,17 @@ class Control:
     automation_id: str = ""
     enabled: bool = True
     password: bool = False
+    state: str = ""  # "on", "off", "selected", "open", "closed", or what a drop-down shows
+    where: str = ""  # what it belongs to, for one of several with the same name
 
     @property
     def label(self) -> str:
         return f"{self.name} {self.kind}".strip() if self.name else self.kind
+
+    @property
+    def full(self) -> str:
+        """Everything that tells it apart: "Save button in Work address"."""
+        return f"{self.label} in {self.where}" if self.where else self.label
 
 
 @dataclass(frozen=True)
@@ -130,6 +145,9 @@ class _Uia:
             lib.UIA_BoundingRectanglePropertyId,
             lib.UIA_ClassNamePropertyId,
             lib.UIA_SelectionItemIsSelectedPropertyId,
+            lib.UIA_ToggleToggleStatePropertyId,
+            lib.UIA_ExpandCollapseExpandCollapseStatePropertyId,
+            lib.UIA_RangeValueValuePropertyId,
         ):
             self.cache.AddProperty(prop)
 
@@ -208,7 +226,25 @@ def _cached(element: Any, prop: str) -> Any:
     return element.GetCachedPropertyValue(getattr(uia.lib, f"UIA_{prop}PropertyId"))
 
 
-def _control(element: Any, occurrence: int) -> Control:
+def _state(element: Any) -> str:
+    """Whether a switch is on, a tab is chosen, a section is open, and what a drop-down shows.
+    A control without the state answers with a value that stands for none."""
+    kind = KINDS.get(element.CachedControlType, "")
+    toggled = _cached(element, "ToggleToggleState")
+    if toggled in (0, 1):
+        return "on" if toggled else "off"
+    if kind in ("radio button", "tab", "list item", "tree item"):
+        return "selected" if _cached(element, "SelectionItemIsSelected") is True else ""
+    if kind == "combo box":
+        return str(_cached(element, "ValueValue") or "").strip()[:60]
+    if kind == "slider":
+        value = _cached(element, "RangeValueValue")
+        return f"{value:g}" if isinstance(value, int | float) else ""
+    unfolded = _cached(element, "ExpandCollapseExpandCollapseState")
+    return {0: "closed", 1: "open"}.get(unfolded, "") if kind != "menu item" else ""
+
+
+def _control(element: Any, occurrence: int, where: str = "") -> Control:
     return Control(
         kind=KINDS.get(element.CachedControlType, "control"),
         # A menu item's name carries its shortcut after a tab: "Time/Date\tF5".
@@ -217,7 +253,81 @@ def _control(element: Any, occurrence: int) -> Control:
         automation_id=element.CachedAutomationId or "",
         enabled=bool(element.CachedIsEnabled),
         password=bool(element.CachedIsPassword),
+        state=_state(element),
+        where=where,
     )
+
+
+def _places(elements: list[Any]) -> dict[int, str]:
+    """For controls that share their name with another one: what each belongs to. That is the
+    smallest named group around it on the screen, or else the last text before it, which is how
+    a person tells three "Add to basket" buttons apart."""
+    names: dict[tuple[int, str], list[int]] = {}
+    for index, element in enumerate(elements):
+        if element.CachedControlType in KINDS:
+            key = element.CachedControlType, (element.CachedName or "").strip().casefold()
+            names.setdefault(key, []).append(index)
+    families = [same for same in names.values() if len(same) > 1]
+    if not families:
+        return {}
+    holders = [
+        (_area(rect), rect, name)
+        for element in elements
+        if element.CachedControlType in HOLDERS and (name := (element.CachedName or "").strip())
+        for rect in (element.CachedBoundingRectangle,)
+    ]
+    holders.sort(key=lambda holder: holder[0])
+    texts = [
+        (index, name)
+        for index, element in enumerate(elements)
+        if element.CachedControlType == TEXT_KIND and (name := (element.CachedName or "").strip())
+    ]
+    found: dict[int, str] = {}
+    for same in families:
+        own = elements[same[0]].CachedName or ""
+        around = [
+            next((name for _, outer, name in holders if _inside(rect, outer) and name != own), "")
+            for rect in (elements[index].CachedBoundingRectangle for index in same)
+        ]
+        # A name that holds all of them (the window's) says nothing about which one is meant.
+        if len(set(around)) == 1:
+            around = _texts_before(same, texts, own)
+        if len(set(around)) > 1:
+            found.update(zip(same, around, strict=True))
+    return found
+
+
+def _texts_before(same: list[int], texts: list[tuple[int, str]], own: str) -> list[str]:
+    """The text between one twin and the next: "Blue mug 299" is above its "Add to basket". The
+    first one has as many lines as the second, since nothing says where they begin."""
+    between = [
+        [name for place, name in texts if start < place < end and name != own]
+        for start, end in zip([-1, *same], same, strict=False)
+    ]
+    between[0] = between[0][-max(1, len(between[1])) :]
+    return [" ".join(lines[:TOLD_BY]) for lines in between]
+
+
+def _inside(inner: Any, outer: Any) -> bool:
+    return bool(
+        outer.left <= inner.left
+        and outer.top <= inner.top
+        and inner.right <= outer.right
+        and inner.bottom <= outer.bottom
+        and _area(inner) < _area(outer)
+    )
+
+
+def _popup_elements(hwnd: int, seen: list[Any]) -> list[Any]:
+    """What is in the menus and lists this app has open. Those are windows of their own, so a
+    menu opened with a right click was not in the window it belongs to."""
+    known = {(e.CachedControlType, e.CachedName) for e in seen}
+    out: list[Any] = []
+    for popup in win.popups(hwnd):
+        with contextlib.suppress(Exception):  # it closed meanwhile
+            inside = below(_get().client.ElementFromHandle(popup))
+            out += [e for e in inside if (e.CachedControlType, e.CachedName) not in known]
+    return out
 
 
 def _walk(
@@ -230,16 +340,19 @@ def _walk(
     """
     seen: dict[tuple[str, str], int] = {}
     out: list[tuple[Any, Control | None, str | None]] = []
-    for element in _elements(hwnd, whole):
-        if visible_only and element.CachedIsOffscreen:
-            continue
+    elements = _elements(hwnd, whole)
+    elements += _popup_elements(hwnd, elements)
+    if visible_only:
+        elements = [element for element in elements if not element.CachedIsOffscreen]
+    places = _places(elements)
+    for index, element in enumerate(elements):
         kind = element.CachedControlType
         control: Control | None = None
         if kind in KINDS:
             probe = _control(element, 0)
             if probe.name or kind in TYPABLE_KINDS:
                 key = (probe.kind, probe.name.casefold())
-                control = _control(element, seen.get(key, 0))
+                control = _control(element, seen.get(key, 0), places.get(index, ""))
                 seen[key] = control.occurrence + 1
         out.append((element, control, _text_of(element, kind)))
     return out
@@ -307,8 +420,8 @@ def find_control(hwnd: int, wanted: Control) -> Any:
     raise UIAError(f"The {wanted.label} is no longer in that window.")
 
 
-def control_center(hwnd: int, wanted: Control) -> tuple[int, int] | None:
-    """The middle of a control on the screen, or None when it has no place there."""
+def control_area(hwnd: int, wanted: Control) -> tuple[int, int, int, int] | None:
+    """Where a control is on the screen, or None when it has no place there."""
     try:
         rect = find_control(hwnd, wanted).CachedBoundingRectangle
     except Exception as exc:
@@ -316,7 +429,87 @@ def control_center(hwnd: int, wanted: Control) -> tuple[int, int] | None:
         return None
     if rect.right <= rect.left or rect.bottom <= rect.top:
         return None
-    return (rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2
+    return int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)
+
+
+def choose(hwnd: int, wanted: Control, option: str) -> None:
+    """Choose an entry of a drop-down list by its exact name. The caller looks at what it shows
+    afterwards."""
+    uia = _get()
+    lib = uia.lib
+    element = find_control(hwnd, wanted)
+    if not element.CachedIsEnabled:
+        raise UIAError(f"The {wanted.label} is greyed out.")
+    with contextlib.suppress(Exception):
+        element.SetFocus()
+    unfold = element.GetCurrentPattern(EXPAND_COLLAPSE)
+    if unfold:
+        unfold = unfold.QueryInterface(lib.IUIAutomationExpandCollapsePattern)
+        with contextlib.suppress(Exception):
+            unfold.Expand()
+        time.sleep(OPENS_S)
+    entry = next((e for e in _entries(hwnd, element) if _named(e, option)), None)
+    if entry is None:
+        if unfold:
+            with contextlib.suppress(Exception):
+                unfold.Collapse()
+        raise UIAError(f"There is no '{option}' in the {wanted.label}.")
+    for pattern_id, interface, method in (
+        (SELECTION_ITEM, lib.IUIAutomationSelectionItemPattern, "Select"),
+        (INVOKE, lib.IUIAutomationInvokePattern, "Invoke"),
+    ):
+        with contextlib.suppress(Exception):
+            pattern = entry.GetCurrentPattern(pattern_id)
+            if pattern:
+                getattr(pattern.QueryInterface(interface), method)()
+                break
+    if unfold:
+        with contextlib.suppress(Exception):
+            unfold.Collapse()
+
+
+def options(hwnd: int, wanted: Control) -> list[str]:
+    """What a drop-down list offers. It is unfolded for that, and folded again."""
+    uia = _get()
+    element = find_control(hwnd, wanted)
+    names = [(e.CachedName or "").strip() for e in _entries(hwnd, element)]
+    if not names:
+        unfold = element.GetCurrentPattern(EXPAND_COLLAPSE)
+        if unfold:
+            unfold = unfold.QueryInterface(uia.lib.IUIAutomationExpandCollapsePattern)
+            with contextlib.suppress(Exception):
+                unfold.Expand()
+                time.sleep(OPENS_S)
+                names = [(e.CachedName or "").strip() for e in _entries(hwnd, element)]
+                unfold.Collapse()
+    return [name for name in names if name]
+
+
+def _entries(hwnd: int, element: Any) -> list[Any]:
+    """The entries of a drop-down list: inside it, or in the list it has open."""
+    inside = [e for e in below(element) if e.CachedControlType == 50007]
+    if inside:
+        return inside
+    popups = _popup_elements(hwnd, [])
+    return [e for e in popups if e.CachedControlType == 50007]
+
+
+def _named(element: Any, name: str) -> bool:
+    return (element.CachedName or "").strip().casefold() == name.strip().casefold()
+
+
+def set_number(hwnd: int, wanted: Control, value: float) -> None:
+    """Move a slider."""
+    lib = _get().lib
+    element = find_control(hwnd, wanted)
+    pattern = element.GetCurrentPattern(RANGE_VALUE)
+    if not pattern:
+        raise UIAError(f"The {wanted.label} does not take a number.")
+    slider = pattern.QueryInterface(lib.IUIAutomationRangeValuePattern)
+    low, high = slider.CurrentMinimum, slider.CurrentMaximum
+    if not low <= value <= high:
+        raise UIAError(f"The {wanted.label} goes from {low:g} to {high:g}.")
+    slider.SetValue(value)
 
 
 def press(hwnd: int, wanted: Control) -> str:

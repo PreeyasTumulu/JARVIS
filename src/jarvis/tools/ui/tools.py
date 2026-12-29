@@ -11,23 +11,35 @@ back to it by itself, and a click on text found only that way always asks first.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
-from dataclasses import dataclass
+import re
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from operator import attrgetter
 from typing import Any, Literal
 
-from jarvis.platform import ocr, sendinput, uia
+from jarvis.platform import ocr, sendinput, uia, web_page
 from jarvis.platform import windows as win
 from jarvis.platform.com import run_com
 from jarvis.tools.apps import front
 from jarvis.tools.apps.index import AppEntry
 from jarvis.tools.apps.tools import app_windows, maybe_resolve, start_and_wait
-from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
-from jarvis.tools.naming import pick
+from jarvis.tools.base import (
+    Prepared,
+    Risk,
+    SeenError,
+    Sensitivity,
+    ToolContext,
+    ToolError,
+    ToolResult,
+)
+from jarvis.tools.naming import clean, pick, spoken_position
 from jarvis.tools.policy import app_risk
 from jarvis.tools.registry import tool
 from jarvis.tools.secrets import hide_secrets
-from jarvis.tools.ui import guard
+from jarvis.tools.ui import guard, seen
 from jarvis.tools.ui.keys import describe, parse_keys
 
 log = logging.getLogger(__name__)
@@ -48,6 +60,13 @@ VIEW_STEP = 389  # compare every so many bytes of a window's picture: quick, and
 VIEW_CHANGED = 4  # a blinking cursor changes one or two of them
 SCROLL_SHOWS_S = 0.15
 OCR_PREFIX = "ocr:"  # a click target found by reading the screen, not by UI Automation
+PAGE_LISTS_S = 4.0
+FRONT_WAIT_S = 0.6  # Windows says for a moment that no window is in front while the focus moves
+NOT_THERE = "There is nothing called"  # after a rule, the task runner looks further (core/graph.py)
+CLICKED = {"left": "clicked", "right": "right-clicked", "double": "double-clicked"}
+SWITCHES = {"on", "off"}
+# These change something you cannot see, so a window that stays the same says nothing.
+QUIET_KEYS = {"Ctrl+C", "Ctrl+S", "Ctrl+Insert", "Escape"}
 
 
 @dataclass(frozen=True)
@@ -112,6 +131,22 @@ async def still_in_front(window: win.WindowInfo, app: str, done: str) -> None:
         raise ToolError(f"{app} stopped being the active window{done}, so I stopped there.")
 
 
+async def front_after_focus(window: win.WindowInfo, app: str) -> win.WindowInfo:
+    """The window that has the keys once a field was focused: this one, or its own dialog. A field
+    of the Replace dialog is a part of Notepad's window for UI Automation, and putting the cursor
+    there brings the dialog forward. Jarvis took that for another program and stopped."""
+    ends = time.monotonic() + FRONT_WAIT_S
+    while True:
+        front = await asyncio.to_thread(win.foreground_window)
+        if front and await asyncio.to_thread(win.same_family, front, window.hwnd):
+            return replace(window, hwnd=front)
+        if time.monotonic() >= ends:
+            other = await asyncio.to_thread(win.process_name, win.window_pid(front))
+            log.info("%s should be in front, but %r is", app, other)
+            raise ToolError(f"{app} stopped being the active window, so I stopped there.")
+        await asyncio.sleep(0.05)
+
+
 async def read_window_lines(ctx: ToolContext, window: win.WindowInfo) -> list[str]:
     try:
         content, _ = await run_com(uia.read_window, window.hwnd, ctx.settings.ui.read_max_chars)
@@ -127,26 +162,91 @@ def step_risk(ctx: ToolContext, target: Target, *, enter: bool) -> tuple[Risk, s
     return guard.enter_risk(target.window.exe)
 
 
-async def read_controls(ctx: ToolContext, window: win.WindowInfo) -> list[uia.Control]:
+async def page_shows(window: win.WindowInfo) -> None:
+    """Wait a moment for a browser to list its page. When it does not, what is there is read."""
+    if window.exe.casefold().removesuffix(".exe") not in guard.BROWSERS:
+        return
+    ends = time.monotonic() + PAGE_LISTS_S
+    while time.monotonic() < ends:
+        with contextlib.suppress(uia.UIAError):
+            if await run_com(web_page.ready, window.hwnd):
+                return
+        await asyncio.sleep(0.2)
+
+
+async def read_content(ctx: ToolContext, window: win.WindowInfo) -> uia.WindowContent:
+    await page_shows(window)
     try:
         content, _ = await run_com(uia.read_window, window.hwnd, ctx.settings.ui.read_max_chars)
     except uia.UIAError as exc:
         raise ToolError(str(exc)) from exc
-    return content.controls
+    return content
+
+
+async def read_controls(ctx: ToolContext, window: win.WindowInfo) -> list[uia.Control]:
+    return (await read_content(ctx, window)).controls
+
+
+_JOINS = {"in", "of", "for", "to", "on", "from", "under", "with", "my", "this", "that", "and"}
+
+
+def name_words(text: str) -> set[str]:
+    """The words that tell a control apart, without "the", "button", or "in"."""
+    return set(re.findall(r"[\w%]+", clean(text))) - _JOINS
+
+
+def placed(controls: Sequence[uia.Control], wanted: str) -> list[uia.Control]:
+    """The controls that these words name together with what they belong to: "save the work
+    address" is the Save button of Work address, "add the blue mug to the basket" the Add to
+    basket button of the blue mug."""
+    words = name_words(wanted)
+    found = []
+    for control in controls:
+        own = name_words(control.name)
+        rest = words - own
+        if control.where and own and own <= words and rest and rest <= name_words(control.where):
+            found.append(control)
+    return found
+
+
+class SeveralError(SeenError):
+    """The name fits more than one control, so the user has to say which."""
 
 
 def match_control(
     controls: list[uia.Control], wanted: str, app: str, *, fields: bool = False
 ) -> uia.Control:
-    """The control the user means by name. Exact names win; otherwise a clear fuzzy best."""
-    pool = [c for c in controls if not fields or c.kind in FIELD_KINDS]
+    """The control the user means: by its name, by its name and what it belongs to, or by its
+    place among several ("the second Save"). Exact names win; otherwise a clear fuzzy best. With
+    several of the same name it asks, and does not take the first (ADR-154)."""
+    pool = [c for c in controls if (c.kind in FIELD_KINDS if fields else c.kind != "list")]
+    known = placed(pool, wanted)
+    if len(known) == 1 and not any(clean(c.name) == clean(wanted) for c in pool):
+        return known[0]
+    first, _, rest = wanted.strip().removeprefix("the ").partition(" ")
+    place = spoken_position(first) if rest and not first.isdigit() else None
+    if place is not None:
+        same = [c for c in pool if clean(c.name) == clean(rest)]
+        if len(same) >= abs(place):
+            return same[place if place < 0 else place - 1]
     best, rival = pick(wanted, pool, attrgetter("name"))
+    if best is not None:
+        same = [c for c in pool if c.kind == best.kind and clean(c.name) == clean(best.name)]
+        same = [c for c in same if c.enabled] or same
+        places = list(dict.fromkeys(c.where for c in same if c.where))
+        if len(same) > 1 and len(places) > 1:
+            some = ", ".join(f"'{best.name} in {where}'" for where in places[:5])
+            raise SeveralError(
+                f"There are {len(same)} called '{best.name}' in {app}: {some}. Ask the user "
+                "which one, or name it like that if they said which."
+            )
+        best = same[0] if rival is None else best
     if best is None:
         what = "field" if fields else "control"
         some = ", ".join([c.name for c in pool if c.name][:8]) or "nothing with a name"
-        raise ToolError(f"There is no {what} called '{wanted}' in {app}. Some that are: {some}.")
+        raise SeenError(f"There is no {what} called '{wanted}' in {app}. Some that are: {some}.")
     if rival is not None:
-        raise ToolError(
+        raise SeveralError(
             f"'{wanted}' could be the {best.label} or the {rival.label} in {app}. "
             "Ask the user which one."
         )
@@ -205,10 +305,12 @@ async def type_text(ctx: ToolContext, app: str, text: str, field: str | None = N
         raise ToolError(str(exc)) from exc
     if target.password:
         raise ToolError(f"Blocked: {PASSWORD_REASON}.")
+    front = await front_after_focus(window, app)
+    before = await seen.look(ctx, window, read=False)
     flat = text.replace("\r\n", "\n").replace("\r", "\n")
     for start in range(0, len(flat), CHUNK_CHARS):
         done = f" after {start} characters" if start else ""
-        await still_in_front(window, app, done)
+        await still_in_front(front, app, done)
         await asyncio.to_thread(sendinput.type_unicode, flat[start : start + CHUNK_CHARS])
     # Read the field back: some apps drop characters (sendinput.py), and saying so beats guessing.
     await asyncio.sleep(READBACK_DELAY_S)
@@ -219,6 +321,11 @@ async def type_text(ctx: ToolContext, app: str, text: str, field: str | None = N
     data: dict[str, Any] = {"app": app, "typed_chars": len(flat), "into": target.label}
     if not now:
         data["checked"] = False  # the app does not expose its text
+        if before.pixels and not await seen.changed(ctx, before):
+            data["changed"] = False
+            return ToolResult.success(
+                data=data, speech=f"I typed it in {app}, but nothing changed there. Have a look."
+            )
         return ToolResult.success(data=data, speech=f"Typed it in {app}.")
     data["checked"] = True
     if _lines(flat) not in _lines(now):
@@ -271,13 +378,18 @@ async def _prepare_type_text(ctx: ToolContext, args: dict[str, Any]) -> Prepared
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=30)
-async def click(ctx: ToolContext, app: str, target: str) -> ToolResult:
+async def click(
+    ctx: ToolContext, app: str, target: str, how: Literal["left", "right", "double"] = "left"
+) -> ToolResult:
     """Click a button, menu, tab, link, or checkbox in an open app by its visible name, for
-    example "click File in Notepad". Call read_window_text first if you do not know the names.
+    example "click File in Notepad". Also a right click or a double click. Call read_window_text
+    first if you do not know the names.
 
     Args:
         app: The app, as the user said it, for example "notepad", or "front" if none was named.
-        target: The visible name of what to click, for example "Save" or "File".
+        target: The visible name of what to click, for example "Save" or "File". If there are
+            several, with what it belongs to: "Save in Work address".
+        how: "left" for a normal click, "right" for a right click, "double" for a double click.
     """
     window = await live_window(ctx, app)
     if target.startswith(OCR_PREFIX):
@@ -285,26 +397,75 @@ async def click(ctx: ToolContext, app: str, target: str) -> ToolResult:
         wanted = target.removeprefix(OCR_PREFIX)
         spot = ocr_spot(await ocr_window(window, app), wanted, app)
         await still_in_front(window, app, "")
-        await asyncio.to_thread(sendinput.click_at, *spot.center)
-        return ToolResult.success(
-            data={"app": app, "clicked": spot.text, "how": "by its place on screen (OCR)"},
-            speech=f"Clicked {spot.text}.",
-        )
-    control = match_control(await read_controls(ctx, window), target, app)
+        before = await seen.look(ctx, window)
+        x, y = spot.center
+        await asyncio.to_thread(sendinput.click_at, x, y, how)
+        moved = await seen.changed(ctx, before, own=(x - 40, y - 12, x + 40, y + 12))
+        data = {"app": app, "clicked": spot.text, "how": "by its place on screen (OCR)"}
+        return _clicked(app, spot.text, how, {**data, "changed": moved})
+    content = await read_content(ctx, window)
+    control = match_control(content.controls, target, app)
     await bring_forward(window, app)
-    if ctx.services.pointer is not None:
+    area = await run_com(uia.control_area, window.hwnd, control)
+    if ctx.services.pointer is not None and area is not None:
         # Show where Jarvis is about to press. Only a picture: your own mouse stays put.
-        place = await run_com(uia.control_center, window.hwnd, control)
-        if place is not None:
-            await ctx.services.pointer(*place)
-    try:
-        how = await run_com(uia.press, window.hwnd, control)
-    except uia.UIAError as exc:
-        raise ToolError(str(exc)) from exc
+        await ctx.services.pointer(*middle(area))
+    before = await seen.look(ctx, window, content)
+    if how == "left":
+        try:
+            pressed = await run_com(uia.press, window.hwnd, control)
+        except uia.UIAError as exc:
+            raise ToolError(str(exc)) from exc
+    else:
+        if area is None:
+            raise ToolError(f"I can't see where {control.name} is in {app}.")
+        pressed = CLICKED[how]
+        await asyncio.to_thread(sendinput.click_at, *middle(area), how)
+    data = {"app": app, "control": control.label, "action": pressed}
+    if control.kind in FIELD_KINDS and how == "left":  # all it does is put the cursor there
+        return ToolResult.success(data=data, speech=f"Clicked {control.name}.")
+    chosen = control.state == "selected"  # a tab or an entry that is chosen already
+    slow = control.kind == "link" or window.exe.casefold().removesuffix(".exe") in guard.BROWSERS
+    moved = await seen.changed(ctx, before, own=area, wait_s=seen.PAGE_WAIT_S if slow else None)
+    if chosen and not moved and how == "left":
+        return ToolResult.success(
+            data={**data, "changed": False, "already": True},
+            speech=f"{control.name} was already selected.",
+        )
+    if control.state in SWITCHES and moved:
+        now = await state_of(ctx, window, control)
+        if now in SWITCHES:
+            return ToolResult.success(
+                data={**data, "changed": True, "state": now}, speech=f"{control.name} is now {now}."
+            )
+    return _clicked(app, control.name, how, {**data, "changed": moved})
+
+
+def middle(area: tuple[int, int, int, int]) -> tuple[int, int]:
+    return (area[0] + area[2]) // 2, (area[1] + area[3]) // 2
+
+
+def _clicked(app: str, name: str, how: str, data: dict[str, Any]) -> ToolResult:
+    if data["changed"]:
+        return ToolResult.success(data=data, speech=f"{CLICKED[how].capitalize()} {name}.")
     return ToolResult.success(
-        data={"app": app, "control": control.label, "action": how},
-        speech=f"Clicked {control.name}.",
+        data=data, speech=f"I {CLICKED[how]} {name}, but nothing changed in {app}."
     )
+
+
+async def state_of(ctx: ToolContext, window: win.WindowInfo, control: uia.Control) -> str | None:
+    """What a control shows now. None when it is gone."""
+    try:
+        controls = await read_controls(ctx, window)
+    except ToolError:
+        return None
+    same = (control.kind, control.name, control.occurrence)
+    return next((c.state for c in controls if (c.kind, c.name, c.occurrence) == same), None)
+
+
+def named_for_later(control: uia.Control) -> str:
+    """What finds this control again when the tool runs."""
+    return f"{control.name} in {control.where}" if control.where else control.name
 
 
 @click.preparer
@@ -312,23 +473,33 @@ async def _prepare_click(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     found = await find_target(ctx, args["app"], may_start=False)
     assert found.window is not None
     wanted = str(args["target"]).removeprefix(OCR_PREFIX).strip()
+    how = args.get("how") or "left"
     try:
         control = match_control(await read_controls(ctx, found.window), wanted, found.app)
-    except ToolError:
-        if not ctx.settings.ui.ocr_fallback:
+    except ToolError as exc:
+        if not ctx.settings.ui.ocr_fallback or isinstance(exc, SeveralError):
             raise
-        return await _prepare_ocr_click(ctx, found, wanted)
+        return await _prepare_ocr_click(ctx, found, wanted, how)
     rating = guard.target_risk(control.name, kind=control.kind, exe=found.window.exe)
-    risk, reason = guard.combine(ui_rating(ctx, found), rating)
+    if how == "right":
+        rating = (Risk.SAFE, None)  # it opens a menu, and what is in there is rated by itself
+    risk, reason = guard.combine(
+        ui_rating(ctx, found), rating, guard.mouse_risk(how, found.window.exe)
+    )
     return Prepared(
-        args={"app": found.app, "target": control.name},
-        summary=f"Click the {control.label} in {found.app}",
+        args={"app": found.app, "target": named_for_later(control), "how": how},
+        summary=f"{_PRESSES[how]} the {control.full} in {found.app}",
         risk=risk,
         reason=reason,
     )
 
 
-async def _prepare_ocr_click(ctx: ToolContext, found: Target, wanted: str) -> Prepared:
+_PRESSES = {"left": "Click", "right": "Right-click", "double": "Double-click"}
+
+
+async def _prepare_ocr_click(
+    ctx: ToolContext, found: Target, wanted: str, how: str = "left"
+) -> Prepared:
     """UI Automation has no such control: look for the text on screen. A click by position is
     less certain than pressing a control, so it always asks (ADR-067)."""
     assert found.window is not None
@@ -336,8 +507,222 @@ async def _prepare_ocr_click(ctx: ToolContext, found: Target, wanted: str) -> Pr
     rating = guard.combine(ui_rating(ctx, found), guard.target_risk(spot.text))
     risk, reason = guard.combine(rating, (Risk.CONFIRM, "a click found by reading the screen"))
     return Prepared(
-        args={"app": found.app, "target": f"{OCR_PREFIX}{spot.text}"},
-        summary=f'Click "{spot.text}" in {found.app} (found by reading the screen)',
+        args={"app": found.app, "target": f"{OCR_PREFIX}{spot.text}", "how": how},
+        summary=f'{_PRESSES[how]} "{spot.text}" in {found.app} (found by reading the screen)',
+        risk=risk,
+        reason=reason,
+    )
+
+
+@dataclass(frozen=True)
+class Setting:
+    """A control and what it should show: a switch that is on, an entry of a list, a number."""
+
+    control: uia.Control
+    value: str
+    press: bool = False  # the value is a button of its own: "Large" of "Text size"
+
+
+def find_setting(controls: list[uia.Control], target: str, value: str, app: str) -> Setting:
+    """The control that "turn on X", "choose Y as X", or "set X to Y" is about."""
+    if value.casefold().strip() in SWITCHES:
+        switches = [c for c in controls if c.state in SWITCHES]
+        try:
+            return Setting(match_control(switches, target, app), value.casefold().strip())
+        except SeveralError:
+            raise
+        except ToolError:
+            control = _any_control(controls, target, app)
+        if control.kind in ("radio button", "tab", "list item") and value.casefold() == "on":
+            return Setting(control, "selected", press=True)
+        raise ToolError(f"{app} does not say whether {control.name} is on, so I left it alone.")
+    lists = [c for c in controls if c.kind in ("combo box", "slider")]
+    if target.strip():
+        best, rival = pick(target, lists, attrgetter("name"))
+        if best is not None and rival is None:
+            return Setting(best, value)
+    both = placed([c for c in controls if c.kind in PRESSED_TO_CHOOSE], f"{value} {target}")
+    if len(both) == 1:
+        return Setting(both[0], "selected", press=True)
+    words = name_words(f"{value} {target}")  # "Express delivery": the entry and its list in one
+    for control in lists:
+        own = name_words(control.name)
+        if own and own < words:
+            return Setting(control, " ".join(w for w in value.split() if name_words(w) - own))
+    choices = [c for c in controls if c.kind in PRESSED_TO_CHOOSE]
+    best, rival = pick(value, choices, attrgetter("name"))
+    if best is not None and rival is None:
+        return Setting(best, "selected", press=True)
+    raise ToolError(f"{NOT_THERE} '{target or value}' to set in {app}.")
+
+
+PRESSED_TO_CHOOSE = {"radio button", "list item", "tab"}
+
+
+def _any_control(controls: list[uia.Control], target: str, app: str) -> uia.Control:
+    try:
+        return match_control(controls, target, app)
+    except SeveralError:
+        raise
+    except ToolError:
+        raise ToolError(f"{NOT_THERE} '{target}' to set in {app}.") from None
+
+
+@tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=30)
+async def set_control(ctx: ToolContext, app: str, target: str, value: str) -> ToolResult:
+    """Set a switch, checkbox, drop-down list, or slider in an open app, for example "turn on
+    dark mode in Settings" or "set the language to Hindi". It looks first: what is on already
+    stays on.
+
+    Args:
+        app: The app, as the user said it, or "front" for the window they are looking at.
+        target: The name of the switch or list, for example "Dark mode" or "Language".
+        value: "on", "off", the entry to choose, or a number for a slider.
+    """
+    window = await live_window(ctx, app)
+    content = await read_content(ctx, window)
+    setting = find_setting(content.controls, target, value, app)
+    control, wanted = setting.control, setting.value
+    name = control.name or target
+    data: dict[str, Any] = {"app": app, "control": control.label, "value": wanted}
+    if control.state.casefold() == wanted.casefold():
+        speech = f"{name} is already {wanted}."
+        return ToolResult.success(data={**data, "changed": False, "already": True}, speech=speech)
+    await bring_forward(window, app)
+    area = await run_com(uia.control_area, window.hwnd, control)
+    if ctx.services.pointer is not None and area is not None:
+        await ctx.services.pointer(*middle(area))
+    try:
+        if setting.press or wanted in SWITCHES:
+            await run_com(uia.press, window.hwnd, control)
+        elif control.kind == "slider":
+            await run_com(uia.set_number, window.hwnd, control, _number(wanted))
+        else:
+            offered = await run_com(uia.options, window.hwnd, control)
+            best, rival = pick(wanted, offered, str)
+            if best is None or rival is not None:
+                some = ", ".join(offered[:8]) or "nothing I can read"
+                raise SeenError(f"{name} does not offer '{wanted}'. It offers: {some}.")
+            data["value"] = wanted = best
+            await run_com(uia.choose, window.hwnd, control, best)
+    except uia.UIAError as exc:
+        raise ToolError(str(exc)) from exc
+    now = await _settled(ctx, window, control, wanted)
+    if now is None or now.casefold() == wanted.casefold():
+        if wanted in SWITCHES:
+            return ToolResult.success(
+                data={**data, "changed": True}, speech=f"{name} is now {wanted}."
+            )
+        chose = name if setting.press else f"{wanted} for {name}"
+        return ToolResult.success(data={**data, "changed": True}, speech=f"Chose {chose}.")
+    shows = f"it is still {now}" if now else "nothing changed"
+    raise ToolError(f"I tried to set {name} to {wanted} in {app}, but {shows}.")
+
+
+def _number(value: str) -> float:
+    match = re.search(r"-?\d+(?:\.\d+)?", value)
+    if match is None:
+        raise ToolError(f"'{value}' is not a number.")
+    return float(match[0])
+
+
+async def _settled(
+    ctx: ToolContext, window: win.WindowInfo, control: uia.Control, wanted: str
+) -> str | None:
+    """What the control shows once it had a moment to change."""
+    now: str | None = None
+    ends = time.monotonic() + seen.WAIT_S
+    while True:
+        await asyncio.sleep(seen.CHECK_S)
+        now = await state_of(ctx, window, control)
+        if now is None or now.casefold() == wanted.casefold() or time.monotonic() >= ends:
+            return now
+
+
+@set_control.preparer
+async def _prepare_set_control(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
+    found = await find_target(ctx, args["app"], may_start=False)
+    assert found.window is not None
+    target, value = str(args["target"]).strip(), str(args["value"]).strip()
+    if not value:
+        raise ToolError("Ask the user what it should be set to.")
+    controls = await read_controls(ctx, found.window)
+    setting = find_setting(controls, target, value, found.app)
+    control = setting.control
+    rating = guard.target_risk(control.name, kind=control.kind, exe=found.window.exe)
+    risk, reason = guard.combine(ui_rating(ctx, found), rating)
+    if setting.value in SWITCHES:
+        summary = f"Turn {setting.value} {control.full} in {found.app}"
+    elif setting.press:
+        summary = f"Choose {control.full} in {found.app}"
+    else:
+        summary = f"Set {control.full} to {setting.value} in {found.app}"
+    return Prepared(
+        args={"app": found.app, "target": target, "value": value},
+        summary=summary,
+        risk=risk,
+        reason=reason,
+    )
+
+
+def match_end(controls: list[uia.Control], wanted: str, app: str) -> uia.Control:
+    """Where something is dragged from or to. A list counts here, and only here."""
+    name = re.sub(r"\s+list$", "", wanted.strip(), flags=re.I)
+    lists = [c for c in controls if c.kind == "list" and clean(c.name) == clean(name)]
+    if lists and (
+        name != wanted.strip()
+        or not any(clean(c.name) == clean(name) for c in controls if c.kind != "list")
+    ):
+        return lists[0]
+    return match_control(controls, wanted, app)
+
+
+@tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=30)
+async def drag(ctx: ToolContext, app: str, source: str, target: str) -> ToolResult:
+    """Drag something onto something else inside one open app, for example "drag Milk to the Done
+    list".
+
+    Args:
+        app: The app, as the user said it, or "front" for the window they are looking at.
+        source: The visible name of what to drag.
+        target: The visible name of where to drop it.
+    """
+    window = await live_window(ctx, app)
+    content = await read_content(ctx, window)
+    ends = [match_end(content.controls, name, app) for name in (source, target)]
+    await bring_forward(window, app)
+    areas = [await run_com(uia.control_area, window.hwnd, end) for end in ends]
+    if areas[0] is None or areas[1] is None:
+        raise ToolError(f"I can't see where both of them are in {app}.")
+    if ctx.services.pointer is not None:
+        await ctx.services.pointer(*middle(areas[1]))
+    before = await seen.look(ctx, window, content)
+    await still_in_front(window, app, "")
+    await asyncio.to_thread(sendinput.drag_to, middle(areas[0]), middle(areas[1]))
+    moved = await seen.changed(ctx, before)
+    data = {"app": app, "dragged": ends[0].label, "to": ends[1].label, "changed": moved}
+    if moved:
+        return ToolResult.success(data=data, speech=f"Dragged {ends[0].name} to {ends[1].name}.")
+    return ToolResult.success(
+        data=data,
+        speech=f"I dragged {ends[0].name} to {ends[1].name}, but nothing changed in {app}.",
+    )
+
+
+@drag.preparer
+async def _prepare_drag(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
+    found = await find_target(ctx, args["app"], may_start=False)
+    assert found.window is not None
+    controls = await read_controls(ctx, found.window)
+    ends = [match_end(controls, str(args[name]), found.app) for name in ("source", "target")]
+    risk, reason = guard.combine(
+        ui_rating(ctx, found),
+        *(guard.target_risk(end.name, kind=end.kind, exe=found.window.exe) for end in ends),
+        guard.mouse_risk("drag", found.window.exe),
+    )
+    return Prepared(
+        args={"app": found.app, "source": args["source"], "target": args["target"]},
+        summary=f"Drag {ends[0].full} to {ends[1].full} in {found.app}",
         risk=risk,
         reason=reason,
     )
@@ -355,12 +740,20 @@ async def press_keys(ctx: ToolContext, app: str, keys: str) -> ToolResult:
     combos = parse_keys(keys)
     window = await live_window(ctx, app)
     await bring_forward(window, app)
+    # Inside a task the next step depends on it, so there it looks whether something happened.
+    checks = ctx.grant is not None and not all(combo.label in QUIET_KEYS for combo in combos)
+    before = await seen.look(ctx, window) if checks else None
     for index, combo in enumerate(combos):
         await still_in_front(window, app, f" after {index} key presses" if index else "")
         await asyncio.to_thread(sendinput.press_combo, combo.modifier_vks, combo.vk)
-    return ToolResult.success(
-        data={"app": app, "pressed": describe(combos)}, speech=f"Pressed {describe(combos)}."
-    )
+    data: dict[str, Any] = {"app": app, "pressed": describe(combos)}
+    if before is not None:
+        data["changed"] = await seen.changed(ctx, before)
+        if not data["changed"]:
+            return ToolResult.success(
+                data=data, speech=f"I pressed {describe(combos)}, but nothing changed in {app}."
+            )
+    return ToolResult.success(data=data, speech=f"Pressed {describe(combos)}.")
 
 
 @press_keys.preparer

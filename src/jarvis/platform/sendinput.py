@@ -25,11 +25,15 @@ INPUT_KEYBOARD = 1
 KEYEVENTF_EXTENDEDKEY = 0x0001
 KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_UNICODE = 0x0004
+MOUSEEVENTF_MOVE = 0x0001
 MOUSEEVENTF_LEFTDOWN = 0x0002
 MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_RIGHTDOWN = 0x0008
+MOUSEEVENTF_RIGHTUP = 0x0010
 MOUSEEVENTF_WHEEL = 0x0800
 WHEEL_NOTCH = 120
 WHEEL_PAUSE_S = 0.015  # apps drop notches that come all at once
+DRAG_PAUSE_S, DRAG_MOVES, DRAG_MOVE_S = 0.12, 24, 0.012  # half a second, as by hand
 VK_RETURN = 0x0D
 VK_TAB = 0x09
 CHAR_PAUSE_S = 0.012  # between typed characters (see type_unicode)
@@ -160,13 +164,40 @@ def wait_for_keys_released(vks: Sequence[int], timeout_s: float) -> bool:
     return True
 
 
-def click_at(x: int, y: int) -> None:
-    """Left click at screen coordinates (physical pixels; the process is DPI aware)."""
+def _mouse(flags: int) -> INPUT:
+    item = INPUT(type=INPUT_MOUSE)
+    item.mi = MOUSEINPUT(0, 0, 0, flags, 0, 0)
+    return item
+
+
+def click_at(x: int, y: int, how: str = "left") -> None:
+    """Click at screen coordinates (physical pixels; the process is DPI aware): "left", "right",
+    or "double"."""
     user32.SetCursorPos(x, y)
-    down, up = INPUT(type=INPUT_MOUSE), INPUT(type=INPUT_MOUSE)
-    down.mi = MOUSEINPUT(0, 0, 0, MOUSEEVENTF_LEFTDOWN, 0, 0)
-    up.mi = MOUSEINPUT(0, 0, 0, MOUSEEVENTF_LEFTUP, 0, 0)
-    _send([down, up])
+    if how == "right":
+        _send([_mouse(MOUSEEVENTF_RIGHTDOWN), _mouse(MOUSEEVENTF_RIGHTUP)])
+        return
+    press = [_mouse(MOUSEEVENTF_LEFTDOWN), _mouse(MOUSEEVENTF_LEFTUP)]
+    _send(press * (2 if how == "double" else 1))
+
+
+def drag_to(start: tuple[int, int], end: tuple[int, int]) -> None:
+    """Hold the left button on one place and let go on another. On the way there are many small
+    moves: an app takes a jump for a click."""
+    user32.SetCursorPos(*start)
+    time.sleep(DRAG_PAUSE_S)
+    _send([_mouse(MOUSEEVENTF_LEFTDOWN)])
+    try:
+        time.sleep(DRAG_PAUSE_S)
+        for turn in range(1, DRAG_MOVES + 1):
+            share = turn / DRAG_MOVES
+            x, y = (round(a + (b - a) * share) for a, b in zip(start, end, strict=True))
+            user32.SetCursorPos(x, y)
+            _send([_mouse(MOUSEEVENTF_MOVE)])  # some apps hear only this, not where it went
+            time.sleep(DRAG_MOVE_S)
+        time.sleep(DRAG_PAUSE_S)
+    finally:
+        _send([_mouse(MOUSEEVENTF_LEFTUP)])
 
 
 def scroll_at(area: tuple[int, int, int, int], notches: int) -> None:

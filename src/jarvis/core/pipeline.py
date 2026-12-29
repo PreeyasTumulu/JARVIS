@@ -36,11 +36,13 @@ from jarvis.core.hands_on import (
     named_place,
     new_window_of,
     sends_it,
+    step_in_window,
     whatsapp_call,
 )
 from jarvis.core.moment import Moment
 from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND, steps_in_app
 from jarvis.core.watching import play_call, player_call, search_here_call, tab_call
+from jarvis.platform import windows as win
 from jarvis.services import Services
 from jarvis.tools.apps.front import has_tabs, in_front, runs_alone
 from jarvis.tools.apps.index import AppEntry
@@ -360,6 +362,11 @@ async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
     if call is not None:
         return call
     apps = request.services.apps
+    step = step_in_window(raw, page=page)
+    if step is not None:
+        app = await _open_window(request, step.app, window)
+        if app is not None:
+            return step.tool, {"app": app, **step.args}
     place = named_place(phrase)
     if place is not None:
         entry = await apps.named(place[1])
@@ -375,6 +382,25 @@ async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
     if sends:
         return "press_keys", {"app": app, "keys": "enter"}
     return front_call(phrase, app, browser=browser)
+
+
+async def _open_window(
+    request: RouteRequest, spoken: str, front: win.WindowInfo | None
+) -> str | None:
+    """What to call the window that is meant: the one in front, or an app that is open. None when
+    it is not: then the model opens it first."""
+    apps = request.services.apps
+    if not spoken:
+        return await apps.window_name(front.title, front.exe) if front is not None else None
+    windows = await asyncio.to_thread(win.list_windows)
+    entry = await apps.named(spoken)
+    program = (apps.process_name(entry, entry.name) or "") if entry else ""
+    names = {name.casefold().removesuffix(".exe") for name in (spoken, program) if name}
+    for window in windows:
+        title = window.title.rpartition(" - ")[2].casefold().strip()
+        if names & {window.exe.casefold().removesuffix(".exe"), title}:
+            return entry.name if entry else await apps.window_name(window.title, window.exe)
+    return None
 
 
 def _for_another_server(request: RouteRequest) -> bool:

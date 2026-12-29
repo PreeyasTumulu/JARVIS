@@ -49,7 +49,7 @@ def screen(monkeypatch: pytest.MonkeyPatch) -> FakeOcr:
 
     monkeypatch.setattr(tools, "ocr_window", ocr_window)
     monkeypatch.setattr(tools.ocr, "read", read)
-    monkeypatch.setattr(tools.sendinput, "click_at", lambda x, y: fake.clicks.append((x, y)))
+    monkeypatch.setattr(tools.sendinput, "click_at", lambda x, y, how: fake.clicks.append((x, y)))
     return fake
 
 
@@ -132,7 +132,7 @@ async def test_an_ocr_click_always_asks_and_lands_on_the_text(
     )
     result = await h.app.agent.run_turn("click save draft in zeta")
     assert h.channel.requests[0].summary == (
-        'Click "Save draft" in zeta report viewer (found by reading the screen)'
+        'Click "Save draft" in zeta (found by reading the screen)'
     )
     assert result.outcomes[0].decision.value == "confirmed"
     assert screen.clicks == [(72, 156)]

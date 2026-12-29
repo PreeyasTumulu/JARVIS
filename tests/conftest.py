@@ -46,6 +46,7 @@ from jarvis.tools.messaging.whatsapp import SendStatus, Sent
 from jarvis.tools.notifications.store import Notifications
 from jarvis.tools.registry import Registry
 from jarvis.tools.system.reminders import Reminders
+from jarvis.tools.ui.seen import Look
 from jarvis.tools.web.search import SearchHit
 
 REPO = Path(__file__).resolve().parents[1]
@@ -311,6 +312,11 @@ class FakeDesktop:
         self.launch_shows_window = True  # a launched app opens a window (see `launched`)
         self.scrolled: list[int] = []  # wheel notches, up is positive
         self.page = 1000  # how many notches long the page in every window is
+        # Whether a window looks different after a step. A list answers one step after another.
+        self.reacts: bool | list[bool] = True
+        self.offers: dict[str, list[str]] = {}  # what a drop-down list has, by its name
+        self.mouse: list[tuple[str, tuple[int, int]]] = []  # right and double clicks
+        self.drags: list[tuple[tuple[int, int], tuple[int, int]]] = []
         self.pages: list[tuple[str, str]] = []  # (browser, address) opened in a named browser
         # Browser windows (platform/web_page.py): the row of tabs, and the page that is shown.
         self.tabs: dict[int, list[Tab]] = {}
@@ -355,7 +361,28 @@ class FakeDesktop:
 
     def press(self, hwnd: int, control: Control) -> str:
         self.pressed.append(control.name)
+        if control.state in ("on", "off"):
+            self.put(hwnd, control, "off" if control.state == "on" else "on")
         return "pressed"
+
+    def put(self, hwnd: int, control: Control, state: str) -> None:
+        """What a control shows from now on. A window that does not react keeps showing the same."""
+        if self.reacts is False:
+            return
+        self.controls[hwnd] = [
+            replace(c, state=state) if c == control else c for c in self.controls[hwnd]
+        ]
+
+    def area(self, hwnd: int, control: Control) -> tuple[int, int, int, int] | None:
+        """Every control has a row of its own, 20 pixels high."""
+        row = self.controls[hwnd].index(control)
+        return 0, row * 20, 100, row * 20 + 20
+
+    async def look(self, ctx: Any, window: WindowInfo, content: Any = None, **_: Any) -> Look:
+        return Look(window, self.foreground, None, b"seen", 1, None)
+
+    async def changed(self, ctx: Any, before: Look, **_: Any) -> bool:
+        return self.reacts.pop(0) if isinstance(self.reacts, list) else self.reacts
 
     async def now_playing(self, *, details: bool = False) -> MediaState | None:
         return self.playing
@@ -483,6 +510,30 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     monkeypatch.setattr("jarvis.platform.uia.focus_field", fake.focus_field)
     monkeypatch.setattr("jarvis.platform.uia.focused_control", lambda hwnd: fake.field.get(hwnd))
     monkeypatch.setattr("jarvis.platform.uia.press", fake.press)
+    monkeypatch.setattr("jarvis.platform.uia.control_area", fake.area)
+    monkeypatch.setattr(
+        "jarvis.platform.uia.options", lambda hwnd, control: fake.offers.get(control.name, [])
+    )
+    monkeypatch.setattr("jarvis.platform.uia.choose", fake.put)
+    monkeypatch.setattr(
+        "jarvis.platform.uia.set_number",
+        lambda hwnd, control, value: fake.put(hwnd, control, f"{value:g}"),
+    )
+    monkeypatch.setattr(
+        "jarvis.platform.sendinput.click_at",
+        lambda x, y, how="left": fake.mouse.append((how, (x, y))),
+    )
+    monkeypatch.setattr(
+        "jarvis.platform.sendinput.drag_to", lambda start, end: fake.drags.append((start, end))
+    )
+    monkeypatch.setattr("jarvis.platform.windows.same_family", lambda one, other: one == other)
+    monkeypatch.setattr("jarvis.platform.windows.popups", lambda hwnd: [])
+    monkeypatch.setattr("jarvis.platform.windows.process_name", lambda pid: "")
+    monkeypatch.setattr("jarvis.tools.ui.seen.look", fake.look)
+    monkeypatch.setattr("jarvis.tools.ui.seen.changed", fake.changed)
+    monkeypatch.setattr("jarvis.tools.ui.seen.WAIT_S", 0)
+    monkeypatch.setattr("jarvis.tools.ui.seen.CHECK_S", 0)
+    monkeypatch.setattr("jarvis.tools.ui.tools.FRONT_WAIT_S", 0)
     monkeypatch.setattr(
         "jarvis.platform.uia.selected_text", lambda hwnd, limit: fake.selected.get(hwnd, "")[:limit]
     )
@@ -512,6 +563,7 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
         "jarvis.tools.web.tabs.open_in", lambda exe, url: fake.pages.append((exe, url)) or True
     )
     for name, double in (
+        ("ready", lambda hwnd: True),
         ("tabs", fake.tab_row),
         ("select_tab", fake.select_tab),
         ("address", fake.address),

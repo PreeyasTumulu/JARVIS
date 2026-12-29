@@ -88,9 +88,10 @@ class CallOutcome:
 
     @property
     def flags(self) -> ContextFlags:
-        """What this result adds to the model's context. Failures carry only Jarvis's own text."""
+        """What this result adds to the model's context. Most failures carry only Jarvis's own
+        text; the others say so (SeenError)."""
         if not self.result.ok or self.tool is None:
-            return ContextFlags()
+            return ContextFlags(private=self.result.seen)
         return ContextFlags(
             private=self.tool.sensitivity is Sensitivity.PRIVATE, untrusted=self.tool.untrusted
         )
@@ -252,7 +253,7 @@ class ToolExecutor:
             return CallOutcome(
                 call=call,
                 decision=Decision.AUTO,
-                result=ToolResult.failure(str(exc)),
+                result=ToolResult.failure(exc),
                 duration_ms=_elapsed_ms(started),
                 tool=tool,
                 args=checked.args,
@@ -393,7 +394,7 @@ class ToolExecutor:
         except TimeoutError:
             return ToolResult.failure(f"{tool.name} timed out after {timeout:.0f} seconds.")
         except ToolError as exc:
-            return ToolResult.failure(str(exc))
+            return ToolResult.failure(exc)
         except Exception as exc:
             log.exception("Tool %s crashed", tool.name)
             return ToolResult.failure(f"{tool.name} failed unexpectedly ({type(exc).__name__}).")

@@ -45,6 +45,8 @@ user32.IsIconic.argtypes = [wintypes.HWND]
 user32.GetLastActivePopup.argtypes = [wintypes.HWND]
 user32.GetLastActivePopup.restype = wintypes.HWND
 user32.IsWindowEnabled.argtypes = [wintypes.HWND]
+user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+user32.GetAncestor.restype = wintypes.HWND
 user32.SendMessageTimeoutW.argtypes = [
     wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM, wintypes.UINT, wintypes.UINT,
     ctypes.POINTER(ctypes.c_size_t),
@@ -142,6 +144,45 @@ def child_classes(hwnd: int) -> set[str]:
 
     user32.EnumChildWindows(hwnd, _EnumProc(visit), 0)
     return found
+
+
+TOO_SMALL = 12  # pixels: shadows and markers, not menus
+_TOOLTIPS = {"tooltips_class32", "SysShadow", "IME", "MSCTFIME UI"}
+
+
+def popups(hwnd: int) -> list[int]:
+    """The menus and lists this window's program has open: windows without a title."""
+    pid = window_pid(hwnd)
+    found: list[int] = []
+
+    def visit(other: int, _lparam: int) -> bool:
+        if other == hwnd or not user32.IsWindowVisible(other) or window_pid(other) != pid:
+            return True
+        rect = wintypes.RECT()
+        user32.GetWindowRect(other, ctypes.byref(rect))
+        small = min(rect.right - rect.left, rect.bottom - rect.top) < TOO_SMALL
+        titled = user32.GetWindowTextLengthW(other) > 0
+        if not (small or titled or class_name(other) in _TOOLTIPS or _is_cloaked(other)):
+            found.append(int(other))
+        return True
+
+    user32.EnumWindows(_EnumProc(visit), 0)
+    return found
+
+
+def is_open(hwnd: int) -> bool:
+    return bool(user32.IsWindowVisible(hwnd))
+
+
+GA_ROOTOWNER = 3
+
+
+def same_family(one: int, other: int) -> bool:
+    """Whether two windows belong together, as a dialog does to the window that opened it."""
+    if one == other:
+        return True
+    root = user32.GetAncestor(one, GA_ROOTOWNER)
+    return bool(root) and root == user32.GetAncestor(other, GA_ROOTOWNER)
 
 
 def class_name(hwnd: int) -> str:

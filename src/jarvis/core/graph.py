@@ -40,6 +40,7 @@ from jarvis.core.speech import SpeechStream
 from jarvis.llm.router import CLOUD_TOOLS, PrivacyViolation
 from jarvis.llm.types import LLMError, LLMReply, ToolCall
 from jarvis.tools.base import ContextFlags, ToolContext, ToolResult
+from jarvis.tools.ui.tools import NOT_THERE
 
 if TYPE_CHECKING:
     from jarvis.core.agent import Agent
@@ -456,6 +457,12 @@ class AgentGraph:
             if last.call.name != "get_selected_file":  # that one gives a name, not yet the text
                 rt.schemas = []  # it has what it needs, and what it read cannot ask for a tool
             return {"handled_by": AGENT, "go": "think"}
+        if last.call.name == "set_control" and (last.result.error or "").startswith(NOT_THERE):
+            # A rule read "turn on the grid" as a switch in this window, and it is not there. It
+            # may be behind a menu or a tab, which is work for the model.
+            app = arguments(last.call).get("app")
+            self._propose(rt, (("operate_app", {"app": app, "task": rt.text}),))
+            return {"go": "guard"}
         question = question_in(last.result.error or "") if not last.result.ok else None
         if question is None or last.decision is not Decision.AUTO or rt.questions >= MAX_QUESTIONS:
             return {"go": "respond"}

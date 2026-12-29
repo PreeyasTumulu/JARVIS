@@ -15,7 +15,7 @@ import logging
 import re
 import time
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from jarvis.core.everyday import (
@@ -27,6 +27,7 @@ from jarvis.core.everyday import (
     search_call,
 )
 from jarvis.core.fast_path import exact_call
+from jarvis.core.follow_up import Front, Known, Meant, follow_up, standing
 from jarvis.core.hands_on import (
     browse_call,
     claude_call,
@@ -37,6 +38,7 @@ from jarvis.core.hands_on import (
     sends_it,
     whatsapp_call,
 )
+from jarvis.core.moment import Moment
 from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND, steps_in_app
 from jarvis.core.watching import play_call, player_call, search_here_call, tab_call
 from jarvis.services import Services
@@ -47,14 +49,20 @@ from jarvis.tools.registry import Registry
 from jarvis.tools.system.arithmetic import spoken_math
 from jarvis.tools.ui.guard import BROWSERS, SENDS_WITH_ENTER
 from jarvis.tools.web.addresses import installed_site, site_address, site_shown
-from jarvis.voice.phrases import parse_yes, plain, polite_start, strip_wake_word
+from jarvis.voice.phrases import (
+    is_stop_command,
+    parse_yes,
+    plain,
+    polite_start,
+    strip_wake_word,
+)
 from jarvis.voice.typing import is_literal
 
 log = logging.getLogger(__name__)
 
 AGENT = "agent"
 CLOUD = "cloud"  # recorded as handled_by when a cloud model answered the agent stage
-FAST_STAGES = ("exact_phrase", "arithmetic", "template")
+FAST_STAGES = ("exact_phrase", "arithmetic", "follow_up", "template")
 # These can go on ("note that ..."), so a pause may only be you thinking of the next word.
 OPEN_ENDED = frozenset(
     {
@@ -85,18 +93,22 @@ class RouteRequest:
     registry: Registry
     services: Services
     offer_pending: bool = False  # the last reply offered the morning briefing
+    moment: Moment = field(default_factory=Moment)  # what came before (ADR-147)
 
 
 @dataclass(frozen=True)
 class Routed:
-    """A stage's answer: run this tool with these JSON arguments, without the model."""
+    """A stage's answer: run this tool with these JSON arguments, without the model. `meant` says
+    more when one call is not all of it: several calls, a question, or what the model should
+    read (core/follow_up.py)."""
 
     stage: str
-    name: str
-    arguments: str
+    name: str = ""
+    arguments: str = "{}"
+    meant: Meant | None = None
 
 
-StageFn = Callable[[RouteRequest], Awaitable[tuple[str, str] | None]]
+StageFn = Callable[[RouteRequest], Awaitable[tuple[str, str] | Meant | None]]
 
 
 async def exact_phrase(request: RouteRequest) -> tuple[str, str] | None:
@@ -161,7 +173,58 @@ async def _type_in(request: RouteRequest) -> tuple[str, str] | None:
     return None
 
 
-async def template(request: RouteRequest) -> tuple[str, str] | None:
+async def meant(request: RouteRequest) -> Meant | None:
+    """What leans on what came before, on the window you look at, or on what you told Jarvis to do
+    from now on (core/follow_up.py)."""
+    known = known_to(request)
+    told = request.services.memory.standing()
+    return await standing(request.text, told, known) or await follow_up(request.text, known)
+
+
+def known_to(request: RouteRequest) -> Known:
+    """What a follow-up can be about: the last things done, the window in front, apps, people, and
+    the other rules."""
+    names = _people(request)
+    apps = request.services.apps
+
+    async def command(text: str) -> Call | None:
+        if is_stop_command(text):
+            return None
+        for stage in (exact_phrase, arithmetic, template):
+            found = await stage(replace(request, text=text, offer_pending=False))
+            if isinstance(found, Meant):
+                return found.calls[0] if len(found.calls) == 1 else None
+            if found is not None:
+                return found[0], json.loads(found[1])
+        return None
+
+    async def front() -> Front | None:
+        window = await asyncio.to_thread(in_front)
+        if window is None:
+            return None
+        program = window.exe.casefold().removesuffix(".exe")
+        page = has_tabs(window)
+        return Front(
+            await apps.window_name(window.title, window.exe),
+            program,
+            browser=page,
+            youtube=page and site_shown(window.title) == "youtube",
+        )
+
+    async def app(spoken: str) -> str | None:
+        entry = await apps.named(spoken)
+        return entry.name if entry else None
+
+    def person(spoken: str) -> str | None:
+        return names.get(spoken.casefold().strip())
+
+    def now() -> datetime:
+        return datetime.fromtimestamp(request.services.reminders.clock())
+
+    return Known(request.moment, front, command, app, person, now)
+
+
+async def template(request: RouteRequest) -> tuple[str, str] | Meant | None:
     """Commands with one slot, filled from what is on this laptop ("open {app}", "volume {n}").
 
     "open {app}" matches only when the app is an exact name or alias in the app index, so
@@ -223,9 +286,31 @@ async def template(request: RouteRequest) -> tuple[str, str] | None:
         return as_json(screen)
     now = datetime.fromtimestamp(request.services.reminders.clock())
     everyday = everyday_call(request.text, now)
-    if everyday is None or (everyday[0] != "open_url" and _for_another_server(request)):
+    if everyday is None:
+        return _music(request)
+    if everyday[0] != "open_url" and _for_another_server(request):
         return None
     return as_json(everyday)
+
+
+# "Play some jazz" says no app. It is a request for music only when something says so, or when it
+# is short: "play the video about rain" and "play with me" are something else.
+_PLAY_MUSIC = re.compile(
+    r"^(?:play|put on)(?: me)?(?: some| a bit of| a little)? (?P<q>(?!with\b|it\b|that\b|this\b|"
+    r"the (?:video|movie|film|game)\b|(?:music|songs?|something|anything)$)[\w' &.-]+?)"
+    r"(?: music| songs?)?[.!]?$",
+    re.I,
+)
+_NOT_MUSIC = re.compile(r"\b(?:videos?|movies?|films?|games?|episodes?|trailers?|on|in)\b", re.I)
+
+
+def _music(request: RouteRequest) -> Meant | None:
+    """With "use Spotify for music", "play some jazz" does not need a model to pick a player."""
+    player = request.services.memory.standing().music
+    match = _PLAY_MUSIC.match(polite_start(strip_wake_word(" ".join(request.text.split()))))
+    if not player or match is None or _NOT_MUSIC.search(match["q"]):
+        return None
+    return Meant(calls=((f"play_{player}", {"query": match["q"].strip()}),))
 
 
 def _site_of(entry: AppEntry | None, spoken: str) -> str | None:
@@ -302,6 +387,7 @@ def _for_another_server(request: RouteRequest) -> bool:
 STAGES: dict[str, StageFn] = {
     "exact_phrase": exact_phrase,
     "arithmetic": arithmetic,
+    "follow_up": meant,
     "template": template,
 }
 
@@ -325,6 +411,10 @@ async def route(
             log.exception("Router stage %s failed; skipped", stage)
             found = None
         timings[stage] = int((time.perf_counter() - started) * 1000)
-        if found is not None and request.registry.get(found[0]) is not None:
+        if isinstance(found, Meant):
+            if all(request.registry.get(name) is not None for name, _ in found.calls):
+                name, arguments = as_json(found.calls[0]) if found.calls else ("", "{}")
+                return Routed(stage, name, arguments, found), timings
+        elif found is not None and request.registry.get(found[0]) is not None:
             return Routed(stage, *found), timings
     return None, timings

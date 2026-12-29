@@ -82,7 +82,7 @@ async def test_binary_files_are_not_read(make_app: MakeApp, web: FakeWeb) -> Non
     h = make_app(
         [reply("", ("fetch_page", {"url": "https://cdn.example.com/logo.png"})), reply("")]
     )
-    await h.app.agent.run_turn("read that")
+    await h.app.agent.run_turn("read the logo on that page")
     assert "image/png file" in h.audit()[0]["error"]
 
 

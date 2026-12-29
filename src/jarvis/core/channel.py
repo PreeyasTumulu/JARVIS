@@ -38,6 +38,12 @@ class UserChannel(Protocol):
         ...
 
 
+def said_instead(channel: UserChannel | None) -> str:
+    """What was said after the no to the last confirmation: "no, to mom". Only voice has it: a
+    button says yes or no."""
+    return str(getattr(channel, "said_instead", ""))
+
+
 class ApprovedChannel:
     """A scheduled action's channel (ADR-087): the yes you gave when you scheduled it counts
     for exactly that call, and anything else is asked on the real channels as usual.
@@ -75,10 +81,15 @@ class FirstAnswerChannel:
             raise ValueError("FirstAnswerChannel needs at least one channel")
         self._channels = channels
         self._last: str | None = None
+        self._winner: UserChannel | None = None
 
     @property
     def name(self) -> str:
         return self._last or "+".join(channel.name for channel in self._channels)
+
+    @property
+    def said_instead(self) -> str:
+        return said_instead(self._winner)
 
     async def confirm(self, request: ConfirmationRequest) -> bool:
         return await self._race(lambda channel: channel.confirm(request))
@@ -105,5 +116,6 @@ class FirstAnswerChannel:
             await asyncio.gather(*tasks, return_exceptions=True)
         if winner is None:
             return next(iter(tasks)).result()  # every channel failed: raise the first error
-        self._last = tasks[winner].name
+        self._winner = tasks[winner]
+        self._last = self._winner.name
         return winner.result()

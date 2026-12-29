@@ -490,6 +490,10 @@ async def read_window_text(ctx: ToolContext, app: str) -> ToolResult:
     if truncated:
         data["truncated"] = True
     cfg = ctx.settings.ui
+    if await asyncio.to_thread(win.foreground_window) == window.hwnd:
+        chosen = await run_com(uia.selected_text, window.hwnd, cfg.read_max_chars)
+        if chosen:  # "explain this" is about what you marked
+            data["selected"] = hide_secrets({"text": chosen}, "text")["text"]
     seen = sum(len(line) for line in content.lines) + sum(len(c.name) for c in content.controls)
     if cfg.ocr_fallback and not minimized and seen < cfg.ocr_min_chars:
         # The app shows UI Automation little or nothing: read its pixels instead.

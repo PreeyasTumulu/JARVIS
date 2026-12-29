@@ -301,6 +301,7 @@ class FakeDesktop:
         self.elevated: set[int] = set()  # process ids running as administrator
         self.controls: dict[int, list[Control]] = {}
         self.lines: dict[int, list[str]] = {}
+        self.selected: dict[int, str] = {}  # the text selected in a window
         self.field: dict[int, Control | None] = {}  # the focused control per window
         self.typed: list[str] = []
         self.keys: list[tuple[tuple[int, ...], int]] = []
@@ -482,6 +483,9 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     monkeypatch.setattr("jarvis.platform.uia.focus_field", fake.focus_field)
     monkeypatch.setattr("jarvis.platform.uia.focused_control", lambda hwnd: fake.field.get(hwnd))
     monkeypatch.setattr("jarvis.platform.uia.press", fake.press)
+    monkeypatch.setattr(
+        "jarvis.platform.uia.selected_text", lambda hwnd, limit: fake.selected.get(hwnd, "")[:limit]
+    )
     monkeypatch.setattr(
         "jarvis.platform.uia.focused_text",
         lambda hwnd: "".join(fake.typed) if fake.app_text is None else fake.app_text,

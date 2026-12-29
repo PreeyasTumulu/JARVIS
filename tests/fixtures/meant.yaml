@@ -1,0 +1,551 @@
+# What you mean: sentences whose meaning depends on what just happened or on what you look at, and
+# the everyday commands from the comparison with Skydive (docs/research/skydive-gap-2026-12.md).
+# Read by tests/unit/test_meant.py (the rules) and scripts/benchmark_meant.py (rules and model).
+#
+# before: what Jarvis did just before. A list of "tool" with its arguments and what it answered.
+# groups: the window in front, what came before, and what is said there, with the right answer:
+#   set_volume change=10        this call (these arguments, the others do not matter)
+#   a + b                       these calls, in this order
+#   ask                         one short question, and nothing is done
+#   model open_file|find_file   no rule: the local model has to choose one of these
+#   later 3: open_app           what a later step of the plan is for; counted apart
+#   stop                        the word that stops everything
+#
+# standing: what was said earlier to be done from now on. There the arguments are compared as the
+# tool prepares them, because it is the tool that fills in the browser.
+
+windows:
+  youtube: ["lofi beats - YouTube - Brave", brave]
+  gmail: ["Inbox (3) - Gmail - Brave", brave]
+  article: ["Black holes explained - Some Magazine - Brave", brave]
+  notepad: ["list.txt - Notepad", notepad]
+  word: ["Report.docx - Word", winword]
+  explorer: ["Downloads - File Explorer", explorer]
+
+before:
+  louder:
+    said: turn it up
+    calls: [{tool: set_volume, args: {change: 10}, data: {level: 50, muted: false}}]
+  volume 40:
+    said: set the volume to 40
+    calls: [{tool: set_volume, args: {level: 40}, data: {level: 40, muted: false}}]
+  dimmer:
+    said: make the screen dimmer
+    calls: [{tool: set_brightness, args: {change: -10}, data: {level: 40}}]
+  scrolled:
+    said: scroll down
+    calls: [{tool: scroll, args: {direction: down, app: Brave, pages: 1}, data: {direction: down}}]
+  skipped ahead:
+    said: skip ahead 30 seconds
+    calls: [{tool: video_control, args: {action: forward, amount: 30}, data: {action: forward}}]
+  next song:
+    said: next song
+    calls: [{tool: media_control, args: {action: next}, data: {action: next}}]
+  opened notepad:
+    said: open notepad
+    calls: [{tool: open_app, args: {name: Notepad}, data: {opened: Notepad}}]
+  opened calculator:
+    said: open the calculator
+    calls: [{tool: open_app, args: {name: Calculator}, data: {opened: Calculator}}]
+  no such app:
+    said: open note bad
+    calls: [{tool: open_app, args: {name: note bad}, error: "I can't find an app called note bad."}]
+  opened youtube:
+    said: open youtube
+    calls: [{tool: open_url, args: {url: "https://www.youtube.com"}, data: {opened: "https://www.youtube.com"}}]
+  searched youtube:
+    said: search youtube for lofi
+    calls: [{tool: search_site, args: {site: youtube, query: lofi}, data: {site: youtube, query: lofi}}]
+  played the first:
+    said: play the first video
+    calls: [{tool: play_youtube, args: {position: 1}, data: {played: the first video, from: the page, position: 1, checked: true}}]
+  played lofi:
+    said: play lofi on youtube
+    calls: [{tool: play_youtube, args: {query: lofi}, data: {played: lofi on YouTube, from: a search, checked: true}}]
+  played on spotify:
+    said: play arijit singh on spotify
+    calls: [{tool: play_spotify, args: {query: arijit singh}, data: {playing: arijit singh}}]
+  found files:
+    said: find my report
+    calls:
+      - tool: find_file
+        args: {query: report}
+        data:
+          - {path: 'C:\Docs\march report.pdf', name: march report.pdf, kind: file}
+          - {path: 'C:\Docs\april report.docx', name: april report.docx, kind: file}
+          - {path: 'C:\Docs\Work\sales report.xlsx', name: sales report.xlsx, kind: file}
+  found one file:
+    said: find my resume
+    calls:
+      - tool: find_file
+        args: {query: resume}
+        data: [{path: 'C:\Docs\Resume.pdf', name: Resume.pdf, kind: file}]
+  opened a file:
+    said: open the march report
+    calls: [{tool: open_file, args: {path: the march report}, data: {opened: 'C:\Docs\march report.pdf'}}]
+  searched the web:
+    said: search the web for python tutorials
+    calls:
+      - tool: web_search
+        args: {query: python tutorials}
+        data:
+          - {title: The Python Tutorial, url: "https://docs.python.org/3/tutorial/", snippet: a}
+          - {title: Learn Python, url: "https://www.learnpython.org/", snippet: b}
+          - {title: Python for beginners, url: "https://www.python.org/about/gettingstarted/", snippet: c}
+  mail:
+    said: any new email
+    calls:
+      - tool: read_mail
+        args: {}
+        data:
+          emails:
+            - {number: 1, from: Ravi Kumar, subject: Project update, preview: a}
+            - {number: 2, from: The Bank, subject: Your statement, preview: b}
+  chats:
+    said: what's new on whatsapp
+    calls:
+      - tool: whatsapp_read
+        args: {}
+        data:
+          unread: [{chat: College Friends, messages: 4, last: a}, {chat: Ravi Kumar, messages: 1, last: b}]
+          chats: [College Friends, Ravi Kumar, Amma]
+  copied:
+    said: what did I copy earlier
+    calls:
+      - tool: clipboard_history
+        args: {count: 5}
+        data: [{position: 1, text: a, chars: 1}, {position: 2, text: b, chars: 1}, {position: 3, text: c, chars: 1}]
+  reminders:
+    said: what reminders do I have
+    calls:
+      - tool: list_reminders
+        args: {}
+        data: [{kind: reminder, message: call the bank, due: at 5 PM}, {kind: reminder, message: water the plants, due: at 7 PM}]
+  timer:
+    said: set a timer for 5 minutes
+    calls: [{tool: set_timer, args: {seconds: 300}, data: {id: 7, seconds: 300, ends_at: "17:05"}}]
+  reminder:
+    said: remind me at 5 pm to call the bank
+    calls: [{tool: set_reminder, args: {message: call the bank, at: "17:00"}, data: {id: 9, message: call the bank}}]
+  weather:
+    said: what's the weather
+    calls: [{tool: weather, args: {day: today}, data: {date: "2026-12-29"}}]
+  texted mom:
+    said: text mom I'm on my way
+    calls: [{tool: send_whatsapp, args: {contact: Amma, message: "I'm on my way"}, data: {to: Amma}}]
+  opened ravi's chat:
+    said: open the chat with Ravi
+    calls: [{tool: whatsapp_open, args: {chat: Ravi Kumar}, data: {chat: Ravi Kumar}}]
+  closed a tab:
+    said: close this tab
+    calls: [{tool: browser_tab, args: {action: close}, data: {action: close, browser: Brave}}]
+  notepad left:
+    said: put notepad on the left
+    calls: [{tool: arrange_window, args: {app: Notepad, place: left}, data: {app: Notepad, place: left}}]
+  closed notepad:
+    said: close notepad
+    calls: [{tool: close_app, args: {name: Notepad}, data: {closed: Notepad}}]
+  stopped in settings:
+    said: in settings, turn on night light
+    stopped: true
+    calls: [{tool: operate_app, args: {app: Settings, task: turn on night light}, running: true}]
+  stopped looking for a file:
+    said: open the march report
+    stopped: true
+    calls: [{tool: open_file, args: {path: the march report}, running: true}]
+
+groups:
+  # What says all there is to say keeps its own meaning, whatever came before
+  - before: dimmer
+    say:
+      make it louder: set_volume change=10
+      louder: set_volume change=10
+      turn it up: set_brightness change=10
+  - before: scrolled
+    front: article
+    say:
+      turn it up: set_volume change=10
+      louder: set_volume change=10
+  - before: weather
+    say:
+      make it louder: set_volume change=10
+  - before: mail
+    say:
+      open the chat with Ravi: whatsapp_open chat="Ravi Kumar"
+      call the bank: model call_contact|ask_user
+      message ravi hi: model send_whatsapp
+  - before: searched the web
+    say:
+      clear: model ask_user
+  - before: reminders
+    say:
+      call the bank: model call_contact|ask_user
+  - before: no such app
+    say:
+      what's new on WhatsApp: whatsapp_read
+      type hi in whatsapp: model type_text|send_whatsapp
+  - before: found files
+    front: notepad
+    say:
+      undo that: press_keys keys="ctrl+z"
+  - before: played lofi
+    front: youtube
+    say:
+      hmm maybe: model ask_user
+      sorry I have to take this call: model ask_user
+  - front: notepad
+    say:
+      open that file: model get_selected_file
+
+  # Again, more, less
+  - before: louder
+    say:
+      again: set_volume change=10
+      do that again: set_volume change=10
+      once more: set_volume change=10
+      more: set_volume change=10
+      a bit more: set_volume change=5
+      a little less: set_volume change=-5
+      that's too much: set_volume change=-5
+      undo that: set_volume change=-10
+      "no, set it to 30": set_volume level=30
+      "actually make it 25": set_volume level=25
+  - before: volume 40
+    say:
+      "no, 60": set_volume level=60
+      a bit more: set_volume change=5
+      make it 55 instead: set_volume level=55
+  - before: dimmer
+    say:
+      more: set_brightness change=-10
+      a bit less: set_brightness change=5
+      again please: set_brightness change=-10
+  - before: scrolled
+    front: article
+    say:
+      again: scroll direction=down
+      more: scroll direction=down
+      keep going: scroll direction=down
+      the other way: scroll direction=up
+      "no, up": scroll direction=up
+      go back up: scroll direction=up
+  - before: skipped ahead
+    front: youtube
+    say:
+      again: video_control action=forward amount=30
+      more: video_control action=forward amount=30
+      the other way: video_control action=back amount=30
+      "no, back": video_control action=back amount=30
+      make it 10 seconds: video_control action=forward amount=10
+  - before: next song
+    say:
+      again: media_control action=next
+      "no, the previous one": media_control action=previous
+      one more time: media_control action=next
+
+  # The second one
+  - before: found files
+    say:
+      the second one: open_file path="C:\\Docs\\april report.docx"
+      open the second one: open_file path="C:\\Docs\\april report.docx"
+      open the last one: open_file path="C:\\Docs\\Work\\sales report.xlsx"
+      number three: open_file path="C:\\Docs\\Work\\sales report.xlsx"
+      open the april one: open_file path="C:\\Docs\\april report.docx"
+      the one about sales: open_file path="C:\\Docs\\Work\\sales report.xlsx"
+      read the first one: read_file path="C:\\Docs\\march report.pdf"
+      send the second one to my phone: send_to_phone item="C:\\Docs\\april report.docx"
+      the fourth one: ask
+      open it: ask
+      open the report one: ask
+  - before: found one file
+    say:
+      open it: open_file path="C:\\Docs\\Resume.pdf"
+      read it: read_file path="C:\\Docs\\Resume.pdf"
+      send it to my phone: send_to_phone item="C:\\Docs\\Resume.pdf"
+      open that: open_file path="C:\\Docs\\Resume.pdf"
+  - before: searched the web
+    say:
+      open the first one: open_url url="https://docs.python.org/3/tutorial/"
+      open the second link: open_url url="https://www.learnpython.org/"
+      read the third one: fetch_page url="https://www.python.org/about/gettingstarted/"
+      open the one for beginners: open_url url="https://www.python.org/about/gettingstarted/"
+  - before: mail
+    say:
+      read the second one: read_email message=2
+      open the first one: read_email message=1
+      read the one from the bank: read_email message=2
+      the second one: read_email message=2
+  - before: chats
+    say:
+      open the first one: whatsapp_open chat="College Friends"
+      read the second one: whatsapp_read chat="Ravi Kumar"
+  - before: copied
+    say:
+      the second one: clipboard_restore position=2
+      copy the third one: clipboard_restore position=3
+  - before: reminders
+    say:
+      cancel the second one: cancel_reminder which="water the plants"
+      cancel the first one: cancel_reminder which="call the bank"
+
+  # A video: "no, the second one" is on the list the wrong one came from
+  - before: played the first
+    front: youtube
+    say:
+      "no, the second one": play_youtube position=2 instead=true
+      "not that, the one below": play_youtube position=2 instead=true
+      "no, the next one": play_youtube position=2 instead=true
+      wrong video: ask
+      the second one: play_youtube position=2
+  - before: played lofi
+    front: youtube
+    say:
+      "no, the second one": play_youtube query=lofi position=2
+      "no, jazz": play_youtube query=jazz
+      "I meant lofi girl": play_youtube query="lofi girl"
+      "not lofi, jazz": play_youtube query=jazz
+  - front: youtube
+    say:
+      the second one: play_youtube position=2
+      "no, the third one": play_youtube position=3
+      the one about cooking: play_youtube query=cooking
+
+  # No, not that one
+  - before: opened notepad
+    front: notepad
+    say:
+      "no, calculator": open_app name=Calculator
+      "no, open the calculator": open_app name=Calculator
+      "I meant the calculator": open_app name=Calculator
+      "not notepad, calculator": open_app name=Calculator
+      "sorry, visual studio code": open_app name="Visual Studio Code"
+      "no, gmail": open_url url="https://mail.google.com"
+      close it: close_app name=Notepad
+      maximize it: arrange_window app=Notepad place=maximize
+      put it on the left: arrange_window app=Notepad place=left
+      minimize it: arrange_window app=Notepad place=minimize
+      move it to the other screen: arrange_window app=Notepad place=next_screen
+      "no": ask
+      not that: ask
+      that's wrong: ask
+  - before: no such app
+    say:
+      notepad: open_app name=Notepad
+      "no, notepad": open_app name=Notepad
+      "I said notepad": open_app name=Notepad
+  - before: opened youtube
+    front: youtube
+    say:
+      "no, in chrome": open_url url="https://www.youtube.com" browser="Google Chrome"
+      actually make it chrome: open_url url="https://www.youtube.com" browser="Google Chrome"
+      "no, gmail": open_url url="https://mail.google.com"
+      in chrome instead: open_url url="https://www.youtube.com" browser="Google Chrome"
+      close it: browser_tab action=close
+  - before: searched youtube
+    front: youtube
+    say:
+      "no, jazz": search_site site=youtube query=jazz
+      "not lofi, jazz": search_site site=youtube query=jazz
+      on google instead: search_site site=google query=lofi
+      "no, in chrome": search_site site=youtube query=lofi browser="Google Chrome"
+      play the first one: play_youtube position=1
+      the first one: play_youtube position=1
+  - before: played on spotify
+    say:
+      "no, coldplay": play_spotify query=coldplay
+      on youtube instead: play_youtube query="arijit singh"
+  - before: opened a file
+    say:
+      "no, april": open_file path="the april report"
+      "not march, april": open_file path="the april report"
+      "april, not march": open_file path="the april report"
+      "no, the sales report": open_file path="the sales report"
+      send it to my phone: send_to_phone item="C:\\Docs\\march report.pdf"
+      read it: read_file path="C:\\Docs\\march report.pdf"
+  - before: notepad left
+    front: notepad
+    say:
+      "no, the right": arrange_window app=Notepad place=right
+      the other side: arrange_window app=Notepad place=right
+      "no, calculator": arrange_window app=Calculator place=left
+  - before: timer
+    say:
+      "no, 10 minutes": cancel_reminder which="id:7" + set_timer seconds=600
+      make it ten: cancel_reminder which="id:7" + set_timer seconds=600
+      cancel it: cancel_reminder which="id:7"
+  - before: reminder
+    say:
+      "no, at 6 pm": cancel_reminder which="id:9" + set_reminder message="call the bank" at="6 pm"
+      make it 6 30 pm: cancel_reminder which="id:9" + set_reminder message="call the bank" at="6:30 pm"
+      cancel that: cancel_reminder which="id:9"
+  - before: weather
+    say:
+      and tomorrow: weather day=tomorrow
+      what about tomorrow: weather day=tomorrow
+      "no, in delhi": weather place=delhi
+      and in mumbai: weather place=mumbai
+      what about friday: weather day=friday
+  - before: texted mom
+    say:
+      call her: call_contact contact=Amma
+      "tell her I'll be there at six": send_whatsapp contact=Amma message="I'll be there at six"
+      "no, ravi": send_whatsapp contact="Ravi Kumar" message="I'm on my way"
+  - before: opened ravi's chat
+    say:
+      call him: call_contact contact="Ravi Kumar"
+      "no, mom": whatsapp_open chat=Amma
+  - before: closed a tab
+    front: article
+    say:
+      undo that: browser_tab action=reopen
+      bring it back: browser_tab action=reopen
+      again: browser_tab action=close
+  - before: closed notepad
+    say:
+      bring it back: open_app name=Notepad
+      open it again: open_app name=Notepad
+
+  # What you look at
+  - front: notepad
+    say:
+      close this: close_app name=Notepad
+      close this window: close_app name=Notepad
+      minimize this: arrange_window app=Notepad place=minimize
+      save it: press_keys app=Notepad keys=ctrl+s
+      undo that: press_keys app=Notepad keys=ctrl+z
+      sum this up: read_window_text app=Notepad
+      what does this say: read_window_text app=Notepad
+  - front: article
+    say:
+      summarize this page: read_window_text app=Brave
+      what is this page about: read_window_text app=Brave
+      what's this article about: read_window_text app=Brave
+      sum up this article for me: read_window_text app=Brave
+      give me the gist: read_window_text app=Brave
+      explain this: read_window_text app=Brave
+  - front: word
+    say:
+      summarize this document: read_window_text app=Word
+  - front: explorer
+    say:
+      what is this file: get_selected_file
+
+  # Nothing to point at: one question instead of a guess
+  - say:
+      the second one: ask
+      again: ask
+      open it: ask
+      the other one: ask
+      "no, the other one": ask
+
+  # A task that was stopped, or corrected while it ran
+  - before: stopped in settings
+    say:
+      continue: operate_app app=Settings task="turn on night light"
+      go on: operate_app app=Settings task="turn on night light"
+      carry on: operate_app app=Settings task="turn on night light"
+      "no, bluetooth": model operate_app|open_settings
+  - before: stopped looking for a file
+    say:
+      "no, the sales report": open_file path="the sales report"
+      "not march, april": open_file path="the april report"
+      pick up where you left off: open_file path="the march report"
+
+  # What you told Jarvis to do from now on
+  - standing: ["use google chrome for web pages"]
+    say:
+      open youtube: open_url url="https://www.youtube.com" browser="Google Chrome"
+      search youtube for lofi: search_site site=youtube query=lofi browser="Google Chrome"
+      open github.com in brave: open_url url="https://github.com" browser=Brave
+  - standing: ["when I say work time, open visual studio code"]
+    say:
+      work time: open_app name="Visual Studio Code"
+  - standing: ["when I say editor I mean visual studio code", "use spotify for music"]
+    say:
+      open the editor: open_app name="Visual Studio Code"
+      close the editor: close_app name="Visual Studio Code"
+      play some jazz: play_spotify query=jazz
+  - standing: ["use youtube for music"]
+    say:
+      play some jazz: play_youtube query=jazz
+  - front: gmail
+    say:
+      from now on use chrome for web pages: remember fact="from now on use chrome for web pages"
+      always open links in chrome: remember fact="always open links in chrome"
+      "when I say work time, open visual studio code": remember fact="when I say work time, open visual studio code"
+      by editor I mean visual studio code: remember fact="by editor I mean visual studio code"
+      always use spotify for music: remember fact="always use spotify for music"
+      use this browser for web pages: remember fact="use Brave for web pages"
+
+  # The everyday commands of the comparison
+  - say:
+      open youtube: open_url url="https://www.youtube.com"
+      open youtube in brave: open_url url="https://www.youtube.com" browser=Brave
+      open gmail: open_url url="https://mail.google.com"
+      open google drive: open_url url="https://drive.google.com"
+      open youtube in a new tab: open_url url="https://www.youtube.com"
+      open instagram: open_url url="https://www.instagram.com"
+      open netflix: open_url url="https://www.netflix.com"
+      open hotstar: open_url url="https://www.hotstar.com"
+      open my youtube subscriptions: "later 3: open_url"
+      open youtube and play lofi beats: play_youtube query="lofi beats"
+  - front: youtube
+    say:
+      play the first video: play_youtube position=1
+      play the second one: play_youtube position=2
+      play the video about python decorators: play_youtube query="python decorators"
+      click the first video: play_youtube position=1
+      play lofi beats: play_youtube query="lofi beats"
+      play lofi beats on youtube: play_youtube query="lofi beats"
+      search for arijit singh: search_here query="arijit singh"
+      pause the video: media_control action=pause
+      pause: media_control action=pause
+      skip ahead 30 seconds: video_control action=forward amount=30
+      go back 10 seconds: video_control action=back amount=10
+      full screen: video_control action=full_screen
+      exit full screen: video_control action=exit_full_screen
+      turn on captions: video_control action=captions_on
+      play it at 1.5 speed: video_control action=speed amount=1.5
+      mute the video: video_control action=mute
+      next video: media_control action=next
+      scroll down: scroll direction=down
+      what is this video about: read_window_text app=Brave
+      like this video: "later 3: click"
+      open the comments: "later 3: scroll"
+      skip the ad: "later 3: click"
+      next tab: browser_tab action=next
+      switch to the gmail tab: browser_tab action=switch tab=gmail
+      go to the youtube tab: browser_tab action=switch tab=youtube
+      go to the third tab: browser_tab action=switch tab=third
+      close all the other tabs: "later 3: browser_tab"
+      what tabs do i have open: "later 3: browser_tab"
+      pin this tab: "later 3: press_keys"
+      open the first result: play_youtube position=1
+      bookmark this page: "later 3: press_keys"
+      find the word price on this page: "later 3: press_keys"
+      stop: stop
+  - say:
+      where do i turn on dark mode: "later 6: open_settings"
+      show me where the export button is: "later 6: click"
+      circle the save button: "later 6: click"
+      what is this button for: "later 6: look_at_screen"
+      walk me through sharing this file: "later 6: look_at_screen"
+      copy the total from this page into my expenses sheet: "later 5: read_window_text"
+      open a google doc and write a summary of this page: "later 5: read_window_text"
+      email this file to my manager: "later 5: get_selected_file"
+      move the screenshots from downloads to a new folder called shots: "later 5: find_file"
+      rename these files by date: "later 5: get_selected_file"
+      find the cheapest flight to goa next friday: model web_search|browser_open|search_site
+      write a new email to ravi saying i will be late: "later 5: reply_email"
+      schedule a meeting tomorrow at 4: "later 5: set_reminder"
+      make chrome my default browser: model open_settings
+      turn this table into a bar chart: "later 5: read_window_text"
+      drag this file into the folder: "later 5: click"
+      right click on the desktop: "later 5: click"
+      double click the report: "later 5: click"
+  - front: notepad
+    say:
+      zoom in: press_keys app=Notepad keys=ctrl+plus
+      undo: press_keys app=Notepad keys=ctrl+z
+      select all: press_keys app=Notepad keys=ctrl+a
+      press tab twice: press_keys app=Notepad keys="tab, tab"

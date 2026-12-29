@@ -75,6 +75,8 @@ class Services:
     notetaker: NoteTaker | None = None  # while voice runs (ADR-118)
     # Turns hands-free listening on or off, while voice runs (ADR-127).
     set_hands_free: Callable[[bool], Awaitable[None]] | None = None
+    # The videos of the page the last one was picked from, for "no, the second one" (ADR-148).
+    videos: list[str] = field(default_factory=list)
     awake: KeepAwake = field(default_factory=KeepAwake)
     modes: Modes = field(default_factory=Modes)
     # A tool that works in steps runs each one through the executor: the same gate, the same

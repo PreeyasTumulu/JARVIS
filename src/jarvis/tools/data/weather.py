@@ -243,11 +243,11 @@ async def weather_report(ctx: ToolContext, place: str | None, day: str) -> ToolR
     wanted = (place or "").strip()
     if wanted.casefold() in _HERE_WORDS:
         wanted = ""
-    where = wanted or ctx.settings.weather.home.strip()
+    where = wanted or ctx.services.memory.standing().city or ctx.settings.weather.home.strip()
     if not where:
         raise ToolError(
-            "No city was named and no home city is set. Ask the user which city; they can set "
-            "weather.home in config/local.toml so they don't have to say it."
+            "No city was named and no home city is set. Ask the user which city; they can say "
+            '"my city is ..." once so they don\'t have to name it.'
         )
     api = ctx.services.data.api
     found = await find_place(api, where)

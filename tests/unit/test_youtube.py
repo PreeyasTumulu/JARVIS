@@ -160,6 +160,7 @@ async def test_the_second_video_plays_in_the_same_tab(
         "played": "the second video",
         "from": "the page",
         "checked": True,
+        "position": 2,
     }
     assert app.channel.requests == []
 

@@ -232,8 +232,10 @@ def _called(position: int) -> str:
     return f"the {_NAMES[position - 1]} video" if position <= len(_NAMES) else f"video {position}"
 
 
-def _answer(what: str, plays: bool, how: str) -> ToolResult:
-    data = {"played": what, "from": how, "checked": plays}
+def _answer(what: str, plays: bool, how: str, position: int = 0) -> ToolResult:
+    data: dict[str, Any] = {"played": what, "from": how, "checked": plays}
+    if position:
+        data["position"] = position
     if plays:
         return ToolResult.success(data=data, speech=f"Playing {what}.")
     return ToolResult.success(
@@ -241,17 +243,35 @@ def _answer(what: str, plays: bool, how: str) -> ToolResult:
     )
 
 
-async def _press(window: win.WindowInfo, link: Link, what: str) -> ToolResult:
+async def _press(
+    ctx: ToolContext, window: win.WindowInfo, found: list[Link], link: Link, what: str
+) -> ToolResult:
+    shown = [video for video in found if video.visible] or found
+    ctx.services.videos = [video_id(video.address) for video in found[found.index(shown[0]) :]]
+    place = found.index(link) - found.index(shown[0]) + 1
     await pause_others()
     await still_in_front(window, "YouTube", "")
     try:
         await run_com(web_page.press_link, window.hwnd, link)
     except uia.UIAError as exc:
         raise ToolError(str(exc)) from exc
-    return _answer(what, await _plays(video_id(link.address)), "the page")
+    return _answer(what, await _plays(video_id(link.address)), "the page", max(place, 0))
 
 
-async def _by_place(position: int, exe: str) -> ToolResult:
+async def _instead(ctx: ToolContext, position: int, exe: str) -> ToolResult:
+    """ "No, the second one": the page with that list is gone, so its videos were noted."""
+    listed = ctx.services.videos
+    if not listed:
+        return await _by_place(ctx, position, exe)
+    if position > len(listed):
+        raise ToolError(f"There were only {len(listed)} videos there.")
+    index = position - 1 if position > 0 else len(listed) - 1
+    await pause_others()
+    await open_page(WATCH.format(listed[index]), exe)
+    return _answer(_called(position), await _plays(listed[index], exe), "the page", index + 1)
+
+
+async def _by_place(ctx: ToolContext, position: int, exe: str) -> ToolResult:
     window = await _youtube(exe)
     if window is None:  # "open YouTube and play the first video"
         await open_page(HOME, exe)
@@ -265,10 +285,10 @@ async def _by_place(position: int, exe: str) -> ToolResult:
     found = await _list(window)
     if not found:
         raise ToolError("I can't see any videos on that YouTube page.")
-    return await _press(window, at(found, position), _called(position))
+    return await _press(ctx, window, found, at(found, position), _called(position))
 
 
-async def _by_title(query: str, exe: str) -> ToolResult | None:
+async def _by_title(ctx: ToolContext, query: str, exe: str) -> ToolResult | None:
     """The video with these words in its title on the page you look at, or None."""
     window = await _in_front(exe)
     if window is None:
@@ -281,12 +301,12 @@ async def _by_title(query: str, exe: str) -> ToolResult | None:
     if not best:
         return None
     seen = [link for link in best if link.visible]
-    return await _press(window, (seen or best)[0], query)
+    return await _press(ctx, window, found, (seen or best)[0], query)
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, egress=True, timeout_s=45)
 async def play_youtube(
-    ctx: ToolContext, query: str = "", position: int = 0, browser: str = ""
+    ctx: ToolContext, query: str = "", position: int = 0, browser: str = "", instead: bool = False
 ) -> ToolResult:
     """Play a YouTube video in the user's own browser: "play lofi beats on YouTube", "play the
     first video", "play the second one", "play the video about black holes". It finds the video on
@@ -299,12 +319,14 @@ async def play_youtube(
         position: The place in the list for "the first video" (1), "the second" (2), or "the last"
             (-1). Leave out when the user named a video.
         browser: The browser if the user named one, for example "brave". Leave out otherwise.
+        instead: Filled in by Jarvis.
     """
     exe = await browser_exe(ctx, browser)
     if not query:
-        return await _by_place(position, exe)
+        by_place = _instead if instead else _by_place
+        return await by_place(ctx, position, exe)
     if not position:
-        result = await _by_title(query, exe)
+        result = await _by_title(ctx, query, exe)
         if result is not None:
             return result
     found = await look_up(ctx, query)
@@ -321,7 +343,7 @@ async def play_youtube(
     await pause_others()
     await open_page(WATCH.format(found[index]), exe)
     what = f"{query} on YouTube" if index == 0 else f"{_called(position)} for {query}"
-    return _answer(what, await _plays(found[index], exe), "a search")
+    return _answer(what, await _plays(found[index], exe), "a search", index + 1)
 
 
 @play_youtube.preparer
@@ -332,7 +354,10 @@ async def _prepare_play_youtube(ctx: ToolContext, args: dict[str, Any]) -> Prepa
         raise ToolError("Ask the user which video to play.")
     if position < -1:
         raise ToolError("Ask the user which video in the list.")
-    name, _exe, risk, reason = await chosen_browser(ctx, str(args.get("browser") or ""))
+    name, risk, reason = "", Risk.SAFE, None
+    named = str(args.get("browser") or "").strip()
+    if named or (query and await _in_front() is None):  # else it is about the page you look at
+        name, _exe, risk, reason = await chosen_browser(ctx, named)
     what = query or _called(position)
     if query and position:
         what = f"{_called(position)} for {query}"
@@ -341,6 +366,7 @@ async def _prepare_play_youtube(ctx: ToolContext, args: dict[str, Any]) -> Prepa
             **({"query": query} if query else {}),
             **({"position": position} if position else {}),
             **({"browser": name} if name else {}),
+            **({"instead": True} if args.get("instead") and not query else {}),
         },
         summary=f"Play {what} on YouTube" + (f" in {name}" if name else ""),
         risk=risk,

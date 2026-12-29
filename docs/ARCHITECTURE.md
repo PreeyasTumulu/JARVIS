@@ -137,24 +137,30 @@ graph TD;
 	gate(gate)
 	await_confirmation(await_confirmation)
 	execute(execute)
+	follow_up(follow_up)
 	respond(respond)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> route;
 	await_confirmation -.-> execute;
+	await_confirmation -.-> follow_up;
 	await_confirmation -.-> gate;
-	await_confirmation -.-> respond;
 	await_confirmation -.-> think;
+	execute -.-> follow_up;
 	execute -.-> gate;
-	execute -.-> respond;
 	execute -.-> think;
+	follow_up -.-> guard;
+	follow_up -.-> respond;
+	follow_up -.-> think;
 	gate -.-> await_confirmation;
 	gate -.-> execute;
-	gate -.-> respond;
+	gate -.-> follow_up;
 	gate -.-> think;
+	guard -.-> follow_up;
 	guard -.-> gate;
 	guard -.-> respond;
 	guard -.-> think;
 	route -.-> guard;
+	route -.-> respond;
 	route -.-> think;
 	think -.-> guard;
 	think -.-> respond;

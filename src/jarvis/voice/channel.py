@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from jarvis.core.channel import ConfirmationRequest
+from jarvis.core.follow_up import corrects
 from jarvis.voice.phrases import normalize, parse_yes
 
 if TYPE_CHECKING:
@@ -24,13 +25,18 @@ class VoiceChannel:
 
     def __init__(self) -> None:
         self._session: VoiceSession | None = None
+        self.said_instead = ""  # after the no to the last question
 
     def attach(self, session: VoiceSession) -> None:
         self._session = session
 
     async def confirm(self, request: ConfirmationRequest) -> bool:
+        self.said_instead = ""
         question = f"Should I {_lower_first(request.summary)}? Say yes or no."
-        return parse_yes(await self._require().ask_and_listen(question))
+        answer = await self._require().ask_and_listen(question)
+        if corrects(answer):  # "no, to mom" is a no, and says what you want instead (ADR-149)
+            self.said_instead = answer
+        return parse_yes(answer)
 
     async def ask(self, question: str, options: Sequence[str] | None = None) -> str:
         prompt = question if not options else f"{question} Options: {', '.join(options)}."

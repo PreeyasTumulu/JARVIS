@@ -108,7 +108,9 @@ class Runtime:
         if len(text) > MAX_COMMAND_CHARS:
             client.send({"type": "error", "message": "That command is too long."})
             return
-        if self.busy:
+        if self.app.agent.corrects(text):  # "no, the other file" changes the task (ADR-149)
+            self.app.agent.cancel()
+        elif self.busy:
             client.send({"type": "error", "message": BUSY})
             return
         self._web_turn = asyncio.create_task(self._typed_turn(text), name="web-turn")

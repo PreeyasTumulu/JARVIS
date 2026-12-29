@@ -39,12 +39,14 @@ async def set_volume(
             target = _clamp(current + change)
         if mute is None and muted and target:
             mute = False  # asking for a volume means wanting to hear it
+        was = current  # for "undo that"
         if target is not None or mute is not None:
             current, muted = await run_com(volume.set_volume, target, mute)
     except Exception as exc:
         raise ToolError(f"I couldn't reach the speaker volume control ({exc}).") from exc
     speech = "Muted." if muted else f"The volume is at {current} percent."
-    return ToolResult.success(data={"level": current, "muted": muted}, speech=speech)
+    data = {"level": current, "muted": muted, **({"was": was} if was != current else {})}
+    return ToolResult.success(data=data, speech=speech)
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=20)
@@ -58,17 +60,20 @@ async def set_brightness(
         change: Step in percent, 10 for "brighter" and -10 for "dimmer".
     """
     try:
+        was = None  # for "undo that"; reading it first would make "brightness to 70" slower
         if level is not None:
             now = await asyncio.to_thread(display.set_brightness, _clamp(level))
         else:
             now = await asyncio.to_thread(display.get_brightness)
             if change is not None:
+                was = now
                 now = await asyncio.to_thread(display.set_brightness, _clamp(now + change))
     except (OSError, ValueError) as exc:
         raise ToolError(
             "I couldn't change the brightness. It works only for a built-in laptop screen."
         ) from exc
-    return ToolResult.success(data={"level": now}, speech=f"Brightness is at {now} percent.")
+    data = {"level": now, **({"was": was} if was is not None else {})}
+    return ToolResult.success(data=data, speech=f"Brightness is at {now} percent.")
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=5)

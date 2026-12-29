@@ -813,9 +813,16 @@ class VoiceSession:
             if transcript.named and self._state is VoiceState.IDLE:
                 await self._start_listening()  # only "Jarvis?": now it listens to you
             return
-        if is_stop_command(text):
+        if is_stop_command(text) and not self._agent.can_cancel_that(text):
             if transcript.named or self._agent.busy:
                 await self.stop()
+            return
+        if self._agent.corrects(text) and (transcript.named or not over_sound):
+            # "No, the other file" is about what Jarvis does now, so it does not wait in line. The
+            # task ends, and these words go on with it (ADR-149).
+            await self._bus.publish(TranscriptHeard(text, transcript.audio_ms, transcript.stt_ms))
+            await self._finish_previous_turn()
+            self._queue_turn(text, transcript, over)
             return
         async with self._judging:
             if not starts_typing(text) and not await self._for_jarvis(transcript, over_sound):
@@ -1096,7 +1103,7 @@ class VoiceSession:
             else:
                 await self._nothing_heard()
             return
-        if is_stop_command(text):
+        if is_stop_command(text) and (answering or not self._agent.can_cancel_that(text)):
             await self.stop()
             return
         if answering:

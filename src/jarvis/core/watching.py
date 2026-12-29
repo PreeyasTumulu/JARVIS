@@ -61,7 +61,7 @@ _THE_X_VIDEO = re.compile(
     re.I,
 )
 _ON = re.compile(
-    rf"^(?:play|watch|put on|start|stream|find and play|look up and play)(?: me)? (?P<q>.+?) "
+    r"^(?:play|watch|put(?: on)?|start|stream|find and play|look up and play)(?: me)? (?P<q>.+?) "
     rf"{_ON_YT}{_POLITE}",
     re.I,
 )
@@ -247,13 +247,14 @@ _SITE_TAB = re.compile(
     rf"^(?:open|make|start|create|give me|get me|add)(?: up)?(?: me)? (?:a |an |another |one )"
     rf"(?:new )?(?P<t>.+?) tab{_WHERE}$"
 )
+_TAKE_ME = r"(?:go|switch|move|change|jump|take me)(?: back| over)? to"
 _GO_TO_TAB = (
     re.compile(
-        rf"^(?:(?:go|switch|move|change|jump)(?: back| over)? to|show(?: me)?|open|find|bring up|"
+        rf"^(?:{_TAKE_ME}|show(?: me)?|open|find|bring up|"
         rf"focus(?: on)?|select) (?:the |my |that )?(?P<t>.+?) tab{_WHERE}$"
     ),
     re.compile(
-        rf"^(?:(?:go|switch|move|change|jump)(?: back| over)? to|show(?: me)?|find|bring up) "
+        rf"^(?:{_TAKE_ME}|show(?: me)?|find|bring up) "
         rf"(?:the |my |that )?tab (?:(?:number|with|called|named|about|for|of) )?(?:the )?"
         rf"(?P<t>.+?){_WHERE}$"
     ),

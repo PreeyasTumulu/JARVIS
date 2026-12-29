@@ -218,8 +218,9 @@ async def test_get_selected_file_from_explorer(
     monkeypatch.setattr(
         selection, "explorer_windows", lambda: {explorer.hwnd: (str(h.files_root), [chosen])}
     )
-    h.llm._script = [reply("", ("get_selected_file", {})), reply("It's your meeting notes.")]
-    await h.app.agent.run_turn("what is this file")
+    h.llm._script = [reply("It's your meeting notes.")]
+    result = await h.app.agent.run_turn("what is this file")  # the rule looks, the model answers
+    assert (result.text, result.handled_by) == ("It's your meeting notes.", "agent")
     data = json.loads(h.audit()[0]["result_json"])
     assert data["source"] == "explorer"
     assert data["files"] == [{"path": chosen, "allowed": True}]

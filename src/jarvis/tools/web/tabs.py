@@ -10,6 +10,7 @@ writes to you, so none of them is ever part of an answer.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import subprocess
 import webbrowser
@@ -33,6 +34,8 @@ from jarvis.tools.ui.guard import BROWSERS
 from jarvis.tools.ui.keys import describe, parse_keys
 from jarvis.tools.ui.tools import bring_forward, still_in_front
 from jarvis.tools.web.addresses import installed_site, site_address
+
+log = logging.getLogger(__name__)
 
 TabAction = Literal[
     "new", "switch", "next", "previous", "reopen", "close", "back", "forward", "refresh"
@@ -87,11 +90,18 @@ def open_in(exe: str, url: str) -> None:
 
 
 async def chosen_browser(ctx: ToolContext, spoken: str) -> tuple[str, str, Risk, str | None]:
-    """For a page: the browser's name, its executable, and whether opening it asks. All empty when
-    none was named, which means your default browser."""
-    if not spoken.strip():
+    """For a page: the browser's name, its executable, and whether opening it asks. With none named
+    it is the one you told Jarvis to use (ADR-150). All empty means your default browser."""
+    usual = ctx.services.memory.standing().browser
+    if not spoken.strip() and not usual:
         return "", "", Risk.SAFE, None
-    name, entry, exe = await _browser(ctx, spoken)
+    try:
+        name, entry, exe = await _browser(ctx, spoken.strip() or usual)
+    except ToolError:
+        if spoken.strip():
+            raise
+        log.info("The browser for web pages is not installed any more; using the default one")
+        return "", "", Risk.SAFE, None
     if entry is None or await _window(exe) is not None:
         return name, exe, Risk.SAFE, None
     return name, exe, *app_risk(entry.name, ctx.settings.safety)

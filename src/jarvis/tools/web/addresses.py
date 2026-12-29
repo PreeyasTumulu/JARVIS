@@ -57,6 +57,7 @@ PAGES = {
     "whatsapp web": "https://web.whatsapp.com",
     "instagram": "https://www.instagram.com",
     "facebook": "https://www.facebook.com",
+    "hotstar": "https://www.hotstar.com",
 }
 # What Chrome calls its own sites in the Start menu. Said without an app of that name, "docs" and
 # "drive" can mean your files, so these count only for such an app.

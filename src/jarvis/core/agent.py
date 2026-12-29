@@ -25,10 +25,20 @@ from jarvis.config import Settings
 from jarvis.core.channel import UserChannel
 from jarvis.core.events import AssistantMessage, EventBus, TurnFinished, TurnStarted
 from jarvis.core.executor import CallOutcome, ToolExecutor
+from jarvis.core.follow_up import Meant, correction, corrects
 from jarvis.core.graph import AgentGraph, TurnRuntime
 from jarvis.core.guard import Guard
 from jarvis.core.hands_on import has_more_to_come
-from jarvis.core.pipeline import AGENT, FAST_STAGES, OPEN_ENDED, Routed, RouteRequest, route
+from jarvis.core.moment import Call, Done, Moment, arguments
+from jarvis.core.pipeline import (
+    AGENT,
+    FAST_STAGES,
+    OPEN_ENDED,
+    Routed,
+    RouteRequest,
+    known_to,
+    route,
+)
 from jarvis.core.prompts import system_prompt
 from jarvis.core.speech import SpeechStream
 from jarvis.core.tool_routing import (
@@ -56,6 +66,8 @@ FAST_PATH = "fast path"  # the model name recorded for a turn no model answered
 BRIEFING_OFFER = "By the way, would you like your morning briefing?"
 _POINTS_BACK = re.compile(r"\b(he|she|they|him|her|them|his|their)\b")
 OFFERED_KEY = "briefing.offered_on"  # the day the briefing was last offered
+JUST_NOW_S = 20.0  # hands-free, "again" and "the second one" are for Jarvis only this soon
+STANDS_ALONE = tuple(stage for stage in FAST_STAGES if stage != "follow_up")  # needs no context
 
 
 class TurnStatus(StrEnum):
@@ -118,6 +130,8 @@ class Agent:
         self._task_loop: asyncio.AbstractEventLoop | None = None
         self._turn_lock = asyncio.Lock()  # one turn at a time, whichever channel started it
         self._relevant: list[str] = []  # memories that fit the current request (ADR-065)
+        self.moment = Moment()  # what was done last, and what you stopped (ADR-147)
+        self._read_as = Meant()  # what the model should read the current request as
         self._offer_pending = False  # the last reply offered the briefing (ADR-066)
         self._mcp_ready = False
         self._background: set[asyncio.Task[None]] = set()
@@ -176,6 +190,13 @@ class Agent:
         silence that ends a longer sentence. Commands that end in your own words ("note that
         ...", "search youtube for ...") are never whole."""
         routed = await self._routed(text)
+        if routed is not None and routed.meant is not None:
+            if routed.meant.whole:
+                return True
+            alone = await self._routed(text, STANDS_ALONE)
+            if alone is None or alone.arguments != routed.arguments or alone.name != routed.name:
+                return False  # "the second one ... on my phone" can go on
+            routed = alone
         if routed is None or routed.name in OPEN_ENDED:
             return False
         return not has_more_to_come(routed.name, json.loads(routed.arguments or "{}"))
@@ -185,13 +206,51 @@ class Agent:
         words. Hands-free listening asks once you have finished speaking (ADR-127). What is a
         command only on the page in front ("slow down" on YouTube) is not certain enough."""
         routed = await self._routed(text)
+        if routed is not None and routed.meant is not None:
+            just_now = self.moment.age_s <= JUST_NOW_S
+            if routed.meant.always or (routed.meant.sure and just_now):
+                return True
+            routed = await self._routed(text, STANDS_ALONE)
         raw = polite_start(strip_wake_word(" ".join(text.split())))  # as the router reads it
         return routed is not None and not needs_the_page(routed.name, raw, plain(text))
 
-    async def _routed(self, text: str) -> Routed | None:
-        request = RouteRequest(text, self.registry, self.services, self._offer_pending)
-        routed, _ = await route(request, FAST_STAGES, self.settings.router.stage_timeout_ms)
+    def corrects(self, text: str) -> bool:
+        """Whether this changes the task that is running: "no, the other file" (ADR-149)."""
+        return self.busy and corrects(text)
+
+    def can_cancel_that(self, text: str) -> bool:
+        """ "Cancel that" stops Jarvis. With nothing to stop, right after a timer or a reminder was
+        set, it means that one."""
+        if self.busy or plain(text) != "cancel that" or self.moment.age_s > JUST_NOW_S:
+            return False
+        thing = self.moment.thing()
+        return thing is not None and "cancel" in thing.calls
+
+    async def _routed(self, text: str, stages: tuple[str, ...] = FAST_STAGES) -> Routed | None:
+        request = self.route_request(text, self._offer_pending)
+        routed, _ = await route(request, stages, self.settings.router.stage_timeout_ms)
         return routed
+
+    def route_request(self, text: str, offer_pending: bool = False) -> RouteRequest:
+        return RouteRequest(text, self.registry, self.services, offer_pending, self.moment)
+
+    def read_as(self, ctx: ToolContext, meant: Meant) -> None:
+        """A follow-up belongs to the request before it. The model reads both, and a tool that
+        checks an argument against your words may find it in either, or in what a rule looked up."""
+        self._read_as = meant
+        subject = self.moment.subject
+        looked_up = [str(value) for _, args in meant.calls for value in args.values()]
+        ctx.said = " ".join([subject.said if subject else "", meant.request, ctx.said, *looked_up])
+
+    def what_it_lacked(self, said: str, call: Call, question: str) -> Meant:
+        """The question for a detail that a tool needs, and the call again with your answer."""
+        done = Done(said, *call, error=question)
+        known = known_to(self.route_request(said))
+
+        async def then(answer: str) -> Meant | None:
+            return await correction(answer, done, known, answering=True)
+
+        return Meant(question=question, then=then)
 
     def warm_up(self) -> None:
         """Build the graph and open the vector store now (LangGraph takes about 2.5 s to
@@ -287,6 +346,7 @@ class Agent:
         mark = len(self.conversation)
         self.conversation.append({"role": "user", "content": text})
         offer_pending, self._offer_pending = self._offer_pending, False
+        self._read_as = Meant()
         ctx = ToolContext(
             settings=self.settings,
             channel=self._channel,
@@ -333,11 +393,18 @@ class Agent:
             self._task = None
 
         fast = handled_by in FAST_STAGES
+        said = self._meaning_of(text)
+        self.moment.over(said, rt.outcomes, by_rule=fast)
         if status not in (TurnStatus.OK, TurnStatus.LIMIT):
-            # Drop half-finished tool exchanges so the next request is well formed.
-            del self.conversation[mark:]
-            self.conversation.append({"role": "user", "content": text})
-            self.conversation.append({"role": "assistant", "content": reply})
+            # Half-finished tool exchanges go, so the next request is well formed. What is done
+            # stays: "continue" must not do it a second time (ADR-149).
+            finished = _finished(self.conversation[mark + 1 :])
+            del self.conversation[mark + 1 :]
+            self.conversation += [*finished, {"role": "assistant", "content": reply}]
+            if status in (TurnStatus.CANCELLED, TurnStatus.TIMEOUT):
+                self._note_stop(said, rt, by_rule=handled_by_rule(rt))
+        elif not (fast and rt.last is not None and rt.last.call.name == "ask_user"):
+            self.moment.answer = reply
         if status is TurnStatus.OK and self._should_offer(rt.outcomes):
             reply = f"{reply} {BRIEFING_OFFER}"
             self._offer_pending = True
@@ -351,6 +418,7 @@ class Agent:
         forgot = any(o.call.name == FORGET_HISTORY and o.result.ok for o in rt.outcomes)
         if forgot:
             del self.conversation[:mark]  # what was deleted must not stay in the conversation
+            self.moment.clear()
         self._trim_history()
 
         latency_ms = int((time.perf_counter() - started) * 1000)
@@ -377,6 +445,24 @@ class Agent:
         self._spawn(after_turn(self.services))
         return result
 
+    def _meaning_of(self, text: str) -> str:
+        """The request in full, for a later "again" or "no, ...": "again" alone says nothing."""
+        meant = self._read_as
+        if meant.request:
+            return meant.request
+        before = self.moment.subject
+        return f"{before.said}. {text}"[-300:] if meant.calls and before is not None else text
+
+    def _note_stop(self, said: str, rt: TurnRuntime, *, by_rule: bool) -> None:
+        """You stopped a task, or it took too long. A step that finishes anyway, such as a message
+        that is on its way, counts as done: "continue" must not send it twice."""
+        running = rt.running
+        call = None if running is None else (running.name, arguments(running))
+        if call is not None and rt.unstoppable:
+            self.moment.add(said, *call)
+            call = None
+        self.moment.stop(said, call, more=not by_rule)
+
     def add_timings(self, turn_id: str, extra: dict[str, int]) -> None:
         """Stage times measured after the turn (first audio), added to its history row."""
         try:
@@ -388,6 +474,7 @@ class Agent:
         """Wait for background memory work and tools left running after a stop."""
         while self._background:
             await asyncio.gather(*list(self._background), return_exceptions=True)
+            await asyncio.sleep(0)  # a finished task leaves the set only when the loop turns
         await self.executor.drain()
 
     def _spawn(self, coro: Any) -> None:
@@ -427,7 +514,9 @@ class Agent:
         return " ".join(requests if _POINTS_BACK.search(requests[-1].casefold()) else requests[-1:])
 
     def _request(self) -> str:
-        return next(str(m["content"]) for m in reversed(self.conversation) if m["role"] == "user")
+        """What the tools are chosen by. A follow-up is read together with what it follows."""
+        said = next(str(m["content"]) for m in reversed(self.conversation) if m["role"] == "user")
+        return self._read_as.request or said
 
     async def tool_schemas(self, *, opening: bool = False) -> list[dict[str, Any]]:
         """Tools for this turn, chosen from the request text (see core/tool_routing.py).
@@ -486,13 +575,12 @@ class Agent:
         # words with the request are repeated inside it (only in what the model sees).
         last_user = max(i for i, m in enumerate(messages) if m["role"] == "user")
         question = messages[last_user]["content"]
-        relevant = self._relevant
-        if relevant:
-            note = "; ".join(relevant)
-            messages[last_user] = {
-                "role": "user",
-                "content": f"{question}\n\n(Remembered, answer from this if it fits: {note}.)",
-            }
+        notes = [self._read_as.note] if self._read_as.note else []
+        if self._relevant:
+            facts = "; ".join(self._relevant)
+            notes.append(f"(Remembered, answer from this if it fits: {facts}.)")
+        if notes:
+            messages[last_user] = {"role": "user", "content": "\n\n".join([question, *notes])}
         return messages
 
     def _trim_history(self) -> None:
@@ -527,3 +615,20 @@ class Agent:
             )
         except Exception:
             log.exception("Failed to record command history")
+
+
+def handled_by_rule(rt: TurnRuntime) -> bool:
+    """Whether the turn that was stopped came from a rule. The graph's state is gone by then."""
+    return rt.ctx.handled_by in FAST_STAGES
+
+
+def _finished(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The tool calls that have a result, with it. What the model said in between is left out."""
+    results = {m["tool_call_id"]: m for m in messages if m["role"] == "tool"}
+    kept: list[dict[str, Any]] = []
+    for message in messages:
+        calls = [call for call in message.get("tool_calls") or [] if call["id"] in results]
+        if calls:
+            kept.append({"role": "assistant", "content": "", "tool_calls": calls})
+            kept += [results[call["id"]] for call in calls]
+    return kept

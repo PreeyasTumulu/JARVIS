@@ -419,6 +419,21 @@ def focused_text(hwnd: int) -> str | None:
     return ""
 
 
+def selected_text(hwnd: int, limit: int) -> str:
+    """The text selected in this window, or "" when there is none or the app does not tell."""
+    uia = _get()
+    try:
+        element = uia.client.GetFocusedElement().BuildUpdatedCache(uia.cache)
+        if element.CachedIsPassword or _top_window(element) != hwnd:
+            return ""
+        pattern = element.GetCurrentPattern(TEXT)
+        ranges = pattern.QueryInterface(uia.lib.IUIAutomationTextPattern).GetSelection()
+        parts = [ranges.GetElement(i).GetText(limit) for i in range(ranges.Length)]
+    except Exception:
+        return ""  # no text pattern here, or the window went away
+    return "\n".join(part.strip() for part in parts if part and part.strip())[:limit]
+
+
 def focus_field(hwnd: int, field: Control | None = None) -> Control:
     """Put the keyboard focus in a text field of this window and return it.
 

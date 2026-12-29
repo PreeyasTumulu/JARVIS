@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from operator import attrgetter
 from typing import TYPE_CHECKING, Any, Literal
 
+from jarvis.core.standing import OWN_MEANING, STANDING, Standing, rule
 from jarvis.storage.db import Database
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.naming import pick
@@ -35,7 +36,9 @@ class Memory:
     id: int
     text: str
     created: datetime
-    kind: str = "user"  # "user": about you; "context": what you are working on (ADR-084)
+    # "user": about you; "context": what you are working on (ADR-084); "standing": what to do from
+    # now on, which the rules that need no model follow too (ADR-150).
+    kind: str = "user"
 
 
 class MemoryStore:
@@ -67,6 +70,13 @@ class MemoryStore:
                 chosen.append(memory.text)
         return chosen
 
+    def standing(self) -> Standing:
+        """What to do from now on, read fresh each time: it may have been forgotten since."""
+        rows = self._db.execute(
+            "SELECT text FROM memories WHERE kind = ? ORDER BY id DESC", (STANDING,)
+        )
+        return Standing(row["text"] for row in rows)
+
     def add(self, text: str, kind: str = "user") -> Memory:
         rows = self._db.execute(
             "INSERT INTO memories (text, created_at, kind) VALUES (?, ?, ?) RETURNING id",
@@ -93,6 +103,22 @@ async def remember(ctx: ToolContext, fact: str, about: MemoryKind = "user") -> T
             "context" for what they are working on now, for example "The report is due Friday".
     """
     store = ctx.services.memory
+    found = rule(fact)
+    if found is not None and not found.taken:
+        # One of a kind: "use Chrome for web pages" ends "use Brave for web pages".
+        old = [
+            memory.id
+            for memory in store.all()
+            if memory.kind == STANDING
+            and (earlier := rule(memory.text, kept=True)) is not None
+            and earlier.slot == found.slot
+        ]
+        store.remove(old)
+        memory = store.add(fact, STANDING)
+        return ToolResult.success(
+            data={"remembered": memory.text, "from_now_on": True},
+            speech="Got it, I'll do that from now on.",
+        )
     memory = store.add(fact, about)
     return ToolResult.success(
         data={"remembered": memory.text}, speech="Got it, I'll remember that."
@@ -106,6 +132,9 @@ async def _prepare_remember(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
         raise ToolError("There is nothing to remember. Ask the user what to keep.")
     if len(fact) > MAX_CHARS:
         raise ToolError(f"That is longer than {MAX_CHARS} characters; keep it to one sentence.")
+    found = rule(fact)
+    if found is not None and found.taken:
+        raise ToolError(OWN_MEANING)
     store = ctx.services.memory
     if len(store.all()) >= MAX_MEMORIES:
         raise ToolError(f"I already keep {MAX_MEMORIES} memories. Ask the user what to forget.")

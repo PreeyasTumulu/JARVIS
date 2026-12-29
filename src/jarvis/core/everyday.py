@@ -203,7 +203,7 @@ _ADDRESS = re.compile(
     re.I,
 )
 _SPOTIFY = re.compile(
-    r"^(?:play (?P<a>.+?) (?:on|in) spotify|"
+    r"^(?:(?:play|put(?: on)?(?! (?:it|this|that)\b)) (?P<a>.+?) (?:on|in) spotify|"
     r"(?:open|go to|in|on) spotify(?:,| and)?(?: then)? play (?P<b>.+?))[.!]?$",
     re.I,
 )
@@ -232,7 +232,7 @@ def _clock_words(text: str) -> str:
     return re.sub(r"\b(\d{1,2}) (\d{2})\b", r"\1:\2", joined)
 
 
-def _reminder(raw: str, now: datetime) -> Call | None:
+def reminder_call(raw: str, now: datetime) -> Call | None:
     if re.search(r"\b(phone|every|daily|weekly|each)\b", raw, re.I):
         return None  # on the phone, or again and again: more than one meaning
     for shape in _REMIND:
@@ -376,7 +376,7 @@ def everyday_call(text: str, now: datetime) -> Call | None:
     address = _ADDRESS.match(raw)
     if address:
         return "open_url", {"url": address["url"]}
-    return _reminder(raw, now) or search_call(raw) or _coin(phrase) or _money(raw)
+    return reminder_call(raw, now) or search_call(raw) or _coin(phrase) or _money(raw)
 
 
 # Requests about a person. The caller looks the name up: only an exact contact is taken, and

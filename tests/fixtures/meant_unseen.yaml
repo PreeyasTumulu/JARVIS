@@ -1,0 +1,115 @@
+# The third list: written after the rules had been widened with meant_new.yaml, scored once, and not
+# used to change a rule for a sentence that merely went to the model (ADR-151). Same format.
+groups:
+  - before: louder
+    say:
+      "one more": set_volume change=10
+      "turn it up a bit more": set_volume
+      "louder still": set_volume change=10
+      "hmm too loud": set_volume change=-5
+      "no wait, make it 20": set_volume level=20
+  - before: volume 40
+    say:
+      "higher": set_volume change=10
+      "no, half that": model set_volume
+  - before: dimmer
+    say:
+      "a little more": set_brightness change=-5
+      "set it back": set_brightness change=10
+  - before: scrolled
+    front: article
+    say:
+      "a bit more": scroll direction=down
+      "too far": scroll direction=up
+      "and down again": scroll direction=down
+  - before: next song
+    say:
+      "skip this one too": media_control action=next
+      "go back one": media_control action=previous
+      "not this one": model media_control
+  - before: found files
+    say:
+      "second one please": open_file path="C:\\Docs\\april report.docx"
+      "let's go with the first": open_file path="C:\\Docs\\march report.pdf"
+      "open the pdf": open_file path="C:\\Docs\\march report.pdf"
+      "it's the sales one": open_file path="C:\\Docs\\Work\\sales report.xlsx"
+      "what's in the april report": read_file path="C:\\Docs\\april report.docx"
+      "the one from march": open_file path="C:\\Docs\\march report.pdf"
+      "none of those": model find_file
+      "copy the first one to my desktop": model copy_file|move_file|find_file
+      "the 3rd": open_file path="C:\\Docs\\Work\\sales report.xlsx"
+  - before: found one file
+    say:
+      "great, open it for me": open_file path="C:\\Docs\\Resume.pdf"
+      "read that out": read_file path="C:\\Docs\\Resume.pdf"
+      "that's not it": ask
+  - before: searched the web
+    say:
+      "click the first link": open_url url="https://docs.python.org/3/tutorial/"
+      "open number three": open_url url="https://www.python.org/about/gettingstarted/"
+      "go to the second result": open_url url="https://www.learnpython.org/"
+      "no, for javascript": model web_search
+  - before: mail
+    say:
+      "read me the first one": read_email message=1
+      "what did Ravi want": read_email message=1
+      "open the statement": read_email message=2
+      "reply to the first one": model reply_email|draft_email|read_email|send_email
+  - before: copied
+    say:
+      "the second one": clipboard_restore
+      "paste the last one": clipboard_restore
+  - before: timer
+    say:
+      "no, seven": cancel_reminder + set_timer seconds=420
+      "I said fifteen": cancel_reminder + set_timer seconds=900
+      "change it to half an hour": cancel_reminder + set_timer seconds=1800
+      "stop the timer": cancel_reminder
+  - before: weather
+    say:
+      "and on friday": weather day=friday
+      "what about delhi": weather place=delhi
+      "no, for tomorrow": weather day=tomorrow
+      "do I need an umbrella": model weather
+  - before: opened calculator
+    say:
+      "close that": close_app name=Calculator
+      "move it to the other screen": arrange_window app=Calculator
+      "no, notepad": open_app name=Notepad
+      "minimize it": arrange_window app=Calculator place=minimize
+  - before: opened youtube
+    front: youtube
+    say:
+      "in chrome instead": open_url browser="Google Chrome"
+      "close it": browser_tab action=close
+  - before: played lofi
+    front: youtube
+    say:
+      "no, on spotify": play_spotify query=lofi
+      "a different one": model play_youtube|media_control
+      "the one below": play_youtube
+  - before: texted mom
+    say:
+      "message her again": model send_whatsapp
+      "ring her": call_contact contact=Amma
+      "no, to Ravi": send_whatsapp contact="Ravi Kumar"
+  - before: stopped looking for a file
+    say:
+      "no, the april one": open_file path="the april report"
+      "continue": open_file path="the march report"
+      "ok go on": open_file path="the march report"
+  - front: article
+    say:
+      "explain this page to me": read_window_text
+      "what is this about": read_window_text
+      "give me the gist": read_window_text
+      "read this to me": read_window_text
+  - front: gmail
+    say:
+      "scroll down a bit": scroll direction=down
+      "go back": browser_tab action=back
+  - say:
+      "undo": press_keys
+      "open the other one": ask
+      "again please": ask
+      "what about tomorrow": model weather|calendar_events

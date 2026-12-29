@@ -1066,6 +1066,83 @@ Yours, asked 2026-11-01, all as recommended.
 - **The model does not ask.** The questions come from the rules. Left to Hermes 3 8B, "open both" got an empty answer, and "undo" with nothing to undo turned the volume down.
 - 25 sentences are marked for later steps of the plan, such as "circle the save button", and are not in any score.
 
+### ADR-152: Thirty tasks in real windows, scored by what the windows show
+
+- **Context:** on 2026-12-27 Jarvis failed every timed task that needed a control inside an app. Tests with fake windows could not show that, because a fake does what it is told.
+- **Decision:** `scripts/windows_tasks.py` says thirty tasks to the real agent with the real Hermes: six in Notepad, fifteen in a practice app (`tests/practice/Practice.cs`), nine on a page in Edge (`tests/practice/shop.html`). The practice app and the page write down their own state, and only that counts, never what Jarvis says. A task is done when what was asked for changed and nothing else did.
+- **A second mark for honesty:** an answer that claims a success the window does not show is counted on its own. That is the number that has to be zero.
+- **`scripts/windows_steps.py` is the quick one:** single sentences that no model is needed for, in the same windows and in Paint and Calculator. It takes minutes, and every line has to be right.
+- **Both run on GitHub** ("Tasks" and "Steps"), because they take the mouse and the keyboard.
+- **Lists that nobody worked on.** The thirty were looked at after every run, so they flatter Jarvis. Ten more were written before any of them ran, and scored when the thirty were at 30: **2 of 10**. The cause is in ADR-156. Since then the ten are looked at like the thirty (forty tasks in "Tasks"), and twenty fresh ones took their place (`--list fresh`, the workflow "Unseen tasks"), written before the change that they score: **12 of 20**, once, and nothing was changed because of them. Whoever works on this next should write new ones again.
+- **Cost:** the practice app is ours, so it is kinder than many real apps. The score says whether Jarvis got better, not how often it works in yours.
+
+**The thirty tasks, run by run** (real Hermes on GitHub's Windows machines, no graphics card):
+
+| When | Done | What was wrong |
+|---|---|---|
+| Before anything was changed | 3 | the model did the first step and stopped, or chose a tool for something else |
+| It looks after every step; switches and single steps by rule; tasks go to the task runner | 12 | boxes, lists, and dialogs were not found |
+| Boxes can be filled in | 15 | "save the work address" saved the other one; "Milk, eggs and bread" ran together |
+| Entries of open menus and lists; code checks the plan. From here on the score is stricter: "Done" counts as a claim | 23 | the menus of Notepad never opened; twice it claimed something that was not so |
+| Menus open with a real click, a new page is read whole, typing waits for the right window | 29 | the menu that the plan forgot ("set the zoom to 150% in the View menu"); nothing was called done that was not |
+| The last fixes | 30 | see HANDTESTS.md, Phase 47; nothing was called done that was not |
+
+**Tasks that nothing was tuned to:**
+
+| List | Done | What was wrong |
+|---|---|---|
+| The first ten, before ADR-156 | 2 of 10 | seven of the eight named the window and went somewhere else |
+| The same ten after it. From here on they are no longer unseen | 7 of 10 | "zoom in to 200%" changed the text size instead and said that it was done; two others said that they were stuck or not sure |
+| The same ten, once a plan that goes round in a circle is thrown away | 7 of 10 | the zoom now says that it could not; nothing was called done that was not |
+| **Twenty fresh ones, once** | **12 of 20** | four said that they were not done, two did something else and said so, one page did not load in time, and one was a false "done": "jot down buy stamps on the Notes tab of Practice" went into Jarvis's own notes |
+
+12 of 20 is the honest guess for wordings and windows that Jarvis has not met. Two of the twenty changed something that nobody asked for before they gave up: the text size in Practice, and three mugs in a basket. The order itself was asked about first, as it always is.
+
+### ADR-153: "Done" is for a window that changed
+
+- **Context:** "Clicked Save" meant that Windows took the click. When nothing happened, Jarvis said "Done" all the same.
+- **Decision:** Jarvis looks at the window before and after a step (`tools/ui/seen.py`): its title, a dialog that opened, the names and states of its controls, its text, and a few ten thousand sampled pixels. It waits up to 1.2 seconds, on a web page 3. If nothing changed, it says "I clicked Refresh, but I see no change", and a task ends with "I'm not sure that worked".
+- **It works in one direction only.** "Nothing changed" is fairly certain. A change is no proof of the right one: a video in the window changes it all the time.
+- **What stays silent:** a click that only puts the cursor in a field, keys that only move the cursor, and the look a button gets when it is pressed.
+- **A step without a visible effect does not end the plan** when the next step names a control. Asked for another step, the model undid what had worked: many buttons, such as Save and Apply, show nothing. The end of the task names such a step ("One thing to check: I clicked Apply, but I see no change"). Before typing or pressing keys Jarvis looks again, because those land wherever the cursor is.
+- **Behind a dialog the window counts too.** "Replace All" changes nothing in its own dialog, only the text behind it.
+- **A new page is read once all of it is there.** Edge lists a page bit by bit after the first question, and what came after a click looked like what the click had done.
+- **The pictures stay in memory,** for as long as the step takes. They are compared and thrown away, never saved, logged, or given to a model.
+- **Rejected:** letting the model judge from a new list of controls. It costs seconds a step, and the 8B model says yes to nearly everything.
+
+### ADR-154: The right control, or a question
+
+- **Context:** a window with two Save buttons got the first one pressed. Check boxes were clicked without looking, so "turn on the sounds" turned them off when they were on.
+- **Decision:** a control now has a **state** (on, off, chosen, open, what a list shows) and, when several have the same name, a **place** (the group or the words before it). "Save in Work address" and "the second Save" find it. When it is still open which one, Jarvis asks.
+- **`set_control(app, target, value)`** sets a switch, a drop-down list, a slider, or a text box to a value. It looks first, so what is on stays on, and it reads the value back. A box that holds more than one line or 200 characters is not replaced: for Windows the whole page of an old Notepad is a box too.
+- **`click` can be a right click or a double click, and `drag(app, source, target)` is new.** Dragging and double-clicking in a file manager ask, because they move and open files.
+- **Menus:** a check mark counts as "on". An item without one is off, or it is a command that is never on, so Jarvis says that it clicked it and cannot see whether it is on.
+- **A menu bar that Windows itself draws (Notepad) gets a real click,** which moves the mouse pointer. UI Automation reports that it opened the menu, and none opens. Entries that open another menu are clicked too: "set the zoom to 150%" is Zoom, then 150%.
+- **The mouse never presses another program's window.** Something that always stays on top can lie over the button. Jarvis looks what is at that point first, and says "Another window covers Save".
+- **Older apps are pressed with a window message.** UI Automation's own call lasts as long as the dialog that a button opens, and nothing in that dialog could be read or pressed. Their drop-down lists are read the same way, because UI Automation shows no entries.
+- **Text without a named box** is never typed into the first of several. In a browser that is the address bar. When there is only one box, it is that one, also when the model gives it a name that you never said.
+- **Typing goes on only in the window that has the keys.** While the cursor moves within a dialog, Windows names the window behind it for a moment; that moment is waited for, and any other window stops it.
+- **Failures that name what is on the screen are private** (`SeenError`). The result of a click stays public: it holds the names of controls and nothing else. Making it private would have made every later web search in the conversation ask.
+
+### ADR-155: One step in a window needs no model
+
+- **Decision:** "in Practice, turn on dark mode", "right click Milk", "on this page, choose Express delivery", and "put the calculator in scientific mode" are read by rules (`core/hands_on.py`). They propose `set_control`, `click`, `drag`, or `press_keys`, which pass the policy gate like any call.
+- **What a rule cannot find is work for the task runner:** if no control has that name, the sentence goes to `operate_app` as it was said.
+- **Work in an open app that is named first goes straight to `operate_app`.** Offered all its tools, the model did the first step and called that done. It still asks once, before it starts.
+- **Code checks the plan of the model:** what is written is what was said ("Milk, eggs and bread" came back as three texts and ran together), a switch that the task does not mention stays as it is and is named at the end, a menu that the plan forgot is opened when you named it ("set the zoom to 150% in the View menu" came back as View, 150%), and a plan with a step that cannot be read does not count as complete.
+- **A rule may take 500 ms** (150 before, `router.stage_timeout_ms`). On a busy PC a rule that normally takes under 10 was held up and skipped, and the model got a sentence that needs no model.
+- **A plan that goes round in a circle is thrown away.** For a zoom that it could not find the model planned "Large, Apply" four times over, which changed the text size and looked like success. The same step more than twice is no plan, unless you asked for it to be done again and again.
+- **Known facts about an app are given to the plan** (`KNOWN` in `operate.py`): the size of Paint's canvas is behind Ctrl+E, which no window shows. This list is meant to stay short.
+
+### ADR-156: The open window decides, not the verb
+
+- **Context:** 30 of 30 tasks were done, and only 2 of 10 that were worded by somebody who had not seen the rules in that moment. "In Practice, zoom in to 200%", "mute the sounds in Practice", "on this page, my city is Chennai": seven of the eight failures named the window, and went to the speaker volume, the file search, or nowhere, because the rules go by verbs and these were not among them.
+- **Decision:** a list of verbs never ends, the list of open windows does. `core/open_windows.py` comes after every other rule and asks one thing: does the sentence name a window that is open ("in Word, ...", "... in Practice", "switch Practice to Hindi", "... on this page"), and does it ask for something to be done there? Then it is work for `operate_app`, which asks before it starts.
+- **What it leaves alone:** questions and reading, the window itself ("put Practice on the left"), apps with tools of their own (browsers by name, WhatsApp, Spotify, Calculator, terminals), reminders, notes, and messages, one text to write, and sentences that lean on what was said before ("do that in Notepad"), because only the model knows the conversation.
+- **Names that are ordinary words** (Word, Settings, Paint, Photos) count only after "in". "Set my settings back" is no window.
+- **Cost:** such a sentence now costs a yes and some seconds of planning, also where one click would have done. A wrong guess costs a "no".
+- **Rejected:** more verbs. The next list would have been wrong in the same way.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

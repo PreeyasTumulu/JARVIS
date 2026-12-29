@@ -6,6 +6,36 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-29: Phase 47
+
+It sees what it did. The third step of the [comparison with Skydive](docs/research/skydive-gap-2026-12.md).
+
+### Added
+- **It looks whether a step did anything:** "I clicked Refresh, but I see no change" instead of "Clicked Refresh". A task says "Done" only when the window changed (ADR-153).
+- **Switches, lists, sliders, and boxes:** "in Settings, turn on night light", "set the language to Hindi", "in Paint, set the width to 800". What is on already stays on (ADR-154).
+- **Right click, double click, and drag:** "right click Milk", "double click Bread", "drag Eggs to the Done list".
+- **Several with the same name:** "the second Save", "Save in Work address", or a question when it is open.
+- **One step in a window without the model:** "on this page, choose Express delivery", "put the calculator in scientific mode" (ADR-155).
+- **Any wording, when the window is named:** "in Word, make everything double spaced", "mute the sounds in Practice", "on this page, my city is Chennai". Jarvis goes by the windows that are open instead of a list of verbs (ADR-156).
+- Tasks in real windows, scored by what the windows show, and a quick check of single steps (ADR-152).
+
+### Changed
+- Several steps in one app go straight to the task runner. Offered all its tools, the model did the first one and stopped.
+- Typing that never arrives is said, also in apps that do not show their text.
+- A rule may take 500 ms instead of 150 before it is skipped, for a PC that is busy.
+
+### Fixed
+- Typing in a dialog of the app, such as "Replace with:" in Notepad, was stopped as if another program had come to the front.
+- In a browser Jarvis often saw no page at all, because it lists the page only a moment after the first question.
+- Menus that open as windows of their own were not seen, and the entries of a drop-down list neither.
+- "Again" right after a plain answer could repeat an older step.
+- In older apps the entries of an open menu and of a drop-down list were not found, and a button that opens a dialog held Jarvis up until the dialog was closed.
+- The menus of Notepad and other older apps never opened, although Jarvis said so.
+- A click with the mouse could land in another program's window that lay on top. It is now refused.
+- A plan of the model that repeats the same steps is no longer carried out.
+- "Replace All" was reported as if nothing had changed, because only the window behind the dialog did.
+- In Paint's size dialog, what was typed could not be read back, and the second box sometimes stopped with "Paint stopped being the active window".
+
 ## [1.33.0] - 2026-12-29: Phase 46
 
 What you mean. The second step of the [comparison with Skydive](docs/research/skydive-gap-2026-12.md).

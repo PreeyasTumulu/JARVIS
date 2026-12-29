@@ -22,6 +22,7 @@ Cloud assistants can operate a computer faster than Jarvis can. Jarvis's reasons
 | Your apps by voice, and which ones may open freely (Phase 44) | built; reading, switching, tabs, and scrolling tried on your laptop; opening a chat and sending wait for you |
 | Your browser: videos, tabs by name, the site in front (Phase 45) | built; see HANDTESTS.md for what was tried on a real page |
 | Follow-ups, corrections, and standing instructions (Phase 46) | built and measured on three lists of sentences; not yet tried with your voice |
+| Looks whether a step worked, switches, lists, right click, drag (Phase 47) | 30 of 30 tasks done on GitHub's Windows machines, 12 of 20 that nothing was tuned to; not yet tried in your apps |
 
 ## 3. What Skydive does, and Jarvis's answer
 
@@ -33,8 +34,8 @@ Skydive launched on 14 December 2026 for ChatGPT on the Mac, and on Windows four
 |---|---|---|
 | Switched on once, it listens; no name needed | The same since Phase 43: commands are told from talk on your own PC | Knows your voice (Phase 48) |
 | Acts while you are still talking | Whole commands start half a second after your last word | Safe steps start before you finish (Phase 49) |
-| Streams video of the screen to a cloud model | Reads named controls and text; the screen stays on your hardware | A small local vision model for apps that name nothing (Phase 47) |
-| Tasks take about 2 minutes on its own benchmark | About 3 s a step on this laptop | Fewer model calls (Phases 47 and 49) |
+| Streams video of the screen to a cloud model | Reads named controls and text; the screen stays on your hardware | A small local vision model for apps that name nothing (not decided: size and memory) |
+| Tasks take about 2 minutes on its own benchmark | About 3 s a step on this laptop | Fewer model calls (single steps need none since Phase 47; Phase 49) |
 | Moving the mouse takes over; Esc twice stops it | A key, a click, or moving the mouse stops it; on the phone a touch or volume down | |
 | Pauses a few seconds before sending or deleting | Waits for your yes, with no time after which it goes ahead | |
 | Points at things and draws on the screen | The orb travels to what it presses | "Show me how" without pressing (Phase 49) |
@@ -116,7 +117,7 @@ Each one ends with your test, as before. Sizes: S is a day or two of building, M
 | 44 | **Your apps, by voice:** WhatsApp chats opened, read, and answered; Claude sessions on a project; pages, scrolling, and keys in the window in front; your own list of allowed apps (built, waits for your test) | M | a morning with WhatsApp, Brave, Spotify, and Claude without touching the mouse |
 | 45 | **Your browser, properly:** sites open in your default browser, videos by place or by name, the player, tabs by name, the search box of the site in front (built, waits for your test) | M | "open YouTube", "search for lofi", "play the second one", "full screen", "go to the Gmail tab": all in Brave, ten times in a row |
 | 46 | **What you mean:** a note of what was just done, so that "the second one", "again", "no, in Chrome", and "continue" work; one short question when something is open; what you told it to do from now on (built, waits for your test) | M | 90 percent of a list of such sentences, and it asks instead of guessing on the rest |
-| 47 | **It sees what it did:** look at the window after every step and never say "Done" when nothing changed; pick the right control; try a small screen model where controls have no names; a 30-task benchmark | L | Paint's canvas, Calculator's modes, and typing in Notepad work every time; 20 of 30 tasks finish without help |
+| 47 | **It sees what it did:** look at the window after every step and never say "Done" when nothing changed; pick the right control; a 30-task benchmark (built, waits for your test; the small screen model is left out, see ROADMAP.md) | L | Paint's canvas, Calculator's modes, and typing in Notepad work every time; 20 of 30 tasks finish without help |
 | 48 | **Knows your voice:** commands only from you, and you can talk over Jarvis | M | a second person's "open notepad" does nothing; "stop" works while it speaks |
 | 49 | **Several things at once:** safe steps start before you finish, longer tasks run in the background with a list you can ask about, tasks across apps | L | three tasks given in a row all finish while you type in another window |
 | 50 | **An installer for everybody:** one file, a first start that picks models for the PC it is on, updates | M | a stranger has it working in 15 minutes without a terminal |

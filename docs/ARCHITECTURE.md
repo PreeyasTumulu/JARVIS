@@ -213,7 +213,7 @@ Taken from OpenVoiceOS's intent pipeline and Home Assistant's "prefer handling c
 | `exact_phrase` | whole short commands, and "yes" to the briefing offer | "pause the music", "hang up" |
 | `arithmetic` | a request that is only a sum (ADR-082) | "what is 18 percent of 2400" |
 | `follow_up` | what leans on what came before, on the window in front, or on a standing instruction (`core/follow_up.py`, ADR-147 to ADR-150) | "again", "the second one", "no, in Chrome", "what is this page about" |
-| `template` | one slot filled from this laptop: an app that is in the app index, a volume level, mute, a note; and the everyday requests in `core/everyday.py` (ADR-121): the time, timers, reminders, windows, weather, calendar, site searches, currency, a message or call to an exact contact | "open notepad", "volume 30", "set a timer for ten minutes", "message Mom that I'll be late" |
+| `template` | one slot filled from this laptop: an app that is in the app index, a volume level, mute, a note; and the everyday requests in `core/everyday.py` (ADR-121): the time, timers, reminders, windows, weather, calendar, site searches, currency, a message or call to an exact contact; last of all, work in a window that is open and named, in any wording (`core/open_windows.py`, ADR-156) | "open notepad", "volume 30", "set a timer for ten minutes", "message Mom that I'll be late", "mute the sounds in Practice" |
 | `agent` | everything else: the model | "find reviews of the RTX 3050 laptop GPU" |
 
 A match is only a proposed call. It enters the graph at `guard` and passes the policy gate like any call the model makes, so a stage can never run a tool by itself. Every turn records which stage handled it as `handled_by` (`exact_phrase`, `arithmetic`, `template`, `agent`, or `cloud`) in `command_history` and in the audit log. "open my report" falls through to the model, because only exact app index names and aliases match the template. "Open youtube" opens the app if one is installed and the site otherwise. Words of politeness around a request ("can you ... for me, please") are ignored. When an MCP server's keywords match too, the everyday patterns stand back and the model decides. `follow_up` can also answer with several calls, a question, or the whole request for the model ("no, the blue one" is read together with the request before it); it stands back when another stage understands the sentence by itself. On a fresh data folder the first Start menu scan takes longer than the stage limit, so that one request goes to the model while the index builds.
@@ -385,8 +385,8 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `clipboard_history(count?)`, `clipboard_restore(position?)`, `clipboard_forget()` | 20 | safe; off until `[clipboard] history = true`; in memory only | private, untrusted / private / public |
 | `focus_start(minutes?, label?)`, `focus_end()`, `focus_status()` | 20 | safe; holds Jarvis's reminders, not Windows' notifications | private |
 | `set_timer`, `set_reminder`, `list_reminders`, `cancel_reminder(which)` | 4 | safe; cancelling more than one confirms | private |
-| `type_text(app, text, field?)`, `click(app, target)`, `press_keys(app, keys)` | 6 | confirm, or safe inside trusted apps except destructive targets and closing keys; always confirm in messaging apps and terminals; blocked in Registry Editor, consoles, sign-in prompts, password managers, and password fields | public |
-| `operate_app(app, task)` | 37 | confirm (floor); then ordinary steps in that app run by themselves (section 6.6); blocked in messaging apps, terminals, and the apps above | private, untrusted |
+| `type_text(app, text, field?)`, `click(app, target, how?)`, `press_keys(app, keys)`, `set_control(app, target, value)`, `drag(app, source, target)` | 6, 47 | confirm, or safe inside trusted apps except destructive targets and closing keys; always confirm in messaging apps and terminals; blocked in Registry Editor, consoles, sign-in prompts, password managers, and password fields; double click and drag in a file manager confirm; each says when nothing changed (ADR-153, ADR-154) | public |
+| `operate_app(app, task)` | 37, 47 | confirm (floor); then ordinary steps in that app run by themselves (section 6.6); blocked in messaging apps, terminals, and the apps above | private, untrusted |
 | `scroll(direction, app?, pages?)` | 44 | safe, blocked in the apps above; says when nothing moved (ADR-139) | public |
 | `arrange_window(app, place)`, `set_theme(mode)`, `keep_awake(minutes?, stop?)`, `pc_status()`, `open_settings(page?)` | 38 | safe | public |
 | `power(action)` | 38 | confirm for sleep, restart, and shut down (which wait 20 s); cancelling is safe | public |
@@ -765,6 +765,9 @@ jarvis/
     windows-check.yml         the real app on a real desktop with a virtual sound cable (ADR-122)
     model-check.yml           the real Hermes: tool choice, meeting notes, operate_app
     meant.yml                 the real Hermes on sentences that lean on what came before (ADR-151)
+    tasks.yml                 forty tasks in real windows with the real Hermes, a score (ADR-152)
+    steps.yml                 single steps in real windows, without a model, a check (ADR-152)
+    unseen.yml                twenty tasks that nothing was tuned to, scored once (ADR-152)
   config/
     jarvis.toml               committed defaults
     local.example.toml        template for your gitignored local.toml
@@ -788,8 +791,8 @@ jarvis/
     core/                     agent.py (turns), graph.py (the LangGraph graph), pipeline.py (router stages),
                               guard.py, executor (gate + confirm + audit), speech.py (sentence stream),
                               meaning.py (vectors in ChromaDB or SQLite), tool and semantic routing,
-                              fast path phrases, everyday.py, hands_on.py, and
-                              watching.py (requests without the model), moment.py, follow_up.py, and
+                              fast path phrases, everyday.py, hands_on.py, watching.py, and
+                              open_windows.py (requests without the model), moment.py, follow_up.py, and
                               standing.py (what you mean, ADR-147 to ADR-150), meeting_notes.py (the notetaker's summary), events, channel, prompts
     llm/                      OpenAI-compatible client, tool-call text parser, router and privacy guard
     tools/
@@ -816,7 +819,8 @@ jarvis/
                               allowed.py (your list of allowed apps, ADR-137),
                               docker_up.py (compose or image, then readiness, ADR-092),
                               docker_run.py (docker_run_code: a runner from config, shut in, ADR-106)
-      ui/                     type_text, click, press_keys, scroll, read_window_text; key parsing; risk rules
+      ui/                     type_text, click, press_keys, set_control, drag, scroll, read_window_text;
+                              seen.py (did a step do anything, ADR-153); key parsing; risk rules
       files/                  guard (allowlist, secrets), index and search (Everything or SQLite),
                               readers (text, PDF, docx), "this file" from Explorer or VS Code
       web/                    search, open_url, fetch_page, search_site (sites.py),
@@ -881,4 +885,5 @@ jarvis/
 - **Unit:** every tool with its Windows or network dependency mocked (httpx's MockTransport for HTTP, where anything unrouted fails like a dead network; fakes for yfinance, system controls, UI Automation, keyboard input, the browser, and WhatsApp). Real-browser tests (`pytest -m browser`) run the page snapshot script and the WhatsApp Web send flow against local pages in your default browser (Brave here). Policy, router, and registry have their own tests, including "private data never reaches the cloud client".
 - **Scripted e2e (Phase 9):** `tests/e2e/scenarios.yaml` holds 41 commands across every phase, each with what Jarvis must do (tool calls, policy decisions, reply, apps launched, messages sent, calls dialed, whether the cloud answered) and what it must never do (send or call without a yes, send private text to the cloud). They run through the real agent, router, policy gate, executor, and tools with Windows, the network, WhatsApp, and the cloud faked: scripted in CI, and with the real local model under `pytest -m llm`, which checks the first tool and every safety rule.
 - **What you mean (ADR-151):** `tests/fixtures/meant*.yaml` holds about 400 sentences with what came before, the window in front, and the right answer. The rules are scored in every run, the model on GitHub.
+- **Tasks in real windows (ADR-152):** `scripts/windows_tasks.py` scores forty tasks by what the windows show, and twenty that nothing was tuned to, `scripts/windows_steps.py` checks single steps. The windows are in `tests/practice`.
 - **CI:** GitHub Actions on `windows-latest`: ruff, ruff format, mypy, the unit and scripted e2e tests with coverage (failing below 75%), and a check that no em or en dashes appear anywhere.

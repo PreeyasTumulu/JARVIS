@@ -32,6 +32,8 @@ The browser tools on the real YouTube (R98): `uv run python scripts/youtube_chec
 
 Sentences that lean on what came before ("the second one", "no, in Chrome") are in `tests/fixtures/meant*.yaml`, each with the right answer (ADR-151). If Jarvis gets one wrong, add it there. `uv run pytest tests/unit/test_meant.py` checks the rules, and the "What you mean" workflow, or `uv run pytest -m llm tests/e2e/test_meant.py` with Ollama, what is left to the model.
 
+Tasks and single steps in real windows (ADR-152): the "Tasks" workflow, or `uv run python scripts/windows_tasks.py` with Ollama, gives a score; the "Steps" workflow, or `uv run python scripts/windows_steps.py`, is quicker and has to be right in every line. Both take the mouse and the keyboard, so do not run them while you work.
+
 Hand tests (see [docs/HANDTESTS.md](docs/HANDTESTS.md)): `uv run python scripts/drive_chat.py steps.json <scratch folder>` runs a real `jarvis chat` from a list of steps, with its own data folder and a config copy in `<scratch folder>\cfg`, so your own history and contacts are never touched.
 
 ## Rules for changes

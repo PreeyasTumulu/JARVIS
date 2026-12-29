@@ -4,6 +4,27 @@ Each phase is tested by hand on the laptop, not only with unit tests. Every row 
 
 The harness that drives `jarvis chat` through pipes is `scripts/drive_chat.py`, described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Phase 47: in real windows
+
+Run on 2026-12-29 on GitHub's Windows machines, in windows of our own. Nothing was opened, clicked, or typed on the laptop, apart from two small test apps on a desktop that is never shown.
+
+| # | Check | Result |
+|---|---|---|
+| 47.1 | `windows_tasks.py`, thirty tasks with the real model, before anything was built | **fail**: 3 done |
+| 47.2 | the same after each round of fixes | 12, 15, 23, 29, and 30 done; nothing was called done that was not |
+| 47.3 | `windows_steps.py`, single sentences without a model | first 24 of 35; now 72 of 72 |
+| 47.4 | the menus of Notepad | **fail**: "Clicked Format", and no menu was open; a real click opens it, then pass, four times in a row |
+| 47.5 | Paint's size in its dialog | **fail**: the box could not be read back, and in three of five runs the second box stopped with "Paint stopped being the active window"; fixed, then pass, four times in a row |
+| 47.6 | Calculator's modes | **fail** once in two runs: the machine was busy, a rule took longer than 150 ms and was skipped; it now gets 500, then pass, eight times in a row |
+| 47.7 | a button on a page that has only just opened | **fail**: not found, or "Clicked Coupons" for a button that does nothing, because the page was still being listed; fixed, then pass |
+| 47.8 | the older model check, four tasks in Notepad (`windows_operate.py`) | 3 of 4 done (1 of 4 before the last fixes). In the fourth the text was right, and Jarvis said that it was stuck: the model had planned a click on "Insert", which that menu does not have |
+| 47.9 | the first tool for 141 commands | 127 right (90%; 124 of 137, 91%, in Phase 44). One miss was new: Word's page margins went to the switch tool; fixed, that sentence no longer needs the model |
+| 47.10 | sentences that lean on what came before, with the real model (the workflow "What you mean") | 23 of 32 (22 in Phase 46) |
+| 47.11 | ten tasks that nothing was tuned to, once | **fail**: 2 done. With ADR-156 7 of 10, and since a plan that goes round in a circle is thrown away nothing in them is called done that is not |
+| 47.12 | twenty fresh ones, written before that change, once | 12 of 20 done; one false "done" (a note for the window went into Jarvis's own notes) |
+
+**Needs your hands:** the nine steps in ROADMAP.md, Phase 47. The apps on the laptop are other versions: its Paint and its Notepad are the new ones from the Store, and Settings was never tried.
+
 ## Phase 46: on lists of sentences
 
 Run on 2026-12-29. Nothing was opened, typed, or sent on the laptop: the rules ran against fake windows, and the real model on GitHub's machines, where only its first choice is looked at and no tool runs.

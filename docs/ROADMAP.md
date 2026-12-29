@@ -1383,6 +1383,30 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 
 **Exit criteria:** 90 percent of the sentences right, and a question on the rest, not a guess.
 
+## Phase 47: It sees what it did
+
+**Goal:** Jarvis presses the right thing, looks whether it worked, and never says "Done" when nothing changed (ADR-152 to ADR-156). Step 3 of [the comparison with Skydive](research/skydive-gap-2026-12.md).
+
+**Scope:** a look before and after every step; the state and the place of a control; `set_control`; right click, double click, and drag; single steps by rules; work in a window that is named, in any wording; tasks in real windows.
+
+**Not in it:** a small vision model for apps whose controls have no names. It is a download of several GB and has to share the 4 GB of your graphics card with the other models, so it is yours to decide (step 7 of the comparison). Slower or faster clicking is not in it either.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu, then `uv run jarvis serve --tray`.
+2. Open Notepad. "Type hello world in Notepad", five times with other words. Every word must arrive.
+3. Open Paint. "In Paint, make the canvas 800 by 600." Look at the size at the bottom of the window.
+4. "Put the calculator in scientific mode", then "put the calculator in standard mode".
+5. "In Settings, turn on night light." Then the same again: it must say that it is already on. Then "turn off night light in Settings".
+6. On a web page with a form or a filter: "tick the ... box", or "on this page, choose ...".
+7. In File Explorer, "right click ..." with the name of a file. Then press Escape. "Double click ..." must ask first.
+8. Click something that does nothing, for example the tab that is already open. It must say that it sees no change.
+9. A page or a window with the same button twice: "click ..." must ask which one.
+
+**Measured:** see HANDTESTS.md, Phase 47. On GitHub's Windows machines 30 of the thirty tasks were done (nothing was called done that was not), and 12 of twenty more that nothing was tuned to, with one false "done" among them. Paint's canvas, Calculator's modes, and typing in Notepad worked every time in the last runs.
+
+**Exit criteria:** Paint's canvas, Calculator's modes, and typing in Notepad work every time; 20 of the 30 tasks finish without help; "Done" is never said when nothing changed. The first two are met on GitHub's machines. The third is met in the forty known tasks, and once in the twenty fresh ones it was not.
+
 ## Beyond 1.0
 
 Ideas from [RESEARCH.md](RESEARCH.md), in the order they would pay off. Each would be a phase of its own, with its decisions asked first.

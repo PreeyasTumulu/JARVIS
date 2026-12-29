@@ -670,6 +670,21 @@ You do not have to say it all. Nothing needs to be switched on.
 
 "What do you remember?" lists them. They never skip a question: what asked before still asks.
 
+## 5aa. Inside a window (Phase 47)
+
+Name the app, or say "on this page" for the page you look at. Nothing needs to be switched on.
+
+| You say | What happens |
+|---|---|
+| "in Settings, turn on night light" | the switch is set; if it is on already, it stays on |
+| "in Paint, set the width to 800" | the box gets the new value in place of the old one |
+| "on this page, choose Express delivery" | that option |
+| "click Save in Work address", "click the second Save" | that one; if it is open which, Jarvis asks |
+| "right click Milk", "double click Bread", "drag Eggs to the Done list" | the same with the mouse; in File Explorer it asks before opening or moving |
+| "in Notepad, replace cat with dog everywhere, using Replace in the Edit menu" | several steps, after one yes |
+
+Afterwards Jarvis looks at the window. "I clicked it, but I see no change" means just that.
+
 ## 6. Windows settings
 
 | Setting | Path in Settings | Needed from |

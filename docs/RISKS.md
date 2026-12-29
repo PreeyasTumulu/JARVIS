@@ -377,7 +377,7 @@ Its window code is new Win32 work that was written and tested away from Windows:
 
 ### R80. How well the local model works through a task
 
-`operate_app` finishes short tasks in Notepad with the real Hermes 3 8B (HANDTESTS.md 40.19), after a first version that failed all of them (ADR-124). Longer tasks and other apps are not measured. It works only where the app names its controls. "Done" means every step worked, not that the result is what you meant; the steps in the audit log are what really happened. Tool choice was measured again with all 101 tools: 92% of 131 commands ([benchmarks/phase40.md](benchmarks/phase40.md)).
+`operate_app` finishes short tasks in Notepad with the real Hermes 3 8B (HANDTESTS.md 40.19), after a first version that failed all of them (ADR-124). Longer tasks and other apps are not measured. It works only where the app names its controls. "Done" means that every step worked and the window changed (ADR-153), not that the result is what you meant; the steps in the audit log are what really happened. The scores are in ADR-152. Tool choice was measured again with all 101 tools: 92% of 131 commands ([benchmarks/phase40.md](benchmarks/phase40.md)).
 
 ### R81. One yes for many steps
 
@@ -475,3 +475,30 @@ Short sentences lean on what came before, and Jarvis can pick the wrong thing. "
 - "Undo that" is the opposite step, not a time machine: an app that was closed opens again without what was not saved, and a window goes back to its normal size, not always to its old place. A sent message cannot be brought back, and Jarvis says so.
 - Hands-free, somebody who says "no, the other one" within 20 seconds of a command, or while a task runs, can change it. Jarvis does not know your voice yet (Phase 48).
 - The rules know English only.
+
+### R100. "I see no change" and "it worked" are both guesses
+
+Jarvis compares a window before and after a step (ADR-153). It cannot know what you wanted to happen. Known limits:
+
+- **A change is not a success.** A video, an advert, or a clock in the window changes it all the time, so there "I see no change" is never said.
+- **A slow app can look as if nothing happened.** Jarvis waits 1.2 seconds, on a web page 3. If the result comes later, it says "I see no change" and is wrong. Look before you say it again.
+- A change of a few pixels in a window whose controls Windows cannot read is not noticed.
+- The window has to be visible for its picture. Behind another window only the names and states of its controls are compared.
+- **On a busy PC a rule can still be skipped** (after 500 ms). The model then gets the sentence and may choose something else, or take seconds longer.
+- **It can say "I got stuck" when the work is done.** The model sometimes plans a step for something that is not there, after the last one that mattered. It is wrong on the safe side, but it is wrong: look at the window.
+- **The thirty tasks flatter it.** They were looked at after every run, and the windows are ours. The twenty that nothing was tuned to (12 done) are the better guess, and your own apps are the real test.
+- **A task that gives up may have changed something on the way.** It says that it is not done, but it does not take back its steps. What sends, buys, or deletes is asked about first, always.
+- **"Jot down ... on the Notes tab of ..."** still goes into Jarvis's own notes. Say "in Practice, ..." first.
+
+### R101. A control is found by its name
+
+- **Apps that name nothing** (many games, music and video editors, drawing surfaces) still cannot be operated. Jarvis then reads the letters in the picture and asks before it clicks there. A vision model for them is not decided.
+- **The place of a control** ("in Work address") is the group around it or the words before it. A page that shows its headings only as a picture has none, and then Jarvis asks by number: "the first or the second".
+- **The menu bar of an older app** (Notepad on some versions of Windows, Paint) is opened with a real click, so the mouse pointer moves there. If you move the mouse in that moment, the task stops, as with any step.
+- **Dragging** goes from the middle of one control to the middle of another. Between two entries of a list, or onto a point on a canvas, it cannot aim.
+- **A box is replaced only when its text is short** (one line, up to 200 characters). A longer one is left alone, and Jarvis says so.
+- **A check mark in a menu** can only be read while the menu is open, or in a classic menu bar. Otherwise Jarvis says that it cannot see whether the item is on.
+- **A switch it left alone** because you did not mention it can be one you meant by another word ("quiet" for "Sounds"). Jarvis names it at the end, so you can say it again.
+- **A sentence that names an open window is taken as work there** (ADR-156), unless it is a question or belongs to another tool. A window with an ordinary word as its name can be meant by mistake. Jarvis asks before it starts, and "no" ends it.
+- **Known keys** (Paint's canvas, Calculator's modes) belong to Windows' own apps in their present versions. An update can move them, and the check "Steps" on GitHub only sees the versions that are installed there.
+

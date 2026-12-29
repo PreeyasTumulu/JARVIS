@@ -2,7 +2,7 @@
 
 Written on 2026-12-29. It replaces the short comparison in [PLAN.md](../PLAN.md) section 3 as the working list. The phase order at the end is a proposal until you agree to it.
 
-**Where it stands:** steps 0, 1, and 2 of section 8 are built (Phases 45 and 46, version 1.33.0) and wait for your test. The tables below describe Jarvis before that.
+**Where it stands:** steps 0 to 3 of section 8 are built (Phases 45 to 47, version 1.34.0) and wait for your test. The tables below describe Jarvis before that.
 
 ## 1. The short answer
 

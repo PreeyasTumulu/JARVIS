@@ -10,13 +10,13 @@ from __future__ import annotations
 import re
 
 from jarvis.core.everyday import Call
-from jarvis.tools.calendar.when import DAY, NUMBERS, split_when
-from jarvis.tools.mail.compose import spoken_address
+from jarvis.tools.calendar.when import DAY, FROM, LENGTH, split_when
+from jarvis.tools.mail.compose import people, spoken_address, worded
 
 _MAIL = r"(?:e-?mail|mail|gmail)"
 _NEW_MAIL = re.compile(
-    rf"^(?:(?:write|send|compose|draft|start|type)\s+(?:(?:an?|the|another)\s+)?(?:new\s+)?{_MAIL}"
-    rf"\s+to|{_MAIL})\s+(?P<rest>.+)$|"
+    rf"^(?:(?:write|send|compose|draft|start|type)\s+(?:(?:an?|another)\s+)?(?:new\s+)?{_MAIL}"
+    rf"\s+to|e-?mail(?:\s+to)?|mail(?:\s+to)?)\s+(?P<rest>.+)$|"
     rf"^(?:write|send)\s+(?P<first>.+?)\s+an?\s+(?:new\s+)?{_MAIL}(?P<after>\s+.+)?$",
     re.I | re.S,
 )
@@ -28,18 +28,22 @@ _SAYS = re.compile(
 _ABOUT = re.compile(r"\s+(?:about|regarding|with\s+(?:the\s+)?subject(?:\s+line)?)[\s:]+", re.I)
 # "Email this file to my manager", "email him": not a name, or work for the model.
 _NOBODY = re.compile(
-    r"^(?:this|that|it|these|those|the|him|her|them|me|us|myself|back|everyone|everybody|all|"
+    r"^(?:is|was|are|has|from|in|on|at|to|about|address|account|inbox|app|"
+    r"this|that|it|these|those|the|him|her|them|me|us|myself|back|everyone|everybody|all|"
     r"someone|somebody|a|an|my\s+(?:file|report|notes?|document))\b",
     re.I,
 )
+_TWO_THINGS = re.compile(r"\s(?:the|my|this|that|an?|is|was|from|about)\s", re.I)
 _OTHERS = re.compile(r"\b(?:she|he|they|her|him|them|his|hers|their|theirs)\b", re.I)
 _ADDRESS_IS = re.compile(
-    rf"^(?:(?:remember|save|note)\s+(?:that\s+)?)?(?P<who>.+?)(?:'s|s')?\s+{_MAIL}"
+    rf"^(?:(?:remember|save|note)\s+(?:that\s+)?)?(?P<who>.+?)(?:'s|s')\s+{_MAIL}"
     rf"(?:\s+(?:address|id))?\s+(?:is|as)\s+(?P<address>.+)$",
     re.I,
 )
 _SEND = re.compile(
-    rf"^(?:send|press send (?:on|for))\s+(?:the|this|that|my)\s+{_MAIL}(?:\s+now)?$", re.I
+    rf"^(?:send|press send (?:on|for))\s+(?:the|this|that|my)\s+{_MAIL}"
+    r"(?:\s+to\s+[\w' ]{2,30})?(?:\s+now)?$",
+    re.I,
 )
 _SAVE = re.compile(
     r"^save\s+(?:the|this|that|my)\s+(?:event|meeting|appointment)(?:\s+now)?$", re.I
@@ -65,10 +69,23 @@ _CALLED = re.compile(
     re.I,
 )
 _WHERE = re.compile(r"\s+(?:at|in)\s+(?P<place>(?:the\s+)?[A-Za-z][\w'&. -]{2,40})$")
+_WITH = re.compile(r"^(?P<head>.+?)(?P<tail>\s+with\s+[\w'&., -]+)$", re.I)
+_LONG = re.compile(rf"^(?P<long>{LENGTH})\s+(?P<rest>.+)$", re.I)
+_CALLS = re.compile(r"^make\s+(?:an?\s+)?(?:\w+\s+)?call\b", re.I)  # you want to talk now
+_OTHER_DAY = re.compile(
+    r"\b(?:yesterday|ago|weekend|last|(?:next|this|coming)\s+(?:week|month|year)|end of)\b", re.I
+)
+_NEVER = re.compile(r"\b(?:remind|reminder|alarm|timer|message|whatsapp|e-?mail)\b", re.I)
 # Not something in the calendar: a timer, a message that goes out later, what an app should do.
 _NOT_EVENT = re.compile(
     r"\b(?:remind|reminder|alarm|timer|message|whatsapp|text|e-?mail|note|file|folder|sheet|"
     r"table|flight|cab|taxi|ticket|hotel|app|playlist|song|window|tab|shutdown|restart)\b",
+    re.I,
+)
+_MOVE_BY = re.compile(
+    rf"^(?P<verb>move|shift|push|postpone|delay|bring)\s+(?:(?:my|the|our)\s+)?(?P<what>.+?)"
+    rf"(?:\s+(?:back|forward))?\s+(?:by\s+(?P<by>{LENGTH})|(?P<long>{LENGTH})\s+"
+    rf"(?P<way>later|earlier))$",
     re.I,
 )
 _MOVE = re.compile(
@@ -76,12 +93,6 @@ _MOVE = re.compile(
     r"(?P<what>.+?)(?:\s+(?:back|forward|up))?\s+(?P<to>to|till|until)\s+(?P<when>.+)$",
     re.I,
 )
-
-
-def _worded(text: str) -> str:
-    """Your words as a sentence: "i'll be late" as "I'll be late"."""
-    text = re.sub(r"\bi\b(?=$|[\s',.!?])", "I", text.strip())
-    return text[:1].upper() + text[1:]
 
 
 def mail_call(text: str) -> Call | None:
@@ -101,14 +112,15 @@ def mail_call(text: str) -> Call | None:
     head, body = (rest[: says.start()], rest[says.end() :]) if says else (rest.rstrip(".!? "), "")
     about = _ABOUT.search(head)
     to, subject = (head[: about.start()], head[about.end() :]) if about else (head, "")
-    if _NOBODY.match(to) or len(to.split()) > (9 if spoken_address(to) else 5):
+    who = [spoken_address(person) or person.strip(" ,") for person in people(to)]
+    if any(_NOBODY.match(p) or _TWO_THINGS.search(p) or len(p.split()) > 4 for p in who):
         return None
     if about and not body:
         return None  # somebody has to word it: the model
     if _OTHERS.search(body):
         return None  # "tell her that she should rest" has to become "you should rest"
-    args = {"to": spoken_address(to) or to.strip(" ,"), "text": _worded(body)}
-    return "write_email", {**args, **({"subject": _worded(subject)} if subject else {})}
+    args = {"to": ", ".join(who), "text": worded(body)}
+    return "write_email", {**args, **({"subject": worded(subject)} if subject else {})}
 
 
 def event_call(text: str) -> Call | None:
@@ -116,7 +128,7 @@ def event_call(text: str) -> Call | None:
     said = " ".join(text.split()).rstrip(".!? ")
     if _SAVE.match(said):
         return "save_event", {}
-    if _NOT_EVENT.search(said):
+    if (_NEVER if _IN_CALENDAR.search(said) else _NOT_EVENT).search(said):
         return None
     return _added(said) or _moved(said)
 
@@ -128,25 +140,38 @@ def _added(said: str) -> Call | None:
         what = put[1] if put else ""
     else:
         scheduled = _SCHEDULE.match(said)
-        what = scheduled["what"] if scheduled else ""
+        what = scheduled["what"] if scheduled and not _CALLS.match(said) else ""
     if not what:
         return None
     title, when = split_when(what)
-    if not when or (without == said and not _starts_with_time(when)):
-        return None  # no day and no time: "plan a trip", or a question for the model
+    where = tail = None
+    if not when and (tail := _WITH.match(what)):  # "a meeting at 4 with Ravi"
+        title, when = split_when(tail["head"])
+    if not when and (where := _WHERE.search(what)):  # "dinner at 8 tonight at Paradise"
+        title, when = split_when(what[: where.start()])
+    if not (DAY.search(when) or FROM.search(when)) or _OTHER_DAY.search(title):
+        return None  # no day and no time, or one that a rule cannot read: for the model
     title = re.sub(r"\s+for$", "", _CALLED.sub("", title).strip(" ,"), flags=re.I)
-    where = _WHERE.search(title)
+    where = where or _WHERE.search(title)
+    place = where["place"] if where else ""
+    title = title.removesuffix(where[0]) if where else title
+    title += tail["tail"] if tail and not where else ""
     args = {"title": title, "start": when}
-    if where:
-        args = {"title": title[: where.start()], "start": when, "place": where["place"]}
-    return ("add_event", args) if args["title"] else None
-
-
-def _starts_with_time(when: str) -> bool:
-    return bool(re.search(r"\d|noon|day|tonight|morning|evening|" + "|".join(NUMBERS), when, re.I))
+    long = _LONG.match(title)
+    if long and long["rest"]:  # "a 30 minute call"
+        args = {"title": long["rest"], "start": when, "end": long["long"].replace("-", " ")}
+    return ("add_event", {**args, **({"place": place} if place else {})}) if title else None
 
 
 def _moved(said: str) -> Call | None:
+    shifted = _MOVE_BY.match(said)
+    if shifted and re.search(rf"\b(?:{_EVENT})s?\b", shifted["what"], re.I):
+        earlier = shifted["verb"].casefold() == "bring" or shifted["way"] == "earlier"
+        long = shifted["by"] or shifted["long"]
+        return "move_event", {
+            "event": shifted["what"],
+            "start": f"{long} {'earlier' if earlier else 'later'}",
+        }
     match = _MOVE.match(said)
     if match is None:
         return None

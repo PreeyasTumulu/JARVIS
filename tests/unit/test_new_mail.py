@@ -36,6 +36,10 @@ def write(to: str, text: str = "", **more: str) -> tuple[str, dict[str, str]]:
             write("asha", "I paid it today", subject="The invoice"),
         ),
         ("email ravi", write("ravi")),
+        (
+            "email ravi, asha and meera at example dot com that dinner is at 8",
+            write("ravi, asha, meera@example.com", "Dinner is at 8"),
+        ),
         ("send the email", ("send_email", {})),
         (
             "ravi's email is ravi at example dot com",
@@ -44,6 +48,12 @@ def write(to: str, text: str = "", **more: str) -> tuple[str, dict[str, str]]:
         ("write an email to my manager about the leave on friday", None),  # somebody words it
         ("email this file to my manager", None),
         ("email him that it is done", None),
+        ("email ravi the report", None),
+        ("send the email to ravi", ("send_email", {})),  # the one that is open
+        ("the email is from ravi at example dot com", None),
+        ("gmail is slow", None),
+        ("my email is full", None),
+        ('email ravi saying "call me"', write("ravi", "Call me")),
         ("email mom that she should rest", None),
         ("reply to the email saying yes", None),
         ("any new email", None),
@@ -61,8 +71,11 @@ def test_what_is_asked_of_an_email(said: str, call: Any) -> None:
         ("Ravi dot Kumar at example dot com", "ravi.kumar@example.com"),
         ("asha underscore 99 at mail dot example dot com", "asha_99@mail.example.com"),
         ("ravi at the rate example.com", "ravi@example.com"),
+        ("ravi and asha at example dot com", ""),  # two people
         ("meet me at noon", ""),
         ("ravi", ""),
+        ("from ravi at example dot com", ""),
+        ("the one i wrote to ravi about at example dot com", ""),
     ],
 )
 def test_an_address_as_people_say_it(said: str, address: str) -> None:
@@ -205,7 +218,7 @@ async def test_what_is_missing_is_asked_for_and_never_made_up(
         "I have no email address for asha. What is asha's email address?",
         "The email is empty. What should I say?",
     ]
-    assert 'to asha@example.com, about "dinner is at 8"' in h.channel.requests[0].summary
+    assert 'to asha@example.com, about "Dinner is at 8"' in h.channel.requests[0].summary
     assert result.text == "Sent to asha@example.com."
 
 
@@ -233,3 +246,20 @@ def test_the_contact_book_takes_addresses(make_app: MakeApp) -> None:
         book.set_email("meera", "meera at home")
     with pytest.raises(ContactError, match="phone number or an email address"):
         book.add("Nobody")
+
+
+async def test_everybody_it_goes_to_is_read_out(make_app: MakeApp, gmail: Gmail) -> None:
+    """Gmail shows one by address and another, whom it knows, by name."""
+    h = talk(make_app)
+    gmail.shows_name = "Ravi Kumar asha@example.com"
+    await h.app.agent.run_turn("email ravi and asha at example dot com saying dinner is at 8")
+    assert f"Send this email to {RAVI}, asha@example.com," in h.channel.requests[0].summary
+    gmail.shows_name = "asha@example.com"  # and Ravi nowhere
+    result = await h.app.agent.run_turn(
+        "email ravi and asha at example dot com saying lunch is at 1"
+    )
+    assert len(h.channel.requests) == 1
+    assert "who the email goes to" in result.text
+    gmail.shows_name = "Ravi Kumar meera@example.com"  # somebody you added yourself
+    await h.app.agent.run_turn("email ravi saying i am here")
+    assert f"Send this email to {RAVI}, meera@example.com," in h.channel.requests[1].summary

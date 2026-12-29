@@ -69,6 +69,14 @@ def chart(values: str, by: str, kind: str) -> tuple[str, dict[str, Any]]:
         ("mark every amount that is less than 100", mark("amount", "below", value="100")),
         ("highlight the top 3 amounts", mark("amounts", "highest", value="3")),
         ("highlight the lowest price", mark("price", "lowest")),
+        (
+            "highlight the rows where amount is more than 500",
+            mark("amount", "above", value="500"),
+        ),
+        (
+            "mark the row where the name is ravi in yellow",
+            mark("name", "equal", value="ravi", colour="yellow"),
+        ),
         ("colour the empty cells in phone yellow", mark("phone", "empty", colour="yellow")),
         ("highlight the empty cells in the phone column", mark("phone", "empty")),
         (

@@ -18,7 +18,18 @@ from jarvis.platform.com import run_com
 from jarvis.tools.apps import front
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.calendar.feed import CalendarError, Event
-from jarvis.tools.calendar.when import NotATime, When, in_shape, parse_when, written_as
+from jarvis.tools.calendar.when import (
+    DAY,
+    WEEKDAYS,
+    NotATime,
+    When,
+    fits,
+    hinted,
+    in_shape,
+    parse_when,
+    written_as,
+)
+from jarvis.tools.messaging.contacts import key
 from jarvis.tools.naming import containing
 from jarvis.tools.registry import tool
 from jarvis.tools.ui.keys import parse_keys
@@ -44,6 +55,17 @@ GOOGLE = PageForm(
 )
 LOOK_AHEAD_DAYS = 60
 SETTLE_S = 0.5  # the page works out the end after a new start
+_EVERY = re.compile(
+    rf"\b(?:every|each)\s+(?:other\s+|second\s+)?(?:(?:week|work)?days?|weeks?|months?|years?|"
+    rf"mornings?|evenings?|{'|'.join(WEEKDAYS)})\b",
+    re.I,
+)
+_OFTEN = re.compile(r"\b(?:daily|weekly|monthly|yearly)\b", re.I)
+_TIMED = re.compile(  # nobody has these for a whole day
+    r"\b(?:meeting|call|appointment|interview|lunch|dinner|breakfast|brunch|coffee|review|"
+    r"stand-?up|demo|session|class|haircut)\b",
+    re.I,
+)
 _KIND = re.compile(r"\b(?:meeting|appointment|event|call|session|slot)\b", re.I)
 
 
@@ -121,7 +143,16 @@ async def _prepare_add_event(ctx: ToolContext, args: dict[str, Any]) -> Prepared
     if not title:
         raise ToolError("Ask the user what the event is called.")
     title = title[0].upper() + title[1:]
+    said = f"{title} {args['start']}"
+    if _EVERY.search(said) or (_OFTEN.search(title) and not DAY.search(str(args["start"]))):
+        raise ToolError(
+            "I can only add single events, not one that repeats. Say it for one day, and choose "
+            "the repeat on the page that opens."
+        )
+    timed = _TIMED.search(title)
     when = _understood(str(args["start"]), str(args.get("end") or ""), datetime.now())
+    if when.all_day and timed and not re.search(r"\d{4}-|\ball day\b", said, re.I):
+        raise ToolError(f"Ask the user what time the {timed[0].casefold()} is.")
     place = " ".join(str(args.get("place") or "").split())
     return Prepared(
         args={"title": title, **_iso(when), "place": place},
@@ -139,6 +170,11 @@ def _new_address(title: str, when: When, place: str) -> str:
     return f"{NEW}?{urlencode(said, quote_via=quote)}"
 
 
+def _exactly(event: Event) -> str:
+    """One event and no other: several can have the same title."""
+    return f"{event.title} ({event.start:%Y-%m-%dT%H:%M})"
+
+
 async def _event(ctx: ToolContext, spoken: str) -> Event:
     """The next event with this name. A name that fits several different ones is asked about."""
     now = datetime.now().astimezone()
@@ -149,9 +185,18 @@ async def _event(ctx: ToolContext, spoken: str) -> Event:
             f"I can't look for the event: {exc} Without it, open the event and say: change the "
             "start time to 5 pm."
         ) from exc
+    exact = [event for event in coming if _exactly(event) == spoken]
+    if exact:
+        return exact[0]
     name = re.sub(r"^(?:my|the|our)\s+", "", spoken.strip(), flags=re.I)
-    found = containing(name, coming, lambda e: e.title)
-    found = found or containing(_KIND.sub(" ", name).strip(), coming, lambda e: e.title)
+    bare, hint = hinted(name)
+    # A day or an hour can be a part of the title itself: "Friday review".
+    found = [e for e in coming if key(name) in key(e.title)] if hint else []
+    if not found:
+        found = containing(bare, coming, lambda e: e.title)
+        found = found or containing(_KIND.sub(" ", bare).strip(), coming, lambda e: e.title)
+        there = datetime.now()
+        found = [e for e in found if not hint or fits(e.start.replace(tzinfo=None), hint, there)]
     if not found:
         raise ToolError(f"I see no event called {name} in the next {LOOK_AHEAD_DAYS} days.")
     titles = list(dict.fromkeys(event.title for event in found))
@@ -194,7 +239,7 @@ async def _prepare_move_event(ctx: ToolContext, args: dict[str, Any]) -> Prepare
         str(args["start"]), str(args.get("end") or ""), datetime.now(), _as_when(found)
     )
     return Prepared(
-        args={"event": found.title, **_iso(when)},
+        args={"event": _exactly(found), **_iso(when)},
         summary=f'Open "{found.title}" in Google Calendar and move it to {_spoken(when)}',
     )
 

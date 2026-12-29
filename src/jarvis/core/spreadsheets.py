@@ -52,12 +52,13 @@ _ANY = r"(?:(?:the|all|any|every|everything)\s+)*"
 _IN = r"\s+(?:in|of)\s+(?:the\s+)?(?P<column>.+)"
 _MAYBE_IN = r"(?:\s+(?:in|of))?\s+(?:the\s+)?(?P<column>.+)"
 _N = r"(?P<n>\d+|two|three|four|five|ten)"
+_WHERE = rf"{_ANY}(?:(?:rows?|cells?|lines?|ones)\s+)?where\s+(?:the\s+)?"
 _THAT = r"(?:(?:that|which)\s+(?:is|are)\s+|is\s+|are\s+)?"
 _PATTERNS: tuple[tuple[str, str], ...] = (
     ("different", r"(?:the\s+)?differences?\s+between\s+(?P<column>.+?)\s+and\s+(?P<value>.+)"),
     (
         "different",
-        r"(?:rows\s+)?where\s+(?P<column>.+?)\s+and\s+(?P<value>.+?)\s+"
+        rf"{_WHERE}(?P<column>.+?)\s+and\s+(?P<value>.+?)\s+"
         r"(?:are different|differ|do(?:n't| not) match|are not the same)",
     ),
     (
@@ -72,15 +73,15 @@ _PATTERNS: tuple[tuple[str, str], ...] = (
     ("lowest", rf"{_ANY}(?:bottom|lowest|smallest)(?:\s+{_N})?(?:\s+values?)?{_MAYBE_IN}"),
     (
         "above",
-        rf"{_ANY}(?P<column>.+?)\s+{_THAT}"
+        rf"(?:{_WHERE}|{_ANY})(?P<column>.+?)\s+{_THAT}"
         r"(?:above|over|more than|greater than|higher than|bigger than)\s+(?P<value>.+)",
     ),
     (
         "below",
-        rf"{_ANY}(?P<column>.+?)\s+{_THAT}"
+        rf"(?:{_WHERE}|{_ANY})(?P<column>.+?)\s+{_THAT}"
         r"(?:below|under|less than|lower than|smaller than)\s+(?P<value>.+)",
     ),
-    ("equal", r"(?:rows\s+)?where\s+(?P<column>.+?)\s+(?:is|says|equals)\s+(?P<value>.+)"),
+    ("equal", rf"{_WHERE}(?P<column>.+?)\s+(?:is|says|equals)\s+(?P<value>.+)"),
 )
 _WHICH = [(which, re.compile(rf"^{pattern}$", re.I)) for which, pattern in _PATTERNS]
 _COMPARE = re.compile(

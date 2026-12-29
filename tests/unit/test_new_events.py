@@ -50,6 +50,30 @@ def move(event: str, start: str) -> tuple[str, dict[str, str]]:
         ("reschedule my review to 11", move("review", "11")),
         ("push the standup back to 10:30", move("standup", "10:30")),
         ("save the event", ("save_event", {})),
+        ("schedule a meeting tomorrow", add("meeting", "tomorrow")),  # and at what time?
+        ("set up a meeting at 4 with ravi", add("meeting with ravi", "at 4")),
+        ("set up a call for 11 30 tomorrow", add("call", "11 30 tomorrow")),
+        ("schedule an interview for the 5th at 2:30 pm", add("interview", "the 5th at 2:30 pm")),
+        (
+            "plan dinner at 8 tonight at paradise",
+            add("dinner", "at 8 tonight", place="paradise"),
+        ),
+        (
+            "schedule a 30 minute call with ravi tomorrow at 4",
+            add("call with ravi", "tomorrow at 4", end="30 minute"),
+        ),
+        ("add my flight to the calendar on friday at 6 am", add("my flight", "on friday at 6 am")),
+        ("schedule a meeting every monday at 10", add("meeting every", "monday at 10")),
+        ("push the review by 30 minutes", move("review", "30 minutes later")),
+        ("move the dentist an hour later", move("dentist", "an hour later")),
+        ("bring the call forward by an hour", move("call", "an hour earlier")),
+        ("move tomorrow's standup to 11", move("tomorrow's standup", "11")),
+        ("make a call to mom at 5", None),
+        ("schedule a meeting yesterday at 4", None),
+        ("schedule a meeting next week at 4", None),
+        ("put the meeting on speaker", None),
+        ("push the review branch to origin at 5", None),
+        ("set a reminder on my calendar for 5", None),
         ("schedule a meeting", None),
         ("what's on my calendar tomorrow", None),
         ("plan a trip to goa", None),
@@ -82,6 +106,9 @@ def test_what_is_asked_of_the_calendar(said: str, call: Any) -> None:
         ("tonight at 8", "", "2026-12-29 20:00", "2026-12-29 21:00"),
         ("at 3", "", "2026-12-30 15:00", "2026-12-30 16:00"),  # three is over today
         ("tuesday at 9", "", "2027-01-05 09:00", "2027-01-05 10:00"),  # and so is nine
+        ("the 5th at 10", "", "2027-01-05 10:00", "2027-01-05 11:00"),
+        ("friday 1 january at 10", "", "2027-01-01 10:00", "2027-01-01 11:00"),
+        ("11 30 tomorrow", "30 minute", "2026-12-30 11:30", "2026-12-30 12:00"),
         ("2026-12-30T16:00", "2026-12-30T17:15", "2026-12-30 16:00", "2026-12-30 17:15"),
     ],
 )
@@ -93,7 +120,7 @@ def test_days_and_times(start: str, end: str, begins: str, ends: str) -> None:
 def test_a_whole_day_and_what_is_no_time() -> None:
     day = parse_when("14 march", "", NOW)
     assert (day.start.date().isoformat(), day.all_day) == ("2027-03-14", True)
-    for words in ("today at 9", "soon", "30 february"):
+    for words in ("today at 9", "soon", "30 february", "next week at 4", "4 days ago"):
         with pytest.raises(NotATime):
             parse_when(words, "", NOW)
 
@@ -106,6 +133,11 @@ def test_an_event_that_moves_keeps_what_was_not_said() -> None:
         timedelta(minutes=45),
     )
     assert parse_when("friday", "", NOW, keep=was).start == datetime(2027, 1, 1, 10)
+    later = parse_when("an hour later", "", NOW, keep=was)
+    assert (later.start.hour, later.end.hour, later.end.minute) == (11, 11, 45)
+    assert parse_when("30 minutes earlier", "", NOW, keep=was).start == datetime(
+        2026, 12, 30, 9, 30
+    )
 
 
 def test_the_words_before_the_time() -> None:
@@ -276,6 +308,39 @@ async def test_an_event_moves(
     assert google.saved[0]["End time"] == "5:45pm"
     assert "5:00pm to 5:45pm" in h.channel.requests[0].summary
     assert result.text.startswith("Dentist is in your calendar")
+
+
+async def test_which_one_is_moved(
+    make_app: MakeApp, google: GoogleCalendar, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two with the same title: the hint decides, also when the call is prepared again."""
+    h = talk(make_app)
+    first, second = tomorrow(9), tomorrow(15)
+    google.events = {
+        "one": ("Standup", first, first + timedelta(minutes=15)),
+        "two": ("Standup", second, second + timedelta(minutes=15)),
+    }
+    events = [
+        Event(title, start.astimezone(), end.astimezone(), False, edit_id=page)
+        for page, (title, start, end) in google.events.items()
+    ]
+    with_events(h, monkeypatch, *events)
+    await h.app.agent.run_turn("move my 3 o'clock standup to 5")
+    assert google.opened[-1].endswith("/two")
+    await h.app.agent.run_turn("move the standup to 11")
+    assert google.opened[-1].endswith("/one")
+    result = await h.app.agent.run_turn("move my 4 o'clock standup to 5")
+    assert "no event called" in result.text
+
+
+async def test_what_is_missing_is_asked(make_app: MakeApp, google: GoogleCalendar) -> None:
+    h = talk(make_app, "at 4")
+    result = await h.app.agent.run_turn("schedule a meeting tomorrow")
+    assert [question for question, _ in h.channel.questions] == ["What time is the meeting?"]
+    assert "4:00pm to 5:00pm" in result.text
+    repeats = await h.app.agent.run_turn("schedule a meeting every monday at 10")
+    assert "not one that repeats" in repeats.text
+    assert len(google.saved) == 1
 
 
 async def test_a_page_that_takes_no_typing_is_left_to_you(

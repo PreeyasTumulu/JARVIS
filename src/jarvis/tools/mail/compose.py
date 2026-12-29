@@ -43,18 +43,35 @@ _SPOKEN = (
     (re.compile(r"\s*\b(?:dash|hyphen|minus)\s+", re.I), "-"),
     (re.compile(r"\s*\bplus\s+", re.I), "+"),
 )
+_NO_ADDRESS = re.compile(r"\b(?:from|to|is|the|for|my|me|this|that|it|a)\s", re.I)
 READ_CHARS = 1200  # of the text in the question
+
+
+def people(to: str) -> list[str]:
+    """Everybody named in "Ravi, Asha and Meera"."""
+    return [person for person in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", to.strip()) if person]
 
 
 def spoken_address(text: str) -> str:
     """ "Ravi dot Kumar at gmail dot com" as ravi.kumar@example.com, and "" for anything else."""
     said = text.strip(" .,!?;:")
+    if len(people(said)) > 1:  # "Ravi and Asha at example dot com" is two people
+        return ""
     if ADDRESS.fullmatch(said) is None:
         for pattern, sign in _SPOKEN:
             said = pattern.sub(sign, said)
+        if _NO_ADDRESS.search(said):
+            return ""
         said = re.sub(r"\s*([@._+-])\s*", r"\1", said)
-        said = said.replace(" ", "") if said.count("@") == 1 else said
+        whole = said.count("@") == 1 and len(said.split()) <= 3  # "ravi kumar@example.com"
+        said = said.replace(" ", "") if whole else said
     return said.casefold() if ADDRESS.fullmatch(said) else ""
+
+
+def worded(text: str) -> str:
+    """Your words as a sentence: "i'll be late" as "I'll be late"."""
+    text = re.sub(r"\bi\b(?!\.e)(?=$|[\s',.!?])", "I", text.strip().strip('"').strip())
+    return text[:1].upper() + text[1:]
 
 
 async def _whose(ctx: ToolContext, spoken: str) -> str:
@@ -88,8 +105,7 @@ def _addresses(to: str) -> list[str]:
 
 def _names(to: str) -> str:
     """Who it goes to, as you would say it."""
-    people = [part.strip() for part in to.split(",")]
-    return " and ".join(re.sub(r"\s*<.*>$", "", person) for person in people)
+    return " and ".join(re.sub(r"\s*<.*>$", "", person) for person in people(to))
 
 
 def _first_words(text: str) -> str:
@@ -130,8 +146,7 @@ async def write_email(ctx: ToolContext, to: str, text: str = "", subject: str = 
 
 @write_email.preparer
 async def _prepare_write_email(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
-    spoken = re.split(r"\s*,\s*|\s+and\s+", str(args["to"]).strip())
-    to = ", ".join([await _whose(ctx, person) for person in spoken if person])
+    to = ", ".join([await _whose(ctx, person) for person in people(str(args["to"]))])
     if not to:
         raise ToolError("Ask the user who the email is for.")
     text = str(args.get("text") or "").strip()
@@ -163,14 +178,16 @@ def recipients(page: Filled, expected: str) -> str:
     said = [f"{p.name} {p.value}" for p in region if not _OWN.match(p.name.strip())]
     addresses = list(dict.fromkeys(a for line in said for a in _addresses(line)))
     known = {_addresses(p)[0]: p.strip() for p in expected.split(",") if _addresses(p)}
-    if addresses:
-        return ", ".join(known.get(address, address) for address in addresses)
     seen = key(" ".join(said))
-    if known and all(
-        any(name and name in seen for name in (key(_names(person)), key(address.split("@")[0])))
-        for address, person in known.items()
-    ):
-        return ", ".join(known.values())
+
+    def there(address: str, person: str) -> bool:
+        names = (key(_names(person)), key(address.split("@")[0]))
+        return address in addresses or any(name and name in seen for name in names)
+
+    # Everybody it was filled in for has to be seen, or the question would leave somebody out.
+    if all(there(address, person) for address, person in known.items()) and (known or addresses):
+        added = [address for address in addresses if address not in known]
+        return ", ".join([*known.values(), *added])
     raise ToolError(
         "I can't see on the page who the email goes to, so I did not send it. It is open in "
         "Gmail: look at it and press Send."

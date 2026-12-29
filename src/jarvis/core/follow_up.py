@@ -24,7 +24,8 @@ from jarvis.core.moment import PLACES, Call, Done, Item, Moment, app_calls, thin
 from jarvis.core.standing import OWN_MEANING, Standing
 from jarvis.core.standing import rule as standing_rule
 from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND
-from jarvis.tools.mail.compose import spoken_address
+from jarvis.tools.calendar.when import NUMBERS
+from jarvis.tools.mail.compose import spoken_address, worded
 from jarvis.tools.naming import containing, spoken_position
 from jarvis.tools.system.pc import SETTINGS_PAGES
 from jarvis.tools.web.addresses import ALIASES, SITES
@@ -600,6 +601,8 @@ _PUT_IT = re.compile(
     r"(?:other|next|second) (?:screen|monitor|display))(?: (?:half|side))?(?: of the screen)?$"
 )
 _SEND_IT = re.compile(r"^(?:send|share|push) (?:it|that|this) to (?:my |the )?(?:phone|mobile)$")
+_AT = re.compile(r"^(?:at|from|around|by)\b", re.I)
+_TIME = re.compile(rf"\d|noon|midnight|day|tomorrow|tonight|\b(?:{'|'.join(NUMBERS)})\b", re.I)
 _SEND_OFF = re.compile(r"^(?:press |click )?send(?: (?:it|this|that|the e?mail))?(?: now)?$")
 _SAVE_IT = re.compile(r"^save (?:it|this|that)$")
 _FULL = re.compile(r"^make (?:it|that) (?:full ?screen|(?:as )?big(?: as possible)?|bigger)$")
@@ -942,8 +945,14 @@ async def correction(
             return do(call)
     if answering and done.tool == "write_email" and done.error:  # it lacked one of these two
         address = spoken_address(raw)
-        lacked = {"to": address} if address else {"text": raw} if "say" in done.error else None
+        text = {"text": worded(raw)} if "say" in done.error else None
+        lacked = {"to": address} if address else text
         return do((done.tool, {**done.args, **lacked})) if lacked else None
+    if answering and done.tool in ("add_event", "move_event") and done.error and _TIME.search(raw):
+        start = raw
+        if "what time" in done.error:  # the day was said before
+            start = f"{done.args['start']} {'' if _AT.match(raw) else 'at '}{raw}"
+        return do((done.tool, {**done.args, "start": start}))
     same = _same_kind(done, value) if said_no or answering or instead else None
     if same is not None:
         return do(same)
@@ -1071,6 +1080,7 @@ _QUESTION_SHAPES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"(?P<w>whom?|what) (?P<n>the \w+) is (?P<x>\w+)", "{w} is {n} {x}?"),
         (r"(?P<w>which \w+) in (?P<x>.+)", "{w} in {x}?"),
         (r"(?P<w>what) (?P<n>.+'s email address) is", "{w} is {n}?"),
+        (r"(?P<w>what time) (?P<n>the .+) is", "{w} is {n}?"),
         (r"(?P<w>whose \w+) to (?P<x>.+)", "{w} should I {x}?"),
         (r"(?P<w>when)\b.*", "When?"),
         (r"(?P<w>which \w+|how \w+)\b.*", "{w}?"),

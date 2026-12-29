@@ -26,12 +26,15 @@ _HALF = r"(?:\s*[ap]\.?m\b\.?)"
 _CLOCK = (
     rf"(?:noon|midnight|(?:half past|quarter past|quarter to)\s+{_HOUR}{_HALF}?|{_HOUR}{_HALF}?)"
 )
-_SURE = rf"(?:noon|midnight|\d{{1,2}}[:.]\d{{2}}{_HALF}?|{_HOUR}{_HALF})"  # says that it is a time
+_SURE = (  # says that it is a time: "3 pm", "10:30", "11 30"
+    rf"(?:noon|midnight|\d{{1,2}}(?:[:.]\d{{2}}|\s[0-5]\d){_HALF}?|{_HOUR}{_HALF})"
+)
 DAY = re.compile(
     rf"\b(?:on\s+)?(?:(?P<near>today|tonight|day after tomorrow|the day after tomorrow|tomorrow)|"
     rf"(?P<week>this|next|coming|the coming)?\s*(?P<name>{_DAYNAME})|"
     rf"(?:the\s+)?(?P<d1>\d{{1,2}})(?:st|nd|rd|th)?(?:\s+of)?\s+(?P<m1>{_MONTH})|"
-    rf"(?P<m2>{_MONTH})\s+(?:the\s+)?(?P<d2>\d{{1,2}})(?:st|nd|rd|th)?)\b",
+    rf"(?P<m2>{_MONTH})\s+(?:the\s+)?(?P<d2>\d{{1,2}})(?:st|nd|rd|th)?|"
+    r"(?:the\s+)?(?P<d3>\d{1,2})(?:st|nd|rd|th))\b",
     re.I,
 )
 PART = re.compile(r"\b(?:in the |this |at )?(?P<part>morning|afternoon|evening|night)\b", re.I)
@@ -44,6 +47,22 @@ FOR = re.compile(
 )
 ALL_DAY = re.compile(r"\b(?:all day|the whole day)\b", re.I)
 _PIECES = (DAY, ALL_DAY, FOR, TO, FROM, PART)
+_YEAR = re.compile(r"\b20\d\d\b")
+_FILLER = re.compile(
+    r"\b(?:on|at|the|in|from|for|around|about|by|and|till|until|to|of|starting|it|is|make|please|"
+    r"o'?clock|sharp)\b|[\s,.;:!?-]+",
+    re.I,
+)
+_LEAD = re.compile(  # "tomorrow's standup", "the 4 o'clock meeting"
+    rf"^(?P<when>(?:today|tonight|tomorrow|(?:next\s+)?(?:{_DAYNAME}))(?:'s)?|{_CLOCK})\s+"
+    r"(?P<rest>\D.*)$",
+    re.I,
+)
+LENGTH = (
+    r"(?:\d+(?:\.5)?|an?|one|two|three|four|half an?)[\s-]*(?:hours?|hrs?|minutes?|mins?)"
+    r"(?:\s+and\s+a\s+half)?"
+)
+_SHIFT = re.compile(rf"^(?:by\s+)?(?P<long>{LENGTH})\s+(?P<way>later|earlier)$", re.I)
 WORKDAY = 8  # the first hour that "at 8" means the morning
 
 
@@ -70,6 +89,32 @@ def split_when(text: str) -> tuple[str, str]:
         cut = min(m.start() for m in pieces)
         rest = rest[:cut].rstrip(" ,")
     return (rest.strip(" ,"), text[cut:].strip(" ,.!?")) if cut < len(text) else (text.strip(), "")
+
+
+def hinted(name: str) -> tuple[str, str]:
+    """An event as people name it, without the day or time in it: "tomorrow's standup" as
+    ("standup", "tomorrow"), "meeting with Ravi on friday" as ("meeting with Ravi", "on friday")."""
+    lead = _LEAD.match(name.strip())
+    if lead:
+        return lead["rest"], re.sub(r"'s$", "", lead["when"])
+    return split_when(name)
+
+
+def fits(start: datetime, hint: str, now: datetime) -> bool:
+    """Whether an event starts on the day and at the hour of such a hint."""
+    day = DAY.search(hint)
+    try:
+        if day and _day(day, now) != start.date():
+            return False
+        rest = DAY.sub(" ", hint)
+        found = FROM.search(rest)
+        said = (found["a"] or found["b"]) if found else rest.strip()
+        if not said:
+            return True
+        clock = _clock(said)
+    except NotATime:
+        return False
+    return (clock.hour % 12, clock.minute) == (start.hour % 12, start.minute)
 
 
 def _clock(text: str, part: str = "", after: time | None = None) -> time:
@@ -111,6 +156,12 @@ def _day(match: re.Match[str], now: datetime) -> date:
         if ahead == 0 and (match["week"] or "").casefold() == "next":
             ahead = 7
         return today + timedelta(days=ahead)
+    if match["d3"]:  # "the 5th": the next one that there is
+        for ahead in range(62):
+            day = today + timedelta(days=ahead)
+            if day.day == int(match["d3"]):
+                return day
+        raise NotATime(f"There is no day like '{match[0].strip()}'.")
     month = next(
         n
         for n, name in enumerate(MONTHS, start=1)
@@ -142,6 +193,17 @@ def minutes_in(text: str) -> float | None:
     return count * (60 if match["unit"].startswith("h") else 1)
 
 
+def _nothing_left(said: str) -> None:
+    """Words that say something else about the time, such as "next week at 4", are not passed
+    over: the day would be a wrong one."""
+    rest = _YEAR.sub(" ", said)
+    for piece in (DAY, ALL_DAY, FOR, TO, FROM, PART):
+        rest = piece.sub(" ", rest)
+    rest = re.sub(rf"^[\s,]*{_CLOCK}[\s,]*$", "", rest, flags=re.I)
+    if _FILLER.sub("", rest):
+        raise NotATime(f"I don't know when '{said.strip()}' is.")
+
+
 def parse_when(start: str, end: str, now: datetime, *, keep: When | None = None) -> When:
     """The start and the end that the words mean. `end` is a time or a length; without one an event
     takes an hour. `keep`: the event as it is, for what the words leave out."""
@@ -156,9 +218,19 @@ def parse_when(start: str, end: str, now: datetime, *, keep: When | None = None)
         last_moment = datetime.fromisoformat(end) if end.strip() else first + timedelta(hours=1)
         return When(first, last_moment)
 
+    shift = _SHIFT.match(start.strip()) if keep is not None and not keep.all_day else None
+    if shift is not None and keep is not None:  # "an hour later"
+        by = timedelta(minutes=minutes_in(shift["long"].replace("-", " ")) or 0)
+        by = -by if shift["way"].casefold() == "earlier" else by
+        if keep.start + by <= now:
+            raise NotATime("That time has already passed.")
+        return When(keep.start + by, keep.end + by)
     said = f"{start} {end}" if re.match(r"\s*(?:to|till|until|for)\b", end) else start
     length = minutes_in(end) or None
-    told_day, told_part = DAY.search(said), PART.search(said)
+    days = list(DAY.finditer(said))  # "Friday, 1 January": the date says more
+    told_day = next((m for m in days if not (m["near"] or m["name"])), days[0] if days else None)
+    told_part = PART.search(said)
+    _nothing_left(said)
     without_day = DAY.sub(" ", said)
     lasts = FOR.search(without_day)
     if lasts:

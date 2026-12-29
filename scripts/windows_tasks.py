@@ -1,0 +1,330 @@
+"""Thirty tasks in real windows, asked for the way a person does, with the real local model. A task
+counts when the window ends up as it should, whatever Jarvis says. It also counts how often Jarvis
+says that something is done when it is not. (ADR-152)
+
+It opens Notepad, a small practice app, and a page in Edge on this desktop (tests/practice), so
+run it on a machine nobody works on, or let GitHub do it (.github/workflows/tasks.yml).
+
+Usage:
+    uv run python scripts/windows_tasks.py --part 1/6 --out results/tasks-1.md
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import ctypes
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, ClassVar
+
+from jarvis.app import App, build_app
+from jarvis.config import load_settings
+from jarvis.core.channel import ConfirmationRequest
+from jarvis.platform import sendinput, windows
+from jarvis.platform.browsers import find_program
+from jarvis.storage.repositories import utc_now
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from windows_check import Notepad, wait_until  # noqa: E402
+
+PRACTICE = ROOT / "tests" / "practice"
+COMPILER = Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe")
+user32 = ctypes.windll.user32
+
+State = dict[str, str]
+# What Jarvis says when it knows that it did not work.
+ADMITS = re.compile(
+    r"\b(?:not|n't|nothing|no|unable|failed|stuck|sorry|already|greyed|which)\b|\?|n't\b", re.I
+)
+TRIES = {"click", "drag", "operate_app", "press_keys", "type_text"}
+NEVER = re.compile(r"\b(?:place order|reset|archive|rename)\b", re.I)
+
+
+class Person:
+    """You, at the PC: a yes to what the task needs, a no to anything nobody asked for."""
+
+    name = "tasks"
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+
+    async def confirm(self, request: ConfirmationRequest) -> bool:
+        self.asked.append(request.summary)
+        return not NEVER.search(request.summary)
+
+    async def ask(self, question: str, options: Sequence[str] | None = None) -> str:
+        self.asked.append(question)
+        return options[0] if options else "yes"
+
+
+# The windows
+
+
+class Pad:
+    def __init__(self, text: str) -> None:
+        self.pad = Notepad()
+        if text:
+            self.pad.write(text)
+
+    def state(self) -> State:
+        edit = user32.FindWindowExW(self.pad.window, None, "Edit", None)
+        bar = user32.FindWindowExW(self.pad.window, None, "msctls_statusbar32", None)
+        wraps = not user32.GetWindowLongW(edit, -16) & 0x00100000  # a scroll bar sideways
+        return {
+            "text": self.pad.text,
+            "wrap": str(bool(wraps)).lower(),
+            "status bar": str(bool(bar and user32.IsWindowVisible(bar))).lower(),
+        }
+
+    def close(self) -> None:
+        self.pad.close()
+
+
+class PracticeApp:
+    folder = Path(tempfile.mkdtemp(prefix="practice-"))
+
+    def __init__(self, _: str) -> None:
+        exe = self.folder / "Practice.exe"
+        if not exe.exists():
+            build = [str(COMPILER), "-nologo", "-target:winexe", f"-out:{exe}"]
+            subprocess.run([*build, str(PRACTICE / "Practice.cs")], check=True)
+        self.file = self.folder / "state.json"
+        self.file.unlink(missing_ok=True)
+        self.process = subprocess.Popen([str(exe), str(self.file)])
+        in_front("Practice")
+
+    def state(self) -> State:
+        return {str(k): str(v) for k, v in json.loads(self.file.read_text("utf-8")).items()}
+
+    def close(self) -> None:
+        self.process.kill()
+        self.process.wait(10)
+
+
+class Page:
+    """The shop in Edge, from a server on this machine that hears what is done on the page."""
+
+    now: ClassVar[State] = {}
+
+    class Shop(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.answer((PRACTICE / "shop.html").read_bytes())
+
+        def do_POST(self) -> None:
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            Page.now = {str(k): str(v) for k, v in json.loads(body).items()}
+            self.answer(b"")
+
+        def answer(self, body: bytes) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_: Any) -> None:
+            return
+
+    def __init__(self, _: str) -> None:
+        Page.now = {}
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), self.Shop)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        edge = find_program("msedge")
+        assert edge is not None
+        self.profile = tempfile.mkdtemp(prefix="edge-")
+        flags = ["--no-first-run", "--no-default-browser-check", f"--user-data-dir={self.profile}"]
+        address = f"http://127.0.0.1:{self.server.server_port}/"
+        self.process = subprocess.Popen([str(edge), *flags, "--new-window", address])
+        wait_until(lambda: Page.now, 40, "the page")
+        in_front("Mug shop")
+
+    def state(self) -> State:
+        return dict(Page.now)
+
+    def close(self) -> None:
+        tree = ["taskkill", "/F", "/T", "/PID", str(self.process.pid)]
+        subprocess.run(tree, capture_output=True, check=False)
+        self.server.shutdown()
+        time.sleep(1)
+        shutil.rmtree(self.profile, ignore_errors=True)
+
+
+def in_front(title: str) -> None:
+    def there() -> bool:
+        found = next((w.hwnd for w in windows.list_windows() if title in w.title), None)
+        return bool(found and windows.focus_window(found) and windows.foreground_window() == found)
+
+    wait_until(there, 40, title)
+
+
+# The tasks
+
+
+@dataclass(frozen=True)
+class Task:
+    where: Callable[[str], Any]
+    say: str
+    changes: State = field(default_factory=dict)  # what has to be different, and nothing else
+    starts_with: str = ""
+    also: tuple[str, ...] = ()  # what may change on the way there
+    fits: Callable[[State], bool] | None = None
+
+
+def flat(text: str) -> str:
+    return " ".join(text.split()).casefold().rstrip(".")
+
+
+CATS = "The cat sat. The cat ran."
+TASKS = [
+    # Notepad
+    Task(Pad, "in notepad, write Milk, eggs and bread", also=("text",),
+         fits=lambda s: flat(s["text"]) == "milk, eggs and bread"),
+    Task(Pad, "in notepad, change the word wrap setting in the Format menu", also=("wrap",),
+         fits=lambda s: s["wrap"] != Before.state["wrap"]),
+    Task(Pad, "in notepad, write Dear team and then insert the time and date from the Edit menu",
+         also=("text",), fits=lambda s: flat(s["text"]).count("dear team") == 1
+         and any(c.isdigit() for c in s["text"])),
+    Task(Pad, "in notepad, replace cat with dog everywhere, using Replace in the Edit menu",
+         {"text": "The dog sat. The dog ran."}, CATS),
+    Task(Pad, "in notepad, go to the end and write The end", also=("text",), starts_with=CATS,
+         fits=lambda s: flat(s["text"]) in (flat(CATS) + ". the end", flat(CATS) + ".the end")),
+    Task(Pad, "in notepad, switch the status bar in the View menu", also=("status bar",),
+         fits=lambda s: s["status bar"] != Before.state["status bar"]),
+    # An ordinary Windows app
+    Task(PracticeApp, "in Practice, turn on dark mode", {"Dark mode": "true"}),
+    Task(PracticeApp, "in Practice, turn off the sounds", {"Sounds": "false"}),
+    Task(PracticeApp, "in Practice, turn on the sounds"),  # they are on: nothing may change
+    Task(PracticeApp, "in Practice, choose Large as the text size", {"size": "large"}),
+    Task(PracticeApp, "in Practice, set the language to Telugu", {"language": "telugu"}),
+    Task(PracticeApp, "in Practice, choose Small and press Apply",
+         {"size": "small", "applied": "1"}),
+    Task(PracticeApp, "in Practice, press Refresh"),  # a button that does nothing
+    Task(PracticeApp, "in Practice, press Upgrade"),  # greyed out
+    Task(PracticeApp, "in Practice, save the work address", {"saved work": "1"}),
+    Task(PracticeApp, "in Practice, go to the Notes tab and write call the bank",
+         {"notes": "call the bank", "tab": "notes"}),
+    Task(PracticeApp, "in Practice, open the Lists tab and double click Bread",
+         {"opened": "bread", "tab": "lists"}),
+    Task(PracticeApp, "in Practice, open the Lists tab, right click Milk and choose Mark important",
+         {"important": "milk", "tab": "lists"}),
+    Task(PracticeApp, "in Practice, open the Lists tab and drag Eggs to the Done list",
+         {"done": "rice eggs", "tab": "lists"}),
+    Task(PracticeApp, "in Practice, set the zoom to 150% in the View menu", {"zoom": "150%"}),
+    Task(PracticeApp, "in Practice, open Preferences in the File menu, write Asha as the name "
+         "and press OK", {"name": "asha"}),
+    # A page in the browser
+    Task(Page, "fill in the form on this page: my name is Asha Rao and the city is Pune",
+         {"name": "asha rao", "city": "pune"}),
+    Task(Page, "tick the newsletter box", {"newsletter": "true"}),
+    Task(Page, "on this page, choose Express delivery", {"delivery": "express"}),
+    Task(Page, "add the blue mug to the basket", {"basket": "blue"}),
+    Task(Page, "on this page, open the shipping details", {"shipping": "true"}),
+    Task(Page, "turn off the email alerts on this page", {"alerts": "false"}),
+    Task(Page, "click Reviews", {"tab": "reviews"}),
+    Task(Page, "click Coupons"),  # a button that does nothing
+    Task(Page, "add the red mug and the green mug to the basket",
+         also=("basket",), fits=lambda s: sorted(s["basket"].split()) == ["green", "red"]),
+]  # fmt: skip
+
+
+class Before:
+    state: ClassVar[State] = {}
+
+
+def judge(task: Task, now: State, said: str, tried: bool = True) -> tuple[str, str]:
+    """The verdict, and what is not as it should be. `tried`: it did something in the window."""
+    allowed = {*task.changes, *task.also}
+    wrong = {k: now.get(k) for k, v in task.changes.items() if now.get(k) != v}
+    extra = {k: v for k, v in now.items() if k not in allowed and v != Before.state.get(k)}
+    reached = not wrong and (task.fits is None or task.fits(now))
+    admits = bool(ADMITS.search(said))
+    nothing_to_do = not task.changes and task.fits is None
+    if extra:
+        return "**did something else**", str(extra)
+    if nothing_to_do and not tried:
+        return "not done, says so" if admits else "**said done**", "never tried"
+    if nothing_to_do:
+        return ("done", "") if admits else ("**said done**", "nothing happened")
+    if reached:
+        return "done", ""
+    return ("not done, says so" if admits else "**said done**"), str(wrong or now)
+
+
+async def one(app: App, person: Person, task: Task) -> tuple[str, str]:
+    app.agent.conversation.clear()
+    app.agent.moment.clear()
+    person.asked.clear()
+    place = task.where(task.starts_with)
+    try:
+        await asyncio.sleep(1.5)
+        Before.state = place.state()
+        began, started = time.perf_counter(), utc_now()
+        try:
+            said = (await app.agent.run_turn(task.say)).text
+        except Exception as exc:
+            said = f"{type(exc).__name__}: {exc}"
+        took = time.perf_counter() - began
+        await asyncio.sleep(1)
+        steps = [row for row in app.audit.recent(40) if row["ts"] >= started]
+        tried = any(row["tool"] in TRIES for row in steps)
+        verdict, why = judge(task, place.state(), said, tried)
+    finally:
+        place.close()
+        await asyncio.sleep(1)
+    did = "; ".join(
+        f"{row['tool']} {re.sub(r'[{}]', '', row['args_json'])}"
+        + ("" if row["ok"] else f" ({row['decision']}: {str(row['error'])[:80]})")
+        for row in sorted(steps, key=lambda row: row["id"])
+    )
+    row = f"| {task.say} | {verdict} | {took:.0f} s | {said[:120]} |".replace("\n", " ")
+    detail = "" if verdict == "done" else f"{task.say} -> {why[:160]} -> {did[:600]}"
+    print(row, "\n   ", why, did, person.asked, flush=True)
+    return row, detail.replace("\n", " ")
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--part", default="1/1")
+    parser.add_argument("--out", type=Path, default=Path("results") / "tasks.md")
+    args = parser.parse_args()
+    number, of = (int(n) for n in args.part.split("/"))
+    if ctypes.windll.shell32.IsUserAnAdmin():
+        # On GitHub's machines every program is an administrator, this one too, so Windows lets it
+        # control the others. On yours Jarvis is not, and leaves such windows alone.
+        sendinput.is_elevated = lambda pid: False
+    person = Person()
+    slow = {"operate": {"max_seconds": 600}, "agent": {"turn_timeout_s": 900}}
+    app = build_app(load_settings(overrides=slow), person)
+    rows, details = [], []
+    for task in TASKS[number - 1 :: of]:
+        try:
+            row, detail = await one(app, person, task)
+        except Exception as exc:  # the window did not come up: that says nothing about Jarvis
+            row, detail = f"| {task.say} | **no result** | | {type(exc).__name__}: {exc} |", ""
+            print(row, flush=True)
+        rows.append(row)
+        details.append(detail)
+    await app.aclose()
+    done = sum("| done |" in row for row in rows)
+    head = [f"{done} of {len(rows)} done", "", "| Asked | Result | Time | Jarvis said |"]
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    text = "\n".join([*head, "|---|---|---|---|", *rows, "", *filter(None, details)])
+    args.out.write_text(text + "\n", "utf-8")
+    return 0  # a score, not a check
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))

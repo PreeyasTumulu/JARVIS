@@ -837,3 +837,24 @@ async def test_a_made_up_box_is_the_text_of_an_editor(
     h = make_app([reply("", call), reply("Ok.")], overrides=FAST)
     result = await h.app.agent.run_turn(f"could you write Milk in {exe} for me")
     assert (result.outcomes[0].result.ok, desktop.typed) == (ok, ["Milk"] if ok else [])
+
+
+async def test_setting_an_entry_of_a_menu_opens_it_and_clicks_the_value(
+    make_app: MakeApp, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ "Set the zoom to 150%" was planned as a setting, and Zoom opens a menu."""
+    hwnd = paint(desktop, Control("menu item", "Zoom"))
+    pressed: list[str] = []
+
+    def menu(window: int, control: Control) -> str:
+        pressed.append(control.name)
+        if control.name == "Zoom":
+            desktop.controls[hwnd].append(Control("menu item", "150%"))
+        return "opened"
+
+    monkeypatch.setattr("jarvis.platform.uia.press", menu)
+    task = {"app": "paint", "task": "set the zoom to 150%"}
+    steps = plan({"do": "set", "target": "Zoom", "value": "150%"})
+    h = make_app([reply("", ("operate_app", task)), steps, reply("Ok.")], overrides=FAST)
+    await h.app.agent.run_turn("could you work in paint for me")
+    assert pressed == ["Zoom", "150%"]

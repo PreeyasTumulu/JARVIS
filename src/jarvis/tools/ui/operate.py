@@ -509,7 +509,7 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
             planned = bool(plan.steps)
             step: Step | None
             if planned:
-                step = plan.steps.popleft()
+                step = await in_menu(ctx, app, plan.steps.popleft(), plan)
                 if step.do in CLICKS:
                     there, why = await name_there(ctx, app, step.name)
                     if there is None:
@@ -521,6 +521,7 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
             else:
                 screen = await look(ctx, app)
                 step = await watched(next_step(ctx, session, screen), watch)
+                step = await in_menu(ctx, app, step, plan) if step else None
             if step is None:
                 bad += 1
                 if bad > BAD_REPLIES:
@@ -625,6 +626,19 @@ async def next_box(ctx: ToolContext, app: str, last: str) -> str:
     labels = [box.label for box in boxes]
     after = boxes[labels.index(last) + 1 :] if last in labels else []
     return after[0].name if after else ""
+
+
+async def in_menu(ctx: ToolContext, app: str, step: Step, plan: Plan) -> Step:
+    """ "Set the zoom to 150%" where Zoom is an entry of a menu that opens another one: that is a
+    click on Zoom, and the next step one on 150%."""
+    if step.do != "set" or step.value.casefold() in SWITCHES:
+        return step
+    controls = await read_controls(ctx, await live_window(ctx, app))
+    with contextlib.suppress(ToolError):
+        if match_control(controls, step.name, app).kind == "menu item":
+            plan.steps.appendleft(Step(do="click", target=step.value))
+            return step.model_copy(update={"do": "click", "value": ""})
+    return step
 
 
 async def as_setting(ctx: ToolContext, session: Session, step: Step) -> Step:

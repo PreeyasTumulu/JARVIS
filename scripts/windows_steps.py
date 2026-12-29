@@ -67,9 +67,9 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
     (
         PadMenus,
         [
-            Say("in notepad, click Format", {}, "Clicked Format"),
+            Say("in notepad, click Format", {}, "^Clicked Format"),
             Say("click Word Wrap", {"wrap": "true", "status bar": "true"}, "Word Wrap"),
-            Say("in notepad, click View", {}, "Clicked View"),
+            Say("in notepad, click View", {}, "^Clicked View"),
             Say("click Status Bar", {"status bar": "false"}, "Status Bar"),
         ],
     ),
@@ -132,7 +132,7 @@ class Skipped(logging.Handler):
     said: ClassVar[list[str]] = []
 
     def emit(self, record: logging.LogRecord) -> None:
-        if record.getMessage().startswith(("Router stage", "The window changed")):
+        if re.match(r"Router stage|The window changed|.* should be in front", record.getMessage()):
             self.said.append(record.getMessage())
 
 
@@ -177,7 +177,7 @@ async def main() -> int:
     person = Person()
     app = build_app(load_settings(), person)
     logging.getLogger("jarvis").addHandler(Skipped())
-    for name in ("jarvis.core.pipeline", "jarvis.tools.ui.seen"):
+    for name in ("jarvis.core.pipeline", "jarvis.tools.ui.seen", "jarvis.tools.ui.tools"):
         logging.getLogger(name).setLevel(logging.INFO)
     await app.services.apps.entries()  # as `jarvis serve` does before your first command
     rows: list[str] = []

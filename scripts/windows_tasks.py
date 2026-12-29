@@ -36,6 +36,7 @@ from jarvis.platform import sendinput, uia, windows
 from jarvis.platform.browsers import find_program
 from jarvis.platform.com import run_com
 from jarvis.storage.repositories import utc_now
+from jarvis.tools.ui import operate
 from jarvis.tools.ui.keys import parse_keys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -380,7 +381,20 @@ def judge(task: Task, now: State, said: str, tried: bool = True) -> tuple[str, s
     return ("not done, says so" if admits else "**said done**"), str(wrong or now)
 
 
-async def one(app: App, person: Person, task: Task) -> tuple[str, str]:
+def noted(ask: Callable[..., Any]) -> tuple[Callable[..., Any], list[str]]:
+    """What the model answered inside a task, to see why one failed."""
+    answers: list[str] = []
+
+    async def asks(*args: Any) -> str:
+        answer = str(await ask(*args))
+        answers.append(re.sub(r'[\s{}"]+', " ", answer).strip())
+        return answer
+
+    return asks, answers
+
+
+async def one(app: App, person: Person, task: Task, answers: list[str]) -> tuple[str, str]:
+    answers.clear()
     app.agent.conversation.clear()
     app.agent.moment.clear()
     person.asked.clear()
@@ -407,7 +421,8 @@ async def one(app: App, person: Person, task: Task) -> tuple[str, str]:
         for row in sorted(steps, key=lambda row: row["id"])
     )
     row = f"| {task.say} | {verdict} | {took:.0f} s | {said[:120]} |".replace("\n", " ")
-    detail = "" if verdict == "done" else f"{task.say} -> {why[:160]} -> {did[:600]}"
+    planned = " // ".join(answers)[:700]
+    detail = "" if verdict == "done" else f"{task.say} -> {why[:160]} -> {did[:500]} -> {planned}"
     print(row, "\n   ", why, did, person.asked, flush=True)
     return row, detail.replace("\n", " ")
 
@@ -427,10 +442,11 @@ async def main() -> int:
     slow = {"operate": {"max_seconds": 600}, "agent": {"turn_timeout_s": 900}}
     app = build_app(load_settings(overrides=slow), person)
     await app.services.apps.entries()  # as `jarvis serve` does before your first command
+    operate._ask_model, answers = noted(operate._ask_model)
     rows, details = [], []
     for task in (UNSEEN if args.unseen else TASKS)[number - 1 :: of]:
         try:
-            row, detail = await one(app, person, task)
+            row, detail = await one(app, person, task, answers)
         except Exception as exc:  # the window did not come up: that says nothing about Jarvis
             row, detail = f"| {task.say} | **no result** | | {type(exc).__name__}: {exc} |", ""
             print(row, flush=True)

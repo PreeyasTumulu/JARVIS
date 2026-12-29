@@ -131,12 +131,11 @@ async def bring_forward(window: win.WindowInfo, app: str) -> None:
 
 async def still_in_front(window: win.WindowInfo, app: str, done: str) -> None:
     """While the cursor moves within a dialog, Windows names the window behind it for a moment, or
-    none. That is waited for. Any other window in front ends it at once."""
+    none. That is waited for. A window of another program in front ends it at once."""
     ends = time.monotonic() + FRONT_WAIT_S
     while (front := await asyncio.to_thread(win.foreground_window)) != window.hwnd:
         own = front and await asyncio.to_thread(win.same_family, front, window.hwnd)
-        passing = not front or (own and await asyncio.to_thread(win.is_waiting, front))
-        if not passing or time.monotonic() >= ends:
+        if (front and not own) or time.monotonic() >= ends:
             log.info("%s should be in front, but a %r is", app, win.class_name(front))
             raise ToolError(f"{app} stopped being the active window{done}, so I stopped there.")
         await asyncio.sleep(0.05)
@@ -145,14 +144,16 @@ async def still_in_front(window: win.WindowInfo, app: str, done: str) -> None:
 async def front_after_focus(window: win.WindowInfo, app: str) -> win.WindowInfo:
     """The window that has the keys once a field was focused: this one, or its own dialog. A field
     of the Replace dialog is a part of Notepad's window for UI Automation, and putting the cursor
-    there brings the dialog forward. Jarvis took that for another program and stopped."""
+    there brings the dialog forward. Jarvis took that for another program and stopped. Until then
+    Windows can name the window behind the dialog, so the one with the cursor is waited for."""
     ends = time.monotonic() + FRONT_WAIT_S
     while True:
         front = await asyncio.to_thread(win.foreground_window)
         own = front and await asyncio.to_thread(win.same_family, front, window.hwnd)
-        if own and not await asyncio.to_thread(win.is_waiting, front):
+        late = time.monotonic() >= ends
+        if own and (late or await run_com(uia.window_with_cursor) in (0, front)):
             return replace(window, hwnd=front)
-        if time.monotonic() >= ends:
+        if late:
             other = await asyncio.to_thread(win.process_name, win.window_pid(front))
             log.info("%s should be in front, but %r is", app, other)
             raise ToolError(f"{app} stopped being the active window, so I stopped there.")

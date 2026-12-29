@@ -431,7 +431,7 @@ def test_a_made_up_name_does_not_choose_between_two_boxes() -> None:
     [
         ([7, 0, 5], True),  # the window behind the dialog, then none, then the dialog
         ([9, 5], False),  # another program, if only for a moment
-        ([6, 5], False),  # a window of the same app that takes input itself
+        ([7, 9, 5], False),
     ],
 )
 async def test_typing_waits_while_the_focus_is_on_its_way_to_the_dialog(
@@ -440,8 +440,7 @@ async def test_typing_waits_while_the_focus_is_on_its_way_to_the_dialog(
     """Paint's size dialog: between two boxes, Windows named the window behind it."""
     left = list(fronts)
     monkeypatch.setattr("jarvis.platform.windows.foreground_window", lambda: left.pop(0))
-    monkeypatch.setattr("jarvis.platform.windows.same_family", lambda one, other: one in (5, 6, 7))
-    monkeypatch.setattr("jarvis.platform.windows.is_waiting", lambda hwnd: hwnd == 7)
+    monkeypatch.setattr("jarvis.platform.windows.same_family", lambda one, other: one in (5, 7))
     monkeypatch.setattr(tools, "FRONT_WAIT_S", 2.0)
     dialog = WindowInfo(5, "Image Properties", 1, "mspaint", "#32770")
     if fine:
@@ -451,6 +450,27 @@ async def test_typing_waits_while_the_focus_is_on_its_way_to_the_dialog(
     with pytest.raises(ToolError, match="stopped being the active window"):
         await tools.still_in_front(dialog, "Paint", "")
     assert left == [5]  # it did not look again
+
+
+@pytest.mark.parametrize(
+    ("fronts", "cursor", "keys_go_to"),
+    [
+        ([7, 7, 5], 5, 5),  # the window behind it is named first
+        ([7], 0, 7),  # nothing says where the cursor is
+        ([5], 5, 5),
+    ],
+)
+async def test_the_keys_go_where_the_cursor_is(
+    monkeypatch: pytest.MonkeyPatch, fronts: list[int], cursor: int, keys_go_to: int
+) -> None:
+    left = list(fronts)
+    monkeypatch.setattr("jarvis.platform.windows.foreground_window", lambda: left.pop(0))
+    monkeypatch.setattr("jarvis.platform.windows.same_family", lambda one, other: one in (5, 7))
+    monkeypatch.setattr("jarvis.platform.uia.window_with_cursor", lambda: cursor)
+    monkeypatch.setattr(tools, "FRONT_WAIT_S", 2.0)
+    window = WindowInfo(5, "Image Properties", 1, "mspaint", "#32770")
+    assert (await tools.front_after_focus(window, "Paint")).hwnd == keys_go_to
+    assert left == []
 
 
 async def test_a_new_page_is_read_once_all_of_it_is_there(monkeypatch: pytest.MonkeyPatch) -> None:

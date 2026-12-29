@@ -662,6 +662,16 @@ def _windows_around(element: Any) -> list[int]:
     return handles
 
 
+def window_with_cursor() -> int:
+    """The window or dialog that holds what has the keyboard focus, or 0 when nothing says so."""
+    uia = _get()
+    try:
+        around = _windows_around(uia.client.GetFocusedElement())
+    except Exception:
+        return 0
+    return win.root_of(around[0]) if around else 0
+
+
 def focused_control(hwnd: int) -> Control | None:
     """The control with the keyboard focus, if it is inside this window."""
     uia = _get()

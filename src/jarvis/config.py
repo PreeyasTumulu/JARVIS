@@ -99,7 +99,9 @@ class RouterSettings(_Section):
         "template",
         "agent",
     ]
-    stage_timeout_ms: int = Field(default=150, ge=10, le=5000)  # a slow stage counts as no match
+    # A slower stage counts as no match. A busy PC can hold up a rule for a moment, and the model it
+    # would go to instead takes seconds.
+    stage_timeout_ms: int = Field(default=500, ge=10, le=5000)
 
     @model_validator(mode="after")
     def _agent_last(self) -> RouterSettings:

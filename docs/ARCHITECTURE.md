@@ -206,7 +206,7 @@ execute ─┬─ more calls queued ─> gate
 
 ### 4.3 Router pipeline
 
-Taken from OpenVoiceOS's intent pipeline and Home Assistant's "prefer handling commands locally" (RESEARCH.md 6.2). `[router] pipeline` lists stages in order; each gets `stage_timeout_ms` (default 150) and answers "this tool call" or "not mine". The first match wins.
+Taken from OpenVoiceOS's intent pipeline and Home Assistant's "prefer handling commands locally" (RESEARCH.md 6.2). `[router] pipeline` lists stages in order; each gets `stage_timeout_ms` (default 500) and answers "this tool call" or "not mine". The first match wins.
 
 | Stage | Handles | Example |
 |---|---|---|
@@ -240,7 +240,7 @@ A tool refuses to run without a `Clearance` (`tools/base.py`): permission from t
 | `tool_timeout_s` | 20 | Per tool call; tools can set their own `timeout_s` (browser and WhatsApp tools get longer) |
 | `turn_timeout_s` | 180 | Hard ceiling for one command (a first WhatsApp Web load takes up to a minute) |
 | `confirm_timeout_s` | 30 | No answer means no |
-| `[router] stage_timeout_ms` | 150 | A router stage slower than this is skipped |
+| `[router] stage_timeout_ms` | 500 | A router stage slower than this is skipped |
 
 **Stopping a turn.** "Stop", the stop hotkey, or a new command cancels the turn. A correction ("no, the other file") cancels it too and then runs, so the task goes on with the change (ADR-149). A tool with `cancel_on_interruption = True` (the default) is cancelled with it and audited as cancelled. A tool with `cancel_on_interruption = False` (a message already being sent) finishes in the background and is audited with its real result when it ends.
 

@@ -285,10 +285,15 @@ def same_family(one: int, other: int) -> bool:
     return one == other or _opened_first(one) == _opened_first(other)
 
 
+def root_of(hwnd: int) -> int:
+    """The window or dialog that a part of it, such as a box, is in."""
+    return int(user32.GetAncestor(hwnd, GA_ROOT) or hwnd)
+
+
 def _opened_first(hwnd: int) -> int:
     """The window at the start of a row of dialogs. GetAncestor(GA_ROOTOWNER) should say this, but
     it only knows the owner of a window in the "popup" style, which .NET's dialogs are not."""
-    first = int(user32.GetAncestor(hwnd, GA_ROOT) or hwnd)
+    first = root_of(hwnd)
     while owner := user32.GetWindow(first, GW_OWNER):
         first = int(owner)
     return first
@@ -371,11 +376,6 @@ def focus_window(hwnd: int) -> bool:
     return foreground_window() == hwnd
 
 
-def is_waiting(hwnd: int) -> bool:
-    """Whether a window takes no input, because a dialog it opened waits for an answer."""
-    return not user32.IsWindowEnabled(hwnd)
-
-
 def with_dialog(window: WindowInfo) -> WindowInfo:
     """The dialog that belongs to this window ("Save as", "Replace"), when it is what you see: the
     window behind it waits for an answer, or the dialog is in front. Otherwise the window.
@@ -385,7 +385,7 @@ def with_dialog(window: WindowInfo) -> WindowInfo:
     popup = int(user32.GetLastActivePopup(window.hwnd) or 0)
     if popup in (0, window.hwnd) or not user32.IsWindowVisible(popup):
         return window
-    in_use = is_waiting(window.hwnd) or foreground_window() == popup
+    in_use = not user32.IsWindowEnabled(window.hwnd) or foreground_window() == popup
     if window_pid(popup) != window.pid or not in_use:
         return window
     title = ctypes.create_unicode_buffer(256)

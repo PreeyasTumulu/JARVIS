@@ -14,20 +14,23 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import ctypes
+import logging
 import re
 import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from jarvis.app import App, build_app
 from jarvis.config import load_settings
-from jarvis.platform import sendinput
+from jarvis.platform import sendinput, uia, windows
+from jarvis.platform.com import run_com
 from windows_tasks import Calculator, Pad, Page, Paint, Person, PracticeApp
 
 State = dict[str, str]
@@ -103,6 +106,46 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
 ]
 
 
+class Skipped(logging.Handler):
+    """Router stages that took too long, so that the model got a sentence a rule could read."""
+
+    said: ClassVar[list[str]] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if record.getMessage().startswith("Router stage"):
+            self.said.append(record.getMessage())
+
+
+async def facts(window: Any, result: Any) -> str:
+    """What there is to know after a wrong row. These are windows of ours on GitHub's machine:
+    nothing of anybody's is in them."""
+
+    def look() -> list[str]:
+        front = windows.foreground_window()
+        named = getattr(window, "title", "")
+        mine = {w.pid for w in windows.list_windows() if named and named in w.title}
+        out = [f"in front {front:#x} {windows.class_name(front)}"]
+        for each in windows.list_windows():
+            if each.pid in mine or each.hwnd == front:
+                dialog = windows.with_dialog(each).hwnd
+                out.append(f"window {each.hwnd:#x} '{each.title}' {each.class_name} -> {dialog:#x}")
+        client = uia._get()
+        with contextlib.suppress(Exception):
+            focus = client.client.GetFocusedElement().BuildUpdatedCache(client.cache)
+            shows = uia._text_of(focus, focus.CachedControlType)
+            out.append(
+                f"cursor in {focus.CachedControlType} '{focus.CachedName}' "
+                f"{focus.CurrentClassName} of {uia._top_window(focus):#x}, shows {shows!r}"
+            )
+        with contextlib.suppress(Exception):
+            shown = uia.read_window(front, 2000)[0].controls
+            out.append("controls " + ", ".join(f"{c.label}={c.state}" for c in shown[:25]))
+        return out
+
+    routed = getattr(result, "timings", {}).get("route_ms")
+    return "; ".join([f"routing {routed} ms", *Skipped.said, *await run_com(look)])
+
+
 async def main() -> int:
     places = {place.__name__.lower(): (place, steps) for place, steps in STEPS}
     parser = argparse.ArgumentParser(description=__doc__)
@@ -113,8 +156,11 @@ async def main() -> int:
         sendinput.is_elevated = lambda pid: False  # see scripts/windows_tasks.py
     person = Person()
     app = build_app(load_settings(), person)
+    logging.getLogger("jarvis").addHandler(Skipped())
+    logging.getLogger("jarvis.core.pipeline").setLevel(logging.INFO)
     await app.services.apps.entries()  # as `jarvis serve` does before your first command
     rows: list[str] = []
+    known: list[str] = []
     wrong = 0
 
     def add(row: str) -> None:
@@ -126,7 +172,8 @@ async def main() -> int:
             "| Said | Result | Time | Answer |",
         ]
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text("\n".join([*head, "|---|---|---|---|", *rows]) + "\n", "utf-8")
+        text = [*head, "|---|---|---|---|", *rows, "", *known]
+        args.out.write_text("\n".join(text) + "\n", "utf-8")
 
     for name in [args.only] if args.only else places:
         place, steps = places[name]
@@ -135,8 +182,11 @@ async def main() -> int:
             window = place("")
             await asyncio.sleep(1.5)
             for step in steps:
-                row, right = await one(app, window, step)
+                Skipped.said.clear()
+                row, right, why = await one(app, window, step)
                 wrong += not right
+                if why:
+                    known.append(f"{step.text} -> {why}")
                 add(row + (f" asked: {'; '.join(person.asked)}" if person.asked else ""))
                 person.asked.clear()
         except FileNotFoundError as exc:
@@ -152,9 +202,10 @@ async def main() -> int:
     return 1 if wrong else 0
 
 
-async def one(app: App, window: Any, step: Say) -> tuple[str, bool]:
+async def one(app: App, window: Any, step: Say) -> tuple[str, bool, str]:
     before = window.state()
     began = time.perf_counter()
+    result = None
     try:
         result = await app.agent.run_turn(step.text)
         said, by = result.text, result.handled_by
@@ -172,7 +223,7 @@ async def one(app: App, window: Any, step: Say) -> tuple[str, bool]:
         faults.append(f"by {by}")
     verdict = "**" + "; ".join(faults) + "**" if faults else "right"
     line = f"| {step.text} | {verdict} | {took:.1f} s | {said[:150]} |".replace("\n", " ")
-    return line, not faults
+    return line, not faults, (await facts(window, result))[:1500] if faults else ""
 
 
 if __name__ == "__main__":

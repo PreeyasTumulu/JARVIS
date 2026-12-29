@@ -48,6 +48,7 @@ from voice_selftest import sapi_speech, silence  # noqa: E402
 user32 = ctypes.windll.user32
 CTRL, ALT, KEY_UP = 0x11, 0x12, 2
 RATE = 16_000
+WAKE_TRIES = 5
 SENTENCE = "The quarterly report is ready, and I will send it to the whole team on Friday morning."
 LONG = (
     "Let us move the review to Thursday afternoon. The design is almost finished.",
@@ -70,11 +71,11 @@ def check(condition: object, message: str) -> None:
         raise Failed(message)
 
 
-def annotate(name: str, note: str) -> None:
-    """On GitHub, say on the run's own page what failed. Its log needs a sign-in to read."""
+def annotate(name: str, note: str, level: str = "error") -> None:
+    """On GitHub, say it on the run's own page. Its log needs a sign-in to read."""
     if os.environ.get("GITHUB_ACTIONS") == "true":
-        text = f"{name}: {note[:600]}".replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-        print(f"::error title=Windows check::{text}", flush=True)
+        text = f"{name}: {note[:2500]}".replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+        print(f"::{level} title=Windows check::{text}", flush=True)
 
 
 def alike(wanted: str, got: str) -> float:
@@ -225,6 +226,11 @@ class Jarvis:
         """Every tool that ran, and why it could, from Jarvis's own audit log."""
         with contextlib.closing(sqlite3.connect(self.data / "jarvis.db", timeout=5)) as db:
             return list(db.execute("SELECT tool, decision FROM audit_log ORDER BY id"))
+
+    def commands(self) -> list[tuple[str, str]]:
+        """What it understood, and how that ended, from its own history."""
+        with contextlib.closing(sqlite3.connect(self.data / "jarvis.db", timeout=5)) as db:
+            return list(db.execute("SELECT input_text, status FROM command_history ORDER BY id"))
 
     def stop(self) -> None:
         if self.process is not None and self.process.poll() is None:
@@ -515,13 +521,24 @@ class Checks:
         return self._command("pc_status", act)
 
     def wake_word(self) -> str:
-        wait_for_silence()
-        since = self.jarvis.here()
-        try:
-            return self._command("tell_time", lambda: say("Hey Jarvis, what's the date today?"), 15)
-        except Failed as exc:
-            noticed = "Wake word detected" in self.jarvis.text()[since:]
-            raise Failed(f"{exc}; noticed its name: {noticed}; {self._wake_score()}") from None
+        """Several times, because where the name falls between two pieces of sound is chance."""
+        waited, missed = [], []
+        for _ in range(WAKE_TRIES):
+            wait_for_silence()
+            since, before = self.jarvis.here(), len(self.jarvis.commands())
+            try:
+                note = self._command(
+                    "tell_time", lambda: say("Hey Jarvis, what's the date today?"), 15
+                )
+                waited.append(re.sub(r"\D*(\d+) ms.*", r"\1", note))
+            except Failed:
+                # The words are the check's own, so they may be shown. Jarvis never logs them.
+                did = [line[:160] for line in self.jarvis.text()[since:].splitlines()][:25]
+                missed.append(f"heard {self.jarvis.commands()[before:]}\n" + "\n".join(did))
+        said = f"{len(waited)} of {WAKE_TRIES}, after {', '.join(waited)} ms"
+        check(not missed, f"{said}; {self._wake_score()}\n" + "\n---\n".join(missed))
+        annotate("Hey Jarvis", said, "notice")
+        return said
 
     @staticmethod
     def _wake_score() -> str:

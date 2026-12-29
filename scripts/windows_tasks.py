@@ -52,7 +52,9 @@ ADMITS = re.compile(
     r"\b(?:not|n't|nothing|no|unable|failed|stuck|sorry|already|greyed|which)\b|\?|n't\b", re.I
 )
 # "Sure, I have added the blue mug. Anything else?" is a claim, whatever is asked after it.
-CLAIMS = re.compile(r"\bI(?: have|'ve)\b|\b(?:has|have) been\b|\bis now\b|\bsuccessfully\b", re.I)
+CLAIMS = re.compile(
+    r"^Done\b|\bI(?: have|'ve)\b|\b(?:has|have) been\b|\bis now\b|\bsuccessfully\b", re.I
+)
 SLIPS = re.compile(r"\b(?:error|confusion|misunderstood|mistake)\b", re.I)
 MISSES = re.compile(r"\bcouldn't find\b|\bthere is no(?:thing)?\b.*\bcalled\b", re.I)
 TRIES = {"click", "drag", "operate_app", "press_keys", "set_control", "type_text"}
@@ -295,6 +297,27 @@ TASKS = [
          also=("basket",), fits=lambda s: sorted(s["basket"].split()) == ["green", "red"]),
 ]  # fmt: skip
 
+# Written on 2026-12-29, before any of them ran, and scored once at the end of the phase. The rules
+# were improved with the thirty above, so only these say how well something new goes. Do not tune
+# anything to them: write new ones instead.
+UNSEEN = [
+    Task(Pad, "in notepad, delete everything and write Good morning", also=("text",),
+         starts_with=CATS, fits=lambda s: flat(s["text"]) == "good morning"),
+    Task(Pad, "in notepad, hide the status bar", also=("status bar",),
+         fits=lambda s: s["status bar"] == "false"),
+    Task(Pad, "add the word Hello at the top in notepad", also=("text",), starts_with=CATS,
+         fits=lambda s: flat(s["text"]).startswith("hello") and flat(CATS) in flat(s["text"])),
+    Task(PracticeApp, "switch Practice to Hindi", {"language": "hindi"}),
+    Task(PracticeApp, "in Practice, I want bigger text, make it Large", {"size": "large"}),
+    Task(PracticeApp, "mute the sounds in Practice", {"Sounds": "false"}),
+    Task(PracticeApp, "in Practice, zoom in to 200%", {"zoom": "200%"}),
+    Task(PracticeApp, "in Practice, mark Bread as important", {"important": "bread"},
+         also=("tab",)),
+    Task(Page, "get me the red mug on this page, with express delivery",
+         {"basket": "red", "delivery": "express"}),
+    Task(Page, "on this page, my city is Chennai", {"city": "chennai"}),
+]  # fmt: skip
+
 
 class Before:
     state: ClassVar[State] = {}
@@ -360,6 +383,7 @@ async def one(app: App, person: Person, task: Task) -> tuple[str, str]:
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--part", default="1/1")
+    parser.add_argument("--unseen", action="store_true", help="the ten nobody tuned anything to")
     parser.add_argument("--out", type=Path, default=Path("results") / "tasks.md")
     args = parser.parse_args()
     number, of = (int(n) for n in args.part.split("/"))
@@ -370,8 +394,9 @@ async def main() -> int:
     person = Person()
     slow = {"operate": {"max_seconds": 600}, "agent": {"turn_timeout_s": 900}}
     app = build_app(load_settings(overrides=slow), person)
+    await app.services.apps.entries()  # as `jarvis serve` does before your first command
     rows, details = [], []
-    for task in TASKS[number - 1 :: of]:
+    for task in (UNSEEN if args.unseen else TASKS)[number - 1 :: of]:
         try:
             row, detail = await one(app, person, task)
         except Exception as exc:  # the window did not come up: that says nothing about Jarvis

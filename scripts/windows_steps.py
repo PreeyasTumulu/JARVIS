@@ -62,7 +62,7 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
             Say("in Practice, turn the sounds off", {"Sounds": "false"}, "Sounds is now off"),
             Say("in Practice, choose Large as the text size", {"size": "large"}, "Chose Large"),
             Say("in Practice, set the language to Telugu", {"language": "telugu"}, "Chose Telugu"),
-            Say("in Practice, press Refresh", {}, "clicked Refresh, but nothing changed"),
+            Say("in Practice, press Refresh", {}, "clicked Refresh, but I see no change"),
             Say("in Practice, press Upgrade", {}, "greyed out"),
             Say("click Save in Work address", {"saved work": "1"}, "Clicked Save"),
             Say("in Practice, go to the Lists tab", {"tab": "lists"}, "Clicked Lists"),
@@ -81,7 +81,7 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
             Say("on this page, open the shipping details", {"shipping": "true"}, "Clicked"),
             Say("turn off the email alerts on this page", {"alerts": "false"}, "is now off"),
             Say("click Reviews", {"tab": "reviews"}, "Clicked Reviews"),
-            Say("click Coupons", {}, "clicked Coupons, but nothing changed"),
+            Say("click Coupons", {}, "clicked Coupons, but I see no change"),
         ],
     ),
     (
@@ -113,6 +113,7 @@ async def main() -> int:
         sendinput.is_elevated = lambda pid: False  # see scripts/windows_tasks.py
     person = Person()
     app = build_app(load_settings(), person)
+    await app.services.apps.entries()  # as `jarvis serve` does before your first command
     rows: list[str] = []
     wrong = 0
 

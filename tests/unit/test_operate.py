@@ -452,6 +452,18 @@ def test_parse_plan(text: str, wanted: list[str]) -> None:
     assert parsed.whole == ('"steps"' in text and "fly" not in text)
 
 
+def test_a_plan_that_goes_round_in_a_circle_is_thrown_away() -> None:
+    """ "Zoom in to 200%" once became "Large, Apply, Large, Apply", and changed the text size."""
+
+    def plan(*targets: str) -> list[str]:
+        steps = [{"do": "click", "target": target} for target in targets]
+        return [step.target for step in parse_plan(json.dumps({"steps": steps})).steps]
+
+    assert plan(*["Large", "Apply"] * 6) == []
+    assert plan("View", "Zoom", "200%") == ["View", "Zoom", "200%"]
+    assert len(plan("Next", "Next", "Next", "Next")) == 4  # that is how some things are done
+
+
 @pytest.mark.parametrize(
     ("target", "name"),
     [("Word Wrap (menu item)", "Word Wrap"), ("File menu item", "File"), ("New tab", "New tab")],

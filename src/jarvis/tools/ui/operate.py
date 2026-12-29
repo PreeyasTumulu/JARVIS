@@ -31,7 +31,7 @@ import logging
 import re
 import time
 import uuid
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Coroutine
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, TypeVar
@@ -271,10 +271,19 @@ class Plan:
     whole: bool = False  # everything the task needs, and not only a first step
 
 
+def _in_circles(steps: list[Step]) -> bool:
+    """ "Large, Apply, Large, Apply, ...": the model lost its way while it wrote the plan, and the
+    first steps are as wrong as the last. Only what is pressed again to do more may come often."""
+    again = Counter(step.key for step in steps if step.target)
+    return any(n > REPEATS and not _AGAIN.match(what) for (_, what), n in again.items())
+
+
 def parse_plan(reply: str) -> Plan:
     """The steps of a plan. What only makes sense while looking (wait, done) is left out."""
     usable = _steps_in(reply)
     steps = [step for step in usable if step.do not in ("wait", "done")]
+    if _in_circles(steps):
+        return Plan()  # then one step at a time, looking at the window
     lost = reply.count('"do"') > len(usable)  # one that could not be read may be the one needed
     whole = '"steps"' in reply and not lost and len(steps) <= MAX_PLAN
     return Plan(deque(steps[:MAX_PLAN]), whole)

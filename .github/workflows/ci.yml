@@ -28,7 +28,22 @@ jobs:
         run: uv run mypy
 
       - name: Tests, the scripted e2e suite, and coverage
-        run: uv run pytest --cov=jarvis --cov-report=term-missing:skip-covered --cov-report=xml --cov-fail-under=78
+        run: uv run pytest --cov=jarvis --cov-report=term-missing:skip-covered --cov-report=xml --cov-fail-under=78 --junitxml=tests.xml
+
+      # Reading the log needs a sign-in, an annotation does not.
+      - name: Say what failed
+        if: failure() && hashFiles('tests.xml') != ''
+        shell: python
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          import xml.etree.ElementTree as ET
+
+          for case in ET.parse("tests.xml").iter("testcase"):
+              for bad in [*case.findall("failure"), *case.findall("error")]:
+                  text = f"{case.get('classname')}::{case.get('name')}\n{(bad.text or '')[-900:]}"
+                  text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+                  print(f"::error title=Test failed::{text}")
 
       - name: Upload the coverage report
         if: always()

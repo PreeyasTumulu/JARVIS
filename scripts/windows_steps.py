@@ -67,10 +67,14 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
     (
         PadMenus,
         [
-            Say("in notepad, click Format", {}, "^Clicked Format"),
-            Say("click Word Wrap", {"wrap": "true", "status bar": "true"}, "Word Wrap"),
-            Say("in notepad, click View", {}, "^Clicked View"),
-            Say("click Status Bar", {"status bar": "false"}, "Status Bar"),
+            step
+            for on, off in (("true", "false"), ("false", "true")) * 2
+            for step in (
+                Say("in notepad, click Format", {}, "^Clicked Format"),
+                Say("click Word Wrap", {"wrap": on}, "^Clicked Word Wrap"),
+                Say("in notepad, click View", {}, "^Clicked View"),
+                Say("click Status Bar", {"status bar": off}, "^Clicked Status Bar"),
+            )
         ],
     ),
     (NewPage, [Say("click Coupons", {}, "clicked Coupons, but I see no change")] * 3),
@@ -108,10 +112,14 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
     (
         Paint,
         [
-            Say("press control e in paint", {}, "Pressed Ctrl"),
-            Say("in Paint, set the width to 800", {}, "Width.* is now 800"),
-            Say("in Paint, set the height to 600", {}, "Height.* is now 600"),
-            Say("click OK", {"canvas": "800 x 600"}, "Clicked OK"),
+            step
+            for width, height in ((700, 500), (640, 480), (900, 650), (800, 600))
+            for step in (
+                Say("press control e in paint", {}, "Pressed Ctrl"),
+                Say(f"in Paint, set the width to {width}", {}, f"Width.* is now {width}"),
+                Say(f"in Paint, set the height to {height}", {}, f"Height.* is now {height}"),
+                Say("click OK", {"canvas": f"{width} x {height}"}, "Clicked OK"),
+            )
         ],
     ),
     (

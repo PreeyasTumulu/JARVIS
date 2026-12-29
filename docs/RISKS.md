@@ -389,7 +389,7 @@ It compiles, and its rules are unit tested, but it has not run on a phone. It ch
 
 ### R83. The phone's way to the PC
 
-Until Phase 49 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
+Until Phase 50 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
 
 ### R84. Android's rules may tighten
 
@@ -419,7 +419,7 @@ Hands-free listening (ADR-127) decides from words alone who you are talking to. 
 
 After "type", whatever the microphone hears is written, a song or another person included. It ends after 20 quiet seconds and when you switch windows. Another tab in the same window is not noticed. Look at the text before you send it.
 
-Jarvis presses the keys and does not check that the text arrived. In one test on 2026-12-27 Notepad had just been started, was still bringing back ten tabs, and lost two sentences; with Notepad open it worked every time. Checking is part of Phase 45.
+Jarvis presses the keys and does not check that the text arrived. In one test on 2026-12-27 Notepad had just been started, was still bringing back ten tabs, and lost two sentences; with Notepad open it worked every time. Checking is part of Phase 46.
 
 ### R91. Whether the PC is playing something
 
@@ -454,3 +454,13 @@ Python cannot kill a thread. Tools running on worker threads (UI automation, fil
 ### R97. The microphone drops out
 
 The log of 2026-12-27 to 2026-12-29 has 15 times when the open microphone sent nothing for three seconds. Jarvis opens it again within two seconds, and since ADR-140 that cannot end the program. Why it happens is not known: a Windows sound driver, a headset that changes its mode, or a laptop too busy to deliver sound. What you say in those seconds is lost. If it happens often, `uv run jarvis voice --list-devices` shows the microphones, and one can be chosen by name in `config/local.toml`.
+
+### R98. YouTube is read from its page
+
+Jarvis finds videos, the player, and the search box by how YouTube and the browser name them today. YouTube changes its page often. Then Jarvis says that it can't see any videos, or shows the results to choose from; it does not press something else. Known limits:
+
+- The page has to be visible, so the browser comes to the front. A minimised or covered window lists only its tabs.
+- Whether something plays, is muted, or fills the screen is read from English button names. In another language the buttons still work, but Jarvis says less about the result.
+- Speed uses Shift with the comma and the full stop. On a keyboard layout where those are elsewhere it does nothing, and Jarvis cannot see that.
+- Shorts, playlists, and videos inside other websites are not covered. An advert before a video cannot be skipped by voice.
+- With no YouTube in front, a name is looked up and the first result plays. It can be the wrong one: say "play the second video for ..." or choose from the results.

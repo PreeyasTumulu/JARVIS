@@ -6,6 +6,25 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-29: Phase 45
+
+Your browser, properly. The first step of the [comparison with Skydive](docs/research/skydive-gap-2026-12.md).
+
+### Added
+- **Videos on YouTube:** "play the second video", "play the video about black holes", "play lofi beats on YouTube", "search YouTube for jazz and play the first one" (ADR-144).
+- **The player:** "go back 30 seconds", "skip ahead a minute", "full screen", "turn on captions", "mute the video", "play it at 1.5 speed", "start over", "next video" (ADR-145).
+- **Tabs by name:** "go to the Gmail tab", "go to the last tab", "close the YouTube tab" (asks first), "open a new YouTube tab" (ADR-143).
+- **The site in front:** "search for red shoes" uses the search box of the site you look at (ADR-146).
+- The full comparison with Skydive, and the order to close the gaps in.
+
+### Changed
+- **"Open YouTube" is a tab in your default browser**, also when Chrome put YouTube in the Start menu as an app. The same for Gmail, Drive, Docs, Sheets, and Slides. "Open the YouTube app" opens the app (ADR-142).
+- "Go to YouTube" goes to the tab that is open.
+- The phases planned as 45 to 51 are now 46 to 52.
+
+### Fixed
+- "Close YouTube" could have closed the whole browser window when its tab was in front.
+
 ## [1.31.0] - 2026-12-28: Phase 44
 
 Your apps by voice: WhatsApp, Brave, Spotify, and Claude without the mouse, and your own list of apps that need no question. Opening a WhatsApp chat, sending in it, and Claude's folder question are tested with fakes only and wait for your hands.

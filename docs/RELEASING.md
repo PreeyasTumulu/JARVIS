@@ -29,6 +29,10 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
+## v1.32.0 (Phase 45, not merged)
+
+On `phase/45-your-browser`, which starts from `phase/44-your-apps`. The eight steps in ROADMAP.md, Phase 45.
+
 ## v1.31.0 (Phase 44, not merged)
 
 On `phase/44-your-apps`. The eight steps in ROADMAP.md, Phase 44, come first; steps 5 and 6 are the ones that matter, because they send a message.

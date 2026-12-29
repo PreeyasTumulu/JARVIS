@@ -886,7 +886,7 @@ Yours, asked 2026-11-01, all as recommended.
 - **While the PC plays sound** nothing is guessed: only the name or a whole command counts, because a film speaks in sentences too.
 - **Off by default.** `[voice] hands_free = true`, the tray, or "start listening". The tray and the notch say when it is on.
 - **Cost:** about 1 in 7 commands has to be repeated or said with the name, and a judged one starts about half a second later. The microphone is open all the time.
-- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 46.
+- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 47.
 
 ### ADR-128: Typing by voice
 
@@ -981,6 +981,38 @@ Yours, asked 2026-11-01, all as recommended.
 - **Context:** the Windows check on GitHub failed after Phase 44. Since then every command that needs no model first looked up the name of the window in front, and that reads the list of installed apps. On a new PC the first scan takes longer than a router stage may, so "what time is it" went to the model. The scan was also thrown away each time and started again.
 - **Decision:** the name is looked up only for phrases about the window in front. A scan that outlives a stage goes on and is kept. Jarvis reads the list when it starts.
 - **The check says what failed** on the run's own page, because GitHub shows its log only to people who are signed in.
+
+### ADR-142: A site is a page in your default browser
+
+- **Context:** "open YouTube" opened Chrome on a laptop whose default browser is Brave. Chrome puts the sites you installed from it in the Start menu as apps (YouTube, Gmail, Drive, Docs, Sheets, Slides), and an installed app came before a website.
+- **Decision:** an app that a browser made of a site Jarvis knows is that site: it opens as a page in your default browser. "Open the YouTube app" still opens the app. A site Jarvis does not know opens as its app, as before.
+- "Go to YouTube" and "close YouTube" are about its tab, unless it is open in a window of its own. Closing by a tab's title never closes the browser window.
+
+### ADR-143: Tabs by name, and no title in an answer
+
+- **Decision:** `browser_tab` goes to a tab and closes one by words from its title or by its place. Windows lists the tabs of every browser window, also behind others. Said again, it goes to the next tab that fits. A site with no tab is opened.
+- **Closing** still asks. With several tabs that fit it closes only the one you look at, or none.
+- **Titles say what you read and who writes to you.** Answers repeat your own words, never a title, so the tool stays public and nothing written by a website reaches the model.
+
+### ADR-144: A video by its place or its name
+
+- **Context:** "play the second video" had no tool, and clicking works by the name of a control.
+- **Decision:** `play_youtube` reads the links of the page through UI Automation and presses the one that is meant, in the same tab. A video is a link to a video that says how long it is, or that is marked as a title; adverts, mixes, and the hidden part of a row are left out. "First" is the first one you can see.
+- **A name that is not on the page** is looked up on YouTube's public results page, without a key or an account, and the video opens in a new tab. If YouTube changes that page, you get the results to choose from.
+- **A browser lists its page only while it can be seen**, so its window comes to the front first.
+- "Playing" is said only when the player says so. Music that plays is paused first.
+- **Rejected:** a browser extension (one more thing to install, and it could read every page), Jarvis's own Playwright browser (not where you are signed in), and the YouTube Data API (needs a key, and has a daily limit).
+
+### ADR-145: The player's buttons first, its keys second
+
+- **Decision:** `video_control` presses the player's own buttons for full screen, captions, mute, and theater mode, and looks at them afterwards. Skipping, starting over, and speed exist only as keys. Those are sent after the player has the keyboard, with a check of the front window before each one, so that no letter lands in a comment.
+- Skipping is checked by where the video is. The page does not say how fast it plays, so for speed Jarvis goes to the slowest first and counts up from there, and does not claim to have checked.
+
+### ADR-146: "Search for" means the site in front
+
+- **Decision:** with YouTube, Amazon, Wikipedia, or another searchable site in front, "search for X" uses the search box of that page (`search_here`). On any other page it needs "search this site for X". "Search the web for X", "search Google for X", and a site by name work as before.
+- "Play X" means YouTube only while YouTube is in front. Playlists, albums, Spotify, and your own files are left alone.
+- **Measured on every sentence in the tests and docs** before it was switched on. That found more than ten that would have changed their meaning, such as "go ahead", which is a yes and not a way to skip.
 
 ## Open decisions
 

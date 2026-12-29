@@ -1338,6 +1338,27 @@ It was checked in all seven states, light and dark, at 1000 by 680 and 390 by 84
 
 **Exit criteria:** a morning with these four apps by voice, with no message sent that you did not hear first, and no question about opening an app you allowed.
 
+## Phase 45: Your browser, properly
+
+**Goal:** what you do in the browser every day, by voice, in the browser you use (ADR-142 to ADR-146). Asked for on 2026-12-29, as step 1 of [the comparison with Skydive](research/skydive-gap-2026-12.md).
+
+**Scope:** sites in the default browser; YouTube videos by place, by name, and by search; the player; tabs by name; the search box of the site in front.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu, then `uv run jarvis serve --tray`. This also brings the fix for the crash.
+2. "Open YouTube." It must be a tab in Brave, not Chrome.
+3. "Search for lofi beats." The same tab, with YouTube's own search box.
+4. "Play the second video." Then "go back", and "play the video about ..." with two or three words from a title you see.
+5. While it plays: "skip ahead 30 seconds", "full screen", "exit full screen", "turn on captions", "play it at 1.5 speed", "normal speed", "pause".
+6. "Open Gmail." Then "go to the YouTube tab", and "go to the Gmail tab".
+7. "Play ... on YouTube" with a song you like, from another app.
+8. "Close the YouTube tab." It must ask first. Say no, then again and yes.
+
+**Measured:** of 74 commands in Skydive's style, 32 are answered at once by a rule, without the model. Before this phase it was 13, and 4 of those did the wrong thing.
+
+**Exit criteria:** steps 2 to 6 ten times in a row without the mouse.
+
 ## Beyond 1.0
 
 Ideas from [RESEARCH.md](RESEARCH.md), in the order they would pay off. Each would be a phase of its own, with its decisions asked first.

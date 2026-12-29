@@ -358,7 +358,10 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `get_selected_file()` | 3 | safe | private |
 | `search_site(site, query)` | 9 | safe; `egress`; a named site's own search page in the default browser | public |
 | `open_url(url)` | 3 | safe for http and https, blocked for any other scheme; confirm under the egress rule (6.1, step 4a) | public |
-| `browser_tab(action?, browser?)` | 43, 44 | new, next, previous, reopen, close, back, forward, refresh; safe; confirm to close a tab; starting a browser that is not running follows the app allowlist (ADR-132) | public |
+| `browser_tab(action?, tab?, browser?)` | 43 to 45 | new, switch (a tab by name or place), next, previous, reopen, close, back, forward, refresh; safe; confirm to close a tab; starting a browser that is not running follows the app allowlist (ADR-132, ADR-143) | public |
+| `search_here(query)` | 45 | safe; `egress`; the search box of the site in front, else its search address (ADR-146) | public |
+| `play_youtube(query?, position?, browser?)` | 45 | safe; `egress`; a video on the page in front, or looked up on YouTube; no title in the answer (ADR-144) | public |
+| `video_control(action, amount?)` | 45 | safe; YouTube's player, by its buttons and its own keys (ADR-145) | public |
 | `market_data(query)` | 4 | safe | public |
 | `weather(place?, day?)` | 4 | safe | public |
 | `convert_currency(amount, from_currency, to_currency)` | 4 | safe | public |
@@ -774,8 +777,8 @@ jarvis/
     core/                     agent.py (turns), graph.py (the LangGraph graph), pipeline.py (router stages),
                               guard.py, executor (gate + confirm + audit), speech.py (sentence stream),
                               meaning.py (vectors in ChromaDB or SQLite), tool and semantic routing,
-                              fast path phrases, everyday.py (requests without the model),
-                              meeting_notes.py (the notetaker's summary), events, channel, prompts
+                              fast path phrases, everyday.py, hands_on.py, and
+                              watching.py (requests without the model), meeting_notes.py (the notetaker's summary), events, channel, prompts
     llm/                      OpenAI-compatible client, tool-call text parser, router and privacy guard
     tools/
       registry.py             @tool decorator, schema generation
@@ -805,7 +808,9 @@ jarvis/
       files/                  guard (allowlist, secrets), index and search (Everything or SQLite),
                               readers (text, PDF, docx), "this file" from Explorer or VS Code
       web/                    search, open_url, fetch_page, search_site (sites.py),
-                              tabs.py (browser_tab, pages in a named browser, ADR-132, ADR-135)
+                              tabs.py (browser_tab, pages in a named browser, ADR-132, ADR-135, ADR-143),
+                              addresses.py (sites by name, ADR-142), youtube.py (play_youtube,
+                              video_control, ADR-144, ADR-145)
       browser/                Jarvis's browser (Playwright, two profiles), page snapshot script,
                               browser_open, browser_read, browser_click, browser_type
       data/                   market chain, weather, currency,
@@ -842,7 +847,8 @@ jarvis/
                               ui.py and ui/chat.html (the chat window, its token and policy, ADR-103)
     platform/                 Windows helpers: hotkeys, known folders (OneDrive), window list/focus/close,
                               COM thread, volume, display (brightness, lock, screenshot), clipboard,
-                              UI Automation (uia.py), synthetic keys and clicks (sendinput.py),
+                              UI Automation (uia.py; web_page.py for a page
+                              and the tabs of your own browser, ADR-143), synthetic keys and clicks (sendinput.py),
                               the notification center (notifications.py), Startup shortcut (startup.py),
                               media sessions and media keys (media.py), Windows OCR (ocr.py)
   tests/

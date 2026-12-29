@@ -18,6 +18,9 @@ Run on 2026-12-29. Your own tabs and pages were never read: the live checks use 
 | 45.6 | the same: "search for jazz piano" | **fail**: typed in YouTube's own box, and Jarvis said it was there after 0.7 s, but the old videos stayed for 2.4 s more, and "play the first video" would have played one of them; fixed |
 | 45.7 | the same: a video by three words of its title, and one that is not on the page | pass: the first in the same tab, the second in a tab of its own |
 | 45.8 | the same: "go to the first tab", "go to the bow tie tab", "close the bow tie tab" | pass: 0.1 to 0.4 s each |
+| 45.9 | the player on this laptop, in a muted Brave window: skip, captions, speed, full screen, start over | not run: the window was gone after five seconds, just as the laptop was used again |
+
+**Needs your hands:** the eight steps in ROADMAP.md, Phase 45. Above all step 5, the player: its keys and captions have only been tried with a fake page.
 
 ## Phase 44: on the laptop, without a person speaking
 

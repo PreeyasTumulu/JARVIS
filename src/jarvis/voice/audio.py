@@ -23,6 +23,38 @@ FRAME_MS = FRAME_SAMPLES * 1000 // SAMPLE_RATE
 
 Audio = npt.NDArray[np.int16]
 
+# PortAudio opens, closes, and lists devices one at a time, and listing the devices again frees
+# every open stream. Closing one of those afterwards frees it twice, which ends the whole program
+# (ADR-140). So Jarvis's streams are opened and closed here, and counted.
+_library = threading.Lock()
+_streams: list[Any] = []
+
+
+def _open_stream(kind: str, **settings: Any) -> Any:
+    """A running `InputStream` or `OutputStream`. It ends with `_close_stream`."""
+    import sounddevice as sd
+
+    with _library:
+        stream = getattr(sd, kind)(**settings)
+        try:
+            stream.start()
+        except Exception:
+            with contextlib.suppress(Exception):
+                stream.close()
+            raise
+        _streams.append(stream)
+    return stream
+
+
+def _close_stream(stream: Any) -> None:
+    with contextlib.suppress(Exception):
+        stream.stop()  # what was written still plays, so this takes a moment
+    with _library:
+        with contextlib.suppress(Exception):
+            stream.close()
+        if stream in _streams:
+            _streams.remove(stream)
+
 
 class MicStream:
     """The microphone as an async source of frames. Open only while Jarvis needs it."""
@@ -46,11 +78,10 @@ class MicStream:
     async def start(self) -> None:
         if self._stream is not None:
             return
-        import sounddevice as sd
-
         self._loop = asyncio.get_running_loop()
         self.drain()
-        stream = sd.InputStream(
+        self._stream = _open_stream(
+            "InputStream",
             samplerate=SAMPLE_RATE,
             channels=1,
             dtype="int16",
@@ -58,8 +89,6 @@ class MicStream:
             device=resolve_input_device(self._device),
             callback=self._on_audio,
         )
-        stream.start()
-        self._stream = stream
 
     async def stop(self) -> None:
         stream, self._stream = self._stream, None
@@ -71,7 +100,8 @@ class MicStream:
         """Reopen a stream that stopped sending audio (sleep and resume, a device change).
 
         PortAudio lists devices once, so the list is refreshed first: a microphone that came
-        back under a new index, or appeared after login, is found again.
+        back under a new index, or appeared after login, is found again. Not while Jarvis makes a
+        sound; if the microphone needs the new list, the next try has it.
         """
         stream, self._stream = self._stream, None
         if stream is not None:
@@ -100,13 +130,6 @@ class MicStream:
         self._queue.put_nowait(frame)
 
 
-def _close_stream(stream: Any) -> None:
-    with contextlib.suppress(Exception):
-        stream.stop()
-    with contextlib.suppress(Exception):
-        stream.close()
-
-
 class AudioPlayer:
     """Plays int16 audio in small blocks so it can be stopped almost instantly."""
 
@@ -116,17 +139,18 @@ class AudioPlayer:
 
     def play(self, samples: Audio, sample_rate: int) -> bool:
         """Blocking. Returns False if playback was stopped early."""
-        import sounddevice as sd
-
         block = max(1, sample_rate // 20)  # 50 ms
         with self._lock:
             self._stop.clear()
-            with sd.OutputStream(samplerate=sample_rate, channels=1, dtype="int16") as out:
+            out = _open_stream("OutputStream", samplerate=sample_rate, channels=1, dtype="int16")
+            try:
                 for start in range(0, len(samples), block):
                     if self._stop.is_set():
                         out.abort()
                         return False
                     out.write(samples[start : start + block])
+            finally:
+                _close_stream(out)
         return True
 
     def stop(self) -> None:
@@ -198,15 +222,21 @@ def rms(audio: Audio) -> float:
 PREFERRED_HOST_API = "MME"  # resamples to 16 kHz for us; WASAPI often rejects that rate
 
 
-def refresh_devices() -> None:
+def refresh_devices() -> bool:
     """Make PortAudio list the audio devices again (it caches them when first loaded).
 
-    Only call this with no stream open: it closes PortAudio, and with it every stream.
+    This closes PortAudio, and with it every stream, so nothing happens while one is open. False
+    then.
     """
     import sounddevice as sd
 
-    sd._terminate()
-    sd._initialize()
+    with _library:
+        if _streams:
+            log.info("The audio devices are in use; listing them again later")
+            return False
+        sd._terminate()
+        sd._initialize()
+    return True
 
 
 def list_input_devices() -> list[tuple[int, str, bool]]:

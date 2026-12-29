@@ -103,38 +103,40 @@ async def changed(
     ends = time.monotonic() + (WAIT_S if wait_s is None else wait_s)
     while True:
         await asyncio.sleep(CHECK_S)
-        if await _different(ctx, before, own):
+        if why := await _different(ctx, before, own):
+            log.info("The window changed: %s", why)
             return True
         if time.monotonic() >= ends:
             return False
 
 
-async def _different(ctx: ToolContext, before: Look, own: Area | None) -> bool:
+async def _different(ctx: ToolContext, before: Look, own: Area | None) -> str:
+    """What is different, in a word for the log and never with what is on the screen, or ""."""
     if not await asyncio.to_thread(win.is_open, before.window.hwnd):
-        return True  # it closed
+        return "it closed"
     windows = {w.hwnd: w for w in await asyncio.to_thread(win.list_windows)}
     now = windows.get(before.window.hwnd)
     if now is not None and now.title != before.window.title:
-        return True
+        return "its title"
     base = now or before.window
     if (await asyncio.to_thread(win.with_dialog, base)).hwnd != before.window.hwnd:
-        return True  # a dialog opened
+        return "a dialog opened"
     if await asyncio.to_thread(win.foreground_window) != before.front:
-        return True
+        return "another window is in front"
     area = before.area
     if area is not None and before.pixels:
         with contextlib.suppress(ocr.OcrError):
             area = await asyncio.to_thread(ocr.window_rect, before.window.hwnd)
         if area != before.area:
-            return True  # it moved or has another size
+            return "it moved or has another size"
         pixels, _ = await asyncio.to_thread(_picture, area)
         enough = SMALL_ALONE if before.content is None else SMALL
         if pixels and _pixels_changed(before, pixels, own) > enough:
-            return True
+            return "its picture"
     if before.content is None:
-        return False
+        return ""
     after = await _content(before.window.hwnd, ctx.settings.ui.read_max_chars)
-    return after is not None and after != before.content
+    return "its controls or text" if after is not None and after != before.content else ""
 
 
 def _pixels_changed(before: Look, after: bytes, own: Area | None) -> int:

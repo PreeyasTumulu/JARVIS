@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        window: [pad, practiceapp, page, paint, calculator]
+        window: [pad, padmenus, practiceapp, page, newpage, paint, calculator]
     steps:
       - uses: actions/checkout@v4
 

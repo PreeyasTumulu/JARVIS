@@ -43,6 +43,14 @@ class Say:
     answer: str  # what Jarvis has to say, as a pattern
 
 
+class PadMenus(Pad):
+    """The menus Windows itself draws, as in every older app."""
+
+
+class NewPage(Page):
+    """A page that has only just opened, where the browser is still busy with itself."""
+
+
 WORDS = [f"line {n} is right" for n in range(1, 9)]
 STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
     (
@@ -56,6 +64,16 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
             for n, words in enumerate(WORDS)
         ],
     ),
+    (
+        PadMenus,
+        [
+            Say("in notepad, click Format", {}, "Clicked Format"),
+            Say("click Word Wrap", {"wrap": "true", "status bar": "true"}, "Word Wrap"),
+            Say("in notepad, click View", {}, "Clicked View"),
+            Say("click Status Bar", {"status bar": "false"}, "Status Bar"),
+        ],
+    ),
+    (NewPage, [Say("click Coupons", {}, "clicked Coupons, but I see no change")] * 3),
     (
         PracticeApp,
         [
@@ -108,12 +126,13 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
 
 
 class Skipped(logging.Handler):
-    """Router stages that took too long, so that the model got a sentence a rule could read."""
+    """Router stages that took too long, so that the model got a sentence a rule could read, and
+    what made Jarvis think that a window changed."""
 
     said: ClassVar[list[str]] = []
 
     def emit(self, record: logging.LogRecord) -> None:
-        if record.getMessage().startswith("Router stage"):
+        if record.getMessage().startswith(("Router stage", "The window changed")):
             self.said.append(record.getMessage())
 
 
@@ -138,6 +157,7 @@ async def facts(window: Any, result: Any) -> str:
             what = f"{focus.CachedControlType} '{focus.CachedName}' {focus.CurrentClassName}"
             out.append(f"cursor in {what} of {around}, shows {shows!r}")
         with contextlib.suppress(Exception):
+            out.append("popups " + ", ".join(windows.class_name(p) for p in windows.popups(front)))
             shown = uia.read_window(front, 2000)[0].controls
             out.append("controls " + ", ".join(f"{c.label}={c.state}" for c in shown[:25]))
         return out
@@ -157,7 +177,8 @@ async def main() -> int:
     person = Person()
     app = build_app(load_settings(), person)
     logging.getLogger("jarvis").addHandler(Skipped())
-    logging.getLogger("jarvis.core.pipeline").setLevel(logging.INFO)
+    for name in ("jarvis.core.pipeline", "jarvis.tools.ui.seen"):
+        logging.getLogger(name).setLevel(logging.INFO)
     await app.services.apps.entries()  # as `jarvis serve` does before your first command
     rows: list[str] = []
     known: list[str] = []

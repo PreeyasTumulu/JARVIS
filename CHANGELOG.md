@@ -28,6 +28,8 @@ Your apps by voice: WhatsApp, Brave, Spotify, and Claude without the mouse, and 
 - **"Open Claude"** was heard as "open cloud" and found nothing (ADR-134).
 - A nickname that two contacts share took the first one. Jarvis asks which one now.
 - A chat name the model made up is not used (ADR-136).
+- **Jarvis crashed** when the microphone dropped out while it was speaking (ADR-140).
+- On a new PC, "what time is it" and the like went to the model until the list of apps was read (ADR-141).
 
 ## [1.30.0] - 2026-12-28: Phase 43
 

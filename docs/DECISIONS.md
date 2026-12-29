@@ -970,6 +970,18 @@ Yours, asked 2026-11-01, all as recommended.
 - **Scrolling is checked.** On the real Notepad the wheel first went to its row of tabs and Jarvis said "Scrolled down". Now the wheel turns over the middle of the window, a picture before and after is compared, and Jarvis says when nothing moved. "To the bottom" goes on until nothing moves any more.
 - **"Send it"** presses Enter only in apps where Enter sends, and asks first there.
 
+### ADR-140: One thing at a time with the sound devices
+
+- **Context:** Jarvis died on 2026-12-28 at 13:27:06 (heap corruption, 0xc0000374). The dump and the log agree: the microphone had gone quiet, Jarvis reopened it, and reopening lists the sound devices again. PortAudio frees every open stream for that. A sound was still playing, and closing it afterwards freed it a second time. Reproduced three times out of three with silence as the sound. The code is older than Phase 44.
+- **Decision:** all streams of the running assistant are opened and closed in one place, under one lock, and counted. While one is open, the devices are not listed again. The microphone is reopened with the list there is, and if that is not enough, the next try three seconds later has the new one.
+- **Why not stop the sound first:** it would cut Jarvis off in the middle of a sentence each time a microphone drops out.
+
+### ADR-141: A command that needs no app list does not wait for it
+
+- **Context:** the Windows check on GitHub failed after Phase 44. Since then every command that needs no model first looked up the name of the window in front, and that reads the list of installed apps. On a new PC the first scan takes longer than a router stage may, so "what time is it" went to the model. The scan was also thrown away each time and started again.
+- **Decision:** the name is looked up only for phrases about the window in front. A scan that outlives a stage goes on and is kept. Jarvis reads the list when it starts.
+- **The check says what failed** on the run's own page, because GitHub shows its log only to people who are signed in.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

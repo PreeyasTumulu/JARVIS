@@ -450,3 +450,7 @@ After scrolling, Jarvis compares a sample of the window's picture. A video or an
 ### R11. Cancellation
 
 Python cannot kill a thread. Tools running on worker threads (UI automation, file indexing) check the cancel token between steps and have timeouts. The agent returns control to you immediately on "stop", even if a background step takes a moment to wind down.
+
+### R97. The microphone drops out
+
+The log of 2026-12-27 to 2026-12-29 has 15 times when the open microphone sent nothing for three seconds. Jarvis opens it again within two seconds, and since ADR-140 that cannot end the program. Why it happens is not known: a Windows sound driver, a headset that changes its mode, or a laptop too busy to deliver sound. What you say in those seconds is lost. If it happens often, `uv run jarvis voice --list-devices` shows the microphones, and one can be chosen by name in `config/local.toml`.

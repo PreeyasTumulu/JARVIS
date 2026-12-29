@@ -104,39 +104,50 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
 
 
 async def main() -> int:
+    places = {place.__name__.lower(): (place, steps) for place, steps in STEPS}
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--only", choices=places, help="one window instead of all of them")
     parser.add_argument("--out", type=Path, default=Path("results") / "steps.md")
     args = parser.parse_args()
     if ctypes.windll.shell32.IsUserAnAdmin():
         sendinput.is_elevated = lambda pid: False  # see scripts/windows_tasks.py
     person = Person()
     app = build_app(load_settings(), person)
-    rows, wrong = [], 0
-    for place, steps in STEPS:
+    rows: list[str] = []
+    wrong = 0
+
+    def add(row: str) -> None:
+        rows.append(row)
+        print(row, flush=True)
+        head = [
+            f"{len(rows) - wrong} of {len(rows)} right",
+            "",
+            "| Said | Result | Time | Answer |",
+        ]
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text("\n".join([*head, "|---|---|---|---|", *rows]) + "\n", "utf-8")
+
+    for name in [args.only] if args.only else places:
+        place, steps = places[name]
+        window = None
         try:
             window = place("")
-        except FileNotFoundError as exc:
-            rows.append(f"| {place.__name__} | not checked | | {exc} |")
-            continue
-        try:
             await asyncio.sleep(1.5)
             for step in steps:
                 row, right = await one(app, window, step)
                 wrong += not right
-                rows.append(row)
-                print(row, person.asked, flush=True)
+                add(row + (f" asked: {'; '.join(person.asked)}" if person.asked else ""))
                 person.asked.clear()
+        except FileNotFoundError as exc:
+            add(f"| {name} | not checked | | {exc} |")
         except Exception as exc:
             wrong += 1
-            rows.append(f"| {place.__name__} | **no result** | | {type(exc).__name__}: {exc} |")
-            print(rows[-1], flush=True)
+            add(f"| {name} | **no result** | | {type(exc).__name__}: {exc} |")
         finally:
-            window.close()
-            await asyncio.sleep(1)
+            if window is not None:
+                window.close()
+                await asyncio.sleep(1)
     await app.aclose()
-    head = [f"{len(rows) - wrong} of {len(rows)} right", "", "| Said | Result | Time | Answer |"]
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text("\n".join([*head, "|---|---|---|---|", *rows]) + "\n", "utf-8")
     return 1 if wrong else 0
 
 

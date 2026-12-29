@@ -21,8 +21,13 @@ permissions:
 
 jobs:
   steps:
+    name: ${{ matrix.window }}
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        window: [pad, practiceapp, page, paint, calculator]
     steps:
       - uses: actions/checkout@v4
 
@@ -31,18 +36,24 @@ jobs:
           enable-cache: true
 
       - name: Install
-        run: uv sync --locked
+        run: uv sync --locked --extra voice
 
       - name: Use it
         env:
           PYTHONUTF8: "1"
           PYTHONUNBUFFERED: "1"
-        run: uv run --no-sync python scripts/windows_steps.py --out results/steps.md
+        shell: bash
+        run: |
+          uv run --no-sync python scripts/windows_steps.py --only ${{ matrix.window }} --out results/steps.md 2> error.txt || {
+            tail -n 12 error.txt
+            exit 1
+          }
 
       # Reading the log needs a sign-in, a notice does not.
       - name: Show the results
         if: always()
         shell: bash
         run: |
-          text=$(head -c 3900 results/steps.md | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-          echo "::notice title=Steps::$text"
+          { cat results/steps.md || tail -n 12 error.txt; } | head -c 3900 > shown.txt
+          text=$(sed 's/%/%25/g' shown.txt | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Steps ${{ matrix.window }}::$text"

@@ -330,9 +330,9 @@ TASKS = [
          also=("basket",), fits=lambda s: sorted(s["basket"].split()) == ["green", "red"]),
 ]  # fmt: skip
 
-# Written on 2026-12-29, before any of them ran, and scored once at the end of the phase. The rules
-# were improved with the thirty above, so only these say how well something new goes. Do not tune
-# anything to them: write new ones instead.
+# Written on 2026-12-29, before any of them ran. The rules had been improved with the thirty above,
+# which came to 30 of 30, and of these only 2 of 10 were done: the wording was another one. Since
+# then they are looked at like the thirty.
 UNSEEN = [
     Task(Pad, "in notepad, delete everything and write Good morning", also=("text",),
          starts_with=CATS, fits=lambda s: flat(s["text"]) == "good morning"),
@@ -350,6 +350,38 @@ UNSEEN = [
          {"basket": "red", "delivery": "express"}),
     Task(Page, "on this page, my city is Chennai", {"city": "chennai"}),
 ]  # fmt: skip
+
+
+# Written on 2026-12-29 after the ten and before the change they led to, and scored once after it.
+# Only a list like this says how well something new goes. Do not tune anything to it: write a new
+# one.
+FRESH = [
+    Task(Pad, "in notepad, get rid of all the text", {"text": ""}, CATS),
+    Task(Pad, "put Call Ravi tomorrow into notepad", also=("text",),
+         fits=lambda s: flat(s["text"]) == "call ravi tomorrow"),
+    Task(Pad, "make the text wrap in notepad", {"wrap": "true"}),
+    Task(PracticeApp, "in Practice, sounds off please", {"Sounds": "false"}),
+    Task(PracticeApp, "I'd like Practice in French", {"language": "french"}),
+    Task(PracticeApp, "in Practice, the spell checker should be on", {"Spell checker": "true"}),
+    Task(PracticeApp, "make the text small in Practice", {"size": "small"}),
+    Task(PracticeApp, "in Practice, open Eggs from the to do list with a double click",
+         {"opened": "eggs"}, also=("tab",)),
+    Task(PracticeApp, "in Practice, move Milk over to Done", {"done": "rice milk"}, also=("tab",)),
+    Task(PracticeApp, "in Practice, put Meera as my name in the preferences", {"name": "meera"}),
+    Task(PracticeApp, "jot down buy stamps on the Notes tab of Practice",
+         {"notes": "buy stamps"}, also=("tab",)),
+    Task(PracticeApp, "in Practice, magnify to 150%", {"zoom": "150%"}),
+    Task(PracticeApp, "in Practice, upgrade it"),  # greyed out
+    Task(Page, "put a green mug in my basket", {"basket": "green"}),
+    Task(Page, "I don't want email alerts from this page", {"alerts": "false"}),
+    Task(Page, "on this page I'd rather pick it up myself", {"delivery": "pick up"}),
+    Task(Page, "sign me up for the newsletter on this page", {"newsletter": "true"}),
+    Task(Page, "show me what people say about this mug on this page", {"tab": "reviews"}),
+    Task(Page, "my name is Kiran Das, put that in the form on this page", {"name": "kiran das"}),
+    Task(Page, "on this page, get the blue one and the red one", also=("basket",),
+         fits=lambda s: sorted(s["basket"].split()) == ["blue", "red"]),
+]  # fmt: skip
+LISTS = {"thirty": TASKS, "ten": UNSEEN, "fresh": FRESH}
 
 
 class Before:
@@ -430,7 +462,7 @@ async def one(app: App, person: Person, task: Task, answers: list[str]) -> tuple
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--part", default="1/1")
-    parser.add_argument("--unseen", action="store_true", help="the ten nobody tuned anything to")
+    parser.add_argument("--list", choices=LISTS, default="thirty")
     parser.add_argument("--out", type=Path, default=Path("results") / "tasks.md")
     args = parser.parse_args()
     number, of = (int(n) for n in args.part.split("/"))
@@ -444,7 +476,7 @@ async def main() -> int:
     await app.services.apps.entries()  # as `jarvis serve` does before your first command
     operate._ask_model, answers = noted(operate._ask_model)
     rows, details = [], []
-    for task in (UNSEEN if args.unseen else TASKS)[number - 1 :: of]:
+    for task in LISTS[args.list][number - 1 :: of]:
         try:
             row, detail = await one(app, person, task, answers)
         except Exception as exc:  # the window did not come up: that says nothing about Jarvis

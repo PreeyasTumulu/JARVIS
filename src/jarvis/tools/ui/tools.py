@@ -141,6 +141,12 @@ async def still_in_front(window: win.WindowInfo, app: str, done: str) -> None:
         await asyncio.sleep(0.05)
 
 
+async def not_covered(window: win.WindowInfo, name: str, spot: tuple[int, int]) -> None:
+    """The mouse presses whatever lies at a point, also a window that always stays on top."""
+    if not await asyncio.to_thread(win.reaches, window.hwnd, *spot):
+        raise ToolError(f"Another window covers {name}, so I did not click there.")
+
+
 async def front_after_focus(window: win.WindowInfo, app: str) -> win.WindowInfo:
     """The window that has the keys once a field was focused: this one, or its own dialog. A field
     of the Replace dialog is a part of Notepad's window for UI Automation, and putting the cursor
@@ -480,6 +486,7 @@ async def click(
         await still_in_front(window, app, "")
         before = await seen.look(ctx, window)
         x, y = spot.center
+        await not_covered(window, spot.text, (x, y))
         await asyncio.to_thread(sendinput.click_at, x, y, how)
         moved = await seen.changed(ctx, before, own=(x - 40, y - 12, x + 40, y + 12))
         data = {"app": app, "clicked": spot.text, "how": "by its place on screen (OCR)"}
@@ -501,6 +508,7 @@ async def click(
         if area is None:
             raise ToolError(f"I can't see where {control.name} is in {app}.")
         pressed = CLICKED[how]
+        await not_covered(window, control.name, middle(area))
         await asyncio.to_thread(sendinput.click_at, *middle(area), how)
     data = {"app": app, "control": control.label, "action": pressed}
     if control.kind in FIELD_KINDS and how == "left":  # all it does is put the cursor there
@@ -833,7 +841,10 @@ async def drag(ctx: ToolContext, app: str, source: str, target: str) -> ToolResu
         await ctx.services.pointer(*middle(areas[1]))
     before = await seen.look(ctx, window, content)
     await still_in_front(window, app, "")
-    await asyncio.to_thread(sendinput.drag_to, middle(areas[0]), middle(areas[1]))
+    start, end = middle(areas[0]), middle(areas[1])
+    await not_covered(window, ends[0].name, start)
+    await not_covered(window, ends[1].name, end)
+    await asyncio.to_thread(sendinput.drag_to, start, end)
     moved = await seen.changed(ctx, before)
     data = {"app": app, "dragged": ends[0].label, "to": ends[1].label, "changed": moved}
     if moved:

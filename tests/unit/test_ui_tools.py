@@ -484,3 +484,20 @@ async def test_a_new_page_is_read_once_all_of_it_is_there(monkeypatch: pytest.Mo
     await tools.page_shows(shop)  # known by now: one look
     assert counts == []
     await tools.page_shows(WindowInfo(6, "Notes", 1, "notepad", "Notepad"))  # not a browser: none
+
+
+@pytest.mark.parametrize("words", ["right click save in notepad", "drag save to delete all"])
+async def test_the_mouse_does_not_press_what_lies_on_top(
+    make_app: MakeApp, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch, words: str
+) -> None:
+    notepad(desktop)
+    monkeypatch.setattr("jarvis.platform.windows.reaches", lambda hwnd, x, y: False)
+    call = (
+        ("click", {"app": "notepad", "target": "Save", "how": "right"})
+        if words.startswith("right")
+        else ("drag", {"app": "notepad", "source": "Save", "target": "Delete all"})
+    )
+    h = make_app([reply("", call), reply("Something is in the way.")])
+    await h.app.agent.run_turn("could you do that in notepad")
+    assert (desktop.mouse, desktop.drags) == ([], [])
+    assert "Another window covers Save" in h.llm.requests[-1][-1]["content"]

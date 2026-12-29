@@ -528,6 +528,7 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     )
     monkeypatch.setattr("jarvis.platform.windows.same_family", lambda one, other: one == other)
     monkeypatch.setattr("jarvis.platform.uia.window_with_cursor", lambda: 0)
+    monkeypatch.setattr("jarvis.platform.windows.reaches", lambda hwnd, x, y: True)
     monkeypatch.setattr("jarvis.platform.windows.popups", lambda hwnd: [])
     monkeypatch.setattr("jarvis.platform.windows.process_name", lambda pid: "")
     monkeypatch.setattr("jarvis.tools.ui.seen.look", fake.look)

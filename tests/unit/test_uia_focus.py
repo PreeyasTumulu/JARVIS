@@ -13,6 +13,7 @@ PANE, EDIT = 50033, 50004
 HWND = 42
 # The real ones: conftest replaces them for every test.
 focused_text, same_family = uia.focused_text, windows.same_family
+reaches = windows.reaches
 
 
 def element(kind: int, value: str = "") -> Any:
@@ -108,3 +109,27 @@ def test_a_dialog_belongs_to_the_window_that_opened_it(monkeypatch: pytest.Monke
     monkeypatch.setattr(windows, "user32", fake)
     assert all(same_family(one, HWND) for one in (HWND, 777, 778, 9))
     assert not same_family(777, 500)
+
+
+@pytest.mark.parametrize(
+    ("under", "lands"),
+    [
+        (9, True),  # a button of this window
+        (30, True),  # an open menu: a window of its own, of the same program
+        (40, False),  # another program's window that stays on top
+        (50, True),  # a picture that clicks go through, such as Jarvis's orb
+        (0, False),
+    ],
+)
+def test_a_click_must_not_land_in_another_program(
+    monkeypatch: pytest.MonkeyPatch, under: int, lands: bool
+) -> None:
+    fake = SimpleNamespace(
+        WindowFromPoint=lambda _spot: under,
+        GetAncestor=lambda hwnd, _which: {9: HWND}.get(hwnd, hwnd),
+        GetWindow=lambda _hwnd, _which: None,
+        GetWindowLongW=lambda hwnd, _which: windows.WS_EX_TRANSPARENT if hwnd == 50 else 0,
+    )
+    monkeypatch.setattr(windows, "user32", fake)
+    monkeypatch.setattr(windows, "window_pid", lambda hwnd: 1 if hwnd in (HWND, 30) else 2)
+    assert reaches(HWND, 10, 10) is lands

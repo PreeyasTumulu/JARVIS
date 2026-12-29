@@ -96,6 +96,7 @@ dwmapi.DwmGetWindowAttribute.argtypes = [
 GW_OWNER = 4
 GA_ROOT = 2
 GWL_EXSTYLE = -20
+WS_EX_TRANSPARENT = 0x00000020
 WS_EX_TOOLWINDOW = 0x00000080
 DWMWA_CLOAKED = 14
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -118,6 +119,13 @@ class WindowInfo:
     class_name: str
 
 
+def window_title(hwnd: int) -> str:
+    length = user32.GetWindowTextLengthW(hwnd)
+    title = ctypes.create_unicode_buffer(length + 1)
+    user32.GetWindowTextW(hwnd, title, length + 1)
+    return title.value
+
+
 def list_windows() -> list[WindowInfo]:
     """Visible, titled, top-level app windows, front to back."""
     found: list[tuple[int, str, int, str]] = []
@@ -127,18 +135,16 @@ def list_windows() -> list[WindowInfo]:
             return True
         if user32.GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW or _is_cloaked(hwnd):
             return True
-        length = user32.GetWindowTextLengthW(hwnd)
-        if length == 0:
+        title = window_title(hwnd)
+        if not title:
             return True
-        title = ctypes.create_unicode_buffer(length + 1)
-        user32.GetWindowTextW(hwnd, title, length + 1)
         class_name = ctypes.create_unicode_buffer(256)
         user32.GetClassNameW(hwnd, class_name, 256)
         if class_name.value in SHELL_CLASSES:
             return True
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        found.append((int(hwnd), title.value, int(pid.value), class_name.value))
+        found.append((int(hwnd), title, int(pid.value), class_name.value))
         return True
 
     user32.EnumWindows(_EnumProc(visit), 0)
@@ -290,13 +296,29 @@ def root_of(hwnd: int) -> int:
     return int(user32.GetAncestor(hwnd, GA_ROOT) or hwnd)
 
 
+def reaches(hwnd: int, x: int, y: int) -> bool:
+    """Whether a click at this point lands in this window or in a menu or dialog of its program,
+    and not in another program's window that lies on top of it."""
+    under = root_of(int(user32.WindowFromPoint(wintypes.POINT(x, y)) or 0))
+    if not under:
+        return False
+    if user32.GetWindowLongW(under, GWL_EXSTYLE) & WS_EX_TRANSPARENT:
+        return True  # clicks go through it, as through the orb that shows where Jarvis presses
+    return window_pid(under) == window_pid(hwnd) or same_family(under, hwnd)
+
+
 def _opened_first(hwnd: int) -> int:
     """The window at the start of a row of dialogs. GetAncestor(GA_ROOTOWNER) should say this, but
     it only knows the owner of a window in the "popup" style, which .NET's dialogs are not."""
     first = root_of(hwnd)
-    while owner := user32.GetWindow(first, GW_OWNER):
-        first = int(owner)
+    while before := opener(first):
+        first = before
     return first
+
+
+def opener(hwnd: int) -> int:
+    """The window that opened this dialog, or 0."""
+    return int(user32.GetWindow(hwnd, GW_OWNER) or 0)
 
 
 def class_name(hwnd: int) -> str:
@@ -388,11 +410,9 @@ def with_dialog(window: WindowInfo) -> WindowInfo:
     in_use = not user32.IsWindowEnabled(window.hwnd) or foreground_window() == popup
     if window_pid(popup) != window.pid or not in_use:
         return window
-    title = ctypes.create_unicode_buffer(256)
-    user32.GetWindowTextW(popup, title, 256)
     class_name = ctypes.create_unicode_buffer(256)
     user32.GetClassNameW(popup, class_name, 256)
-    return WindowInfo(popup, title.value, window.pid, window.exe, class_name.value)
+    return WindowInfo(popup, window_title(popup), window.pid, window.exe, class_name.value)
 
 
 def default_program(suffix: str) -> str:

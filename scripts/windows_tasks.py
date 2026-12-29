@@ -23,6 +23,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -31,8 +32,9 @@ from typing import Any, ClassVar
 from jarvis.app import App, build_app
 from jarvis.config import load_settings
 from jarvis.core.channel import ConfirmationRequest
-from jarvis.platform import sendinput, windows
+from jarvis.platform import sendinput, uia, windows
 from jarvis.platform.browsers import find_program
+from jarvis.platform.com import run_com
 from jarvis.storage.repositories import utc_now
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,6 +166,56 @@ class Page:
         self.server.shutdown()
         time.sleep(1)
         shutil.rmtree(self.profile, ignore_errors=True)
+
+
+class Installed:
+    """An app of Windows itself, if this machine has it. What it shows is read as Jarvis reads."""
+
+    program, title = "", ""
+
+    def __init__(self, _: str) -> None:
+        found = shutil.which(self.program)
+        if found is None:
+            raise FileNotFoundError(f"this machine has no {self.program}")
+        subprocess.Popen([found])
+        in_front(self.title)
+
+    def window(self) -> windows.WindowInfo:
+        found = [w for w in windows.list_windows() if self.title in w.title]
+        return found[0]
+
+    def shown(self) -> str:
+        def read() -> str:
+            content, _ = asyncio.run(run_com(uia.read_window, self.window().hwnd, 4000))
+            return " ".join([*content.lines, *(c.name for c in content.controls)])
+
+        with ThreadPoolExecutor(1) as other:  # this thread has a loop of its own
+            return other.submit(read).result()
+
+    def close(self) -> None:
+        window = self.window()
+        if window.exe.startswith("ApplicationFrameHost"):  # it holds other apps as well
+            windows.close_window(window.hwnd)
+            return
+        subprocess.run(
+            ["taskkill", "/F", "/PID", str(window.pid)], capture_output=True, check=False
+        )
+
+
+class Paint(Installed):
+    program, title = "mspaint", "Paint"
+
+    def state(self) -> State:
+        size = re.search(r"(\d+) ?[x\u00d7] ?(\d+) ?px", self.shown().replace("\u200e", ""))
+        return {"canvas": f"{size[1]} x {size[2]}" if size else "not shown"}
+
+
+class Calculator(Installed):
+    program, title = "calc", "Calculator"
+
+    def state(self) -> State:
+        has_sine = re.search(r"\b(?:sine|sin|trigonometry|scientific)\b", self.shown(), re.I)
+        return {"mode": "scientific" if has_sine else "standard"}
 
 
 def in_front(title: str) -> None:

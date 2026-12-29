@@ -371,7 +371,10 @@ async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
     if place is not None:
         entry = await apps.named(place[1])
         exe = (apps.process_name(entry, entry.name) or "").casefold() if entry else ""
-        return front_call(place[0], entry.name, browser=exe in BROWSERS) if entry else None
+        if entry is not None:
+            return front_call(place[0], entry.name, browser=exe in BROWSERS)
+        if not re.match(r"(?:click|tap)\b", phrase):
+            return None  # no app: "click Save in Work address" names a button and its group
     if window is None:
         return None
     sends = program in SENDS_WITH_ENTER and sends_it(raw)

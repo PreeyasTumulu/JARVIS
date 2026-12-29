@@ -349,9 +349,21 @@ async def test_type_text_cannot_check_apps_that_hide_their_text(
         ("Format...", "menu item", "notepad", Risk.CONFIRM),
         ("Format disk", "menu item", "notepad", Risk.CONFIRM),
         ("Delete", "menu item", "notepad", Risk.CONFIRM),
+        ("Replace...", "menu item", "notepad", Risk.SAFE),  # opens a dialog
+        ("Replace All", "button", "notepad", Risk.CONFIRM),
+        ("Replace", "menu item", "notepad", Risk.CONFIRM),
+        ("Replace with:", "field", "notepad", Risk.SAFE),  # a click puts the cursor there
     ],
 )
 def test_the_format_menu_is_not_formatting_a_drive(
     label: str, kind: str, exe: str, risk: Risk
 ) -> None:
     assert guard.target_risk(label, kind=kind, exe=exe)[0] is risk
+
+
+async def test_typing_that_never_arrives_is_said(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    notepad(desktop)
+    desktop.app_text, desktop.reacts = "hi there", False  # it said "hi" before, too
+    h = make_app([reply("", ("type_text", {"app": "notepad", "text": "hi"})), reply("Done.")])
+    result = await h.app.agent.run_turn("write hi in notepad for me")
+    assert "nothing changed there" in (result.outcomes[0].result.speech or "")

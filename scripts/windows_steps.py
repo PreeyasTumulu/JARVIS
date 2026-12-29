@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from jarvis.app import App, build_app
 from jarvis.config import load_settings
 from jarvis.platform import sendinput
-from windows_tasks import Pad, Page, Person, PracticeApp
+from windows_tasks import Calculator, Pad, Page, Paint, Person, PracticeApp
 
 State = dict[str, str]
 
@@ -84,6 +84,22 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
             Say("click Coupons", {}, "clicked Coupons, but nothing changed"),
         ],
     ),
+    (
+        Paint,
+        [
+            Say("press control e in paint", {}, "Pressed Ctrl"),
+            Say("in Paint, set the width to 800", {}, "Width.* is now 800"),
+            Say("in Paint, set the height to 600", {}, "Height.* is now 600"),
+            Say("click OK", {"canvas": "800 x 600"}, "Clicked OK"),
+        ],
+    ),
+    (
+        Calculator,
+        [
+            Say("put the calculator in scientific mode", {"mode": "scientific"}, "Pressed Alt"),
+            Say("in Calculator, switch to standard", {"mode": "standard"}, "Pressed Alt"),
+        ],
+    ),
 ]
 
 
@@ -97,7 +113,11 @@ async def main() -> int:
     app = build_app(load_settings(), person)
     rows, wrong = [], 0
     for place, steps in STEPS:
-        window = place("")
+        try:
+            window = place("")
+        except FileNotFoundError as exc:
+            rows.append(f"| {place.__name__} | not checked | | {exc} |")
+            continue
         try:
             await asyncio.sleep(1.5)
             for step in steps:

@@ -110,6 +110,16 @@ def test_a_button_is_not_a_switch() -> None:
 # What came of a click
 
 
+async def test_a_button_said_with_its_group(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    practice(desktop, HOME, WORK)
+    h, said = await run(make_app, "click save in work address")
+    assert ran(h) == [
+        ("click", {"app": "Practice", "target": "Save in Work address", "how": "left"})
+    ]
+    assert h.channel.requests[0].summary == "Click the Save button in Work address in Practice"
+    assert said == "Clicked Save."
+
+
 async def test_a_click_that_changes_nothing_says_so(
     make_app: MakeApp, desktop: FakeDesktop
 ) -> None:
@@ -227,6 +237,27 @@ async def test_a_slider_takes_a_number(make_app: MakeApp, desktop: FakeDesktop) 
     assert desktop.controls[hwnd][0].state == "12"
 
 
+async def test_a_box_gets_a_new_value_in_place_of_the_old_one(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    practice(desktop, Control("field", "Width"), Control("field", "Height"))
+    desktop.app_text = "800"
+    _, said = await run(make_app, "in practice, set the width to 800")
+    assert desktop.typed == ["800"]
+    assert len(desktop.keys) == 1  # Ctrl+A first
+    assert said == "Width is now 800."
+    desktop.app_text = "1152"
+    _, said = await run(make_app, "in practice, set the width to 800")
+    assert said == "I wrote 800 into Width in Practice, but it shows something else."
+
+
+async def test_a_password_is_never_set(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    practice(desktop, Control("field", "Password", password=True))
+    h, _ = await run(make_app, "in practice, set the password to hunter2")
+    assert desktop.typed == []
+    assert h.audit()[0]["decision"] == "blocked"
+
+
 async def test_what_is_not_in_the_window_is_work_for_the_task_runner(
     make_app: MakeApp, desktop: FakeDesktop
 ) -> None:
@@ -289,6 +320,14 @@ async def test_names_on_the_screen_stay_away_from_a_cloud_model(
             InWindow("click", {"target": "add blue mug to basket"}),
         ),
         ("in Practice, press Refresh", InWindow("click", {"target": "Refresh"}, "Practice")),
+        (
+            "put the calculator in scientific mode",
+            InWindow("press_keys", {"keys": "alt+2"}, "calculator"),
+        ),
+        (
+            "in Calculator, switch to programmer",
+            InWindow("press_keys", {"keys": "alt+4"}, "calculator"),
+        ),
         ("press enter in Practice", InWindow("press_keys", {"keys": "enter"}, "Practice")),
         (
             "add the red mug and the green mug to the basket",

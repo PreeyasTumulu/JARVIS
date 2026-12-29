@@ -83,7 +83,7 @@ REPEATS = 2  # the same step with nothing changed in the window, before giving u
 STEPS = """\
 {"do": "type", "text": "<exact text>"}
 {"do": "click", "target": "<a control's name>"}
-{"do": "set", "target": "<a check box, a drop-down list, or a slider>", "value": "on"}
+{"do": "set", "target": "<a check box, a list, a slider, or a box to fill in>", "value": "on"}
 {"do": "keys", "keys": "ctrl+s"}
 {"do": "right_click", "target": "<a control's name>"}
 {"do": "double_click", "target": "<a control's name>"}
@@ -102,7 +102,8 @@ saving or closing unless the task says so.
 - To write something, one type step with all of the text. The cursor is already in the text, so \
 no menu is needed. To write at the end, press ctrl+end first. \
 Add "field" with a field's name only when there are several.
-- For a check box or a drop-down list use set, with "on", "off", or the entry to choose.
+- For a check box, a drop-down list, or a box in a form use set, with "on", "off", the entry to \
+choose, or what to write in the box.
 - Controls with the same name are listed with what they belong to, like "Save (button) in Work \
 address". Then the target is "Save in Work address".
 - Something inside a menu takes two steps: click the menu, then click the item, also when the \
@@ -263,6 +264,7 @@ def parse_plan(reply: str) -> Plan:
 class Session:
     app: str
     task: str
+    exe: str = ""
     done: list[str] = field(default_factory=list)  # what happened, as the model is told it
     steps: int = 0  # steps that ran
     seen: str = ""  # the window as of the last step
@@ -305,15 +307,23 @@ async def look(ctx: ToolContext, app: str) -> str:
     return f"Window: {window.title}\nText:\n{shown}\nControls:\n{listed}"
 
 
+# What no window shows and a small model can only guess. By program, lowercase and without .exe.
+KNOWN = {
+    "mspaint": "Good to know: the size of the canvas is behind the keys ctrl+e. Then set Width, "
+    "set Height, and click OK.",
+}
+
+
 async def make_plan(ctx: ToolContext, session: Session, screen: str) -> Plan:
     window = wrap_untrusted("window", screen)
+    known = KNOWN.get(session.exe.casefold().removesuffix(".exe"), "")
     so_far = "".join(f"{line}\n" for line in session.done)
     return parse_plan(
         await _ask_model(
             ctx,
             PLAN_RULES,
             f"App: {session.app}\n{window}\n\nTask from the user: {session.task}\n"
-            f"{so_far}\nThe plan:",
+            f"{known}{so_far}\nThe plan:",
         )
     )
 
@@ -420,7 +430,7 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
         raise ToolError("Working in an app is not available here.")
     cfg = ctx.settings.operate
     window = await live_window(ctx, app)
-    session = Session(app=app, task=task)
+    session = Session(app=app, task=task, exe=window.exe)
     ends = time.monotonic() + cfg.max_seconds
     # The yes you just gave, written down: this app, this task, until the time is up.
     await bring_forward(window, app)  # you watch it, and an administrator's window says no now

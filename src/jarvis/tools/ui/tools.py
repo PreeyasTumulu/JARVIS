@@ -213,6 +213,10 @@ class SeveralError(SeenError):
     """The name fits more than one control, so the user has to say which."""
 
 
+class NotFoundError(SeenError):
+    """No control has that name."""
+
+
 def match_control(
     controls: list[uia.Control], wanted: str, app: str, *, fields: bool = False
 ) -> uia.Control:
@@ -244,7 +248,9 @@ def match_control(
     if best is None:
         what = "field" if fields else "control"
         some = ", ".join([c.name for c in pool if c.name][:8]) or "nothing with a name"
-        raise SeenError(f"There is no {what} called '{wanted}' in {app}. Some that are: {some}.")
+        raise NotFoundError(
+            f"There is no {what} called '{wanted}' in {app}. Some that are: {some}."
+        )
     if rival is not None:
         raise SeveralError(
             f"'{wanted}' could be the {best.label} or the {rival.label} in {app}. "
@@ -307,6 +313,7 @@ async def type_text(ctx: ToolContext, app: str, text: str, field: str | None = N
         raise ToolError(f"Blocked: {PASSWORD_REASON}.")
     front = await front_after_focus(window, app)
     before = await seen.look(ctx, window, read=False)
+    had = await text_in_focus(window)
     flat = text.replace("\r\n", "\n").replace("\r", "\n")
     for start in range(0, len(flat), CHUNK_CHARS):
         done = f" after {start} characters" if start else ""
@@ -314,20 +321,16 @@ async def type_text(ctx: ToolContext, app: str, text: str, field: str | None = N
         await asyncio.to_thread(sendinput.type_unicode, flat[start : start + CHUNK_CHARS])
     # Read the field back: some apps drop characters (sendinput.py), and saying so beats guessing.
     await asyncio.sleep(READBACK_DELAY_S)
-    try:
-        now = await run_com(uia.focused_text, window.hwnd)
-    except uia.UIAError:
-        now = None
+    now = await text_in_focus(window)
     data: dict[str, Any] = {"app": app, "typed_chars": len(flat), "into": target.label}
+    data["checked"] = bool(now)  # some apps do not expose their text
+    if (now == had if now else before.pixels) and not await seen.changed(ctx, before):
+        data["changed"] = False
+        return ToolResult.success(
+            data=data, speech=f"I typed it in {app}, but nothing changed there. Have a look."
+        )
     if not now:
-        data["checked"] = False  # the app does not expose its text
-        if before.pixels and not await seen.changed(ctx, before):
-            data["changed"] = False
-            return ToolResult.success(
-                data=data, speech=f"I typed it in {app}, but nothing changed there. Have a look."
-            )
         return ToolResult.success(data=data, speech=f"Typed it in {app}.")
-    data["checked"] = True
     if _lines(flat) not in _lines(now):
         data["matches"] = False
         return ToolResult.success(
@@ -336,6 +339,14 @@ async def type_text(ctx: ToolContext, app: str, text: str, field: str | None = N
             "dropped some characters. Please check it.",
         )
     return ToolResult.success(data=data, speech=f"Typed it in {app}.")
+
+
+async def text_in_focus(window: win.WindowInfo) -> str | None:
+    """What the box with the cursor shows, or None when the app does not say."""
+    try:
+        return await run_com(uia.focused_text, window.hwnd)
+    except uia.UIAError:
+        return None
 
 
 def _lines(text: str) -> str:
@@ -355,6 +366,7 @@ async def _prepare_type_text(ctx: ToolContext, args: dict[str, Any]) -> Prepared
         ui_rating(ctx, target), step_risk(ctx, target, enter="\n" in text or "\r" in text)
     )
     field = args.get("field") or None
+    where = f"the {field} field of {target.app}" if field else target.app
     if target.window is not None:
         try:
             if field:
@@ -366,8 +378,10 @@ async def _prepare_type_text(ctx: ToolContext, args: dict[str, Any]) -> Prepared
             raise ToolError(str(exc)) from exc
         if spot is not None and spot.password:
             risk, reason = Risk.BLOCKED, PASSWORD_REASON
-        field = spot.name if field and spot is not None else field
-    where = f"the {field} field of {target.app}" if field else target.app
+        if field and spot is not None:
+            field = named_for_later(spot)
+            place = f" in {spot.where}" if spot.where else ""
+            where = f"the {spot.name} field{place} of {target.app}"
     opening = "" if target.window else f" (opening {target.app} first)"
     return Prepared(
         args={"app": target.app, "text": text, "field": field},
@@ -521,6 +535,7 @@ class Setting:
     control: uia.Control
     value: str
     press: bool = False  # the value is a button of its own: "Large" of "Text size"
+    fill: bool = False  # a box to write in: the value takes the place of what is there
 
 
 def find_setting(controls: list[uia.Control], target: str, value: str, app: str) -> Setting:
@@ -529,9 +544,7 @@ def find_setting(controls: list[uia.Control], target: str, value: str, app: str)
         switches = [c for c in controls if c.state in SWITCHES]
         try:
             return Setting(match_control(switches, target, app), value.casefold().strip())
-        except SeveralError:
-            raise
-        except ToolError:
+        except NotFoundError:
             control = _any_control(controls, target, app)
         if control.kind in ("radio button", "tab", "list item") and value.casefold() == "on":
             return Setting(control, "selected", press=True)
@@ -549,6 +562,10 @@ def find_setting(controls: list[uia.Control], target: str, value: str, app: str)
         own = name_words(control.name)
         if own and own < words:
             return Setting(control, " ".join(w for w in value.split() if name_words(w) - own))
+    if target.strip():
+        boxes = [c for c in controls if c.kind == "field"]
+        with contextlib.suppress(NotFoundError):
+            return Setting(match_control(boxes, target, app), value, fill=True)
     choices = [c for c in controls if c.kind in PRESSED_TO_CHOOSE]
     best, rival = pick(value, choices, attrgetter("name"))
     if best is not None and rival is None:
@@ -562,22 +579,20 @@ PRESSED_TO_CHOOSE = {"radio button", "list item", "tab"}
 def _any_control(controls: list[uia.Control], target: str, app: str) -> uia.Control:
     try:
         return match_control(controls, target, app)
-    except SeveralError:
-        raise
-    except ToolError:
+    except NotFoundError:
         raise ToolError(f"{NOT_THERE} '{target}' to set in {app}.") from None
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=30)
 async def set_control(ctx: ToolContext, app: str, target: str, value: str) -> ToolResult:
-    """Set a switch, checkbox, drop-down list, or slider in an open app, for example "turn on
-    dark mode in Settings" or "set the language to Hindi". It looks first: what is on already
-    stays on.
+    """Set a switch, checkbox, drop-down list, slider, or text box in an open app, for example
+    "turn on dark mode in Settings" or "set the language to Hindi". It looks first: what is on
+    already stays on. In a text box the value takes the place of what is there.
 
     Args:
         app: The app, as the user said it, or "front" for the window they are looking at.
         target: The name of the switch or list, for example "Dark mode" or "Language".
-        value: "on", "off", the entry to choose, or a number for a slider.
+        value: "on", "off", the entry to choose, a number for a slider, or the text for a box.
     """
     window = await live_window(ctx, app)
     content = await read_content(ctx, window)
@@ -592,6 +607,9 @@ async def set_control(ctx: ToolContext, app: str, target: str, value: str) -> To
     area = await run_com(uia.control_area, window.hwnd, control)
     if ctx.services.pointer is not None and area is not None:
         await ctx.services.pointer(*middle(area))
+    if setting.fill:
+        await _fill(window, control, wanted, app)
+        return ToolResult.success(data={**data, "changed": True}, speech=f"{name} is now {wanted}.")
     try:
         if setting.press or wanted in SWITCHES:
             await run_com(uia.press, window.hwnd, control)
@@ -617,6 +635,27 @@ async def set_control(ctx: ToolContext, app: str, target: str, value: str) -> To
         return ToolResult.success(data={**data, "changed": True}, speech=f"Chose {chose}.")
     shows = f"it is still {now}" if now else "nothing changed"
     raise ToolError(f"I tried to set {name} to {wanted} in {app}, but {shows}.")
+
+
+async def _fill(window: win.WindowInfo, control: uia.Control, value: str, app: str) -> None:
+    """Write in a box in place of what is there, and read it back."""
+    try:
+        target = await run_com(uia.focus_field, window.hwnd, control)
+    except uia.UIAError as exc:
+        raise ToolError(str(exc)) from exc
+    if target.password:
+        raise ToolError(f"Blocked: {PASSWORD_REASON}.")
+    front = await front_after_focus(window, app)
+    (everything,) = parse_keys("ctrl+a")
+    await asyncio.to_thread(sendinput.press_combo, everything.modifier_vks, everything.vk)
+    await still_in_front(front, app, "")
+    await asyncio.to_thread(sendinput.type_unicode, value)
+    await asyncio.sleep(READBACK_DELAY_S)
+    now = await text_in_focus(window)
+    if now is not None and _lines(now) != _lines(value):
+        raise ToolError(
+            f"I wrote {value} into {control.name} in {app}, but it shows something else."
+        )
 
 
 def _number(value: str) -> float:
@@ -650,6 +689,8 @@ async def _prepare_set_control(ctx: ToolContext, args: dict[str, Any]) -> Prepar
     setting = find_setting(controls, target, value, found.app)
     control = setting.control
     rating = guard.target_risk(control.name, kind=control.kind, exe=found.window.exe)
+    if control.password:
+        rating = (Risk.BLOCKED, PASSWORD_REASON)
     risk, reason = guard.combine(ui_rating(ctx, found), rating)
     if setting.value in SWITCHES:
         summary = f"Turn {setting.value} {control.full} in {found.app}"

@@ -498,6 +498,20 @@ _NOT_ONE_STEP = re.compile(
 )
 
 
+# The modes of Calculator have had the same keys in every version (Alt+1 to Alt+5).
+_MODE = re.compile(
+    r"^(?:put|switch|set|change|turn) (?:the )?(?:windows )?calculator (?:in|into|to|on) (?:the )?"
+    r"(?P<mode>standard|scientific|graphing|programmer|date calculation)(?: mode)?$|"
+    r"^in (?:the )?calculator,? (?:choose|switch to|go to|use|open) (?:the )?"
+    r"(?P<mode2>standard|scientific|graphing|programmer|date calculation)(?: mode)?$",
+    re.I,
+)
+_MODE_KEYS = {
+    "standard": "alt+1", "scientific": "alt+2", "graphing": "alt+3", "programmer": "alt+4",
+    "date calculation": "alt+5",
+}  # fmt: skip
+
+
 @dataclass(frozen=True)
 class InWindow:
     """A step in a window: the tool, its arguments without the app, and where it was said to be:
@@ -514,6 +528,10 @@ def step_in_window(said: str, *, page: bool) -> InWindow | None:
     text = said.strip().rstrip(".!")
     if _FORM.match(text) and not _ADDRESS.search(text):
         return InWindow("operate_app", {"task": text})
+    mode = _MODE.match(text)
+    if mode:
+        keys = _MODE_KEYS[(mode["mode"] or mode["mode2"]).casefold()]
+        return InWindow("press_keys", {"keys": keys}, "calculator")
     here = _HERE_FIRST.match(text) or _HERE_LAST.match(text)
     app = None if here else _APP_FIRST.match(text) or _APP_LAST.match(text)
     what = here["what"] if here else app["what"] if app else text

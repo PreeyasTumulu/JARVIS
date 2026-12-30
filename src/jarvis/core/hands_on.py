@@ -307,8 +307,10 @@ _IN_CLAUDE = re.compile(
     rf"^(?:open(?: up)?|launch|start|go to|switch to|use|in|on) {_CLAUDE}{_JOIN}", re.I
 )
 _PROJECT = r"(?:the |my )?(?P<project>[\w .+#'-]{2,60}?)(?: (?:project|folder|repo|repository))?"
+_I_WANT = r"i(?: want| need|'d like| would like)"
 _NEW_SESSION = (
-    r"(?:(?:start|open|create|begin|make|launch)(?: up)?(?: me)? )?(?:a |an )?"
+    rf"(?:{_I_WANT} to )?(?:(?:(?:start|open|create|begin|make|launch)(?: up)?(?: me)?|{_I_WANT}|"
+    r"(?:give|get) me|let me have|(?:can|could|may) i (?:have|get)) )?(?:a |an )?"
     r"(?:new|fresh|another) (?:claude )?(?:code )?(?P<kind>session|chat|conversation)"
     rf"(?: (?:in|on|with|using) {_CLAUDE})?"
 )

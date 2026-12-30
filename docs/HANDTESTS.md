@@ -16,6 +16,7 @@ Run on 2026-12-30 on the user's own Claude (version 20.10192), without printing 
 | 51.3b | a new chat right after opening another one | **failed** once ("Claude changed while I was looking at it"), because the page was still changing. Now it is read again: 3 of 3, in 0.1 to 0.2 s |
 | 51.4 | 77 checks of what a sentence becomes, with Claude in front and without | pass. "Switch to code mode" was taken for a project called "code mode" before |
 | 51.5 | Claude's microphone, "stop typing", "send it", and Remote Control | only with a scripted Claude. Nobody switched on the real microphone, and Remote Control was on already and left alone |
+| 51.6 | the first tool of the model for 153 sentences, with the two new tools (GitHub) | 135 right, 137 in Phase 48. "I want a fresh claude session for my portfolio project" went to the terminal instead of the app, so the rules answer that wording now, before the model. The other new miss is "bring up the calculator", which has nothing to do with Claude |
 
 **Needs your hands:** steps 5 to 8 in ROADMAP.md, Phase 51.
 

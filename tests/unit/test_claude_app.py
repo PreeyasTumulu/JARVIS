@@ -288,6 +288,27 @@ def test_other_requests_are_left_alone(said: str) -> None:
     assert claude_call(said, in_front=True) is None
 
 
+@pytest.mark.parametrize(
+    ("said", "args"),
+    [
+        ("I want a fresh claude session for my portfolio project", {"project": "portfolio"}),
+        ("I need a new claude session in shop", {"project": "shop"}),
+        ("I'd like to start a new claude session", {}),
+        ("give me a fresh claude chat", {"chat": True}),
+        ("can I have a new claude session for shop?", {"project": "shop"}),
+    ],
+)
+def test_a_new_session_in_other_words(said: str, args: dict[str, Any]) -> None:
+    """With two more tools to choose from, the model opened Claude Code in a terminal instead."""
+    assert claude_call(said, in_front=False) == ("claude_new", args)
+
+
+@pytest.mark.parametrize("said", ["I want a new job", "can I have a new claude mug",
+                                  "I want to know what claude is"])  # fmt: skip
+def test_other_wishes_are_not_for_claude(said: str) -> None:
+    assert claude_call(said, in_front=False) is None
+
+
 async def test_what_is_said_goes_straight_to_the_tool(claude: tuple[Harness, Claude]) -> None:
     """Without the model."""
     h, app = claude

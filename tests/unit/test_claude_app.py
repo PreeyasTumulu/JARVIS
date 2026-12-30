@@ -533,6 +533,7 @@ class Claude:
         self.answered = 0
         self.question = ""  # a dialog in front of the page
         self.leaves = True  # and it has a button to close it
+        self.asked_in: list[str] = []  # the modes in which the limits were looked for
         self.panels: dict[str, bool] = {ui.PANEL: True, ui.SIDE_PANEL: False}
         self.limits: tuple[Limit, ...] = (
             Limit("5-hour limit", 61, "Resets at 3:50 PM"),
@@ -614,8 +615,11 @@ class Claude:
         self.panels[name] = self.panels[name] if self.stuck else on
 
     def usage(self, hwnd: int) -> tuple[Limit, ...]:
+        self.asked_in.append(self.mode)
+        if self.hidden or self.question or self.mode != "code":
+            return ()  # the ring is in the sidebar of code mode
         self.desktop.foreground = self.window.hwnd  # the real one comes up when this opens
-        return () if self.hidden or self.question else self.limits
+        return self.limits
 
     def keys(self, keys: str) -> None:
         self.presses.append(keys)
@@ -740,6 +744,19 @@ async def test_how_much_usage_is_left(claude: tuple[Harness, Claude], desktop: F
     app.limits = ()
     outcome = await call(h, "claude_app", action="usage")
     assert "can't see your limits" in outcome.result.error
+
+
+async def test_the_limits_from_chat_mode(claude: tuple[Harness, Claude]) -> None:
+    """Chat mode has no ring (seen on the real app). What you are writing there is left alone."""
+    h, app = claude
+    app.mode = "chat"
+    outcome = await call(h, "claude_app", action="usage")
+    assert outcome.result.speech.startswith("5-hour limit: 39 percent left")
+    assert (app.asked_in, app.mode) == (["chat", "code"], "chat")
+    app.box = "a question I have not sent"
+    outcome = await call(h, "claude_app", action="usage")
+    assert "you are writing something" in outcome.result.error
+    assert (app.asked_in, app.mode) == (["chat", "code", "chat"], "chat")
 
 
 async def test_a_dialog_in_front_is_named_and_closed(claude: tuple[Harness, Claude]) -> None:

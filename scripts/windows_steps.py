@@ -198,6 +198,7 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
         Claude,
         [
             Say("go to chat mode", {"mode": "chat"}, "^Chat mode"),
+            Say("How much usage is left?", {}, "39 percent left.*Weekly limit: 15 percent left"),
             Say("Open Recent, second tab.", {"open": "moon landing essay"}, "^Moon landing"),
             Say("open the second pinned chat", {"open": "tax form"}, "^Tax form"),
             Say("Open Moon landing tab.", {"open": "moon landing essay"}, "^Moon landing"),

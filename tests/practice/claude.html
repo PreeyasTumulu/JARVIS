@@ -112,6 +112,7 @@
     radio.onclick = () => {
       document.querySelectorAll("[data-mode]").forEach((r) => r.setAttribute("aria-checked", r === radio));
       note("mode", radio.dataset.mode);
+      $("ring").hidden = state.mode === "chat";
       if (state.mode === "chat") document.querySelector("[data-mode=code]").setAttribute("aria-label", "Code, awaiting your input");
       draw();
     };

@@ -294,20 +294,40 @@ async def _limits(ctx: ToolContext) -> tuple[ui.Limit, ...]:
     seen: tuple[ui.Limit, ...] = ()
     if window is not None and not await asyncio.to_thread(win.is_minimized, window.hwnd):
         seen = await _ask(ui.usage, window.hwnd)
-    if not seen:
-        hwnd, look = await ready(ctx)
-        if look.sidebar_hidden:
-            await _ask(ui.press, hwnd, "show_sidebar")
+    if seen:
+        return seen
+    hwnd, look = await ready(ctx)
+    # Only code mode shows both limits. Chat mode has one number, in the account's menu.
+    away = look.mode != ui.CODE and ui.CODE in look.modes
+    if away and await _is_writing(hwnd):
+        raise ToolError(
+            "Claude shows your limits in code mode, and you are writing something in this chat. "
+            "Send it first, or go to code mode and ask again."
+        )
+    if look.sidebar_hidden:
+        await _ask(ui.press, hwnd, "show_sidebar")
+    if away:
+        await switch(hwnd, look, ui.CODE)
 
-        async def there() -> bool:
-            nonlocal seen
-            seen = await _ask(ui.usage, hwnd)
-            return bool(seen)
+    async def there() -> bool:
+        nonlocal seen
+        seen = await _ask(ui.usage, hwnd)
+        return bool(seen)
 
-        await _until(there, CHANGE_S)
-        if look.sidebar_hidden:
-            await _ask(ui.press, hwnd, "hide_sidebar")
+    await _until(there, CHANGE_S)
+    if away:
+        await switch(hwnd, await _ask(ui.shown, hwnd), look.mode)
+    if look.sidebar_hidden:
+        await _ask(ui.press, hwnd, "hide_sidebar")
     return seen
+
+
+async def _is_writing(hwnd: int) -> bool:
+    """Whether something stands in the box you write in. Some pages have no box."""
+    try:
+        return bool((await _ask(ui.written, hwnd)).strip())
+    except ToolError:
+        return False
 
 
 def _left(limit: ui.Limit) -> str:

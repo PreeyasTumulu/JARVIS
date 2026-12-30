@@ -51,6 +51,7 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 42 | A made-up name never hides notifications | On `main` | v1.29.0 |
 | 43 | Hands-free, browser tabs, windows in front | On `main`, works with synthetic voices and in first real use; needs the eight steps with your voice | v1.30.0 |
 | 44 to 51 | Your apps, your browser, what you mean, seeing what it did, everyday work, the living notch, the notch works with you, Claude by voice | On `main`; the user's short test passed ([TESTLIST.md](TESTLIST.md)) | v1.31.0 to v1.38.0 |
+| 52 | Your names: Indian names understood, asked about when unsure, and remembered | On `phase/52-your-names`; measured with two computer voices, needs your own names in your voice | v1.39.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
@@ -1438,7 +1439,7 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 
 **Scope:** an engine that draws on the graphics chip, with two fallbacks; springs for every movement; up to three timers and the notetaker as drops; 26 pictures made of the orb's dots; buttons that react; Windows' animation switch.
 
-**Not in it:** the orb that leaves to do something, live steps, and hold to say yes (Phase 50); light around the screen and the first hello (Phase 52); the chat window and the phone, which look as before.
+**Not in it:** the orb that leaves to do something, live steps, and hold to say yes (Phase 50); light around the screen and the first hello (Phase 55); the chat window and the phone, which look as before.
 
 **Test it**
 
@@ -1461,7 +1462,7 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 
 **Scope:** the orb flies to what Jarvis presses and rides along with what it types; the steps of a job as they happen, from four sources; an Undo button for a whole request; a button that has to be held for what cannot be undone, in the notch and in the chat window; `[safety] hold_to_confirm`.
 
-**Not in it:** light around the screen and the first hello (Phase 52); steps in the chat window and on the phone; undo for a task in an app.
+**Not in it:** light around the screen and the first hello (Phase 55); steps in the chat window and on the phone; undo for a task in an app.
 
 **Test it**
 
@@ -1504,6 +1505,30 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 **Measured:** see HANDTESTS.md, Phase 51.
 
 **Exit criteria:** the eleven steps work on the user's own Claude.
+
+## Phase 52: Your names
+
+**Goal:** you say an Indian name the way you say it, and Jarvis means the right person (ADR-169, ADR-170). Asked for on 2026-12-30, as the first of three: your names, your voice (Phase 53), Hindi and Hinglish commands (Phase 54). What Wispr Flow and Siri do, and why Jarvis missed these names, is in [research/voice-and-names-2026-12.md](research/voice-and-names-2026-12.md).
+
+**Scope:** names from WhatsApp and from your contacts; matching by sound; a second listen with the nearest names in mind; "Did you mean Karthik?", and your answer is remembered; "learn my WhatsApp names"; `jarvis names`. It works for WhatsApp, calls, email, and notifications, and dictation knows the people you had to do with last.
+
+**Not in it:** your voice itself (Phase 53), commands in Hindi (Phase 54), and learning from a word that you correct in a dictated text. Wispr Flow does that last one by reading the text box again afterwards.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git fetch`, `git checkout phase/52-your-names`, start Ollama, and `uv run jarvis serve --tray --wake`.
+2. Open WhatsApp and say "learn my WhatsApp names". The list of chats scrolls to its end and back, and nothing is opened. Do not use the mouse meanwhile. Jarvis says how many names it knows.
+3. Your ten hardest names, one after the other: "open the chat with ...". For each one: did it open at once, did it ask the right name, or did it go wrong?
+4. When it asks "Did you mean ...?", say "yes". Then say the same sentence again. It must open without asking.
+5. Once, when it asks: say "no", and then the right name.
+6. "Send a message to ..., I am testing Jarvis", with a hard name. It reads the name and the words back. Say "no".
+7. Dictate a sentence with one of these names in it.
+8. Ten ordinary commands, such as "open Notepad" and "volume thirty". They must be as fast and as right as before.
+9. `uv run jarvis names` shows what it knows and what it learned. Forget one with `uv run jarvis names forget "..."`.
+
+**Measured:** see HANDTESTS.md, Phase 52, and [benchmarks/names.md](benchmarks/names.md).
+
+**Exit criteria:** eight of your ten hardest names open or are asked about rightly, all ten do after one answer, and no wrong chat opens.
 
 ## Beyond 1.0
 

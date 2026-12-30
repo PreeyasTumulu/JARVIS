@@ -8,6 +8,25 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [1.39.0] - 2026-12-30: Phase 52
+
+Your names: Indian names, said the way you say them.
+
+### Added
+- **Names from WhatsApp and your contacts:** Jarvis listens for the people around you. It takes the names WhatsApp shows on this PC and those in your contacts. They stay on this PC (ADR-169).
+- **By sound:** "Laxmi" is Lakshmi, "Gautam" is Gowtham, and names written in Hindi or Telugu letters are found too.
+- **A second listen** when a command names somebody Jarvis does not know, with the nearest names in mind. Other commands are heard once, as before.
+- **"Did you mean Karthik?"** when it is not sure, for chats, messages, calls, and email. Your answer is remembered, and so is "no, I meant Karthik" (ADR-170).
+- **"Learn my WhatsApp names"** scrolls through your chats once, opens none, and remembers all of their names.
+- `jarvis names` shows, adds, teaches, and forgets names. `[contacts] learn_names = false` switches the learning off.
+- `scripts/benchmark_names.py`: 40 Indian names with two Indian voices, against made-up chats.
+
+### Changed
+- **"Call Karthik" is no longer heard as "Kolkartik".** The names were a bare list at the end of Whisper's hint; now they stand inside commands.
+- Dictation knows the names of the people you had to do with last. A name you correct by hand in a dictated text is not learned yet.
+- A sentence that names one of your people never goes to a cloud model.
+- When Jarvis asks you to choose by voice, "not Ravi" no longer chooses Ravi, "Ravindra" no longer chooses Ravi, and "the other one" is the second.
+
 ## [1.38.0] - 2026-12-30: Phase 51
 
 The Claude desktop app by voice.

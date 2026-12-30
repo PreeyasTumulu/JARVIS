@@ -1271,6 +1271,27 @@ Yours, asked 2026-11-01, all as recommended.
 - **It must never stay on unnoticed.** Another window, the stop key, muting, locking, or a new command turn it off, and Jarvis looks every three seconds whether it is still on.
 - **The price:** your voice goes to Anthropic while it is on. You asked for it, and `[claude] microphone = "jarvis"` turns it back.
 
+### ADR-169: Names are matched by sound, and listened for twice
+
+- **Context (2026-12-30):** the user is from India, and Jarvis did not understand Indian names, above all when opening a WhatsApp chat. Whisper spells a name it was told about and guesses the others, and it was only told the names in Jarvis's own contact book, which was empty. [The research](research/voice-and-names-2026-12.md) has the measurements and what Wispr Flow and Siri do.
+- **Where the names come from (the user's choice):** the chats that WhatsApp shows on this PC, its notifications, and the contacts, which can come from the phone as a `.vcf` file. Jarvis looks when it opens WhatsApp for you, and every minute while WhatsApp is open anyway, without pressing anything or bringing it to the front. Only the chats on the screen can be read, so "learn my WhatsApp names" scrolls through all of them once. At most 2,000 names, the ones not seen for longest go first.
+- **By sound, not by letters:** `core/sounds.py` writes a name as its sounds, with what Indian names share in Latin letters: th, t, and d; v and w; sh and s; ee and i; an h that comes and goes. "Laxmi" and "Lakshmi" are the same then. Hindi and Telugu letters are turned into Latin ones by their Unicode names, without a package.
+- **The second listen:** when a command names a person and it is not a name Jarvis knows, Whisper listens to the same clip again with the 20 names in mind that sound nearest. Commands that name nobody are heard once, as before, and dictation always.
+- **How Whisper is told matters.** After a bare list of names at the end of the hint, it took all of "call Karthik" for a name: "Kolkartik". With the names inside commands ("call Karthik, message Lakshmi, ...") 38 of 48 short commands were right instead of 29, and without any names 34. Versions until 1.38.0 had the bare list, with the contacts in it.
+- **A list has a danger:** Whisper then hears names that nobody said. With the right person missing from the list, 19 of 80 clips opened somebody else's chat. So the name only goes in when what was heard the first time sounds like it too, and begins with the same sound. Otherwise it is a guess, and a guess is a question (ADR-170).
+- **The hint itself can be repeated.** The names of the people you had to do with last are in the hint of every command, and Whisper sometimes wrote one of them for somebody else: "Aishwarya" for "Abhishek". When it is less sure than -0.2 of such a name, the clip is heard once more without any names, and the name must sound like what is heard then. In a test with 98 names from the hint this found all three wrong ones and doubted 3 of the 95 right ones.
+- **Short names must sound the same.** With fewer than six sounds, one more or less is another person: "Mon" (for "mom") was taken for Mohan.
+- **Private:** names stay in the database on this PC and are never logged. Jarvis may have put a name into your sentence, so a sentence that names somebody from the list never goes to a cloud model. `[contacts] learn_names = false` keeps to the contact book, and `jarvis names` shows and deletes what was learned.
+- **Not chosen:** a bigger Whisper (too big beside the language model on 4 GB), training Whisper on one voice (gigabytes of tools, and no published result for a few minutes of speech), and Soundex or Metaphone, which were made for English surnames.
+
+### ADR-170: "Did you mean Karthik?", and the answer is remembered
+
+- **Decision:** when a name is near but not sure, the tool asks once, with one or two names and "Somebody else". That goes for WhatsApp, calls, and email. Looking things up ("anything new from ...") takes a sure name and never asks.
+- **Your answer teaches it:** the same mishearing is that person from then on, without a question and without a second listen. "No, Keerthi" teaches Keerthi. So does "no, I meant Karthik" after the wrong chat was opened. A bare "yes" to two names teaches nothing, because it does not say which.
+- **What is somebody's real name is never overwritten:** when a Lakshmi is known, "Lakshmi" can never become somebody else.
+- **It loosens nothing.** Whatever was learned, a message, a call, and an email are still read back with the name, and wait for your yes.
+- **No answer within a minute** means that nothing is done.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

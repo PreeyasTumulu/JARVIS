@@ -389,7 +389,7 @@ It compiles, and its rules are unit tested, but it has not run on a phone. It ch
 
 ### R83. The phone's way to the PC
 
-Until Phase 55 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
+Until Phase 58 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
 
 ### R84. Android's rules may tighten
 
@@ -535,6 +535,16 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **About 50 MB more memory** while Jarvis runs.
 - **A few apps have buttons at the very top in the middle of the screen,** where the lip and the panel are. Clicks go through both, except while Jarvis asks something.
 - **On a touch screen** the light around a question takes a tap that lands on it, because Windows says where a finger is only when it touches.
+
+### R108. Names
+
+- **Two computer voices are not you.** The numbers in [benchmarks/names.md](benchmarks/names.md) come from Windows' two Indian English voices and made-up names, and the limits were set on the same clips. Your own voice decides.
+- **A person who is not in the list can be taken for one who is.** In the test 2 of 80 such clips opened somebody else's chat, both times Praneeth for Pranathi, and in most others Jarvis asked about a wrong name. Opening the wrong chat shows it on your screen; sending always reads the name back first.
+- **The list is only as complete as WhatsApp's.** Jarvis sees the chats that are on the screen, not all of them. "Learn my WhatsApp names" scrolls through the list once, and moves your mouse pointer for that. Archived chats and contacts you never wrote to are not in it; importing your phone's contacts adds these.
+- **A name you delete comes back** when WhatsApp shows it again. `[contacts] learn_names = false` stops that.
+- **Names in Hindi or Telugu letters are read letter by letter,** without the rules for vowels that are not spoken. "Did you mean" can say such a name a little oddly.
+- **A second listen takes time:** about as long as the first, and only when a name is not known. On a PC without a graphics card that is more than a second.
+- **A name of one syllable** ("Uma", "Raj") sounds like many words. Give such people a nickname with `jarvis contacts alias`.
 
 ### R107. The Claude app, from outside
 

@@ -18,6 +18,22 @@ Run by the user on 2026-12-30 with version 1.38.0, by voice, in their own apps a
 
 What this list left out is named at the end of each phase below, under "Still open".
 
+## Phase 52: your names
+
+Run on 2026-12-30 on the laptop, with Windows' two Indian English voices and made-up chats, and once on the user's real WhatsApp, where only counts were printed.
+
+| # | What | Result |
+|---|---|---|
+| 52.1 | 40 Indian names, two voices, 184 chats, the person in the list | 65 of 80 right at once, 11 more after one question, 4 asked about somebody else, no wrong chat. Before this phase: 38 at once, 2 after a question, 1 wrong. The aim was 70 at once |
+| 52.2 | the same with 530 chats and surnames | 60 at once, 10 more after one question, 9 asked about somebody else, 1 not found, no wrong chat |
+| 52.3 | ordinary commands and dictation, with and without names | 45 of 60 commands exact with names and 44 without; dictation 20 of 20 both ways |
+| 52.4 | the names on the real WhatsApp's screen, without touching it | 21 chats read in 0.4 s, 18 names kept |
+| 52.5 | "learn my WhatsApp names" on the real WhatsApp | **failed** at first: it went through 21 chats and called that all. WhatsApp says its list is 70,000 pixels tall, so the mouse wheel turned far below the screen. Now 669 chats in 37 s, 531 names, 92 of them in other letters than Latin. The same chat was open afterwards, and the list was at its top again |
+| 52.6 | names that Whisper repeated from its hint | **failed** at first: "Aishwarya" for "Abhishek", "Lakshmi" for "Vaishnavi". Such a name is checked by a listen without names now |
+| 52.7 | "message mom", with no Mom in the list | **failed** at first: Mohan. A short name has to sound the same now |
+
+**Still open:** your own voice and your own names. No chat was opened on the real WhatsApp, and nothing was sent.
+
 ## Phase 51: Claude by voice
 
 Run on 2026-12-30 on the user's own Claude (version 20.10192), without printing a title, and with scripted copies of its two layouts in the tests.

@@ -29,6 +29,10 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
+## v1.39.0 (on `phase/52-your-names`, waits for the user's test)
+
+The nine steps in ROADMAP.md, Phase 52. Above all step 3, with your ten hardest names.
+
 ## v1.38.0 (tagged 2026-12-30, Phases 43 to 51)
 
 It holds the versions 1.30.0 to 1.37.0 too, which have no tags of their own. The user ran the 26 steps in [TESTLIST.md](TESTLIST.md) on 2026-12-30, and all were fine.

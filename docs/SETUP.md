@@ -199,6 +199,18 @@ uv run jarvis contacts                      # list them
 uv run jarvis contacts remove "Ravi Kumar"
 ```
 
+**Names it should understand.** Jarvis listens for the names in your contacts and in WhatsApp. It sees WhatsApp's names whenever the app is open on your PC, so say "learn my WhatsApp names" once: it scrolls through all your chats and opens none. Importing your phone's contacts (above) helps most. When it is not sure it asks "Did you mean Karthik?", and it remembers your answer. The names stay on this PC.
+
+```powershell
+uv run jarvis names                          # what it knows, and what it learned
+uv run jarvis names add "Karthik"            # somebody who is in neither
+uv run jarvis names teach "cartique" "Karthik"   # how Jarvis writes it, and who it is
+uv run jarvis names forget "cartique"
+uv run jarvis names clear                    # everything it learned; your contacts stay
+```
+
+`[contacts] learn_names = false` in `local.toml` keeps it to your contacts.
+
 To export a .vcf on Android: Contacts app, Fix and manage (or Settings), Export to file. Numbers saved without a country code need one setting:
 
 ```toml

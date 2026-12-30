@@ -407,6 +407,7 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `send_whatsapp(contact, message)` | 6 | confirm (floor, cannot be lowered); asks which contact when a name fits several | private |
 | `whatsapp_open(chat)` | 44 | safe; opens a chat in the desktop app (ADR-136) | private |
 | `whatsapp_read(chat?, count?)` | 44 | safe; who wrote, or the last messages of a chat | private, untrusted |
+| `whatsapp_learn_names()` | 52 | safe; scrolls through the chat list once and keeps the names | private |
 | `whatsapp_reply(message?, chat?)` | 44 | confirm (floor); the chat and the words are compared again after your yes | private |
 | `claude_app(action)`: modes, side menu, panels, usage, dialogs | 51 | safe; confirm for `remote_control_on` (ADR-167) | private |
 | `claude_chat(which, pinned?)` | 51 | safe | private |
@@ -583,7 +584,8 @@ stateDiagram-v2
 - **App names as heard (Phase 44):** `voice/heard.py` puts "open cloud" right before the router sees it, from `[apps.sounds_like]` (ADR-134). "Send it" ends typing where it can send (`until_sent`).
 - **The notetaker (Phase 40):** `voice/notetaker.py` cuts the microphone's frames and the PC's own sound (`voice/loopback.py`, WASAPI loopback on its own thread) at their pauses, has them transcribed with low priority, and appends the text to a Markdown file. `core/meeting_notes.py` has the local model write the summary and checks it against the transcript (ADR-118).
 - **Endpointing:** Silero VAD probabilities per frame (`voice/vad.py`, the model inside faster-whisper) feed `Endpointer` (`voice/endpoint.py`), which ends the recording after 0.8 s of silence, after 12 s, or if nothing was said within 5 s. A command that needs no model ends after 0.48 s.
-- **STT:** faster-whisper `small.en`, on the GPU (`int8_float16`, about 135 ms a command) when the `gpu` extra is installed and on the CPU (`int8`, 8 threads, about 1.4 s) otherwise, falling back to the CPU if CUDA fails (ADR-062); with a short vocabulary hint (app names and your contacts). It looks at a 10 s window instead of 30 s and checks an unsure result over the full window (ADR-115). Silent or tiny clips are skipped, and Whisper's typical silence hallucinations ("Thank you.") are dropped.
+- **STT:** faster-whisper `small.en`, on the GPU (`int8_float16`, about 135 ms a command) when the `gpu` extra is installed and on the CPU (`int8`, 8 threads, about 1.4 s) otherwise, falling back to the CPU if CUDA fails (ADR-062); with a short vocabulary hint (app names, and the people you had to do with last). It looks at a 10 s window instead of 30 s and checks an unsure result over the full window (ADR-115). Silent or tiny clips are skipped, and Whisper's typical silence hallucinations ("Thank you.") are dropped.
+- **Names (Phase 52):** `Transcriber` hands each command to `NameBook.settle` (tools/messaging/names.py). It finds where a person is named, puts a learned mishearing right, and otherwise returns the 20 names that sound nearest (`core/sounds.py`). Whisper then listens to the clip again with these in its hint, and `NameBook.decide` puts the name in only when both hearings agree. What stays open is asked by the tool through `who_is_meant`, before the gate's own confirmation. `watch_names` fills the book from WhatsApp's notifications and its open window (ADR-169, ADR-170).
 - **TTS:** Piper (optional extra, GPL-3.0) speaks sentence by sentence, synthesizing the next sentence while the current one plays; stop cuts it within about 50 ms. Windows SAPI is the fallback.
 - **Streamed replies (Phase 24):** with `[tts] stream = true` (the default) each voice turn gets a `SpeechStream`. The local model's reply is spoken sentence by sentence while it is still being written (`PiperTTS.speak_stream`; SAPI speaks each sentence as it arrives), so the first sound comes after the first sentence, not the whole reply. A reply already spoken this way is not spoken again; a fast path answer, a cloud answer, or a turn that went on to call a tool after speaking is spoken whole when the turn ends (4.8).
 - **Deterministic phrases** (`voice/phrases.py`): "stop" style commands and yes/no answers never go through the model.
@@ -698,6 +700,7 @@ SQLite at `%LOCALAPPDATA%\Jarvis\jarvis.db`, migrations tracked with `PRAGMA use
 | `preferences` | key, JSON value, updated_at |
 | `contacts` | name (unique, compared case-insensitively), phone (E.164), notes, created_at |
 | `contact_aliases` | alias to contact (many to many, so "Ravi" can name two people on purpose) |
+| `known_names`, `heard_names` | names WhatsApp showed, when they were seen and used; and what a misheard name turned out to be (ADR-169, ADR-170) |
 | `command_history` | input text, source, final reply, status, model, latency, stage times, `handled_by` |
 | `audit_log` | see 6.5 |
 | `api_cache` | cache key, JSON value, fetched_at, expires_at (quotes, rates, weather, places, symbols) |
@@ -803,7 +806,7 @@ jarvis/
   ui-demos/                   six standalone UI concepts with one shared kit (_kit.js) and screenshots (ADR-100)
   src/jarvis/
     __main__.py               python -m jarvis
-    cli.py                    jarvis chat, ask, voice, serve, setup-voice, index, contacts, whatsapp,
+    cli.py                    jarvis chat, ask, voice, serve, setup-voice, index, contacts, names, whatsapp,
                               notifications, startup, audit, version
     console.py                terminal channel: live tool log, y/n confirmations, questions
     app.py                    wires settings, storage, model, router, tools, and agent together
@@ -819,7 +822,8 @@ jarvis/
                               fast path phrases, everyday.py, hands_on.py, watching.py, and
                               open_windows.py, filing.py, spreadsheets.py, writing.py (requests
                               without the model), moment.py, follow_up.py, and
-                              standing.py (what you mean, ADR-147 to ADR-150), meeting_notes.py (the notetaker's summary), events, channel, prompts
+                              standing.py (what you mean, ADR-147 to ADR-150), sounds.py (names that
+                              sound alike, ADR-169), meeting_notes.py (the notetaker's summary), events, channel, prompts
     llm/                      OpenAI-compatible client, tool-call text parser, router and privacy guard
     tools/
       registry.py             @tool decorator, schema generation
@@ -862,7 +866,8 @@ jarvis/
       data/                   market chain, weather, currency,
                               crypto, spoken number formatting
       messaging/              contact book and vCard import, send_whatsapp, call_contact, WhatsApp Web and desktop,
-                              WhatsApp Web selectors, chats.py (chats in the desktop app, ADR-136)
+                              WhatsApp Web selectors, chats.py (chats in the desktop app, ADR-136),
+                              names.py (who you mean, ADR-169)
       notifications/          store and allowlist, watcher (polling), read_notifications
       mail/                   mailbox.py (IMAP read-only, SMTP, parsing), read_mail, read_email, reply_email;
                               compose.py (new emails on Gmail's page, ADR-159)

@@ -1490,12 +1490,12 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 
 1. Choose **Quit Jarvis** in the tray menu. Then `git checkout phase/51-claude-by-voice`, start Ollama, and `uv run jarvis serve --tray --wake`.
 2. "Open Claude", then "go to chat mode", then "go to code mode". Say it a few times in your own words.
-3. In chat mode: "open the second chat", then "open the second pinned chat", then "next chat". Is it the one you meant each time?
+3. In chat mode: "open the second chat", then "open the second pinned chat", then "next chat". The same with "tab": "open recent, second tab". Then one by its name: "open the ... tab". Is it the one you meant each time?
 4. "Switch to new tab" in both modes.
 5. "Type". Claude's microphone must come on. Say a sentence, then "stop typing". The sentence stays in the box, "stop typing" does not.
 6. "Type", a harmless question, and "send it".
 7. "Type", say something, and click on another window. The microphone must go off within a few seconds.
-8. In a code session: "turn off Remote Control", then "turn on Remote Control", which asks first.
+8. In a code session: "turn off Remote Control", then "turn on Remote Control". Jarvis asks, you say yes, and it presses "Turn on" in Claude's own question.
 
 **Measured:** see HANDTESTS.md, Phase 51.
 

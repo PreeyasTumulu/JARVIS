@@ -18,7 +18,18 @@ Run on 2026-12-30 on the user's own Claude (version 20.10192), without printing 
 | 51.5 | Claude's microphone, "stop typing", "send it", and Remote Control | only with a scripted Claude. Nobody switched on the real microphone, and Remote Control was on already and left alone |
 | 51.6 | the first tool of the model for 153 sentences, with the two new tools (GitHub) | 135 right, 137 in Phase 48. "I want a fresh claude session for my portfolio project" went to the terminal instead of the app, so the rules answer that wording now, before the model. The other new miss is "bring up the calculator", which has nothing to do with Claude |
 
-**Needs your hands:** steps 5 to 8 in ROADMAP.md, Phase 51.
+**The user's first test, on 2026-12-30.** Opening Claude, chat mode, a new chat, and turning Remote Control off worked. Three things did not:
+
+| # | Said | Result | Now |
+|---|---|---|---|
+| 51.7 | "Turn on Remote Control", then yes | **failed**: Claude asked again in a dialog, and nobody pressed "Turn on" | pressed as well, only in a dialog about Remote Control |
+| 51.8 | "Open Recent, second tab", "Open ... tab" with a chat's name | **failed**: taken for tabs of the browser | a chat of Claude, while Claude is in front |
+| 51.9 | "Chrome, Remote Control" (heard for "turn on Remote Control") | **failed**: looked for an app of that name | turned on, after the question |
+| 51.10 | twelve sentences in a practice copy of Claude's window, in Edge on GitHub, with both kinds of question (`windows_steps.py`) | 12 of 12 | "Turn on" was pressed for Remote Control, and left alone when the same two buttons were about something else |
+| 51.11 | the chat of 51.8 by its name, in the user's own list, without printing a title | found (score 90, the next one 49) and opened in 0.1 s | |
+| 51.12 | the mode switch while a session waits for an answer | **failed**: the button is called "Code, awaiting your input" then, and no mode was seen | the first word counts |
+
+**Needs your hands:** steps 3 and 5 to 8 in ROADMAP.md, Phase 51.
 
 ## Phase 50: the notch works with you
 

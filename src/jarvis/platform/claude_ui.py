@@ -154,12 +154,15 @@ def _read(hwnd: int) -> tuple[list[Any], list[Part]]:
 
 def _switch(parts: list[Part]) -> list[tuple[str, Part]]:
     """The modes and their buttons, from left to right."""
-    found = [(MODES[p.name.casefold()], p) for p in parts if _is_mode(p)]
+    found = [(mode, p) for p in parts if (mode := _mode_of(p))]
     return found if len(found) > 1 else []
 
 
-def _is_mode(part: Part) -> bool:
-    return part.kind == RADIO and part.name.casefold() in MODES
+def _mode_of(part: Part) -> str | None:
+    """The mode of a button in the switch. When a session waits for you, more stands after its
+    name: the first word counts."""
+    first = re.match(r"\w+", part.name) if part.kind == RADIO else None
+    return MODES.get(first[0].casefold()) if first else None
 
 
 def _is_heading(part: Part) -> bool:
@@ -380,8 +383,12 @@ def focus_box(hwnd: int) -> None:
 
 
 def _one(parts: list[Part], name: str, *states: str) -> Part | None:
-    fits = (p for p in parts if p.kind == BUTTON and p.name == name and p.state in states)
-    return next(fits, None)
+    """The button of this name. Claude puts news behind a name: "Code, awaiting your input"."""
+    for part in parts:
+        named_so = part.name == name or part.name.startswith(name + ",")
+        if part.kind == BUTTON and named_so and part.state in states:
+            return part
+    return None
 
 
 @_steady

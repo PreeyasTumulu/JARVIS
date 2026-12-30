@@ -1255,6 +1255,8 @@ Yours, asked 2026-11-01, all as recommended.
 - **How a chat is told from other links:** only a chat has a button "More options for <its title>". That holds in both modes, and nothing depends on ids or styles.
 - **"The second chat" does not count the pinned ones.** You named both ways of saying it, so they mean different things. "Pinned" is opened up when it is folded.
 - **Remote Control asks before it goes on,** because other devices can then work on this PC's files through that session. Off never asks. It presses the switch instead of typing `/remote-control`, because that would turn a session that is on already off, and could land in a prompt you are writing.
+- **Claude's own question (changed on 2026-12-30, after the user's first test):** Claude asks "Turn on remote control for this session?" itself, and Jarvis left that dialog standing. Your yes to Jarvis is for exactly this, so Jarvis now presses "Turn on" there too. Only in a dialog that names Remote Control: Claude asks about other things with the same two buttons, and those stay yours. When the dialog is open already, "turn on" is enough, and Jarvis still asks first.
+- **A chat is a tab too.** "Open recent, second tab" and "open the trip tab" went to the browser. While you look at Claude, a tab is one of its chats. "The YouTube tab" stays the browser's, and a name that no chat has is looked for among the browser's tabs.
 - **Private:** titles of chats never go to a cloud model.
 - **Not chosen:** the permission mode by voice. It decides what Claude may do without asking, so it stays with your hands.
 

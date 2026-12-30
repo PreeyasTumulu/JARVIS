@@ -68,6 +68,16 @@ def test_which_mode_is_on() -> None:
     assert ui.look([]).modes == ()
 
 
+def test_the_switch_is_known_when_a_session_waits_for_you() -> None:
+    """The button was called "Code, awaiting your input" then, and no mode was seen at all."""
+    parts = [
+        Part(RADIO, "Claude", "selected", (235, 11, 279, 45)),
+        Part(RADIO, "Code, awaiting your input", "", (278, 11, 322, 45)),
+    ]
+    assert (ui.look(parts).mode, ui.look(parts).modes) == ("chat", ("chat", "code"))
+    assert ui.look([Part(RADIO, "Codex", "selected", (0, 0, 9, 9))] * 2).modes == ()
+
+
 def test_the_chats_are_read_under_their_headings() -> None:
     """In chat mode a line is a list item with a link in it. A project above the first heading
     has the same button and is no chat: with it, "the second chat" was the first one."""

@@ -19,12 +19,12 @@ Cloud assistants can operate a computer faster than Jarvis can. Jarvis's reasons
 | Android app (Phase 39) | core tested; the app compiles; not yet run on a phone |
 | Speed, dictation, and the notetaker (Phase 40) | works end to end on real Windows in CI, with synthetic voices and the real Hermes; not yet tried with your voice or a real call |
 | Hands-free, typing by voice, better prompts (Phase 43) | works with synthetic voices and the real models on your laptop; not yet tried with your voice |
-| Your apps by voice, and which ones may open freely (Phase 44) | built; reading, switching, tabs, and scrolling tried on your laptop; opening a chat and sending wait for you |
-| Your browser: videos, tabs by name, the site in front (Phase 45) | built; see HANDTESTS.md for what was tried on a real page |
-| Follow-ups, corrections, and standing instructions (Phase 46) | built and measured on three lists of sentences; not yet tried with your voice |
-| Looks whether a step worked, switches, lists, right click, drag (Phase 47) | 30 of 30 tasks done on GitHub's Windows machines, 12 of 20 that nothing was tuned to; not yet tried in your apps |
-| Everyday work: files, Excel, new emails, calendar events (Phase 48) | files and Excel tried on real files and in the real Excel; Gmail and Google Calendar only on practice pages, never with an account |
-| The living notch (Phase 49) | every movement looked at picture by picture and measured on your laptop, in windows outside the screen; not yet seen by you |
+| Your apps by voice, and which ones may open freely (Phase 44) | works in your own apps, WhatsApp included (your test of 2026-12-30) |
+| Your browser: videos, tabs by name, the site in front (Phase 45) | works in your Brave and on the real YouTube (your test of 2026-12-30) |
+| Follow-ups, corrections, and standing instructions (Phase 46) | built and measured on three lists of sentences; simple follow-ups work with your voice |
+| Looks whether a step worked, switches, lists, right click, drag (Phase 47) | 30 of 30 tasks done on GitHub's Windows machines, 12 of 20 that nothing was tuned to; works in your Notepad, Calculator, and Settings |
+| Everyday work: files, Excel, new emails, calendar events (Phase 48) | files and Excel tried on real files and in the real Excel; a new email and a new event work with your own account (your test of 2026-12-30) |
+| The living notch (Phase 49) | every movement looked at picture by picture and measured on your laptop, in windows outside the screen; you have seen it, and it was fine (your test of 2026-12-30) |
 
 ## 3. What Skydive does, and Jarvis's answer
 
@@ -116,14 +116,14 @@ Each one ends with your test, as before. Sizes: S is a day or two of building, M
 | Phase | Name | Size | Done when |
 |---|---|---|---|
 | 43 | **Hands-free** (built, waits for your test) | M | a day of normal use with no command nobody gave |
-| 44 | **Your apps, by voice:** WhatsApp chats opened, read, and answered; Claude sessions on a project; pages, scrolling, and keys in the window in front; your own list of allowed apps (built, waits for your test) | M | a morning with WhatsApp, Brave, Spotify, and Claude without touching the mouse |
-| 45 | **Your browser, properly:** sites open in your default browser, videos by place or by name, the player, tabs by name, the search box of the site in front (built, waits for your test) | M | "open YouTube", "search for lofi", "play the second one", "full screen", "go to the Gmail tab": all in Brave, ten times in a row |
-| 46 | **What you mean:** a note of what was just done, so that "the second one", "again", "no, in Chrome", and "continue" work; one short question when something is open; what you told it to do from now on (built, waits for your test) | M | 90 percent of a list of such sentences, and it asks instead of guessing on the rest |
-| 47 | **It sees what it did:** look at the window after every step and never say "Done" when nothing changed; pick the right control; a 30-task benchmark (built, waits for your test; the small screen model is left out, see ROADMAP.md) | L | Paint's canvas, Calculator's modes, and typing in Notepad work every time; 20 of 30 tasks finish without help |
-| 48 | **Everyday work:** files moved, renamed, and tidied up; totals, sorting, highlighting, and charts in Excel; new emails and calendar events on their own page (built, waits for your test) | L | each works by voice, with a yes before anything is sent or moved |
-| 49 | **The living notch:** drawn on the graphics chip, liquid, timers that split off like drops, dots that form the picture of what Jarvis does, buttons that react (built, waits for your test) | M | you like looking at it, and it never makes you wait |
-| 50 | **The notch works with you:** the orb leaves to do something and comes back, the steps of a task as they happen, hold to say yes (built, waits for your test) | M | you can follow a task without reading a log |
-| 51 | **Claude by voice:** the modes, chats by number, Remote Control, and Claude's own microphone (asked for on 2026-12-30, built, waits for your test) | S | you can work in the Claude app without the mouse |
+| 44 | **Your apps, by voice:** WhatsApp chats opened, read, and answered; Claude sessions on a project; pages, scrolling, and keys in the window in front; your own list of allowed apps (built, your short test passed on 2026-12-30) | M | a morning with WhatsApp, Brave, Spotify, and Claude without touching the mouse |
+| 45 | **Your browser, properly:** sites open in your default browser, videos by place or by name, the player, tabs by name, the search box of the site in front (built, your short test passed on 2026-12-30) | M | "open YouTube", "search for lofi", "play the second one", "full screen", "go to the Gmail tab": all in Brave, ten times in a row |
+| 46 | **What you mean:** a note of what was just done, so that "the second one", "again", "no, in Chrome", and "continue" work; one short question when something is open; what you told it to do from now on (built, your short test passed on 2026-12-30) | M | 90 percent of a list of such sentences, and it asks instead of guessing on the rest |
+| 47 | **It sees what it did:** look at the window after every step and never say "Done" when nothing changed; pick the right control; a 30-task benchmark (built, your short test passed on 2026-12-30; the small screen model is left out, see ROADMAP.md) | L | Paint's canvas, Calculator's modes, and typing in Notepad work every time; 20 of 30 tasks finish without help |
+| 48 | **Everyday work:** files moved, renamed, and tidied up; totals, sorting, highlighting, and charts in Excel; new emails and calendar events on their own page (built, your short test passed on 2026-12-30) | L | each works by voice, with a yes before anything is sent or moved |
+| 49 | **The living notch:** drawn on the graphics chip, liquid, timers that split off like drops, dots that form the picture of what Jarvis does, buttons that react (built, your short test passed on 2026-12-30) | M | you like looking at it, and it never makes you wait |
+| 50 | **The notch works with you:** the orb leaves to do something and comes back, the steps of a task as they happen, hold to say yes (built, your short test passed on 2026-12-30) | M | you can follow a task without reading a log |
+| 51 | **Claude by voice:** the modes, chats by number, Remote Control, and Claude's own microphone (asked for on 2026-12-30, built, your short test passed on 2026-12-30) | S | you can work in the Claude app without the mouse |
 | 52 | **The first hello:** light around the screen while Jarvis listens, and a first start that shows what it can do (demos 10 and 19) | M | somebody who has never seen it says something useful within a minute |
 | 53 | **Knows your voice:** commands only from you, and you can talk over Jarvis | M | a second person's "open notepad" does nothing; "stop" works while it speaks |
 | 53 | **Several things at once:** safe steps start before you finish, longer tasks run in the background with a list you can ask about, tasks across apps | L | three tasks given in a row all finish while you type in another window |
@@ -132,7 +132,7 @@ Each one ends with your test, as before. Sizes: S is a day or two of building, M
 | 56 | The notch, complete, and the phone offline | M | the open rows in section 4, and "open YouTube" in airplane mode |
 | 57 | Release 2.0: signed builds, demo video, site, first contributors | M | ten people you do not know use it for a week |
 
-**What matters most now is your test.** Phases 44 to 51 wait for it, and only you can say whether Jarvis does what you mean in your own apps. [TESTLIST.md](TESTLIST.md) is one short list for all of them. 52 finishes the look you chose on 2026-12-30. 53 follows because an open microphone obeys anyone in the room, and 54 because nobody but you can install it today.
+**Your test of Phases 44 to 51 passed on 2026-12-30:** all 26 steps in [TESTLIST.md](TESTLIST.md). What it left out is in HANDTESTS.md, under "Still open". 52 finishes the look you chose on 2026-12-30. 53 follows because an open microphone obeys anyone in the room, and 54 because nobody but you can install it today.
 
 ## 6a. Built to last
 
@@ -172,7 +172,7 @@ Licences checked on 2026-12-25 in package metadata or on the project's page.
 
 ## 8. What only you can do
 
-First [the short test for Phases 44 to 51](TESTLIST.md), about 15 minutes. Then, in this order, each in minutes:
+In this order, each in minutes. The short test for Phases 44 to 51 is done.
 
 1. **Phase 40 with your own voice:** the six steps in [ROADMAP.md](ROADMAP.md). It already works on a Windows machine in the cloud, so this is about your microphone, your names, and one real call.
 2. **The notch:** `uv run jarvis notch demo`, then `uv run jarvis serve --wake` and one real command. Does it look right at your display scaling?

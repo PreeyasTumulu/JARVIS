@@ -2,7 +2,7 @@
 
 Written on 2026-12-29. It replaces the short comparison in [PLAN.md](../PLAN.md) section 3 as the working list. The phase order at the end is a proposal until you agree to it.
 
-**Where it stands:** steps 0 to 4 of section 8 are built (Phases 45 to 48, version 1.35.0) and wait for your test. Of step 4 two gaps stay open: messages in chat apps other than WhatsApp (31), and settings that Windows lets only you change, such as the default browser (24). The tables below describe Jarvis before that.
+**Where it stands:** steps 0 to 4 of section 8 are built (Phases 45 to 48, version 1.35.0), and your short test of them passed on 2026-12-30 ([TESTLIST.md](../TESTLIST.md)). Of step 4 two gaps stay open: messages in chat apps other than WhatsApp (31), and settings that Windows lets only you change, such as the default browser (24). The tables below describe Jarvis before that.
 
 ## 1. The short answer
 

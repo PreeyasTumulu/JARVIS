@@ -29,37 +29,11 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
-## v1.38.0 (Phase 51, not merged)
+## v1.38.0 (Phases 44 to 51, tested, not merged)
 
-On `phase/51-claude-by-voice`, which starts from `phase/50-works-with-you`. The eight steps in ROADMAP.md, Phase 51. Claude's microphone and Remote Control were never switched by Jarvis on the real app, so steps 5 to 8 matter most.
+On `phase/51-claude-by-voice`, which holds all eight phases (versions 1.31.0 to 1.38.0). The user ran the 26 steps in [TESTLIST.md](TESTLIST.md) on 2026-12-30, and all were fine. `main` has nothing that the branch does not have, so the merge has no conflicts.
 
-## v1.37.0 (Phase 50, not merged)
-
-On `phase/50-works-with-you`, which starts from `phase/49-living-notch`, so it brings Phases 44 to 49 with it. The nine steps in ROADMAP.md, Phase 50.
-
-## v1.36.0 (Phase 49, not merged)
-
-On `phase/49-living-notch`, which starts from `phase/48-everyday-work`. The eight steps in ROADMAP.md, Phase 49. It is the first version that loads the graphics driver, so let it run for a day (R105).
-
-## v1.35.0 (Phase 48, not merged)
-
-On `phase/48-everyday-work`, which starts from `phase/47-sees-what-it-did`. The nine steps in ROADMAP.md, Phase 48. Steps 6 to 8 are the first contact with the real Gmail and Google Calendar pages.
-
-## v1.34.0 (Phase 47, not merged)
-
-On `phase/47-sees-what-it-did`, which starts from `phase/46-what-you-mean`. The nine steps in ROADMAP.md, Phase 47.
-
-## v1.33.0 (Phase 46, not merged)
-
-On `phase/46-what-you-mean`, which starts from `phase/45-your-browser`. The nine steps in ROADMAP.md, Phase 46.
-
-## v1.32.0 (Phase 45, not merged)
-
-On `phase/45-your-browser`, which starts from `phase/44-your-apps`. The eight steps in ROADMAP.md, Phase 45.
-
-## v1.31.0 (Phase 44, not merged)
-
-On `phase/44-your-apps`. The eight steps in ROADMAP.md, Phase 44, come first; steps 5 and 6 are the ones that matter, because they send a message.
+What the short list left out is in HANDTESTS.md, under "Still open" of each phase. It is the first version that loads the graphics driver, so let it run for a day (R105).
 
 ## v1.30.0 (on `main` since 2026-12-28, Phase 43, not tagged)
 

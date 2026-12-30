@@ -511,7 +511,7 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 
 ### R103. Gmail and Google Calendar are read from their pages
 
-- **Never tried with a real account.** The names of the fields come from forum posts and from the community's list of links, not from Google. If they are different, Jarvis says that it cannot read the page and leaves Send or Save to you.
+- **Tried with one real account,** once, on 2026-12-30: a new email and a new event worked. The names of the fields come from forum posts and from the community's list of links, not from Google. If they are different for you, Jarvis says that it cannot read the page and leaves Send or Save to you.
 - **English only.** With Gmail in another language the button is not found, and the last click is yours.
 - **Google can change these pages any day.** The practice pages cannot show that.
 - **Who, what, and when stay in the browser's history,** because they are in the page's address.

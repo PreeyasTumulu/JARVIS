@@ -50,6 +50,7 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 41 | Two-part requests and work inside one app | On `main` | v1.29.0 |
 | 42 | A made-up name never hides notifications | On `main` | v1.29.0 |
 | 43 | Hands-free, browser tabs, windows in front | On `main`, works with synthetic voices and in first real use; needs the eight steps with your voice | v1.30.0 |
+| 44 to 51 | Your apps, your browser, what you mean, seeing what it did, everyday work, the living notch, the notch works with you, Claude by voice | On `phase/51-claude-by-voice`, which holds them all; the user's short test passed ([TESTLIST.md](TESTLIST.md)) | v1.31.0 to v1.38.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
@@ -1422,14 +1423,14 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 3. "Rename ... to ..." with a file of yours, then "undo that".
 4. "Tidy up my Downloads folder." Read what it would do. Say no, or yes and then "undo that".
 5. Open a copy of a table in Excel. "What is the total of ...", "sort by ..., highest first", "highlight the duplicates in ...", "make a pie chart of ... by ...", and "undo that" after each. Close it without saving.
-6. In Brave, signed in to Gmail: "email", your own address ("name at gmail dot com"), "that this is a test". It must read out the right address and text. Say no, change a word on the page, say "send it", and then yes. **This has never run with a real account.**
-7. "Schedule a test meeting tomorrow at 4", yes, and look in the calendar. **Neither has this.**
+6. In Brave, signed in to Gmail: "email", your own address ("name at gmail dot com"), "that this is a test". It must read out the right address and text. Say no, change a word on the page, say "send it", and then yes. It worked with a real account on 2026-12-30, without the change on the page.
+7. "Schedule a test meeting tomorrow at 4", yes, and look in the calendar. It worked with a real account on 2026-12-30.
 8. With the calendar's secret link set (SETUP, 5k): "move the ... to 5", with an event that is already there.
 9. "Ravi's email is ... at ... dot com", with somebody you know, then "email Ravi". It must ask what to say. Answer, and say no at the end.
 
 **Measured:** see HANDTESTS.md, Phase 48.
 
-**Exit criteria:** each works by voice, with a yes before anything is sent or moved. Met for files and Excel on this laptop, and for emails and events on practice pages only. Gmail and Google Calendar themselves wait for steps 6 to 8.
+**Exit criteria:** each works by voice, with a yes before anything is sent or moved. Met for files and Excel on this laptop, and for a new email and a new event with a real account. Moving an event that is already there (step 8) is still open.
 
 ## Phase 49: The living notch
 

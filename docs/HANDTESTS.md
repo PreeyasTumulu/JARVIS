@@ -4,6 +4,20 @@ Each phase is tested by hand on the laptop, not only with unit tests. Every row 
 
 The harness that drives `jarvis chat` through pipes is `scripts/drive_chat.py`, described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Phases 44 to 51: the user's own test
+
+Run by the user on 2026-12-30 with version 1.38.0, by voice, in their own apps and with their own accounts: the 26 steps in [TESTLIST.md](TESTLIST.md). **The user reports all 26 as fine.** Nobody else watched, so there are no times or numbers here.
+
+| Steps | What | Result |
+|---|---|---|
+| 1 | the look of the notch, and the button that has to be held | fine |
+| 2 to 8 | YouTube in Brave, the player, follow-ups on the volume, tabs by name | fine |
+| 9 to 13 | Notepad, Calculator, night light in Settings, a timer, study mode and Undo | fine |
+| 14 to 21 | Claude: modes, chats by number, its own microphone, sending, panels, side menu, limits | fine. The first time with the real microphone |
+| 22 to 26 | WhatsApp read, refused, and sent; an email in Gmail; an event in Google Calendar | fine. The first time with real Google accounts |
+
+What this list left out is named at the end of each phase below, under "Still open".
+
 ## Phase 51: Claude by voice
 
 Run on 2026-12-30 on the user's own Claude (version 20.10192), without printing a title, and with scripted copies of its two layouts in the tests.
@@ -43,7 +57,7 @@ Run on 2026-12-30 on the user's own Claude (version 20.10192), without printing 
 | 51.19 | 25 sentences in the practice copy of Claude's window (GitHub) | 25 of 25 | The last one ends in "Remote Control is not on" on purpose: the dialog is about something else there, and its buttons are left alone |
 | 51.20 | the first tool of the model for 153 sentences (GitHub) | 135 right, the same as in 51.6 | None of the misses is about Claude |
 
-**Needs your hands:** steps 5 to 7 and 9 to 11 in ROADMAP.md, Phase 51.
+**Still open:** that Claude's microphone goes off by itself when you click on another window (step 7 in ROADMAP.md, Phase 51).
 
 ## Phase 50: the notch works with you
 
@@ -73,7 +87,7 @@ Run on 2026-12-30 on the laptop. The real windows were on your screen for six se
 - "Undo that" after two changes took back only the second. After "volume to 30 and mute it" it brought back the sound, but not the volume.
 - The Notepad of Windows 10 does not describe its text to other programs, so the orb would not have gone there. Windows itself knows where the text cursor is.
 
-**Needs your hands:** the nine steps in ROADMAP.md, Phase 50. Nobody has worked with it in real apps yet, and no touch screen was there.
+**Still open:** holding the button on a touch screen, and in the chat window with your own hands.
 
 ## Phase 49: the living notch
 
@@ -105,7 +119,7 @@ Run on 2026-12-30 on the laptop, in windows outside the visible screen, so that 
 - A command in one breath with "Hey Jarvis" could wait for a careful look at the end of the word "Jarvis". This was there before this phase (ADR-163).
 - The date question, misheard by one word, got a false date from the web.
 
-**Needs your hands:** the eight steps in ROADMAP.md, Phase 49.
+**Still open:** Windows' animation switch and a video in full screen, on your own screen (steps 7 and 8 in ROADMAP.md, Phase 49).
 
 ## Phase 48: everyday work
 
@@ -136,7 +150,7 @@ Run on 2026-12-29. On the laptop only with files and workbooks made for the test
 - **A false "Done", older than this phase.** When a drop-down list of an older app was already open, Jarvis selected the entry in it. The window showed "Hindi", the app was never told, and Jarvis said "Done". Now the app is told, and the list closes.
 - For wishes like "my downloads folder is a mess, tidy it up" the model was not even offered the tools for files.
 
-**Needs your hands:** the nine steps in ROADMAP.md, Phase 48. Steps 6 to 8 matter most: Jarvis has never seen the real Gmail and Google Calendar pages.
+**Still open:** changing an email on the page before "send it", moving an event that is already there, and files and Excel by voice (steps 2 to 6, 8, and 9 in ROADMAP.md, Phase 48).
 
 ## Phase 47: in real windows
 
@@ -157,7 +171,7 @@ Run on 2026-12-29 on GitHub's Windows machines, in windows of our own. Nothing w
 | 47.11 | ten tasks that nothing was tuned to, once | **fail**: 2 done. With ADR-156 7 of 10, and since a plan that goes round in a circle is thrown away nothing in them is called done that is not |
 | 47.12 | twenty fresh ones, written before that change, once | 12 of 20 done; one false "done" (a note for the window went into Jarvis's own notes) |
 
-**Needs your hands:** the nine steps in ROADMAP.md, Phase 47. The apps on the laptop are other versions: its Paint and its Notepad are the new ones from the Store, and Settings was never tried.
+**Still open:** the new Paint from the Store, forms on web pages, right click, and two buttons of the same name (steps 3 and 6 to 9 in ROADMAP.md, Phase 47).
 
 ## Phase 46: on lists of sentences
 
@@ -174,7 +188,7 @@ Run on 2026-12-29. Nothing was opened, typed, or sent on the laptop: the rules r
 | 46.7 | the 32 sentences no rule knows, with the real Hermes on GitHub, first choice only | 22 right, 10 not. With the rules, that makes 64 of the 70 in `meant_unseen.yaml` (91 percent). Where it should ask, it mostly does not: "open both" and "make it smaller" got no question. "Undo" with nothing done and no window in front turned the volume down |
 | 46.8 | the marked text in a real Notepad and on a real page in Edge, on GitHub's Windows desktop | **fail**: the page was right, but the old Notepad does not say what is marked when asked the usual way; it is now asked directly, then pass |
 
-**Needs your hands:** the steps in ROADMAP.md, Phase 46. Voice corrections were tested with scripted speech, not with a person talking over a task.
+**Still open:** corrections while a task runs, marked text, and standing instructions, by voice (steps 2 and 4 to 9 in ROADMAP.md, Phase 46). Corrections were tested with scripted speech, not with a person talking over a task.
 
 ## Phase 45: in a browser window of its own
 
@@ -193,7 +207,7 @@ Run on 2026-12-29. Your own tabs and pages were never read: the live checks use 
 | 45.9 | the player on this laptop, in a muted Brave window: skip, captions, speed, full screen, start over | not run: the window was gone after five seconds, just as the laptop was used again |
 | 45.10 | the first tool for 141 commands with the real model, on GitHub | 128 right (91%); of the four new ones only "start the third video on that youtube page" was right; two of the other three are rules since Phase 46 |
 
-**Needs your hands:** the eight steps in ROADMAP.md, Phase 45. Above all step 5, the player: its keys and captions have only been tried with a fake page.
+**Still open:** captions, speed, and a video by words of its title, on the real YouTube (steps 4 and 5 in ROADMAP.md, Phase 45).
 
 ## Phase 44: on the laptop, without a person speaking
 
@@ -210,7 +224,7 @@ Run on 2026-12-28 with a scratch data folder. WhatsApp was only read, and only c
 | 44.7 | "Your apps" in the real chat window: 301 apps, search, a switch on and off, dark and light, narrow | pass |
 | 44.8 | the first tool for 137 commands ([phase44.md](benchmarks/phase44.md)) | 124 right (91%); one "right" answer had a chat name nobody said: **fail**, fixed |
 
-**Needs your hands:** the eight steps in ROADMAP.md, Phase 44. Opening a WhatsApp chat, sending in it, Claude's link and its folder question, and Spotify's search have not been tried in the real apps.
+**Still open:** typing into an open WhatsApp chat by voice, Claude's folder question, and Spotify's search, in the real apps (steps 3, 5, and 7 in ROADMAP.md, Phase 44).
 
 ## Phase 43: on the laptop, without a person speaking
 

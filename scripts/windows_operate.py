@@ -102,7 +102,7 @@ async def main() -> int:
         sendinput.is_elevated = lambda pid: False
     settings = load_settings(overrides={"operate": {"max_seconds": 600}})
     rows = ["| Task | Result | Steps | Time | What Jarvis did |", "|---|---|---|---|---|"]
-    failed = 0
+    failed, details = 0, [""]  # the steps of what did not work
     for name, task, worked in TASKS:
         channel = SaysYes("Replace")
         app = build_app(settings, channel)
@@ -130,15 +130,20 @@ async def main() -> int:
         )
         print(rows[-1], flush=True)
         print("   in Notepad:", repr(pad.text), "asked:", channel.asked, flush=True)
+        details.append(
+            f"{name}: in Notepad {pad.text!r}, asked {channel.asked}" if not good else ""
+        )
         steps = [row for row in app.audit.recent(40) if row["ts"] >= started]
         for step in sorted(steps, key=lambda row: row["id"]):
-            print("   step:", step["tool"], step["args_json"], step["decision"], end=" ")
-            print("ok" if step["ok"] else step["error"], (step["result_json"] or "")[:200])
+            line = f"{step['tool']} {step['args_json']} {step['decision']} "
+            line += "ok" if step["ok"] else str(step["error"])
+            print("   step:", line, (step["result_json"] or "")[:200])
+            details.append(f"- {line}" if not good else "")
         pad.close()
         await app.aclose()
         await asyncio.sleep(1)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text("\n".join(rows) + "\n", "utf-8")
+    args.out.write_text("\n".join([*rows, *filter(None, details)]) + "\n", "utf-8")
     return 1 if failed else 0
 
 

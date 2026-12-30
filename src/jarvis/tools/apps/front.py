@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 
 from jarvis.platform import windows as win
+from jarvis.tools.ui.guard import BROWSERS
 
 SHOW_S = 4.0  # how long to look for the window of what was opened
 SAME_S = 1.5  # nothing new or changed this soon: it was open already, so show that
@@ -19,8 +20,33 @@ RENAMED_S = 0.4  # a new window counts at once, one with a new title only after 
 POLL_S = 0.1
 BEHIND = " Windows kept it behind your other windows."
 
+CHAT_TITLE = "Jarvis chat"  # of server/ui/chat.html, and the whole title when it runs as an app
+
 Belongs = Callable[[win.WindowInfo], bool]
 Before = dict[int, str]  # window handle to title
+
+
+def has_tabs(window: win.WindowInfo) -> bool:
+    """A normal browser window. A site opened as an app, like Jarvis's own chat window, runs in the
+    same program but has no tabs, and its title does not end with the browser's name."""
+    exe = window.exe.casefold()
+    name = {"msedge": "edge"}.get(exe, exe)
+    return exe in BROWSERS and (name == "arc" or name in window.title.casefold().split(" - ")[-1])
+
+
+def runs_alone(site: str) -> bool:
+    """Whether a site is open in a window of its own, as an app that a browser made of it."""
+    return any(
+        window.exe.casefold() in BROWSERS
+        and not has_tabs(window)
+        and site.casefold() in window.title.casefold().split(" - ")
+        for window in win.list_windows()
+    )
+
+
+def in_front() -> win.WindowInfo | None:
+    """The window you are looking at: the first one that is not Jarvis's own chat."""
+    return next((w for w in win.list_windows() if not w.title.startswith(CHAT_TITLE)), None)
 
 
 async def windows_now() -> Before:

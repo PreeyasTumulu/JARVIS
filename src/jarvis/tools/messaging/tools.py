@@ -35,7 +35,8 @@ async def resolve_contact(ctx: ToolContext, spoken: str) -> Contact:
     if not found:
         raise ToolError(
             f"There is no contact called '{name}'. Tell the user to add one with "
-            "`jarvis contacts add` or in the Contacts tab of the web page."
+            "`jarvis contacts add` or `jarvis contacts import`. For a group, or a chat "
+            "that WhatsApp shows, use whatsapp_reply with its name as the chat."
         )
     if len(found) == 1:
         return found[0]
@@ -102,7 +103,7 @@ async def _prepare_send_whatsapp(ctx: ToolContext, args: dict[str, Any]) -> Prep
         raise ToolError(f"That message is longer than {limit} characters; shorten it.")
     contact = await resolve_contact(ctx, str(args["contact"]))
     return Prepared(
-        args={"contact": f"{contact.name} <{contact.phone}>", "message": message},
+        args={"contact": f"{contact.name} <{contact.number()}>", "message": message},
         summary=(
             f"Send this WhatsApp message to {contact.name} (number ending "
             f'{contact.last_digits}): "{message}"'

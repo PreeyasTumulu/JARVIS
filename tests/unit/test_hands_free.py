@@ -13,13 +13,19 @@ import pytest
 import yaml
 
 from jarvis.config import DictationSettings, SafetySettings
-from jarvis.core.events import Event, HandsFreeChanged, TranscriptHeard, TranscriptPartial
+from jarvis.core.agent import TurnResult, TurnStatus
+from jarvis.core.events import (
+    Event,
+    HandsFreeChanged,
+    TranscriptHeard,
+    TranscriptPartial,
+)
 from jarvis.llm.router import CLOUD_TOOLS
 from jarvis.llm.types import LLMError
 from jarvis.voice.addressee import Addressee, Exchange, Why, shape
 from jarvis.voice.dictation import DictationError, Inserter
 from jarvis.voice.phrases import is_named
-from jarvis.voice.session import VoiceSession, VoiceState
+from jarvis.voice.session import STILL_LISTENING, VoiceSession, VoiceState
 from jarvis.voice.stt import Transcript
 from jarvis.voice.typing import starts_typing, until_the_end, words_to_type
 from tests.conftest import FakeDesktop, Hang, Harness, MakeApp, reply
@@ -159,7 +165,9 @@ async def test_short_words_after_an_answer_may_go_on_from_it() -> None:
 
 
 @pytest.mark.parametrize("part", ["by hand", "written_by_a_model", "never_tuned_on"])
-async def test_no_talk_passes_the_rules_by_itself(make_app: MakeApp, part: str) -> None:
+async def test_no_talk_passes_the_rules_by_itself(
+    make_app: MakeApp, desktop: FakeDesktop, part: str
+) -> None:
     """The model decides what is uncertain; what the rules alone let through must be nothing."""
     h = make_app()
     gate = Addressee(h.app.agent.is_command, None)
@@ -167,6 +175,41 @@ async def test_no_talk_passes_the_rules_by_itself(make_app: MakeApp, part: str) 
     assert len(lines) >= 25
     acted_on = [line for line in lines if (await gate.decide(line)).for_jarvis]
     assert acted_on == []
+    # Nor while you watch a video, where "play ..." and "look for ..." mean YouTube.
+    desktop.add("Rain sounds - YouTube - Brave", "brave")
+    acted_on = [line for line in lines if (await gate.decide(line)).for_jarvis]
+    assert acted_on == []
+
+
+async def test_a_film_does_not_control_its_own_player(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    """`strict`: the PC is playing something, so only whole commands count."""
+    desktop.add("Rain sounds - YouTube - Brave", "brave")
+    gate = Addressee(make_app().app.agent.is_command, Judge(0.99))
+    for line in (
+        "slow down",
+        "faster",
+        "start over",
+        "look for the keys",
+        "play with your sister",
+        "search the house",
+        "play the second one",
+    ):
+        assert (await gate.decide(line, strict=True)).why is Why.PLAYING, line
+        assert (await gate.decide(line)).why is not Why.COMMAND, line  # nor certain in silence
+    for line in (
+        "go back 30 seconds",
+        "slow down the video",
+        "full screen",
+        "turn on captions",
+        "could you play the second video please",
+        "next video",
+        "play lofi beats on YouTube",
+        "search this site for rain",
+        "Jarvis, slow down",
+    ):
+        assert (await gate.decide(line, strict=True)).for_jarvis, line
 
 
 @pytest.mark.parametrize(
@@ -228,7 +271,9 @@ class Typist:
 class NamedSTT(FakeSTT):
     """Whisper with the name already taken off, as voice/stt.py does."""
 
-    def transcribe(self, audio: Any, *, dictation: bool = False, draft: bool = False) -> Transcript:
+    def transcribe(
+        self, audio: Any, *, dictation: bool = False, draft: bool = False, **_: Any
+    ) -> Transcript:
         heard = super().transcribe(audio, dictation=dictation, draft=draft)
         named = heard.text.startswith("Jarvis, ") or heard.text == "Jarvis"
         text = heard.text.removeprefix("Jarvis").lstrip(", ") if named else heard.text
@@ -478,6 +523,45 @@ async def test_type_writes_what_you_say_until_stop_typing(make_app: MakeApp) -> 
     assert h.llm.requests == []
 
 
+async def test_send_it_ends_typing_and_asks_before_it_sends(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ "Type", the message, "send it": in WhatsApp that reads the message back and waits."""
+    h = make_app()
+    typist = Typist()
+    turns: list[str] = []
+
+    async def run_turn(text: str, **_: Any) -> TurnResult:
+        turns.append(text)
+        return TurnResult("t", "", TurnStatus.OK, 0, 0)
+
+    async def is_command(text: str) -> bool:
+        return text == "send it"  # WhatsApp is in front
+
+    monkeypatch.setattr(h.app.agent, "is_command", is_command)
+    monkeypatch.setattr(h.app.agent, "run_turn", run_turn)
+    async with listening(h, "Type.", "I'll be late. Send it.", dictation=typist) as (
+        session,
+        mic,
+        _,
+    ):
+        say(session, mic)
+        await until(lambda: session.state is VoiceState.LISTENING)
+        say(session, mic)
+        await until(lambda: turns == ["send it"])
+        assert typist.inserted == [("I'll be late.", 7)]
+
+
+async def test_send_it_is_only_words_in_an_app_that_sends_nothing(make_app: MakeApp) -> None:
+    h = make_app()
+    typist = Typist()
+    async with listening(h, "Type.", "Print it. Send it.", dictation=typist) as (session, mic, _):
+        say(session, mic)
+        await until(lambda: session.state is VoiceState.LISTENING)
+        say(session, mic)
+        await until(lambda: typist.inserted == [("Print it. Send it.", 7)])
+
+
 async def test_type_with_words_types_just_those(make_app: MakeApp) -> None:
     h = make_app()
     typist = Typist()
@@ -512,6 +596,76 @@ async def test_typing_ends_by_itself_after_a_while(
         await until(lambda: session.state is VoiceState.LISTENING)
         mic.push(14)
         await until(lambda: session.state is VoiceState.IDLE)
+
+
+class AppMic:
+    """An app that writes down what you say with its own microphone."""
+
+    def __init__(self) -> None:
+        self.on = False
+        self.stays_on = False
+        self.ended: list[str] = []
+
+    async def begin(self, text: str) -> int | None:
+        self.on = starts_typing(text)
+        return 7 if self.on else None
+
+    async def listening(self, window: int) -> bool:
+        return self.on
+
+    async def end(self, window: int, command: str = "") -> bool:
+        self.on = self.stays_on
+        self.ended.append(command)
+        return not self.on
+
+
+async def test_an_app_can_write_with_its_own_microphone(make_app: MakeApp) -> None:
+    """ "Type" in Claude (ADR-168): Jarvis writes nothing, says nothing, and only waits for the
+    end, which it hands on so that the app forgets those words."""
+    h = make_app()
+    typist, app = Typist(), AppMic()
+    said = ("Type.", "Write a poem about rain.", "Make it short. Stop typing.")
+    async with listening(h, *said, dictation=typist, other_mic=app) as (session, mic, events):
+        say(session, mic)
+        await until(lambda: app.on and session.state is VoiceState.LISTENING)
+        say(session, mic)
+        say(session, mic)
+        await until(lambda: session.state is VoiceState.IDLE)
+        assert (app.on, app.ended) == (False, [" Stop typing."])
+        heard = [e.text for e in events if isinstance(e, TranscriptHeard)]
+        assert heard == ["Type."]
+    assert (typist.inserted, h.tts.spoken, h.llm.requests) == ([], [], [])
+
+
+async def test_the_apps_microphone_never_stays_on_behind_something_else(make_app: MakeApp) -> None:
+    h = make_app()
+    app = AppMic()
+    async with listening(h, "type", "type", dictation=Typist(), other_mic=app) as (session, mic, _):
+        say(session, mic)
+        await until(lambda: app.on and session.state is VoiceState.LISTENING)
+        await session.set_muted(True)
+        await until(lambda: not app.on)
+        await session.set_muted(False)
+        await until(lambda: session.state is VoiceState.IDLE and mic.active)
+        say(session, mic)
+        await until(lambda: app.on and session.state is VoiceState.LISTENING)
+        app.stays_on = True
+        await session.stop()
+        await until(lambda: h.tts.spoken == [STILL_LISTENING])
+
+
+async def test_an_app_that_stopped_listening_by_itself(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("jarvis.voice.session.OTHER_MIC_CHECK_S", 0.01)
+    h = make_app()
+    app = AppMic()
+    async with listening(h, "type", dictation=Typist(), other_mic=app) as (session, mic, _):
+        say(session, mic)
+        await until(lambda: app.on and session.state is VoiceState.LISTENING)
+        app.on = False
+        await until(lambda: session.state is VoiceState.IDLE)
+        assert app.ended == [""]
 
 
 async def test_a_place_that_must_not_be_typed_into(make_app: MakeApp) -> None:

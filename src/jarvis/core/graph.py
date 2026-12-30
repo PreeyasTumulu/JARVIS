@@ -8,6 +8,7 @@ Every request walks the same nodes:
 - gate: the policy gate rates the call: safe, confirm, or blocked.
 - await_confirmation: asks you, and waits for yes, no, or the time limit.
 - execute: runs the tool with the gate's one-time clearance.
+- follow_up: a rule's call is over. Asks what it lacked, and goes on with your answer (ADR-149).
 - respond: the answer for this turn.
 
 The gate and the confirmation are nodes every call passes through; there is no edge around
@@ -18,22 +19,29 @@ because it takes about 2.5 s to import on this laptop.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, TypedDict
 
+from jarvis.core.channel import said_instead
 from jarvis.core.events import AgentStateChanged, ModelReplied
+from jarvis.core.everyday import as_json
 from jarvis.core.executor import CallOutcome, Checked, Decision, Gated
+from jarvis.core.follow_up import ONLY_READ, Meant, no_answer, question_in
 from jarvis.core.guard import Guard, tool_named_in_text
-from jarvis.core.pipeline import AGENT, CLOUD, FAST_STAGES, RouteRequest, route
+from jarvis.core.moment import Call, arguments
+from jarvis.core.pipeline import AGENT, CLOUD, FAST_STAGES, Routed, route
 from jarvis.core.prompts import system_prompt
 from jarvis.core.speech import SpeechStream
+from jarvis.core.steps import NO_STEPS, in_short, tell
 from jarvis.llm.router import CLOUD_TOOLS, PrivacyViolation
 from jarvis.llm.types import LLMError, LLMReply, ToolCall
-from jarvis.tools.base import ContextFlags, ToolContext
+from jarvis.tools.base import ContextFlags, ToolContext, ToolResult
+from jarvis.tools.ui.tools import NOT_THERE
 
 if TYPE_CHECKING:
     from jarvis.core.agent import Agent
@@ -52,7 +60,16 @@ for _variable in (
 ):
     os.environ[_variable] = "false"
 
-NODES = ("route", "think", "guard", "gate", "await_confirmation", "execute", "respond")
+NODES = (
+    "route",
+    "think",
+    "guard",
+    "gate",
+    "await_confirmation",
+    "execute",
+    "follow_up",
+    "respond",
+)
 NODE_STATES = {
     "route": "thinking",
     "think": "thinking",
@@ -60,8 +77,14 @@ NODE_STATES = {
     "gate": "thinking",
     "await_confirmation": "awaiting_confirmation",
     "execute": "running_tool",
+    "follow_up": "thinking",
     "respond": "responding",
 }
+MAX_QUESTIONS = 2  # in one turn, when no model is involved; then the model takes over
+NOTHING_DONE = "Okay, I left it."
+# What the first fills in on a page, the second reads out, asks about, and sends or saves.
+AND_THEN = {"write_email": "send_email", "add_event": "save_event", "move_event": "save_event"}
+SKIPPED = {"ok": False, "error": "Not done: they changed the request before this step."}
 RECURSION_LIMIT = 200  # LangGraph's own step limit; the guard and max_iterations stop far sooner
 DONE = "Done."
 NOT_UNDERSTOOD = "Sorry, I didn't get that. Could you say it another way?"
@@ -147,6 +170,13 @@ class TurnRuntime:
     cloud: CloudTurn | None = None
     last: CallOutcome | None = None
     invalid_rounds: int = 0
+    asked: Meant | None = None  # the question whose answer is awaited, and what it leads to
+    questions: int = 0
+    instead: str = ""  # what you said after your no: "no, to mom"
+    running: ToolCall | None = None  # at the gate, waiting for your yes, or being done
+    unstoppable: bool = False  # it is being done, and finishes even when the turn is stopped
+    did: list[str] = field(default_factory=list)  # the steps that worked, in words (ADR-165)
+    missed: bool = False  # one of them did not, so nobody says "all done"
 
     def since_start_ms(self) -> int:
         return int((time.perf_counter() - self.started) * 1000)
@@ -177,16 +207,19 @@ class AgentGraph:
             for name in NODES:
                 builder.add_node(name, getattr(self, name))
             builder.add_edge(START, "route")
-            builder.add_conditional_edges("route", _go, ["guard", "think"])
+            builder.add_conditional_edges("route", _go, ["guard", "think", "respond"])
             builder.add_conditional_edges("think", _go, ["guard", "respond"])
-            builder.add_conditional_edges("guard", _go, ["gate", "think", "respond"])
+            builder.add_conditional_edges("guard", _go, ["gate", "think", "follow_up", "respond"])
             builder.add_conditional_edges(
-                "gate", _after_gate, ["await_confirmation", "execute", "gate", "think", "respond"]
+                "gate", _after_gate, ["await_confirmation", "execute", "gate", "think", "follow_up"]
             )
             builder.add_conditional_edges(
-                "await_confirmation", _after_answer, ["execute", "gate", "think", "respond"]
+                "await_confirmation", _after_answer, ["execute", "gate", "think", "follow_up"]
             )
-            builder.add_conditional_edges("execute", _after_call, ["gate", "think", "respond"])
+            builder.add_conditional_edges(
+                "execute", _after_execute, ["guard", "gate", "think", "follow_up"]
+            )
+            builder.add_conditional_edges("follow_up", _go, ["guard", "think", "respond"])
             builder.add_edge("respond", END)
             # In memory, one thread per turn, deleted when the turn ends (ADR-083): it says
             # where a stopped turn was, and nothing private outlives the turn in it.
@@ -226,17 +259,11 @@ class AgentGraph:
         agent = self._agent
         await self._enter(rt, "route")
         settings = agent.settings.router
-        request = RouteRequest(rt.text, agent.registry, agent.services, rt.offer_pending)
+        request = agent.route_request(rt.text, rt.offer_pending)
         routed, times = await route(request, settings.pipeline, settings.stage_timeout_ms)
         rt.times["route_ms"] = sum(times.values())
         if routed is not None:
-            call = ToolCall(id=f"fast_{rt.turn_id}", name=routed.name, arguments=routed.arguments)
-            rt.proposed = [call]
-            rt.ctx.handled_by = routed.stage
-            agent.conversation.append(
-                {"role": "assistant", "content": "", "tool_calls": [call.as_message_part()]}
-            )
-            return {"handled_by": routed.stage, "go": "guard"}
+            return self._begin(rt, routed)
         router = agent.router
         if router is not None and not rt.private and router.wants_cloud(rt.text):
             models = list(router.available())
@@ -340,10 +367,11 @@ class AgentGraph:
         for checked in screened.passed:
             rt.checked[checked.call.id] = checked
             queue.append(checked.call.id)
+        queue += [call_id for call_id in state.get("queue") or [] if call_id not in queue]
         if queue:
             return {"queue": queue, "go": "gate"}
         if state.get("handled_by") in FAST_STAGES:
-            return {"go": "respond"}
+            return {"go": "follow_up"}
         if screened.capped:
             text = "That needed more steps than I allow for one request, so I stopped."
             self._agent.conversation.append({"role": "assistant", "content": text})
@@ -361,6 +389,7 @@ class AgentGraph:
         call_id = queue.pop(0)
         checked = rt.checked[call_id]
         await self._enter(rt, "gate")
+        rt.running, rt.unstoppable = checked.call, False
         rt.ctx.flags = self._flags(rt)
         executor = self._agent.executor
         try:
@@ -372,6 +401,7 @@ class AgentGraph:
             await self._settle(rt, gated, checked)
             return {"queue": queue, "current": call_id, "verdict": "done"}
         rt.gated[call_id] = gated
+        await self._tell(rt, queue, gated)
         verdict = "confirm" if gated.needs_confirmation else "run"
         return {"queue": queue, "current": call_id, "verdict": verdict}
 
@@ -390,8 +420,13 @@ class AgentGraph:
             rt.confirmed.add(call_id)
             return {"verdict": "run"}
         del rt.gated[call_id]
-        await self._settle(rt, executor.refusal(gated, decision), rt.checked[call_id])
-        return {"verdict": "done"}
+        refusal = executor.refusal(gated, decision)
+        rt.instead = said_instead(rt.ctx.channel) if decision is Decision.DENIED else ""
+        if rt.instead:
+            changed = "It was not done: they said no to it, and what they want instead."
+            refusal = replace(refusal, result=ToolResult.failure(changed))
+        await self._settle(rt, refusal, rt.checked[call_id])
+        return {"verdict": "changed" if rt.instead else "done"}
 
     async def execute(self, state: TurnState, runtime: Any) -> TurnState:
         rt: TurnRuntime = runtime.context
@@ -399,6 +434,7 @@ class AgentGraph:
         gated = rt.gated.pop(call_id)
         await self._enter(rt, "execute")
         rt.times.setdefault("first_tool_ms", rt.since_start_ms())
+        rt.unstoppable = not gated.tool.cancel_on_interruption
         executor = self._agent.executor
         try:
             outcome = await executor.execute(gated, rt.ctx, confirmed=call_id in rt.confirmed)
@@ -408,7 +444,57 @@ class AgentGraph:
             raise
         rt.add_time("tool_ms", outcome.duration_ms)
         await self._settle(rt, outcome, rt.checked[call_id])
+        if outcome.result.ok and gated.tool.name not in NO_STEPS:
+            rt.did.append(_in_words(gated))
+            await self._tell(rt, state.get("queue", []))
+        after = self._what_follows(outcome)
+        if after is not None:
+            self._propose(rt, (after,))
+            return {"verdict": "next"}
         return {"verdict": "done"}
+
+    @staticmethod
+    def _what_follows(outcome: CallOutcome) -> Call | None:
+        """An email or an event that is filled in on its page is read out and asked about at once,
+        by code: a model may say that it is sent (ADR-159)."""
+        then = AND_THEN.get(outcome.call.name)
+        data = outcome.result.data
+        if then is None or not outcome.result.ok or not isinstance(data, dict):
+            return None
+        return (then, dict(data["next"])) if "next" in data else None
+
+    async def follow_up(self, state: TurnState, runtime: Any) -> TurnState:
+        rt: TurnRuntime = runtime.context
+        await self._enter(rt, "follow_up")
+        last, asked, rt.asked = rt.last, rt.asked, None
+        if last is None:
+            return {"go": "respond"}
+        if rt.instead:
+            words, rt.instead = rt.instead, ""
+            for call_id in state.get("queue") or []:  # every call the model made needs an answer
+                self._agent.conversation.append(
+                    {"role": "tool", "tool_call_id": call_id, "content": json.dumps(SKIPPED)}
+                )
+            self._agent.moment.stop(rt.text, (last.call.name, arguments(last.call)), more=False)
+            return {**await self._go_on_with(rt, words), "queue": []}
+        if asked is not None and last.call.name == "ask_user":
+            return await self._answered(rt, asked, last)
+        if last.result.ok and not last.result.speech and last.call.name in ONLY_READ:
+            if last.call.name != "get_selected_file":  # that one gives a name, not yet the text
+                rt.schemas = []  # it has what it needs, and what it read cannot ask for a tool
+            return {"handled_by": AGENT, "go": "think"}
+        if last.call.name == "set_control" and (last.result.error or "").startswith(NOT_THERE):
+            # A rule read "turn on the grid" as a switch in this window, and it is not there. It
+            # may be behind a menu or a tab, which is work for the model.
+            app = arguments(last.call).get("app")
+            self._propose(rt, (("operate_app", {"app": app, "task": rt.text}),))
+            return {"go": "guard"}
+        question = question_in(last.result.error or "") if not last.result.ok else None
+        if question is None or last.decision is not Decision.AUTO or rt.questions >= MAX_QUESTIONS:
+            return {"go": "respond"}
+        # A tool that lacks a detail tells the model to ask for it. Here there is no model.
+        done = (last.call.name, arguments(last.call))
+        return self._ask(rt, self._agent.what_it_lacked(rt.text, done, question))
 
     async def respond(self, state: TurnState, runtime: Any) -> TurnState:
         rt: TurnRuntime = runtime.context
@@ -425,6 +511,80 @@ class AgentGraph:
             )
         self._agent.conversation.append({"role": "assistant", "content": text})
         return {"reply": text, "status": "ok"}
+
+    # What a rule found
+
+    def _begin(self, rt: TurnRuntime, routed: Routed) -> TurnState:
+        meant = routed.meant or Meant(calls=((routed.name, arguments_of(routed)),))
+        rt.ctx.handled_by = routed.stage
+        if meant.question:
+            return self._ask(rt, meant, routed.stage)
+        if meant.reply:
+            self._agent.conversation.append({"role": "assistant", "content": meant.reply})
+            return {
+                "reply": meant.reply,
+                "status": "ok",
+                "handled_by": routed.stage,
+                "go": "respond",
+            }
+        if routed.meant is not None:
+            self._agent.read_as(rt.ctx, meant)
+        stage = routed.stage
+        if meant.request:  # the model takes it from here, and never one in the cloud
+            stage = rt.ctx.handled_by = AGENT
+        if not meant.calls:
+            return {"handled_by": stage, "go": "think"}
+        self._propose(rt, meant.calls)
+        return {"handled_by": stage, "go": "guard"}
+
+    def _ask(self, rt: TurnRuntime, meant: Meant, stage: str | None = None) -> TurnState:
+        rt.asked, rt.questions = meant, rt.questions + 1
+        options = {"options": list(meant.options)} if meant.options else {}
+        self._propose(rt, (("ask_user", {"question": meant.question, **options}),))
+        return {"go": "guard", "handled_by": stage or rt.ctx.handled_by}
+
+    async def _answered(self, rt: TurnRuntime, asked: Meant, last: CallOutcome) -> TurnState:
+        """Your answer to a question that a rule asked: what it leads to, or else a request of its
+        own, or else work for the model, which sees the question and the answer."""
+        agent = self._agent
+        answer = str((last.result.data or {}).get("answer") or "") if last.result.ok else ""
+        if no_answer(answer):
+            agent.conversation.append({"role": "assistant", "content": NOTHING_DONE})
+            return {"reply": NOTHING_DONE, "status": "ok", "go": "respond"}
+        meant = await asked.then(answer) if asked.then is not None else None
+        if meant is None or (meant.question and rt.questions >= MAX_QUESTIONS):
+            return await self._go_on_with(rt, answer)
+        rt.ctx.said = f"{rt.ctx.said} {answer}"
+        return self._begin(rt, Routed("follow_up", meant=meant))
+
+    async def _go_on_with(self, rt: TurnRuntime, words: str) -> TurnState:
+        """More words of yours in the middle of a turn: a rule may know them, or else the model
+        reads them together with the request."""
+        agent = self._agent
+        rt.cloud = None  # what came before may be private, so the local model goes on
+        rt.ctx.said = f"{rt.ctx.said} {words}"
+        settings = agent.settings.router
+        routed, _ = await route(
+            agent.route_request(words), settings.pipeline, settings.stage_timeout_ms
+        )
+        if routed is None or (routed.meant is not None and routed.meant.question):
+            whole = Meant(request=f"{rt.text}. {words}", note=f'(And then they said: "{words}".)')
+            routed = Routed("follow_up", meant=whole)
+        return self._begin(rt, routed)
+
+    def _propose(self, rt: TurnRuntime, calls: tuple[Call, ...]) -> None:
+        first = len(rt.outcomes)
+        rt.proposed = [
+            ToolCall(f"fast_{rt.turn_id}_{first + n}", *as_json(call))
+            for n, call in enumerate(calls)
+        ]
+        self._agent.conversation.append(
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [call.as_message_part() for call in rt.proposed],
+            }
+        )
 
     # Helpers
 
@@ -514,7 +674,8 @@ class AgentGraph:
         """Audit a finished call and hand its result to whichever model asked for it."""
         agent = self._agent
         rt.outcomes.append(outcome)
-        rt.last = outcome
+        rt.last, rt.running = outcome, None
+        rt.missed = rt.missed or not outcome.result.ok
         if checked is not None:
             rt.guard.settled(checked, outcome)
         await agent.executor.finish(outcome, rt.ctx)
@@ -533,6 +694,18 @@ class AgentGraph:
             agent.conversation.append(message)
             agent.call_flags[outcome.call.id] = outcome.flags
 
+    async def _tell(self, rt: TurnRuntime, queue: list[str], now: Gated | None = None) -> None:
+        """The steps of a request that takes several tools: done, running, and still to come. A
+        tool that has steps of its own (operate_app) tells those while it runs."""
+        coming = [rt.checked[call_id] for call_id in queue]
+        steps = [
+            *rt.did,
+            *([_in_words(now)] if now is not None and now.tool.name not in NO_STEPS else []),
+            *(in_short(c.tool.name, c.args) for c in coming if c.tool.name not in NO_STEPS),
+        ]
+        if len(steps) > 1:
+            await tell(rt.ctx, steps, len(rt.did))
+
     def _flags(self, rt: TurnRuntime) -> ContextFlags:
         return rt.cloud.flags if rt.cloud is not None else self._agent.context_flags()
 
@@ -540,6 +713,17 @@ class AgentGraph:
         await self._agent.bus.publish(
             AgentStateChanged(turn_id=rt.turn_id, node=node, state=NODE_STATES[node])
         )
+
+
+def arguments_of(routed: Routed) -> dict[str, Any]:
+    found = json.loads(routed.arguments or "{}")
+    return found if isinstance(found, dict) else {}
+
+
+def _in_words(gated: Gated) -> str:
+    if gated.tool.prepare_fn is None:  # its summary is only the call, written out
+        return in_short(gated.tool.name, gated.prepared.args)
+    return gated.prepared.summary
 
 
 def _go(state: TurnState) -> str:
@@ -550,8 +734,12 @@ def _after_call(state: TurnState) -> str:
     if state.get("queue"):
         return "gate"
     if state.get("handled_by") in FAST_STAGES:
-        return "respond"
+        return "follow_up"
     return "think"
+
+
+def _after_execute(state: TurnState) -> str:
+    return "guard" if state.get("verdict") == "next" else _after_call(state)
 
 
 def _after_gate(state: TurnState) -> str:
@@ -564,4 +752,6 @@ def _after_gate(state: TurnState) -> str:
 
 
 def _after_answer(state: TurnState) -> str:
+    if state.get("verdict") == "changed":
+        return "follow_up"
     return "execute" if state.get("verdict") == "run" else _after_call(state)

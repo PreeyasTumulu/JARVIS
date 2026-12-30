@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import subprocess
 import time
 from dataclasses import dataclass, field
@@ -58,6 +59,10 @@ CASES = [
     case("find reviews of the RTX 3050 laptop GPU", "web_search"),
     case("what is the latest news about OpenAI", "web_search", "ai_news"),
     case("look up how tall the Burj Khalifa is", "web_search"),
+    case("put some lofi beats on youtube for me", "play_youtube", arg=("query", "lofi")),
+    case("start the third video on that youtube page", "play_youtube", arg=("position", "3")),
+    case("the youtube video needs subtitles", "video_control", arg=("action", "captions_on")),
+    case("take me to my gmail tab", "browser_tab", arg=("tab", "gmail")),
     case("say hello", "speak"),
     case("read this out loud: the build passed", "speak", arg=("text", "build passed")),
     case("announce that the meeting starts in five minutes", "speak", arg=("text", "meeting")),
@@ -199,6 +204,50 @@ CASES = [
     case("it's too loud, bring it down", "set_volume"),
     case("has anybody tried to reach me", "read_notifications", "read_mail"),
     case("drop my sister a line saying I'm home", "send_whatsapp"),
+    # Phase 44: what is on the screen
+    case("could you pull up my chat with Ravi in whatsapp", "whatsapp_open", arg=("chat", "ravi")),
+    case("which whatsapp chats have I not read yet", "whatsapp_read"),
+    case("what are they saying in the college group chat", "whatsapp_read", "whatsapp_open"),
+    case(
+        "answer in this whatsapp chat that I'll be there at six",
+        "whatsapp_reply",
+        arg=("message", "six"),
+    ),
+    case(
+        "I want a fresh claude session for my portfolio project",
+        "claude_new",
+        arg=("project", "portfolio"),
+    ),
+    case("can you scroll this page down a little", "scroll", arg=("direction", "down")),
+    # Phase 48: new emails, events, files, and sheets
+    case("write an email to Ravi about the trip on friday", "write_email", arg=("to", "ravi")),
+    case(
+        "could you email asha@example.com and thank her for the notes",
+        "write_email",
+        arg=("to", "asha@example.com"),
+    ),
+    case("set up a call with Ravi for tomorrow at 4", "add_event", arg=("start", "4")),
+    case(
+        "I have a dentist appointment on monday at 10, put it in my calendar",
+        "add_event",
+        arg=("start", "monday"),
+    ),
+    case("can you push my review to 5 pm", "move_event", arg=("event", "review")),
+    case(
+        "I want all the PDFs from Downloads in a folder called Bills",
+        "move_files",
+        arg=("to", "bills"),
+    ),
+    case("give my resume file the name Resume 2027", "rename_file", arg=("name", "2027")),
+    case("my downloads folder is a mess, tidy it up", "sort_files", arg=("folder", "downloads")),
+    case(
+        "what does the amount column in this sheet add up to",
+        "sheet_total",
+        arg=("column", "amount"),
+    ),
+    case("could you put this excel table in order of price", "sheet_sort", arg=("column", "price")),
+    case("make a pie chart of the spending by category in excel", "sheet_chart"),
+    case("mark the duplicate rows in this sheet", "sheet_highlight"),
 ]
 
 # Phase 12: GitHub through its MCP server (run with --mcp). For "my repo" a first call to
@@ -431,6 +480,14 @@ async def main() -> None:
     print(f"\nWrote {args.out}")
     for r in reports:
         print(f"{r.model}: {r.accuracy:.0%} correct, median {r.latency(0.5)} ms, {r.placement}")
+        if os.environ.get("GITHUB_ACTIONS") == "true":  # its log and files need a sign-in to read
+            right = sum(row.correct for row in r.rows)
+            missed = [
+                f"{x.case.text!r}: {x.chosen} {x.args or x.error}" for x in r.rows if not x.correct
+            ]
+            text = "\n".join([f"{right} of {len(r.rows)} right", *missed])
+            text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+            print(f"::notice title=Model benchmark {args.part}::{text}", flush=True)
 
 
 if __name__ == "__main__":

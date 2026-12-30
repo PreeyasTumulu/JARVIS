@@ -373,11 +373,11 @@ The folder is read-only and the network is off by default, but the image itself 
 
 ### R79. The notch
 
-Its window code is new Win32 work that was written and tested away from Windows: the pictures were checked, the window itself first runs in CI and on your desktop. Things to look at there: the position and sharpness at 125 and 150 percent scaling, a second screen (it stays on the main one), and whether Windows honours "keep out of screen captures" for this kind of window (if not, the log says so, and the notch then shows in screenshots and in what the vision tool sees). Text in scripts that Segoe UI does not cover, such as Devanagari and Telugu, shows as boxes. A few full-screen apps do not report themselves as full screen, and the notch then shows over them.
+Things to look at on your own desktop: the position and sharpness at 125 and 150 percent scaling, a second screen (it stays on the main one), and whether Windows honours "keep out of screen captures" for this kind of window (if not, the log says so, and the notch then shows in screenshots and in what the vision tool sees). Text in scripts that Segoe UI does not cover, such as Devanagari and Telugu, shows as boxes. A few full-screen apps do not report themselves as full screen, and the notch then shows over them.
 
 ### R80. How well the local model works through a task
 
-`operate_app` finishes short tasks in Notepad with the real Hermes 3 8B (HANDTESTS.md 40.19), after a first version that failed all of them (ADR-124). Longer tasks and other apps are not measured. It works only where the app names its controls. "Done" means every step worked, not that the result is what you meant; the steps in the audit log are what really happened. Tool choice was measured again with all 101 tools: 92% of 131 commands ([benchmarks/phase40.md](benchmarks/phase40.md)).
+`operate_app` finishes short tasks in Notepad with the real Hermes 3 8B (HANDTESTS.md 40.19), after a first version that failed all of them (ADR-124). Longer tasks and other apps are not measured. It works only where the app names its controls. "Done" means that every step worked and the window changed (ADR-153), not that the result is what you meant; the steps in the audit log are what really happened. The scores are in ADR-152. Tool choice was measured again with all 101 tools: 92% of 131 commands ([benchmarks/phase40.md](benchmarks/phase40.md)).
 
 ### R81. One yes for many steps
 
@@ -389,7 +389,7 @@ It compiles, and its rules are unit tested, but it has not run on a phone. It ch
 
 ### R83. The phone's way to the PC
 
-Until Phase 43 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
+Until Phase 55 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
 
 ### R84. Android's rules may tighten
 
@@ -419,7 +419,7 @@ Hands-free listening (ADR-127) decides from words alone who you are talking to. 
 
 After "type", whatever the microphone hears is written, a song or another person included. It ends after 20 quiet seconds and when you switch windows. Another tab in the same window is not noticed. Look at the text before you send it.
 
-Jarvis presses the keys and does not check that the text arrived. In one test on 2026-12-27 Notepad had just been started, was still bringing back ten tabs, and lost two sentences; with Notepad open it worked every time. Checking is part of Phase 44.
+Jarvis presses the keys and does not check that the text arrived. In one test on 2026-12-27 Notepad had just been started, was still bringing back ten tabs, and lost two sentences; with Notepad open it worked every time. Checking is part of Phase 47.
 
 ### R91. Whether the PC is playing something
 
@@ -431,6 +431,128 @@ Since ADR-131 whatever Jarvis opens takes the front, also something scheduled fo
 
 Tabs are checked by the window's title only. A new tab next to an empty one has the same title, so there Jarvis cannot see whether it worked.
 
+### R93. WhatsApp is read from its window
+
+The chat list, the open chat, and the message box are found by how WhatsApp for Windows names them today, in English. An update or another language can break that. Jarvis then says that it cannot see the chats, or that nothing was sent; it does not press Enter unless the box shows exactly the approved words in the right chat. Only the chats that are on the screen are listed, the others are found by search. Opening a chat tells the other side that you read it.
+
+### R94. Links into the Claude app
+
+A new session is opened by a link, and Jarvis cannot see whether Claude chose the right folder. Claude asks you about a folder that comes with a link; until you answer, nothing starts. One unconfirmed report says that a folder that is selected already can open an empty workspace instead. Look at the folder's name before you send the first prompt.
+
+### R95. Whether a window moved
+
+After scrolling, Jarvis compares a sample of the window's picture. A video or an animation looks like movement, and an almost empty page can look like none. The mouse pointer jumps to the middle of the window and back.
+
+### R96. Names nobody can tell apart
+
+"Cloud" becomes Claude only where an app is meant and no app has that name. If you install an app called Cloud, that one opens. Two chats with the same name are never chosen for you: open the right one by hand.
+
 ### R11. Cancellation
 
 Python cannot kill a thread. Tools running on worker threads (UI automation, file indexing) check the cancel token between steps and have timeouts. The agent returns control to you immediately on "stop", even if a background step takes a moment to wind down.
+
+### R97. The microphone drops out
+
+The log of 2026-12-27 to 2026-12-29 has 15 times when the open microphone sent nothing for three seconds. Jarvis opens it again within two seconds, and since ADR-140 that cannot end the program. Why it happens is not known: a Windows sound driver, a headset that changes its mode, or a laptop too busy to deliver sound. What you say in those seconds is lost. If it happens often, `uv run jarvis voice --list-devices` shows the microphones, and one can be chosen by name in `config/local.toml`.
+
+### R98. YouTube is read from its page
+
+Jarvis finds videos, the player, and the search box by how YouTube and the browser name them today. YouTube changes its page often. Then Jarvis says that it can't see any videos, or shows the results to choose from; it does not press something else. `scripts/youtube_check.py` uses the tools on the real YouTube, and the "YouTube check" workflow runs it on GitHub. Known limits:
+
+- The page has to be visible, so the browser comes to the front. A minimised or covered window lists only its tabs.
+- Whether something plays, is muted, or fills the screen is read from English button names. In another language the buttons still work, but Jarvis says less about the result.
+- Speed uses Shift with the comma and the full stop. On a keyboard layout where those are elsewhere it does nothing, and Jarvis cannot see that.
+- Shorts, playlists, and videos inside other websites are not covered. An advert before a video cannot be skipped by voice.
+- With no YouTube in front, a name is looked up and the first result plays. It can be the wrong one: say "play the second video for ..." or choose from the results.
+
+### R99. What you mean can be read wrong
+
+Short sentences lean on what came before, and Jarvis can pick the wrong thing. "No, ..." and "undo that" then put it right, and what cannot be undone still asks first. Known limits:
+
+- **Reading the window in front depends on the app.** The marked text and the text of a page come from Windows UI Automation. Browsers and Notepad were tried; Word should offer both too. Some apps offer neither. Then Jarvis reads the letters from a picture of the window, and cannot tell what you marked.
+- A page is read as far as the browser shows it, so a long article can be cut off.
+- "Her" and "him" are the person of the last message, call, or chat. Jarvis does not know who is meant by anything else.
+- "Undo that" is the opposite step, not a time machine: an app that was closed opens again without what was not saved, and a window goes back to its normal size, not always to its old place. A sent message cannot be brought back, and Jarvis says so.
+- Hands-free, somebody who says "no, the other one" within 20 seconds of a command, or while a task runs, can change it. Jarvis does not know your voice yet (Phase 53).
+- The rules know English only.
+
+### R100. "I see no change" and "it worked" are both guesses
+
+Jarvis compares a window before and after a step (ADR-153). It cannot know what you wanted to happen. Known limits:
+
+- **A change is not a success.** A video, an advert, or a clock in the window changes it all the time, so there "I see no change" is never said.
+- **A slow app can look as if nothing happened.** Jarvis waits 1.2 seconds, on a web page 3. If the result comes later, it says "I see no change" and is wrong. Look before you say it again.
+- A change of a few pixels in a window whose controls Windows cannot read is not noticed.
+- The window has to be visible for its picture. Behind another window only the names and states of its controls are compared.
+- **On a busy PC a rule can still be skipped** (after 500 ms). The model then gets the sentence and may choose something else, or take seconds longer.
+- **It can say "I got stuck" when the work is done.** The model sometimes plans a step for something that is not there, after the last one that mattered. It is wrong on the safe side, but it is wrong: look at the window.
+- **The thirty tasks flatter it.** They were looked at after every run, and the windows are ours. The twenty that nothing was tuned to (12 done) are the better guess, and your own apps are the real test.
+- **A task that gives up may have changed something on the way.** It says that it is not done, but it does not take back its steps. What sends, buys, or deletes is asked about first, always.
+- **"Jot down ... on the Notes tab of ..."** still goes into Jarvis's own notes. Say "in Practice, ..." first.
+
+### R101. A control is found by its name
+
+- **Apps that name nothing** (many games, music and video editors, drawing surfaces) still cannot be operated. Jarvis then reads the letters in the picture and asks before it clicks there. A vision model for them is not decided.
+- **The place of a control** ("in Work address") is the group around it or the words before it. A page that shows its headings only as a picture has none, and then Jarvis asks by number: "the first or the second".
+- **The menu bar of an older app** (Notepad on some versions of Windows, Paint) is opened with a real click, so the mouse pointer moves there. If you move the mouse in that moment, the task stops, as with any step.
+- **Dragging** goes from the middle of one control to the middle of another. Between two entries of a list, or onto a point on a canvas, it cannot aim.
+- **A box is replaced only when its text is short** (one line, up to 200 characters). A longer one is left alone, and Jarvis says so.
+- **A check mark in a menu** can only be read while the menu is open, or in a classic menu bar. Otherwise Jarvis says that it cannot see whether the item is on.
+- **A switch it left alone** because you did not mention it can be one you meant by another word ("quiet" for "Sounds"). Jarvis names it at the end, so you can say it again.
+- **A sentence that names an open window is taken as work there** (ADR-156), unless it is a question or belongs to another tool. A window with an ordinary word as its name can be meant by mistake. Jarvis asks before it starts, and "no" ends it.
+- **Known keys** (Paint's canvas, Calculator's modes) belong to Windows' own apps in their present versions. An update can move them, and the check "Steps" on GitHub only sees the versions that are installed there.
+
+### R102. Files that move
+
+- **Another program may expect a file where it was:** a project, a shortcut, a document that links to a picture. Jarvis cannot see that. "Undo that" puts everything back.
+- **OneDrive** may move or download a file while Jarvis works. A file that is only in the cloud is downloaded when it goes to another drive, which takes time.
+- **A file in use** stays where it is, and Jarvis names it. The others move.
+- **"The invoices"** are found by their names, not by what is in them. The question says which files it found, so read it.
+
+### R103. Gmail and Google Calendar are read from their pages
+
+- **Tried with one real account,** once, on 2026-12-30: a new email and a new event worked. The names of the fields come from forum posts and from the community's list of links, not from Google. If they are different for you, Jarvis says that it cannot read the page and leaves Send or Save to you.
+- **English only.** With Gmail in another language the button is not found, and the last click is yours.
+- **Google can change these pages any day.** The practice pages cannot show that.
+- **Who, what, and when stay in the browser's history,** because they are in the page's address.
+- **The browser's own account counts.** With several accounts Google opens the first one.
+- **Somebody you add to the email yourself** is read out when the page shows an address. If Gmail shows only a name that Jarvis did not fill in, it is not read out, so look at the page before you say yes.
+- **"Sent" means that the page went away.** Gmail can still fail to deliver it, and shows that only later in the inbox.
+- **Moving an event types into its page.** Jarvis reads the new time back before it asks, and does not save when it is wrong. One event of a series: Google asks which ones you mean, and that answer is yours.
+- **An event that you added a moment ago** may not be in the calendar's secret link yet, so moving it can fail for a while.
+
+### R104. Excel, from outside
+
+- **Ctrl+Z does not take back what Jarvis did,** and it also loses what you did before it. "Undo that" takes back Jarvis's last change.
+- **While a cell is being edited** Excel refuses everything. Press Enter or Escape first.
+- **Two tables on one sheet** can be taken for one. Jarvis goes by the table around the cell you are in, or the first one.
+- **Merged cells and formulas** that refer to a fixed row can be wrong after sorting, as when you sort by hand.
+
+### R105. The graphics driver runs inside Jarvis
+
+- **A faulty driver can take Jarvis down with it.** Drawing on the graphics chip loads the driver into Jarvis's own process, as in every program that uses it. An error that the driver reports is caught, and the notch starts again. A crash inside the driver cannot be caught. If Jarvis ever ends by itself, set `[notch] graphics = false` and see whether it stays up.
+- **Measured on one laptop only:** AMD Radeon graphics, Windows 11, one screen. Nvidia and Intel chips are untried. GitHub's machines have no graphics chip and use the software renderer.
+- **About 50 MB more memory** while Jarvis runs.
+- **A few apps have buttons at the very top in the middle of the screen,** where the lip and the panel are. Clicks go through both, except while Jarvis asks something.
+- **On a touch screen** the light around a question takes a tap that lands on it, because Windows says where a finger is only when it touches.
+
+### R107. The Claude app, from outside
+
+- **The names of its buttons can change with any update.** Jarvis goes by "Claude", "Code", "Pinned", "Dictate", "Remote Control", and "More options for ...", in English. Claude puts news behind some names ("Code, awaiting your input"), so the first word counts there. When one is gone Jarvis says so and presses nothing else. Written for version 20.10192.
+- **What the microphone button is called while it listens was not seen.** Jarvis takes every button beside the box with "dictation" in its name for "on", and never presses one that would throw your words away. Without a button it uses the shortcut Claude names, Shift+F10.
+- **What you say into Claude's microphone goes to Anthropic.** Jarvis's own typing by voice does not. Choose with `[claude] microphone`.
+- **Jarvis hears you at the same time,** to notice "stop typing". When Claude writes that down differently than Jarvis heard it, the words stay in the box. Look before you send.
+- **The microphone goes off** when you switch to another window, after 20 seconds without a word, with the stop key, and when the PC locks. When Jarvis cannot turn it off, it says so aloud. If Jarvis itself is killed meanwhile, Claude's microphone stays on until you press its button.
+- **The side menu can be changed.** Claude has "Edit sidebar", and an item that you hide there cannot be opened by voice either. Jarvis says that it does not see it.
+- **Claude's pages open dialogs of their own.** Opening Projects showed "Finish GitHub setup" on the user's PC, and nothing behind it can be read. Jarvis names the dialog and waits for you.
+- **Usage is as fresh as Claude's own window.** Jarvis reads the bars as they are and does not ask Anthropic. Claude comes to the front by itself for that moment, under a second, and then Jarvis brings back the window you were in.
+- **Remote Control** lets every device with your Claude account go on with that session, on the files of this PC. Jarvis asks you, and then answers Claude's own question about it too. When Claude words that question without "remote control" one day, Jarvis leaves it to you.
+
+### R106. Held buttons, Undo, and the orb out in an app
+
+- **Which button is final is a guess in other apps.** Jarvis goes by English words in its name. "Remove" is not one of them, because it often only takes something off a list, and a button with only a picture has no name at all. Both still ask, as before, but a tap is enough.
+- **Holding with a finger has not been tried.** Windows turns a long touch into a right click. The notch asks Windows not to, and no touch screen was there to test it.
+- **A spoken yes is one word,** also for something final. Who has your microphone has your yes, until Phase 53 knows your voice.
+- **Undo is as good as its parts.** A file that somebody moved in between stays where it is, and an app that is opened again does not come back with its old windows.
+- **Not every app says where its text cursor is.** Then the orb stays in the notch while Jarvis types. In a page with zoom or two columns the orb can be a little off. What Jarvis types and clicks does not depend on it.
+- **One screen.** The orb flies on the main screen's scale. A second screen with another scale has not been tried.

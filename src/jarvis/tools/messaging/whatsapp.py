@@ -267,10 +267,11 @@ class WhatsAppDesktop:
         return False
 
     async def _call_visible(self) -> bool:
-        for _ in range(CALL_START_CHECKS):
+        for left in reversed(range(CALL_START_CHECKS)):
             await asyncio.sleep(1)
             for window in await self._all_windows():
-                content, _cut = await run_com(uia.read_window, window.hwnd, 0)
+                # Last of all also what is around WhatsApp's page, which takes seconds to read.
+                content, _cut = await run_com(uia.read_window, window.hwnd, 0, True, left == 0)
                 names = {c.name.casefold() for c in content.controls if c.kind == "button"}
                 if names & {name.casefold() for name in END_CALL_NAMES}:
                     return True

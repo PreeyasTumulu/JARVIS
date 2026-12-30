@@ -24,8 +24,11 @@ WTS_SESSION_INFO_EX = 25
 WTS_FLAGS_INDEX = 4  # SessionFlags, counted in 4-byte values
 WTS_SESSIONSTATE_LOCK, WTS_SESSIONSTATE_UNLOCK = 0, 1
 
+EM_GETSEL, SMTO_ABORTIFHUNG = 0x00B0, 0x0002
+
 _EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 user32.EnumWindows.argtypes = [_EnumProc, wintypes.LPARAM]
+user32.EnumChildWindows.argtypes = [wintypes.HWND, _EnumProc, wintypes.LPARAM]
 user32.IsWindowVisible.argtypes = [wintypes.HWND]
 user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
 user32.GetWindow.restype = wintypes.HWND
@@ -42,6 +45,29 @@ user32.IsIconic.argtypes = [wintypes.HWND]
 user32.GetLastActivePopup.argtypes = [wintypes.HWND]
 user32.GetLastActivePopup.restype = wintypes.HWND
 user32.IsWindowEnabled.argtypes = [wintypes.HWND]
+user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+user32.GetAncestor.restype = wintypes.HWND
+user32.GetParent.argtypes = [wintypes.HWND]
+user32.GetParent.restype = wintypes.HWND
+user32.GetDlgCtrlID.argtypes = [wintypes.HWND]
+user32.WindowFromPoint.argtypes = [wintypes.POINT]
+user32.WindowFromPoint.restype = wintypes.HWND
+user32.ScreenToClient.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+user32.GetMenu.argtypes = [wintypes.HWND]
+user32.GetMenu.restype = wintypes.HMENU
+user32.GetSubMenu.argtypes = [wintypes.HMENU, ctypes.c_int]
+user32.GetSubMenu.restype = wintypes.HMENU
+user32.GetMenuItemCount.argtypes = [wintypes.HMENU]
+user32.GetMenuState.argtypes = [wintypes.HMENU, wintypes.UINT, wintypes.UINT]
+user32.GetMenuState.restype = ctypes.c_int
+user32.GetMenuStringW.argtypes = [
+    wintypes.HMENU, wintypes.UINT, wintypes.LPWSTR, ctypes.c_int, wintypes.UINT,
+]  # fmt: skip
+user32.SendMessageTimeoutW.argtypes = [
+    wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM, wintypes.UINT, wintypes.UINT,
+    ctypes.POINTER(ctypes.c_size_t),
+]  # fmt: skip
 user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 user32.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_size_t]
 kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
@@ -69,7 +95,9 @@ dwmapi.DwmGetWindowAttribute.argtypes = [
 ]
 
 GW_OWNER = 4
+GA_ROOT = 2
 GWL_EXSTYLE = -20
+WS_EX_TRANSPARENT = 0x00000020
 WS_EX_TOOLWINDOW = 0x00000080
 DWMWA_CLOAKED = 14
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -92,6 +120,13 @@ class WindowInfo:
     class_name: str
 
 
+def window_title(hwnd: int) -> str:
+    length = user32.GetWindowTextLengthW(hwnd)
+    title = ctypes.create_unicode_buffer(length + 1)
+    user32.GetWindowTextW(hwnd, title, length + 1)
+    return title.value
+
+
 def list_windows() -> list[WindowInfo]:
     """Visible, titled, top-level app windows, front to back."""
     found: list[tuple[int, str, int, str]] = []
@@ -101,18 +136,16 @@ def list_windows() -> list[WindowInfo]:
             return True
         if user32.GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW or _is_cloaked(hwnd):
             return True
-        length = user32.GetWindowTextLengthW(hwnd)
-        if length == 0:
+        title = window_title(hwnd)
+        if not title:
             return True
-        title = ctypes.create_unicode_buffer(length + 1)
-        user32.GetWindowTextW(hwnd, title, length + 1)
         class_name = ctypes.create_unicode_buffer(256)
         user32.GetClassNameW(hwnd, class_name, 256)
         if class_name.value in SHELL_CLASSES:
             return True
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        found.append((int(hwnd), title.value, int(pid.value), class_name.value))
+        found.append((int(hwnd), title, int(pid.value), class_name.value))
         return True
 
     user32.EnumWindows(_EnumProc(visit), 0)
@@ -121,6 +154,180 @@ def list_windows() -> list[WindowInfo]:
         WindowInfo(hwnd, title, pid, exe_names.setdefault(pid, process_name(pid)), class_name)
         for hwnd, title, pid, class_name in found
     ]
+
+
+def child_classes(hwnd: int) -> set[str]:
+    """The class names of the windows inside this one, for example an embedded web page."""
+    found: set[str] = set()
+
+    def visit(child: int, _lparam: int) -> bool:
+        name = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(child, name, 256)
+        found.add(name.value)
+        return True
+
+    user32.EnumChildWindows(hwnd, _EnumProc(visit), 0)
+    return found
+
+
+TOO_SMALL = 12  # pixels: shadows and markers, not menus
+_TOOLTIPS = {"tooltips_class32", "SysShadow", "IME", "MSCTFIME UI"}
+
+
+def popups(hwnd: int) -> list[int]:
+    """The menus and lists this window's program has open: windows without a title."""
+    pid = window_pid(hwnd)
+    found: list[int] = []
+
+    def visit(other: int, _lparam: int) -> bool:
+        if other == hwnd or not user32.IsWindowVisible(other) or window_pid(other) != pid:
+            return True
+        rect = wintypes.RECT()
+        user32.GetWindowRect(other, ctypes.byref(rect))
+        small = min(rect.right - rect.left, rect.bottom - rect.top) < TOO_SMALL
+        titled = user32.GetWindowTextLengthW(other) > 0
+        if not (small or titled or class_name(other) in _TOOLTIPS or _is_cloaked(other)):
+            found.append(int(other))
+        return True
+
+    user32.EnumWindows(_EnumProc(visit), 0)
+    return found
+
+
+_CB_GETCOUNT, _CB_GETLBTEXT, _CB_GETLBTEXTLEN, _CB_SETCURSEL = 0x146, 0x148, 0x149, 0x14E
+_CB_SHOWDROPDOWN = 0x14F
+_CBN_SELCHANGE, _WM_COMMAND = 1, 0x111
+_ABORT_IF_HUNG, _ANSWER_MS = 2, 500
+
+
+def _ask(hwnd: int, message: int, wparam: int = 0, lparam: int = 0) -> int:
+    """A window message with a time limit, so that an app that hangs does not hang Jarvis."""
+    answer = ctypes.c_size_t()
+    sent = user32.SendMessageTimeoutW(
+        hwnd, message, wparam, lparam, _ABORT_IF_HUNG, _ANSWER_MS, ctypes.byref(answer)
+    )
+    return ctypes.c_int(answer.value & 0xFFFFFFFF).value if sent else -1
+
+
+def list_entries(hwnd: int) -> list[str]:
+    """What a classic drop-down list offers. Older apps do not tell UI Automation."""
+    if "combobox" not in class_name(hwnd).casefold():
+        return []
+    entries = []
+    for index in range(min(max(_ask(hwnd, _CB_GETCOUNT), 0), 500)):
+        text = ctypes.create_unicode_buffer(max(_ask(hwnd, _CB_GETLBTEXTLEN, index), 0) + 1)
+        _ask(hwnd, _CB_GETLBTEXT, index, ctypes.addressof(text))
+        entries.append(text.value.strip())
+    return entries
+
+
+def choose_entry(hwnd: int, index: int) -> None:
+    """Choose an entry of such a list, and tell its app, as Windows does after a click."""
+    _ask(hwnd, _CB_SHOWDROPDOWN, 0)
+    _ask(hwnd, _CB_SETCURSEL, index)
+    told = (_CBN_SELCHANGE << 16) | (user32.GetDlgCtrlID(hwnd) & 0xFFFF)
+    _ask(user32.GetParent(hwnd), _WM_COMMAND, told, hwnd)
+
+
+_BM_CLICK, _WM_MOUSEMOVE, _WM_LBUTTONDOWN, _WM_LBUTTONUP = 0xF5, 0x200, 0x201, 0x202
+
+
+def press_button(hwnd: int) -> None:
+    """Press a classic button. It is only told to: the answer would come after its dialog."""
+    user32.PostMessageW(hwnd, _BM_CLICK, 0, 0)
+
+
+def click_as_message(hwnd: int, x: int, y: int) -> bool:
+    """Click a point of this window's program without moving the mouse. False when another
+    program is there."""
+    spot = wintypes.POINT(x, y)
+    under = user32.WindowFromPoint(spot)
+    if not under or window_pid(under) != window_pid(hwnd):
+        return False
+    user32.ScreenToClient(under, ctypes.byref(spot))
+    place = ((spot.y & 0xFFFF) << 16) | (spot.x & 0xFFFF)
+    for message, buttons in ((_WM_MOUSEMOVE, 0), (_WM_LBUTTONDOWN, 1), (_WM_LBUTTONUP, 0)):
+        user32.PostMessageW(under, message, buttons, place)
+    return True
+
+
+_BY_POSITION, _MF_CHECKED = 0x400, 0x8
+
+
+def has_menu_bar(hwnd: int) -> bool:
+    """Whether a window has a classic menu, which Windows itself draws."""
+    return bool(user32.GetMenu(hwnd))
+
+
+def ticked(hwnd: int) -> set[str]:
+    """The items with a check mark in a window's classic menu, by name, open or not."""
+    found: set[str] = set()
+
+    def visit(menu: int, depth: int) -> None:
+        for index in range(min(max(user32.GetMenuItemCount(menu), 0), 100)):
+            if user32.GetMenuState(menu, index, _BY_POSITION) & _MF_CHECKED:
+                name = ctypes.create_unicode_buffer(128)
+                user32.GetMenuStringW(menu, index, name, 128, _BY_POSITION)
+                found.add(name.value.split("\t")[0].replace("&", "").strip())
+            inside = user32.GetSubMenu(menu, index)
+            if inside and depth < 3:
+                visit(inside, depth + 1)
+
+    menu = user32.GetMenu(hwnd)
+    if menu:
+        visit(menu, 0)
+    return found - {""}
+
+
+def window_area(hwnd: int) -> tuple[int, int, int, int]:
+    rect = wintypes.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(rect))
+    return rect.left, rect.top, rect.right, rect.bottom
+
+
+def is_open(hwnd: int) -> bool:
+    return bool(user32.IsWindowVisible(hwnd))
+
+
+def same_family(one: int, other: int) -> bool:
+    """Whether two windows belong together, as a dialog does to the window that opened it."""
+    return one == other or _opened_first(one) == _opened_first(other)
+
+
+def root_of(hwnd: int) -> int:
+    """The window or dialog that a part of it, such as a box, is in."""
+    return int(user32.GetAncestor(hwnd, GA_ROOT) or hwnd)
+
+
+def reaches(hwnd: int, x: int, y: int) -> bool:
+    """Whether a click at this point lands in this window or in a menu or dialog of its program,
+    and not in another program's window that lies on top of it."""
+    under = root_of(int(user32.WindowFromPoint(wintypes.POINT(x, y)) or 0))
+    if not under:
+        return False
+    if user32.GetWindowLongW(under, GWL_EXSTYLE) & WS_EX_TRANSPARENT:
+        return True  # clicks go through it, as through the orb that shows where Jarvis presses
+    return window_pid(under) == window_pid(hwnd) or same_family(under, hwnd)
+
+
+def _opened_first(hwnd: int) -> int:
+    """The window at the start of a row of dialogs. GetAncestor(GA_ROOTOWNER) should say this, but
+    it only knows the owner of a window in the "popup" style, which .NET's dialogs are not."""
+    first = root_of(hwnd)
+    while before := opener(first):
+        first = before
+    return first
+
+
+def opener(hwnd: int) -> int:
+    """The window that opened this dialog, or 0."""
+    return int(user32.GetWindow(hwnd, GW_OWNER) or 0)
+
+
+def class_name(hwnd: int) -> str:
+    name = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(hwnd, name, 256)
+    return name.value
 
 
 def process_name(pid: int) -> str:
@@ -161,6 +368,48 @@ def session_locked() -> bool:
     return flags == WTS_SESSIONSTATE_LOCK
 
 
+def edit_selection(hwnd: int) -> tuple[int, int]:
+    """Where the marked text of an old Windows edit field starts and ends, (0, 0) for none. It
+    cannot say so for a place after the first 65,535 characters."""
+    answer = ctypes.c_size_t()
+    if not user32.SendMessageTimeoutW(
+        hwnd, EM_GETSEL, 0, 0, SMTO_ABORTIFHUNG, 500, ctypes.byref(answer)
+    ):
+        return 0, 0
+    start, end = answer.value & 0xFFFF, answer.value >> 16 & 0xFFFF
+    return (start, end) if start < end else (0, 0)
+
+
+class _ThreadState(ctypes.Structure):  # GUITHREADINFO
+    _fields_ = (
+        ("size", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("active", wintypes.HWND),
+        ("focus", wintypes.HWND),
+        ("capture", wintypes.HWND),
+        ("menu", wintypes.HWND),
+        ("moving", wintypes.HWND),
+        ("caret", wintypes.HWND),
+        ("spot", wintypes.RECT),
+    )
+
+
+user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(_ThreadState)]
+
+
+def text_cursor(hwnd: int) -> tuple[int, int, int] | None:
+    """The left, top, and bottom of the blinking text cursor in this window, as Windows knows it.
+    Only for apps that use Windows' own: old edit fields do, browsers do not."""
+    state = _ThreadState(size=ctypes.sizeof(_ThreadState))
+    thread = user32.GetWindowThreadProcessId(hwnd, None)
+    if not user32.GetGUIThreadInfo(thread, ctypes.byref(state)) or not state.caret:
+        return None
+    top, bottom = wintypes.POINT(state.spot.left, state.spot.top), state.spot.bottom
+    if bottom <= state.spot.top or not user32.ClientToScreen(state.caret, ctypes.byref(top)):
+        return None
+    return top.x, top.y, top.y + bottom - state.spot.top
+
+
 def window_pid(hwnd: int) -> int:
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
@@ -169,6 +418,8 @@ def window_pid(hwnd: int) -> int:
 
 def focus_window(hwnd: int) -> bool:
     """Restore and bring a window to the front. Returns True if Windows allowed it."""
+    if foreground_window() == hwnd and not user32.IsIconic(hwnd):
+        return True  # asking again could close the menu it has open
     user32.ShowWindow(hwnd, SW_RESTORE if user32.IsIconic(hwnd) else SW_SHOW)
     if user32.SetForegroundWindow(hwnd) and foreground_window() == hwnd:
         return True
@@ -189,14 +440,12 @@ def with_dialog(window: WindowInfo) -> WindowInfo:
     popup = int(user32.GetLastActivePopup(window.hwnd) or 0)
     if popup in (0, window.hwnd) or not user32.IsWindowVisible(popup):
         return window
-    waiting = not user32.IsWindowEnabled(window.hwnd)
-    if window_pid(popup) != window.pid or not (waiting or foreground_window() == popup):
+    in_use = not user32.IsWindowEnabled(window.hwnd) or foreground_window() == popup
+    if window_pid(popup) != window.pid or not in_use:
         return window
-    title = ctypes.create_unicode_buffer(256)
-    user32.GetWindowTextW(popup, title, 256)
     class_name = ctypes.create_unicode_buffer(256)
     user32.GetClassNameW(popup, class_name, 256)
-    return WindowInfo(popup, title.value, window.pid, window.exe, class_name.value)
+    return WindowInfo(popup, window_title(popup), window.pid, window.exe, class_name.value)
 
 
 def default_program(suffix: str) -> str:

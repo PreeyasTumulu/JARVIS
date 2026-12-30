@@ -19,7 +19,7 @@ from typing import Any
 
 from jarvis.llm.types import LLMError
 from jarvis.platform import clipboard, sendinput, windows
-from jarvis.tools.apps.tools import CHAT_TITLE
+from jarvis.tools.apps.front import CHAT_TITLE
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
 from jarvis.tools.ui import guard

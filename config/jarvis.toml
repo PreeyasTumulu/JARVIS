@@ -49,7 +49,8 @@ groq = 900                   # its free tier allows 1,000 a day for gpt-oss-120b
 openrouter = 45              # free accounts get 50 a day
 
 [safety]
-# Apps that open without asking. Others follow unlisted_apps.
+# Apps that open without asking. Others follow unlisted_apps. You can also switch each app on or
+# off in the chat window, under Apps; that is kept in your data folder and counts before this list.
 app_allowlist = [
     "Notepad",
     "Calculator",
@@ -60,6 +61,7 @@ app_allowlist = [
     "Google Chrome",
     "Microsoft Edge",
     "Brave",
+    "Spotify",
     "File Explorer",
     "Settings",
 ]
@@ -70,6 +72,10 @@ safe_to_close = ["Calculator", "Settings", "File Explorer"]
 # Apps where click, type_text, and press_keys run without asking. Targets that look destructive
 # (Send, Delete, Buy, Alt+F4, ...) still ask. WhatsApp and terminals always ask, whatever this says.
 trusted_ui_apps = ["Notepad"]
+# What cannot be undone (delete, forget, buy, uninstall) is confirmed by holding the button in the
+# notch or the chat window for a second. A spoken yes still counts. Name more tools here to hold
+# them too, for example ["send_email", "send_whatsapp"]. This can only add.
+hold_to_confirm = []
 
 [safety.tool_risk_overrides]
 # Raise a tool's risk level, for example: open_app = "confirm"
@@ -85,6 +91,15 @@ match_threshold = 75         # 0 to 100, minimum fuzzy match score for an app na
 "Google Chrome" = "chrome"
 "Microsoft Edge" = "msedge"
 "Brave" = "brave"
+# Their window titles change with what they show (Spotify's is the song), so go by the program.
+"Claude" = "claude"
+"Spotify" = "Spotify"
+"WhatsApp" = "WhatsApp.Root"
+"Discord" = "Discord"
+"Cursor" = "Cursor"
+"Telegram Desktop" = "Telegram"
+"Microsoft Teams" = "ms-teams"
+"Zoom Workplace" = "Zoom"
 
 [apps.aliases]
 "vs code" = "Visual Studio Code"
@@ -96,6 +111,32 @@ match_threshold = 75         # 0 to 100, minimum fuzzy match score for an app na
 "explorer" = "File Explorer"
 "file explorer" = "File Explorer"
 "calc" = "Calculator"
+"teams" = "Microsoft Teams"
+"zoom" = "Zoom Workplace"
+"telegram" = "Telegram Desktop"
+
+[apps.sounds_like]
+# What speech recognition writes instead of an app's name. Only used where an app is meant ("open
+# cloud"), and only when no app has that name: iCloud stays iCloud. Add your own in local.toml.
+"cloud" = "Claude"
+"clod" = "Claude"
+"claud" = "Claude"
+"clawed" = "Claude"
+"clawd" = "Claude"
+"klaud" = "Claude"
+"claude ai" = "Claude"
+"cloud ai" = "Claude"
+"rave" = "Brave"
+"breve" = "Brave"
+"brave browser" = "Brave"
+"what's app" = "WhatsApp"
+"whats app" = "WhatsApp"
+"what's up" = "WhatsApp"
+"whatsup" = "WhatsApp"
+"spot if i" = "Spotify"
+"spotted fly" = "Spotify"
+"discard" = "Discord"
+"courser" = "Cursor"
 
 [files]
 # Jarvis can only find, open, and read files inside these folders. {documents}, {desktop},
@@ -224,7 +265,10 @@ enabled = true
 timers = true                # running timers count down beside it
 hide_from_capture = true     # not in screenshots, recordings, or screen sharing
 hide_in_fullscreen = true    # over a game or a presentation, only questions appear
-fps = 30
+lip = true                   # a small lip at the edge of the screen while Jarvis waits
+motion = "windows"           # "windows" follows its Animation effects switch; "full" or "calm"
+graphics = true              # drawn on the graphics chip; false if a driver makes trouble
+fps = 0                      # 0 follows your screen
 scale = 0                    # 0 follows Windows' display scaling; 1.25 makes it bigger
 
 # Modes: "start study mode" sets several things at once, "I'm done studying" puts them back.

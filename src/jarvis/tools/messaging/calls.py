@@ -83,7 +83,7 @@ async def _prepare_call_contact(ctx: ToolContext, args: dict[str, Any]) -> Prepa
         else f"Call {found.name} (number ending {found.last_digits}) from your phone"
     )
     return Prepared(
-        args={"contact": f"{found.name} <{found.phone}>"},
+        args={"contact": f"{found.name} <{found.number()}>"},
         summary=how,
         risk=Risk.CONFIRM,
         reason="calling someone always asks first",

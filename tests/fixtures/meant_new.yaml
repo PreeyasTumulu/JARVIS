@@ -1,0 +1,138 @@
+# Written after the rules were finished, in one go and without looking at them, to see how they do
+# on words they were not made for (ADR-151). The first score is in docs/DECISIONS.md. Same format and
+# the same "before" and "windows" as meant.yaml.
+groups:
+  - before: louder
+    say:
+      and again: set_volume change=10
+      keep going: set_volume change=10
+      one more time please: set_volume change=10
+      "ok that's too loud": set_volume change=-5
+      "back to what it was": set_volume change=-10
+      "can you do that again": set_volume change=10
+      "no, 45 percent": set_volume level=45
+  - before: dimmer
+    say:
+      even more: set_brightness change=-10
+      "nope, brighter": set_brightness change=10
+      "too dark": set_brightness change=5
+  - before: scrolled
+    front: article
+    say:
+      keep scrolling: scroll direction=down
+      "further": scroll direction=down
+      "now go back up": scroll direction=up
+  - before: skipped ahead
+    front: youtube
+    say:
+      "a bit further": video_control action=forward
+      "oops, go back": video_control action=back amount=30
+      "sorry, I meant one minute": video_control action=forward amount=60
+  - before: found files
+    say:
+      "the second": open_file path="C:\\Docs\\april report.docx"
+      "I want the last one": open_file path="C:\\Docs\\Work\\sales report.xlsx"
+      "april": open_file path="C:\\Docs\\april report.docx"
+      "can you open number two": open_file path="C:\\Docs\\april report.docx"
+      "the excel one": open_file path="C:\\Docs\\Work\\sales report.xlsx"
+      "the word document": open_file path="C:\\Docs\\april report.docx"
+      "open the bottom one": open_file path="C:\\Docs\\Work\\sales report.xlsx"
+      "what does the first one say": read_file path="C:\\Docs\\march report.pdf"
+      "send me the april one on my phone": send_to_phone item="C:\\Docs\\april report.docx"
+      "open both": ask
+      "that one": ask
+  - before: found one file
+    say:
+      "yes open it": open_file path="C:\\Docs\\Resume.pdf"
+      "show it to me": open_file path="C:\\Docs\\Resume.pdf"
+      "what does it say": read_file path="C:\\Docs\\Resume.pdf"
+  - before: opened a file
+    say:
+      "no, the april one": open_file path="the april report"
+      "wrong file, I need the sales report": open_file path="the sales report"
+  - before: searched the web
+    say:
+      "take me to the first result": open_url url="https://docs.python.org/3/tutorial/"
+      "the learn python one": open_url url="https://www.learnpython.org/"
+      "what does the second one say": fetch_page url="https://www.learnpython.org/"
+  - before: mail
+    say:
+      "open Ravi's": read_email message=1
+      "what does the bank want": read_email message=2
+      "the one about the project": read_email message=1
+  - before: chats
+    say:
+      "open the second chat": whatsapp_open chat="Ravi Kumar"
+      "read the one from ravi": whatsapp_read chat="Ravi Kumar"
+  - before: reminders
+    say:
+      "delete the first one": cancel_reminder which="call the bank"
+      "cancel the plants one": cancel_reminder which="water the plants"
+  - before: timer
+    say:
+      "sorry, 15 minutes": cancel_reminder + set_timer seconds=900
+      "make that ten minutes": cancel_reminder + set_timer seconds=600
+      "actually cancel it": cancel_reminder
+      "never mind the timer": cancel_reminder
+  - before: reminder
+    say:
+      "make it 6 instead": cancel_reminder + set_reminder message="call the bank"
+      "no, tomorrow at 5 pm": cancel_reminder + set_reminder message="call the bank"
+  - before: weather
+    say:
+      "how about tomorrow": weather day=tomorrow
+      "and in Mumbai": weather place=mumbai
+      "what about the weekend": weather day="this weekend"
+      "will it rain": model weather
+  - before: opened notepad
+    say:
+      "close it again": close_app name=Notepad
+      "put it on the right side": arrange_window app=Notepad place=right
+      "no, I meant the calculator": open_app name=calculator
+      "make it full screen": arrange_window app=Notepad place=maximize
+  - before: no such app
+    say:
+      "no, note pad": open_app
+      "I meant visual studio code": open_app
+  - before: played the first
+    front: youtube
+    say:
+      "not that one, the third": play_youtube position=3
+      "play the next one": model play_youtube|media_control|video_control
+      "wrong video": ask
+  - before: texted mom
+    say:
+      "also tell her I'll bring milk": send_whatsapp contact=Amma
+      "call her": call_contact contact=Amma
+  - before: closed a tab
+    front: article
+    say:
+      "bring it back": browser_tab action=reopen
+      "I didn't want that, undo": browser_tab action=reopen
+  - before: notepad left
+    say:
+      "no, right": arrange_window app=Notepad place=right
+      "on the other side": arrange_window app=Notepad place=right
+  - before: closed notepad
+    say:
+      "open it again": open_app name=Notepad
+  - before: stopped in settings
+    say:
+      "ok continue": model operate_app
+      "carry on with that": model operate_app
+  - front: article
+    say:
+      "what's this article saying": read_window_text
+      "summarize this for me": read_window_text
+      "give me the short version": read_window_text
+      "tldr please": read_window_text
+      "close this": browser_tab action=close
+  - front: notepad
+    say:
+      "save this": press_keys keys="ctrl+s"
+      "close this window": close_app
+      "make it smaller": ask
+  - say:
+      "the first one": ask
+      "do it again": ask
+      "read it to me": ask

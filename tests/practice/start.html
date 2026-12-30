@@ -1,0 +1,10 @@
+<!doctype html>
+<!-- What the browser shows before a practice page opens. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>Start page</title>
+<body><p>Nothing here yet.</p>
+<script>
+const state = Object.fromEntries(new URLSearchParams(location.search));
+fetch("/", {method: "POST", body: JSON.stringify(state)});
+</script>

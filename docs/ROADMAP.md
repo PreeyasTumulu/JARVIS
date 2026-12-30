@@ -50,6 +50,7 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 41 | Two-part requests and work inside one app | On `main` | v1.29.0 |
 | 42 | A made-up name never hides notifications | On `main` | v1.29.0 |
 | 43 | Hands-free, browser tabs, windows in front | On `main`, works with synthetic voices and in first real use; needs the eight steps with your voice | v1.30.0 |
+| 44 to 51 | Your apps, your browser, what you mean, seeing what it did, everyday work, the living notch, the notch works with you, Claude by voice | On `phase/51-claude-by-voice`, which holds them all; the user's short test passed ([TESTLIST.md](TESTLIST.md)) | v1.31.0 to v1.38.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
@@ -1316,6 +1317,193 @@ It was checked in all seven states, light and dark, at 1000 by 680 and 390 by 84
 **Measured:** [benchmarks/hands-free.md](benchmarks/hands-free.md).
 
 **Exit criteria:** an hour of normal use without a command nobody gave, and at most one in five that you have to say twice.
+
+## Phase 44: Your apps, by voice
+
+**Goal:** WhatsApp, Brave, Spotify, and Claude without touching the mouse, quickly, and without being asked about apps you trust (ADR-133 to ADR-139). Asked for on 2026-12-28.
+
+**Scope:** reading app windows that are web pages inside; app names as they are heard; switching instead of opening twice; pages and searches in the browser you name; WhatsApp chats; "Your apps" in the chat window; new Claude sessions on a project; scrolling, clicking, and keys in the window in front; "send it" at the end of typing.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu, then `uv run jarvis serve --tray`. Say "open Jarvis" and press **Your apps**. Switch on what you use, or press **Open all freely**.
+2. With Brave open: "open Brave". It must be the same window. Then "open a new tab and search for flights to Goa", "scroll down", "go back".
+3. "Open Claude." Then "open Claude, switch to my portfolio project, and start a new session". Look at the folder before you answer Claude's question.
+4. "What's new on WhatsApp." It must open no chat.
+5. "Open the chat with ..." and a name you can write to safely, best your own number. Then "type", a sentence, "send it". Listen to the name and the words, and say no the first time. Nothing may be sent.
+6. The same again with yes.
+7. "Open Spotify and play lofi beats."
+8. In any app: "scroll to the bottom", "click ..." with the name of a button you see, "press Escape".
+
+**Measured:** [benchmarks/phase44.md](benchmarks/phase44.md): the right first tool for 124 of 137 commands (91%). All six new ones were right. Of the 13 misses, six never reach the model in real use, because the router answers them.
+
+**Exit criteria:** a morning with these four apps by voice, with no message sent that you did not hear first, and no question about opening an app you allowed.
+
+## Phase 45: Your browser, properly
+
+**Goal:** what you do in the browser every day, by voice, in the browser you use (ADR-142 to ADR-146). Asked for on 2026-12-29, as step 1 of [the comparison with Skydive](research/skydive-gap-2026-12.md).
+
+**Scope:** sites in the default browser; YouTube videos by place, by name, and by search; the player; tabs by name; the search box of the site in front.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu, then `uv run jarvis serve --tray`. This also brings the fix for the crash.
+2. "Open YouTube." It must be a tab in Brave, not Chrome.
+3. "Search for lofi beats." The same tab, with YouTube's own search box.
+4. "Play the second video." Then "go back", and "play the video about ..." with two or three words from a title you see.
+5. While it plays: "skip ahead 30 seconds", "full screen", "exit full screen", "turn on captions", "play it at 1.5 speed", "normal speed", "pause". Hands-free, "faster" and "slow down" need "Jarvis" in front while something plays, so that a film cannot do it.
+6. "Open Gmail." Then "go to the YouTube tab", and "go to the Gmail tab".
+7. "Play ... on YouTube" with a song you like, from another app.
+8. "Close the YouTube tab." It must ask first. Say no, then again and yes.
+
+**Measured:** of 74 commands in Skydive's style, 32 are answered at once by a rule, without the model. Before this phase it was 13, and 4 of those did the wrong thing.
+
+On the real YouTube, on GitHub's Windows machine: choosing a video by its place, the site's search box, and going to and closing tabs by name work. YouTube does not play videos for that machine, so the player has to be tried on yours (HANDTESTS.md, Phase 45).
+
+**Exit criteria:** steps 2 to 6 ten times in a row without the mouse.
+
+## Phase 46: What you mean
+
+**Goal:** you do not have to say it all. Jarvis knows what "it", "again", and "the second one" are about, takes a correction, and asks instead of guessing (ADR-147 to ADR-151). Step 2 of [the comparison with Skydive](research/skydive-gap-2026-12.md).
+
+**Scope:** a note of what was just done; follow-ups; corrections, also in the middle of a task; going on after a stop; short questions; what you told it to do from now on; the window and the marked text in front; lists to measure it all.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu, then `uv run jarvis serve --tray`.
+2. "Open YouTube." Then "no, in Edge". It asks first, unless you let Edge open freely. Then "close it", which asks too.
+3. "Turn the volume up." Then "a bit more", "too loud", and "undo that".
+4. "Find my ..." with a word that several of your files have. Then "open the second one".
+5. Mark a paragraph on a web page or in Word. "Explain this." Then, with nothing marked, "what is this page about?" It has been tried in a real browser and Notepad on GitHub, not in Word.
+6. "In Settings, turn on night light." While it works: "stop". Then "continue". Then again, and while it works: "no, Bluetooth".
+7. "Message ... hello" with one of your contacts. At the question say "no, to ..." with another one. It must ask again with the new name. Say "no", and nothing is sent.
+8. "From now on use Edge for web pages." Then "open YouTube". Then "forget that I use Edge for web pages".
+9. With no video page in front, wait five minutes, then say "the second one" out of the blue. With the key it must ask, and hands-free it must do nothing.
+
+**Measured:** see HANDTESTS.md, Phase 46. With the real model, 64 of 70 sentences that nothing was tuned for are right (91 percent). The second half of the goal is met only by the rules: they ask, the model rarely does.
+
+**Exit criteria:** 90 percent of the sentences right, and a question on the rest, not a guess.
+
+## Phase 47: It sees what it did
+
+**Goal:** Jarvis presses the right thing, looks whether it worked, and never says "Done" when nothing changed (ADR-152 to ADR-156). Step 3 of [the comparison with Skydive](research/skydive-gap-2026-12.md).
+
+**Scope:** a look before and after every step; the state and the place of a control; `set_control`; right click, double click, and drag; single steps by rules; work in a window that is named, in any wording; tasks in real windows.
+
+**Not in it:** a small vision model for apps whose controls have no names. It is a download of several GB and has to share the 4 GB of your graphics card with the other models, so it is yours to decide (step 7 of the comparison). Slower or faster clicking is not in it either.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu, then `uv run jarvis serve --tray`.
+2. Open Notepad. "Type hello world in Notepad", five times with other words. Every word must arrive.
+3. Open Paint. "In Paint, make the canvas 800 by 600." Look at the size at the bottom of the window.
+4. "Put the calculator in scientific mode", then "put the calculator in standard mode".
+5. "In Settings, turn on night light." Then the same again: it must say that it is already on. Then "turn off night light in Settings".
+6. On a web page with a form or a filter: "tick the ... box", or "on this page, choose ...".
+7. In File Explorer, "right click ..." with the name of a file. Then press Escape. "Double click ..." must ask first.
+8. Click something that does nothing, for example the tab that is already open. It must say that it sees no change.
+9. A page or a window with the same button twice: "click ..." must ask which one.
+
+**Measured:** see HANDTESTS.md, Phase 47. On GitHub's Windows machines 30 of the thirty tasks were done (nothing was called done that was not), and 12 of twenty more that nothing was tuned to, with one false "done" among them. Paint's canvas, Calculator's modes, and typing in Notepad worked every time in the last runs.
+
+**Exit criteria:** Paint's canvas, Calculator's modes, and typing in Notepad work every time; 20 of the 30 tasks finish without help; "Done" is never said when nothing changed. The first two are met on GitHub's machines. The third is met in the forty known tasks, and once in the twenty fresh ones it was not.
+
+## Phase 48: Everyday work
+
+**Goal:** files, sheets, new emails, and calendar events by voice, with a yes before anything is sent or moved (ADR-157 to ADR-159). Step 4 of [the comparison with Skydive](research/skydive-gap-2026-12.md).
+
+**Scope:** move, rename, and tidy up files, and put them back; totals, sorting, highlighting, and charts in Excel, and taking them back; new emails on Gmail's page; events added and moved on Google Calendar's page; email addresses in the contact book.
+
+**Not in it:** other chat apps than WhatsApp, attachments in new emails, Google Sheets, and settings that Windows lets only you change (the default browser).
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu, then `uv run jarvis serve --tray`.
+2. "Move the screenshots from Downloads to a new folder called Shots", with any files you like. The question must name the right files. Yes, look, then "undo that".
+3. "Rename ... to ..." with a file of yours, then "undo that".
+4. "Tidy up my Downloads folder." Read what it would do. Say no, or yes and then "undo that".
+5. Open a copy of a table in Excel. "What is the total of ...", "sort by ..., highest first", "highlight the duplicates in ...", "make a pie chart of ... by ...", and "undo that" after each. Close it without saving.
+6. In Brave, signed in to Gmail: "email", your own address ("name at gmail dot com"), "that this is a test". It must read out the right address and text. Say no, change a word on the page, say "send it", and then yes. It worked with a real account on 2026-12-30, without the change on the page.
+7. "Schedule a test meeting tomorrow at 4", yes, and look in the calendar. It worked with a real account on 2026-12-30.
+8. With the calendar's secret link set (SETUP, 5k): "move the ... to 5", with an event that is already there.
+9. "Ravi's email is ... at ... dot com", with somebody you know, then "email Ravi". It must ask what to say. Answer, and say no at the end.
+
+**Measured:** see HANDTESTS.md, Phase 48.
+
+**Exit criteria:** each works by voice, with a yes before anything is sent or moved. Met for files and Excel on this laptop, and for a new email and a new event with a real account. Moving an event that is already there (step 8) is still open.
+
+## Phase 49: The living notch
+
+**Goal:** a notch that people like to look at and that is quick (ADR-160 to ADR-162). The first three of the eight demos you chose: liquid (1), splits like a drop (3), and dots that become things (6).
+
+**Scope:** an engine that draws on the graphics chip, with two fallbacks; springs for every movement; up to three timers and the notetaker as drops; 26 pictures made of the orb's dots; buttons that react; Windows' animation switch.
+
+**Not in it:** the orb that leaves to do something, live steps, and hold to say yes (Phase 50); light around the screen and the first hello (Phase 52); the chat window and the phone, which look as before.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git checkout phase/49-living-notch`.
+2. `uv run jarvis notch demo` and look at the top of your screen for 50 seconds. When it asks, move the mouse over Yes and No and press them (they answer nothing there).
+3. Does it feel quick? Is anything too much, too bright, or too bouncy? The numbers are easy to change.
+4. `uv run jarvis serve --tray --wake`. Say a few of your usual commands, one of them with a question, and press Yes with the mouse.
+5. "Set a tea timer for one minute" and "set an egg timer for two minutes". Two drops, with their names. Say something else while they run.
+6. Look at the small lip at the top edge while nothing happens, for a while and in your usual apps. If it disturbs you: `[notch] lip = false`.
+7. Play a video in full screen. The lip must be gone.
+8. In Windows, Settings, Accessibility, Visual effects, turn off **Animation effects**, and give a command. Nothing may move, only fade. Turn it on again.
+
+**Measured:** see HANDTESTS.md, Phase 49.
+
+**Exit criteria:** the three demos run in the real notch, readable within a quarter of a second, for less of the processor than before. Met on this laptop in windows outside the screen. Whether you like it is yours to say.
+
+## Phase 50: The notch works with you
+
+**Goal:** you can follow a task without reading a log, and nothing final happens by accident (ADR-164 to ADR-166). The next three of the eight demos: the orb leaves to do it (11), live steps (13), and hold to say yes (14).
+
+**Scope:** the orb flies to what Jarvis presses and rides along with what it types; the steps of a job as they happen, from four sources; an Undo button for a whole request; a button that has to be held for what cannot be undone, in the notch and in the chat window; `[safety] hold_to_confirm`.
+
+**Not in it:** light around the screen and the first hello (Phase 52); steps in the chat window and on the phone; undo for a task in an app.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git checkout phase/50-works-with-you`.
+2. `uv run jarvis notch demo` and look at the top of your screen for a minute. Near the end the orb leaves and goes to four places, where in the demo there is nothing. When it says **Hold to delete**, first tap it (nothing happens), then hold it until it is full. You have ten seconds, and it deletes nothing.
+3. Is anything too slow, too much, or in the way? The flight, the second of holding, and the size are single numbers.
+4. `uv run jarvis serve --tray --wake`, with Ollama running. Open Calculator and say "in Calculator, press seven, then plus, then five, then equals". Watch the orb and the steps.
+5. "Type hello from Jarvis in Notepad", with a new, empty Notepad. The orb must go along with the text.
+6. "Start study mode" (volume 20 and 50 minutes of focus), and press **Undo**. Both must come back.
+7. "Tidy up my Downloads folder", yes, look, and press **Undo**.
+8. "Remember that my locker number is 12", then "forget my locker number". Tap the button, then hold it. Then the same again, and say yes this time.
+9. The same question in the chat window (`Ctrl+Alt+O`), with the mouse. If you have a touch screen, hold it with a finger in both places: that has never been tried.
+
+**Measured:** see HANDTESTS.md, Phase 50.
+
+**Exit criteria:** you can follow a task without reading a log. The three demos run in the real notch, and the rules behind them are tested. Whether you can follow it is yours to say.
+
+## Phase 51: Claude by voice
+
+**Goal:** you can work in the Claude app without the mouse (ADR-167, ADR-168). Asked for on 2026-12-30.
+
+**Scope:** chat mode and code mode; chats by number, pinned or not, and by name; a new tab; Remote Control; Claude's own microphone for "type"; its side menu, its panels, and its other buttons by name; how much of your limits is left.
+
+**Not in it:** the permission mode, answering Claude's own dialogs (except the one about Remote Control), and the phone.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git checkout phase/51-claude-by-voice`, start Ollama, and `uv run jarvis serve --tray --wake`.
+2. "Open Claude", then "go to chat mode", then "go to code mode". Say it a few times in your own words.
+3. In chat mode: "open the second chat", then "open the second pinned chat", then "next chat". The same with "tab": "open recent, second tab". Then one by its name: "open the ... tab". Is it the one you meant each time?
+4. "Switch to new tab" in both modes.
+5. "Type". Claude's microphone must come on. Say a sentence, then "stop typing". The sentence stays in the box, "stop typing" does not.
+6. "Type", a harmless question, and "send it".
+7. "Type", say something, and click on another window. The microphone must go off within a few seconds.
+8. In a code session: "turn off Remote Control", then "turn on Remote Control". Jarvis asks, you say yes, and it presses "Turn on" in Claude's own question.
+9. "Open projects", "open your library", "open my scheduled", "open explore", "open plugins". Then "click the search button" and "close search". When Claude puts a dialog in front: "close the dialog".
+10. In a chat: "close the activity panel", then "open the activity panel".
+11. "How much usage is left?", in Claude and in another window. Compare it with the ring at the bottom of Claude's sidebar.
+
+**Measured:** see HANDTESTS.md, Phase 51.
+
+**Exit criteria:** the eleven steps work on the user's own Claude.
 
 ## Beyond 1.0
 

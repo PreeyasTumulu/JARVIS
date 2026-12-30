@@ -88,6 +88,24 @@ def test_messages_get_send_whatsapp(text: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("text", "tool"),
+    [
+        ("my downloads folder is a mess, tidy it up", "sort_files"),
+        ("my photos are all over the desktop, group them by month", "sort_files"),
+        ("give my resume file the name Resume 2027", "rename_file"),
+        ("I want all the PDFs from Downloads in a folder called Bills", "move_files"),
+    ],
+)
+def test_files_are_filed_however_it_is_said(text: str, tool: str) -> None:
+    assert tool in names(text)
+
+
+def test_a_question_about_a_file_moves_nothing() -> None:
+    for text in ("give me the name of that file", "what is in the downloads folder"):
+        assert "move_files" not in names(text)
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "type hello world in notepad",

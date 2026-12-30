@@ -1,7 +1,8 @@
 """App control tools: open, focus (switch to), and close apps by spoken name, now or later.
 
-Opening waits for the app's window, brings it to the front, and says how long it took
-(`[apps] open_wait_s`).
+Opening an app that is open already switches to its window; a second one only comes with "a new
+window" (ADR-135). Otherwise it waits for the app's window, brings it to the front, and says how
+long it took (`[apps] open_wait_s`).
 `schedule_app` opens or closes an app later ("close Spotify in 20 minutes"); the scheduler
 runs it through the policy gate when it falls due (ADR-087).
 """
@@ -23,11 +24,11 @@ from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolErro
 from jarvis.tools.policy import app_risk
 from jarvis.tools.registry import tool
 from jarvis.tools.system.reminders import parse_at, spoken_when
+from jarvis.tools.web.addresses import installed_site
 
 ALREADY_OPEN_S = 2.0  # an app that shows no new window this soon was already running
 
 TITLE_MATCH = 90
-CHAT_TITLE = "Jarvis chat"  # of server/ui/chat.html, and the whole title when it runs as an app
 
 
 async def resolve_app(ctx: ToolContext, spoken: str) -> AppEntry:
@@ -55,8 +56,8 @@ def owns(ctx: ToolContext, entry: AppEntry | None, spoken: str) -> front.Belongs
     names.discard("")
 
     def belongs(window: win.WindowInfo) -> bool:
-        if exe and window.exe.casefold() == exe:
-            return window.title != CHAT_TITLE  # it runs in your browser, but is not your browser
+        if (exe and window.exe.casefold() == exe) or normalize(window.exe) in names:
+            return window.title != front.CHAT_TITLE  # it runs in your browser, but is Jarvis
         return any(
             fuzz.ratio(part, name) >= TITLE_MATCH
             for part in title_parts(window.title)
@@ -83,6 +84,47 @@ async def maybe_resolve(ctx: ToolContext, spoken: str) -> tuple[AppEntry | None,
         return None, exc
 
 
+_THE_APP = re.compile(r"\s+app$", re.I)
+
+
+async def _meant(ctx: ToolContext, spoken: str) -> tuple[AppEntry, str | None]:
+    """The app that is meant, and the address to open in its place when it is a site.
+
+    A browser can put a site in the Start menu as an app. Asked for by its name, it is a page, and
+    belongs in the browser you use: "open YouTube" started Chrome here, with Brave the default
+    (ADR-142). "The YouTube app" is still that app."""
+    app = _THE_APP.sub("", spoken)
+    entry = await ctx.services.apps.get(spoken)
+    if entry is None and app != spoken:
+        return await resolve_app(ctx, app), None
+    entry = entry or await resolve_app(ctx, spoken)
+    return entry, installed_site(entry.name) if entry.web_app else None
+
+
+def _approved(entry: AppEntry, address: str | None) -> str:
+    """The name to run with after approval: one that `_meant` reads the same way again."""
+    return f"{entry.name} app" if entry.web_app and address is None else entry.name
+
+
+async def own_windows(
+    ctx: ToolContext, entry: AppEntry | None, spoken: str
+) -> list[win.WindowInfo]:
+    """The app's windows without your browser's: with YouTube in the tab you look at, the window's
+    title says YouTube, and closing "YouTube" must not close the browser with all its tabs."""
+    apps = ctx.services.apps
+    exe = (apps.process_name(entry, spoken) or "").casefold()
+    names = {normalize(n) for n in (spoken, apps.canonical(spoken), entry.name if entry else "")}
+
+    def the_browser_itself(window: win.WindowInfo) -> bool:
+        called = [*title_parts(window.title)[-1:], normalize(window.exe)]
+        return window.exe.casefold() == exe or any(
+            fuzz.ratio(part, name) >= TITLE_MATCH for part in called for name in names if name
+        )
+
+    windows = await app_windows(ctx, entry, spoken)
+    return [w for w in windows if not front.has_tabs(w) or the_browser_itself(w)]
+
+
 async def start_and_wait(
     ctx: ToolContext, entry: AppEntry, spoken: str, wait_s: float
 ) -> win.WindowInfo:
@@ -97,23 +139,34 @@ async def start_and_wait(
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=30)
-async def open_app(ctx: ToolContext, name: str) -> ToolResult:
-    """Start an installed application program, for example Notepad, VS Code, Docker Desktop,
-    or WhatsApp. Not for files, folders, documents, or websites.
+async def open_app(ctx: ToolContext, name: str, new_window: bool = False) -> ToolResult:
+    """Open an installed application program, for example Notepad, VS Code, Docker Desktop,
+    or WhatsApp. If it is open already, this switches to it. Not for files, folders, documents,
+    or websites, which open_url opens.
 
     Args:
         name: The app name as the user said it, for example "notepad", "vs code" or "docker".
+        new_window: True only for "a new window" or "another one" of an app that is open.
     """
-    entry = await ctx.services.apps.get(name)
-    if entry is None:
-        raise ToolError(f"{name} is no longer in the app index.")
-    before = {w.hwnd for w in await app_windows(ctx, entry, name)}
+    entry, address = await _meant(ctx, name)
+    if address is not None:
+        return await _open_site(entry.name, address)
+    there = await own_windows(ctx, entry, entry.name)
+    if there and not new_window:
+        shown = await front.bring(there[0])
+        return ToolResult.success(
+            data={"opened": entry.name, "already_open": True, "in_front": shown},
+            speech=f"Switched to {entry.name}."
+            if shown
+            else f"{entry.name} is open.{front.BEHIND}",
+        )
+    before = {w.hwnd for w in there}
     started = time.perf_counter()
     await asyncio.to_thread(launch, entry)
     wait_s = ctx.settings.apps.open_wait_s
     while (elapsed := time.perf_counter() - started) < wait_s:
         await asyncio.sleep(front.POLL_S)
-        windows = await app_windows(ctx, entry, name)
+        windows = await own_windows(ctx, entry, entry.name)
         new = next((w for w in windows if w.hwnd not in before), None)
         if new is not None:
             seconds = round(time.perf_counter() - started, 1)
@@ -138,10 +191,34 @@ async def open_app(ctx: ToolContext, name: str) -> ToolResult:
 
 @open_app.preparer
 async def _prepare_open_app(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
-    entry = await resolve_app(ctx, args["name"])
+    entry, address = await _meant(ctx, args["name"])
+    new = bool(args.get("new_window"))
+    if address is None and not new and await own_windows(ctx, entry, entry.name):
+        # Nothing new is started.
+        return Prepared({"name": _approved(entry, address)}, f"Switch to {entry.name}")
+    return _starting(ctx, entry, address, new)
+
+
+def _starting(
+    ctx: ToolContext, entry: AppEntry, address: str | None, new_window: bool = False
+) -> Prepared:
+    if address is not None:  # a page, like open_url, and no program of its own
+        return Prepared({"name": entry.name}, f"Open {address} in the browser")
     risk, reason = app_risk(entry.name, ctx.settings.safety)
-    return Prepared(
-        args={"name": entry.name}, summary=f"Open {entry.name}", risk=risk, reason=reason
+    name = _approved(entry, address)
+    if new_window:
+        args: dict[str, Any] = {"name": name, "new_window": True}
+        return Prepared(args, f"Open a new {entry.name} window", risk, reason)
+    return Prepared({"name": name}, f"Open {entry.name}", risk, reason)
+
+
+async def _open_site(name: str, address: str) -> ToolResult:
+    from jarvis.tools.web.tabs import open_page  # which needs this module
+
+    shown = await open_page(address)
+    return ToolResult.success(
+        data={"opened": name, "address": address},
+        speech=f"Opening {name} in your browser.{front.said(shown)}",
     )
 
 
@@ -154,7 +231,7 @@ async def focus_app(ctx: ToolContext, name: str) -> ToolResult:
         name: The app name as the user said it, for example "vs code" or "whatsapp".
     """
     entry = await ctx.services.apps.get(name)
-    windows = await app_windows(ctx, entry, name)
+    windows = await _to_switch_to(ctx, entry, name)
     if windows:
         if await asyncio.to_thread(win.focus_window, windows[0].hwnd):
             return ToolResult.success(
@@ -163,6 +240,9 @@ async def focus_app(ctx: ToolContext, name: str) -> ToolResult:
         raise ToolError(f"Windows did not let me bring {name} to the front.")
     if entry is None:
         raise ToolError(f"{name} is not open and is not an installed app I can start.")
+    address = installed_site(entry.name) if entry.web_app else None
+    if address is not None:
+        return await _open_site(entry.name, address)
     before = await front.windows_now()
     await asyncio.to_thread(launch, entry)
     shown = await front.show(before, owns(ctx, entry, name), wait_s=ctx.settings.apps.open_wait_s)
@@ -172,16 +252,26 @@ async def focus_app(ctx: ToolContext, name: str) -> ToolResult:
     )
 
 
+async def _to_switch_to(
+    ctx: ToolContext, entry: AppEntry | None, spoken: str
+) -> list[win.WindowInfo]:
+    """The app's own windows, or else the browser window that shows its site."""
+    own = await own_windows(ctx, entry, spoken)
+    return own or await app_windows(ctx, entry, spoken)
+
+
 @focus_app.preparer
 async def _prepare_focus_app(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     spoken = args["name"]
     entry, error = await maybe_resolve(ctx, spoken)
-    windows = await app_windows(ctx, entry, spoken)
+    windows = await _to_switch_to(ctx, entry, spoken)
     display = entry.name if entry else spoken
     if windows:
         return Prepared(args={"name": display}, summary=f"Switch to {display}")
     if entry is None:
         raise error or ToolError(f"{spoken} is not open.")
+    if entry.web_app and (address := installed_site(entry.name)) is not None:
+        return Prepared({"name": entry.name}, f"Open {address} in the browser")
     risk, reason = app_risk(entry.name, ctx.settings.safety)
     return Prepared(
         args={"name": entry.name},
@@ -199,7 +289,7 @@ async def close_app(ctx: ToolContext, name: str) -> ToolResult:
         name: The app name as the user said it, for example "notepad" or "calculator".
     """
     entry = await ctx.services.apps.get(name)
-    windows = await app_windows(ctx, entry, name)
+    windows = await own_windows(ctx, entry, name)
     if not windows:
         return ToolResult.success(data={"closed": 0}, speech=f"{name} is already closed.")
     for window in windows:
@@ -207,7 +297,7 @@ async def close_app(ctx: ToolContext, name: str) -> ToolResult:
     remaining = windows
     for _ in range(8):  # up to 2 seconds for the windows to go away
         await asyncio.sleep(0.25)
-        remaining = await app_windows(ctx, entry, name)
+        remaining = await own_windows(ctx, entry, name)
         if not remaining:
             break
     if remaining:
@@ -225,8 +315,13 @@ async def close_app(ctx: ToolContext, name: str) -> ToolResult:
 async def _prepare_close_app(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     spoken = args["name"]
     entry, error = await maybe_resolve(ctx, spoken)
-    windows = await app_windows(ctx, entry, spoken)
+    windows = await own_windows(ctx, entry, spoken)
     if not windows:
+        if await app_windows(ctx, entry, spoken):
+            raise ToolError(
+                f"{spoken} is a tab in the browser, not a window of its own. Close the tab with "
+                f"browser_tab, action close and tab '{spoken}'."
+            )
         raise error or ToolError(f"{spoken} does not seem to be open.")
     display = entry.name if entry else spoken
     count = f" ({len(windows)} windows)" if len(windows) > 1 else ""
@@ -248,8 +343,8 @@ async def _prepare_close_app(ctx: ToolContext, args: dict[str, Any]) -> Prepared
 
 async def _action_prepared(ctx: ToolContext, action: str, name: str) -> Prepared:
     """What the open or close will be when it runs, rated as if it ran now."""
-    if action == "open":
-        return await _prepare_open_app(ctx, {"name": name})
+    if action == "open":  # rated as a start, also when it is open now: it may not be by then
+        return _starting(ctx, *await _meant(ctx, name))
     try:
         return await _prepare_close_app(ctx, {"name": name})
     except ToolError:

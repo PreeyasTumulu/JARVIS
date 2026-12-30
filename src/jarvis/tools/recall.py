@@ -18,7 +18,15 @@ from typing import Any
 from jarvis.core.meaning import MeaningUnavailable
 from jarvis.core.prompts import related_memories
 from jarvis.services import Services
-from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
+from jarvis.tools.base import (
+    FINAL,
+    Prepared,
+    Risk,
+    Sensitivity,
+    ToolContext,
+    ToolError,
+    ToolResult,
+)
 from jarvis.tools.registry import tool
 
 log = logging.getLogger(__name__)
@@ -237,6 +245,7 @@ async def _prepare_forget_history(ctx: ToolContext, args: dict[str, Any]) -> Pre
         summary=f'Delete {noun} ({label}), such as "{latest}"',
         risk=Risk.CONFIRM,
         reason="deleting them cannot be undone",
+        final=FINAL,
     )
 
 

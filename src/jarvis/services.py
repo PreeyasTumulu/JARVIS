@@ -6,15 +6,17 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from jarvis.adapters.phone import Phone
 from jarvis.config import Settings
+from jarvis.core.events import Event
 from jarvis.core.meaning import Embedder, MeaningIndex
 from jarvis.core.semantic_routing import SemanticRouter
 from jarvis.platform.pc import KeepAwake
 from jarvis.storage.db import Database
 from jarvis.storage.repositories import HistoryLog, Preferences
+from jarvis.tools.apps.allowed import AllowedApps
 from jarvis.tools.apps.index import AppIndex, AppStore
 from jarvis.tools.browser.session import BrowserManager
 from jarvis.tools.calendar.feed import Calendar
@@ -43,6 +45,23 @@ if TYPE_CHECKING:
     from jarvis.voice.notetaker import NoteTaker
 
 
+class Pointing(Protocol):
+    """The orb out of the notch, at the control Jarvis is working on (notch/presence.py). Only a
+    picture: your own mouse stays put. All places are pixels of the screen."""
+
+    async def point(self, x: int, y: int) -> None:
+        """Send it to a place, and wait until it is there."""
+        ...
+
+    def tap(self) -> None:
+        """Something is being pressed where it stands."""
+        ...
+
+    def ride(self, x: int, seconds: float) -> None:
+        """Text is being typed: go along with it to there."""
+        ...
+
+
 @dataclass
 class Services:
     tts: TTSEngine
@@ -63,6 +82,7 @@ class Services:
     meaning: MeaningIndex | None = None  # memories and past commands by meaning
     history: HistoryLog | None = None  # set by build_app when not given
     prefs: Preferences | None = None  # small settings Jarvis keeps (set by build_app)
+    allowed: AllowedApps | None = None  # the Apps tab (set by build_app, ADR-137)
     clipboard: ClipboardHistory | None = None  # only with [clipboard] history = true
     focus: Focus | None = None  # set by build_app
     quiet_speech: bool = False  # the PC is locked: nothing private is said aloud (ADR-076)
@@ -73,13 +93,17 @@ class Services:
     notetaker: NoteTaker | None = None  # while voice runs (ADR-118)
     # Turns hands-free listening on or off, while voice runs (ADR-127).
     set_hands_free: Callable[[bool], Awaitable[None]] | None = None
+    # The videos of the page the last one was picked from, for "no, the second one" (ADR-148).
+    videos: list[str] = field(default_factory=list)
     awake: KeepAwake = field(default_factory=KeepAwake)
     modes: Modes = field(default_factory=Modes)
     # A tool that works in steps runs each one through the executor: the same gate, the same
     # questions, the same audit log (operate_app and modes, ADR-111). Set by build_app.
     run_call: Callable[[ToolCall, ToolContext], Awaitable[CallOutcome]] | None = None
-    # Shows where Jarvis is about to press (the notch's pointer). None without the notch.
-    pointer: Callable[[int, int], Awaitable[None]] | None = None
+    # Shows where Jarvis is about to press (the notch's orb). None without the notch.
+    pointer: Pointing | None = None
+    # Tells whoever watches how far a long job is (StepsChanged). Set by build_app.
+    publish: Callable[[Event], Awaitable[None]] | None = None
 
     async def aclose(self) -> None:
         self.awake.stop()
@@ -94,6 +118,7 @@ def build_services(settings: Settings, db: Database) -> Services:
         tts=build_tts(settings),
         apps=AppIndex(
             aliases=settings.apps.aliases,
+            sounds_like=settings.apps.sounds_like,
             process_names=settings.apps.process_names,
             threshold=settings.apps.match_threshold,
             store=AppStore(db),

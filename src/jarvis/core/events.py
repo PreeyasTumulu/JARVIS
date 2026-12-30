@@ -63,6 +63,19 @@ class ToolCallFinished:
 
 
 @dataclass(frozen=True)
+class StepsChanged:
+    """The steps of a job as they happen (ADR-165): what is done, what is happening, what comes
+    next. Each event holds the whole list. The one at `at` is running; when `at` is the length of
+    the list, all of them are done.
+
+    A plan can change half way, so what comes next is what Jarvis means to do, not a promise."""
+
+    turn_id: str
+    steps: tuple[str, ...]
+    at: int
+
+
+@dataclass(frozen=True)
 class AgentStateChanged:
     """Which graph node a turn is in, and the UI state it maps to (core/graph.py, ADR-083).
 
@@ -79,6 +92,7 @@ class AgentStateChanged:
 class AssistantMessage:
     turn_id: str
     text: str
+    can_undo: bool = False  # "undo that" would take back everything this turn did
 
 
 @dataclass(frozen=True)
@@ -164,6 +178,7 @@ Event = (
     | ConfirmationRequested
     | ConfirmationResolved
     | ToolCallFinished
+    | StepsChanged
     | AgentStateChanged
     | AssistantMessage
     | TurnFinished

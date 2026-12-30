@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- A page to practise in. It tells the server it came from what was really done to it. -->
+<html lang="en">
+<title>Mug shop</title>
+<style>
+  body { font: 16px/1.5 system-ui; margin: 24px; max-width: 760px }
+  .mug { display: inline-block; border: 1px solid #999; padding: 8px 14px; margin: 4px }
+  [role=switch] { padding: 4px 12px } [role=switch][aria-checked=true] { background: #9c9 }
+  [role=tab][aria-selected=true] { font-weight: bold } section { margin: 14px 0 }
+</style>
+<h1>Mug shop</h1>
+<section>
+  <div class="mug" role="group" aria-label="Red mug"><b>Red mug</b><br><button data-add="red">Add to basket</button></div>
+  <div class="mug" role="group" aria-label="Blue mug"><b>Blue mug</b><br><button data-add="blue">Add to basket</button></div>
+  <div class="mug" role="group" aria-label="Green mug"><b>Green mug</b><br><button data-add="green">Add to basket</button></div>
+</section>
+<section>
+  <label>Your name <input id="name"></label>
+  <label>City <input id="city"></label>
+</section>
+<section>
+  <label><input type="checkbox" id="newsletter"> Send me the newsletter</label>
+  <label>Delivery <select id="delivery"><option>Standard</option><option>Express</option><option>Pick up</option></select></label>
+  <button role="switch" id="alerts" aria-checked="true">Email alerts</button>
+</section>
+<section>
+  <div role="tablist"><button role="tab" aria-selected="true">Details</button> <button role="tab" aria-selected="false">Reviews</button></div>
+  <p id="pane">Holds 300 ml.</p>
+  <button id="more" aria-expanded="false">Shipping details</button>
+  <p id="shipping" hidden>We ship within two days.</p>
+</section>
+<section><button>Coupons</button> <button id="order">Place order</button></section>
+<script>
+  const state = { basket: "", name: "", city: "", newsletter: "false", delivery: "standard",
+                  alerts: "true", tab: "details", shipping: "false", ordered: "false" };
+  const note = (what, value) => {
+    state[what] = String(value).toLowerCase();
+    fetch("/state", { method: "POST", body: JSON.stringify(state) });
+  };
+  const $ = (id) => document.getElementById(id);
+  document.querySelectorAll("[data-add]").forEach((b) => {
+    b.onclick = () => { note("basket", (state.basket + " " + b.dataset.add).trim()); b.textContent = "In the basket"; };
+  });
+  for (const id of ["name", "city"]) $(id).oninput = (e) => note(id, e.target.value);
+  $("newsletter").onchange = (e) => note("newsletter", e.target.checked);
+  $("delivery").onchange = (e) => note("delivery", e.target.value);
+  $("alerts").onclick = (e) => {
+    const on = e.target.getAttribute("aria-checked") !== "true";
+    e.target.setAttribute("aria-checked", on);
+    note("alerts", on);
+  };
+  document.querySelectorAll("[role=tab]").forEach((tab) => {
+    tab.onclick = () => {
+      document.querySelectorAll("[role=tab]").forEach((t) => t.setAttribute("aria-selected", t === tab));
+      $("pane").textContent = tab.textContent === "Reviews" ? "Four stars from 12 people." : "Holds 300 ml.";
+      note("tab", tab.textContent);
+    };
+  });
+  $("more").onclick = () => {
+    const open = $("shipping").hidden;
+    $("shipping").hidden = !open;
+    $("more").setAttribute("aria-expanded", open);
+    note("shipping", open);
+  };
+  $("order").onclick = () => note("ordered", true);
+  note("ready", true);
+</script>
+</html>

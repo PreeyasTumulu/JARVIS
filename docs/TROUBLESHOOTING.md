@@ -86,7 +86,9 @@ Start with the log: `%LOCALAPPDATA%\Jarvis\logs\jarvis.log`. A Jarvis started at
 | "Windows has no OCR language installed" | Settings, Time and language, Language: add English (or your language) with its optical character recognition option. |
 | It read the wrong text | OCR reads what is visible: another window covered it, or the text is tiny or stylized. Jarvis brings the window forward first; make it larger. |
 | It asks before every click in one app | That app shows no buttons to Windows, so clicks are found by reading the screen, and those always ask (ADR-067). |
-| "appears more than once" | Say which one ("the Delete at the bottom") or use the app's own shortcut with press_keys. |
+| "appears more than once", or it asks which one | Say its place or its number ("Save in Work address", "the second Save"), or use the app's own shortcut with press_keys. |
+| "I clicked it, but I see no change" | Look at the window. The button may do nothing right now, be the one already chosen, or the app may be slow: Jarvis waits 1.2 seconds, on a page 3 (R100). |
+| "greyed out" | The app does not offer that right now. Something else has to be chosen or filled in first. |
 
 ## Recall and the briefing
 

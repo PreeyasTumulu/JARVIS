@@ -6,7 +6,7 @@ import asyncio
 
 from jarvis.server.ui import open_window, running_port
 from jarvis.tools.apps import front
-from jarvis.tools.apps.tools import CHAT_TITLE
+from jarvis.tools.apps.front import CHAT_TITLE
 from jarvis.tools.base import Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
 

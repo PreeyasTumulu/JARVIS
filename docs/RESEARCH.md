@@ -239,7 +239,7 @@ Looked up on 2026-12-27.
 
 - **[SAS](https://arxiv.org/html/2604.08412)** (2026): what was said just before helps most; a television raises false triggers from 2.1 to 7.8 percent. The weights are not released.
 - **[Apple](https://arxiv.org/html/2411.00023v1)** (2024): an untrained language model judging the text alone took 46.7 percent of other talk for its own. Context and tuning help a lot.
-- **[Smart Turn v3](https://huggingface.co/pipecat-ai/smart-turn-v3)** (BSD-2, 8 MB, on the processor): whether you are done speaking, from the sound. For Phase 46.
+- **[Smart Turn v3](https://huggingface.co/pipecat-ai/smart-turn-v3)** (BSD-2, 8 MB, on the processor): whether you are done speaking, from the sound. For Phase 53.
 
 **What we took:** context (the last question and answer go to the judge for ten seconds), rules before the model, and the PC's own sound as a warning. Measured in [benchmarks/hands-free.md](benchmarks/hands-free.md).
 
@@ -249,7 +249,7 @@ Looked up on 2026-12-27.
 |---|---|---|
 | [Freefall](https://github.com/walidboulanouar/freefall) (MIT) | Swift for the Mac, a Python brain; Windows in preview | instant commands without a model, only changed frames, steps carried out while the plan is still being written, a separate yes or no model |
 | [localdive](https://github.com/EschatiaLabs/localdive) (Apache-2.0) | Python, Ollama, UI Automation on Windows; has a Hermes 3 8B profile | its practice app for measuring; it reports 48 to 51 of 51 tasks there and 6.9 s each on a GTX 1080 |
-| [OpenSkydive's list](https://openskydive.ai/ecosystem/) | small models for finding a control on a screen: Dexter-1, Deixis, and Holo 3.1, each 0.8B | candidates for Phase 44; none is tested on 4 GB |
+| [OpenSkydive's list](https://openskydive.ai/ecosystem/) | small models for finding a control on a screen: Dexter-1, Deixis, and Holo 3.1, each 0.8B | candidates for Phase 47; none is tested on 4 GB |
 
 These numbers are the projects' own.
 

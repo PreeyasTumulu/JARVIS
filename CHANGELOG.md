@@ -6,6 +6,177 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
+## [1.38.0] - 2026-12-30: Phase 51
+
+The Claude desktop app by voice.
+
+### Added
+- **Its modes:** "open chat mode" and "go to code mode" press the switch at the top of Claude and look whether it changed. "Core mode", as speech recognition often hears it, is code mode (ADR-167).
+- **Its chats by number or name:** "open the second chat", "open the second pinned chat", "next chat", "open the chat about the trip". Without "pinned", the pinned ones are not counted.
+- **A chat is a tab too:** "open recent, second tab", "open the trip tab", and "next tab" mean Claude's chats while you look at Claude.
+- **A new tab:** "switch to new tab" in Claude opens a new chat, or a new session in code mode.
+- **Remote Control:** "turn on Remote Control" asks once, then presses the session's own switch and "Turn on" in the question that Claude asks after it, and says whether it is on. Turning it off never asks.
+- **Claude's own microphone:** "type" with Claude in front turns on its Dictate button. "Stop typing" and "send it" end it, and those words are taken out of the box again (ADR-168). `[claude] microphone = "jarvis"` keeps Jarvis's own.
+- **Its side menu:** "open the projects tab", "click the search button", "open your library", "open my scheduled", Explore, Plugins, More, and New. Also the sidebar, models, incognito, stop, and voice call, by name.
+- **Its panels:** "open the activity panel" and "close the activity panel", and the same for the side panel. Jarvis looks whether it happened.
+- **"How much usage is left?"** tells you what is left of your 5-hour limit and of your weekly limit, and when each one resets. You can ask from any window.
+- **A dialog in front:** Jarvis says which question Claude is asking when nothing behind it can be used, and "close the dialog" leaves it without choosing anything.
+
+## [1.37.0] - 2026-12-30: Phase 50
+
+The notch works with you: the next three of the eight motion demos.
+
+### Added
+- **The orb leaves to do it:** when Jarvis clicks, chooses, or drags something in an app, the orb flies out of the notch to that place, presses, and comes home with the answer. While Jarvis types it rides along with the text (ADR-166).
+- **Live steps:** a job of several steps shows them in the notch as they happen, with what is done, what runs, and what is still to come, and at the end "All four done in six seconds". This works for a task in an app, modes, tidying up a folder, and every request that takes several tools (ADR-165).
+- **Undo:** a button beside the answer, for at least six seconds, when all of the request can be taken back. "Undo that" now takes back the whole request too, not only its last part.
+- **Hold to say yes:** what cannot be undone (delete, forget, uninstall, buy) is confirmed by holding the button for a second, in the notch and in the chat window. A tap does nothing, and letting go early empties it. A spoken yes still counts, and by voice Jarvis now says "This cannot be undone" before you answer (ADR-164).
+- `[safety] hold_to_confirm` names more tools to hold, for example `["send_email"]`. It can only add.
+
+### Changed
+- Questions about something final say so: "This cannot be undone" where Jarvis knows, "You may not get this back" where it goes by the name of a button.
+- The old pointer, a ring that appeared beside the control, is gone. The orb takes its place.
+
+### Fixed
+- "Undo that" after "volume to 30 and mute it" brings back the old volume too, not only the sound.
+- Jarvis looks again at which box has the cursor, and that it is not one for a password, right before it types.
+
+## [1.36.0] - 2026-12-30: Phase 49
+
+The living notch: the first three of the eight motion demos, in the real thing.
+
+### Added
+- **Liquid:** the notch falls out of a small lip at the top of the screen as a drop, opens, and is swallowed again when it is done. Everything moves on springs, so nothing jumps when you interrupt (ADR-161).
+- **Drops:** up to three timers and the notetaker split off the panel, hang beside it, and flow back when they are over. With more than one timer each shows its name.
+- **Pictures:** while a tool works, the dots of the orb form a letter, a clock, a folder, a magnifier, and so on, and a check mark when it worked (ADR-162).
+- **Buttons** lighten under the mouse and give way when pressed.
+- `[notch] lip`, `motion`, and `graphics`. With Windows' Animation effects off, nothing moves.
+
+### Changed
+- The notch is drawn on the graphics chip with Direct3D 11, at the speed of your screen, for a third of the processor time it took before. It needs about 50 MB more memory. Without a graphics chip Windows' software renderer draws the same, and Pillow is the last fallback (ADR-160).
+- `[notch] fps` is 0 by default, which follows your screen.
+- When Jarvis thinks for longer than you need to read your own words, the panel closes around the orb.
+
+### Fixed
+- A question that had waited behind another one took clicks the moment it appeared. Now you have the same 0.6 seconds as with the first.
+- "Hey Jarvis, what's the date today?" in one breath now and then took 3 to 4 seconds instead of one. Whisper was busy with the last bit of the word "Jarvis" (ADR-163).
+- "What's the date today?", misheard as "What's the date to date?", was answered with a date from 2023 that the model had found on the web. Jarvis now knows it as the same question.
+
+## [1.35.0] - 2026-12-29: Phase 48
+
+Everyday work. The fourth step of the [comparison with Skydive](docs/research/skydive-gap-2026-12.md).
+
+### Added
+- **Files:** "move the screenshots from Downloads to a new folder called Shots", "rename my resume to Resume 2027", "tidy up my Downloads folder", "make a folder called Trips". Jarvis asks first, overwrites nothing, and "undo that" puts everything back (ADR-157).
+- **Excel:** "what is the total of Amount by category", "sort by Amount, highest first", "highlight the duplicates in Name", "show where Planned and Actual are different", "make a pie chart of Amount by Category". Jarvis never saves the workbook, and "undo that" takes its last change back (ADR-158).
+- **New emails:** "email Ravi that I'll be late" opens Gmail with everything filled in. Jarvis reads the page out, and only your yes sends it (ADR-159).
+- **Calendar:** "schedule a meeting tomorrow at 4" and "move the dentist to Friday at 5" in Google Calendar, in the same way.
+- **Email addresses in the contact book:** "Ravi's email is ravi at example dot com", `jarvis contacts email`, and from imported vCards. A contact no longer needs a phone number.
+
+### Fixed
+- A choice in a drop-down list that was already open could show in the window without reaching the app, and Jarvis called it done.
+- An empty box on a web page is no longer read as its own label.
+
+### Not tested
+- Gmail and Google Calendar with a real account. The checks use practice pages with the names that Google is said to use. When Jarvis cannot read the real page, it says so and leaves the button to you (R103).
+
+## [1.34.0] - 2026-12-29: Phase 47
+
+It sees what it did. The third step of the [comparison with Skydive](docs/research/skydive-gap-2026-12.md).
+
+### Added
+- **It looks whether a step did anything:** "I clicked Refresh, but I see no change" instead of "Clicked Refresh". A task says "Done" only when the window changed (ADR-153).
+- **Switches, lists, sliders, and boxes:** "in Settings, turn on night light", "set the language to Hindi", "in Paint, set the width to 800". What is on already stays on (ADR-154).
+- **Right click, double click, and drag:** "right click Milk", "double click Bread", "drag Eggs to the Done list".
+- **Several with the same name:** "the second Save", "Save in Work address", or a question when it is open.
+- **One step in a window without the model:** "on this page, choose Express delivery", "put the calculator in scientific mode" (ADR-155).
+- **Any wording, when the window is named:** "in Word, make everything double spaced", "mute the sounds in Practice", "on this page, my city is Chennai". Jarvis goes by the windows that are open instead of a list of verbs (ADR-156).
+- Tasks in real windows, scored by what the windows show, and a quick check of single steps (ADR-152).
+
+### Changed
+- Several steps in one app go straight to the task runner. Offered all its tools, the model did the first one and stopped.
+- Typing that never arrives is said, also in apps that do not show their text.
+- A rule may take 500 ms instead of 150 before it is skipped, for a PC that is busy.
+
+### Fixed
+- Typing in a dialog of the app, such as "Replace with:" in Notepad, was stopped as if another program had come to the front.
+- In a browser Jarvis often saw no page at all, because it lists the page only a moment after the first question.
+- Menus that open as windows of their own were not seen, and the entries of a drop-down list neither.
+- "Again" right after a plain answer could repeat an older step.
+- In older apps the entries of an open menu and of a drop-down list were not found, and a button that opens a dialog held Jarvis up until the dialog was closed.
+- The menus of Notepad and other older apps never opened, although Jarvis said so.
+- A click with the mouse could land in another program's window that lay on top. It is now refused.
+- A plan of the model that repeats the same steps is no longer carried out.
+- "Replace All" was reported as if nothing had changed, because only the window behind the dialog did.
+- In Paint's size dialog, what was typed could not be read back, and the second box sometimes stopped with "Paint stopped being the active window".
+
+## [1.33.0] - 2026-12-29: Phase 46
+
+What you mean. The second step of the [comparison with Skydive](docs/research/skydive-gap-2026-12.md).
+
+### Added
+- **Follow-ups without a model:** "again", "a bit more", "too loud", "the other way", "undo that", "the second one", "the one about sales", "close it", "call her", "and tomorrow?" (ADR-147, ADR-148).
+- **Corrections:** "no, in Chrome", "not lofi, jazz", "make it ten". Said while a task runs, it changes the task instead of waiting for its end. Said to a question ("no, to Mom"), it is a no and Jarvis asks again with the change (ADR-149).
+- **"Continue"** goes on with a task you stopped, and does not repeat what was already done.
+- **One short question instead of a guess** when "it" could be several things or nothing (ADR-149).
+- **From now on:** "use Chrome for web pages", "use Spotify for music", "my city is Pune", "by editor I mean VS Code", "when I say work time, open Notepad". The rules that answer without a model follow them too (ADR-150).
+- **What you look at:** "what is this page about", "sum this up", and "explain this", which also sees the text you marked.
+- Three lists of sentences with the right answer for each, and a check of what is left with the real model on GitHub (ADR-151).
+
+### Changed
+- A sentence that says all there is to say keeps its own meaning, whatever came before.
+- "Cancel that" right after a timer or a reminder cancels it.
+- The phases planned as 46 to 52 are now 47 to 53.
+
+### Fixed
+- Closing Jarvis could hang, and use a whole processor core, when a background task had finished a moment before.
+- "Open that file" with no file mentioned before could open one that nobody meant. Now it is the file you selected, or a question.
+
+## [1.32.0] - 2026-12-29: Phase 45
+
+Your browser, properly. The first step of the [comparison with Skydive](docs/research/skydive-gap-2026-12.md).
+
+### Added
+- **Videos on YouTube:** "play the second video", "play the video about black holes", "play lofi beats on YouTube", "search YouTube for jazz and play the first one" (ADR-144).
+- **The player:** "go back 30 seconds", "skip ahead a minute", "full screen", "turn on captions", "mute the video", "play it at 1.5 speed", "start over", "next video" (ADR-145).
+- **Tabs by name:** "go to the Gmail tab", "go to the last tab", "close the YouTube tab" (asks first), "open a new YouTube tab" (ADR-143).
+- **The site in front:** "search for red shoes" uses the search box of the site you look at (ADR-146).
+- The full comparison with Skydive, and the order to close the gaps in.
+- A check of these tools on the real YouTube, on GitHub's Windows machines.
+
+### Changed
+- **"Open YouTube" is a tab in your default browser**, also when Chrome put YouTube in the Start menu as an app. The same for Gmail, Drive, Docs, Sheets, and Slides. "Open the YouTube app" opens the app (ADR-142).
+- "Go to YouTube" goes to the tab that is open.
+- The phases planned as 45 to 51 are now 46 to 52.
+
+### Fixed
+- "Close YouTube" could have closed the whole browser window when its tab was in front.
+
+## [1.31.0] - 2026-12-28: Phase 44
+
+Your apps by voice: WhatsApp, Brave, Spotify, and Claude without the mouse, and your own list of apps that need no question. Opening a WhatsApp chat, sending in it, and Claude's folder question are tested with fakes only and wait for your hands.
+
+### Added
+- **Your apps:** a panel in the chat window with two switches for every installed app: open without asking, and click and type without asking. "Open all freely" does the first for all (ADR-137).
+- **WhatsApp chats in the desktop app:** "what's new on WhatsApp", "open the chat with ...", "read this chat", "reply I'll be there". It reads back the chat and the words, and sends only after your yes (ADR-136).
+- **"Send it"** at the end of typing by voice reads your message back and sends it after your yes (ADR-139).
+- **A new Claude session on a project:** "open Claude, switch to my portfolio project, and start a new session" (ADR-138).
+- **The window in front:** "scroll down", "scroll to the bottom", "click Reply", "press Control S", "go back", "refresh the page", without naming the app (ADR-139).
+- "Open a new tab and search for ..." is one request, in the browser you name or your own (ADR-135).
+
+### Changed
+- **"Open" switches to an app that is open** instead of starting it again. "Open a new window" makes a second one (ADR-135).
+- WhatsApp's window is read in 0.2 seconds instead of 8.5 (ADR-133).
+- Spotify opens without asking.
+- When Jarvis asks about an app, it says that the app is not on your list.
+
+### Fixed
+- **"Open Claude"** was heard as "open cloud" and found nothing (ADR-134).
+- A nickname that two contacts share took the first one. Jarvis asks which one now.
+- A chat name the model made up is not used (ADR-136).
+- **Jarvis crashed** when the microphone dropped out while it was speaking (ADR-140).
+- On a new PC, "what time is it" and the like went to the model until the list of apps was read (ADR-141).
+
 ## [1.30.0] - 2026-12-28: Phase 43
 
 Hands-free: switch it on once and just talk. Tested on a real laptop with synthetic voices, the real Hermes 3 8B, and in first real use, which found the browser tabs and the hidden windows (docs/HANDTESTS.md). How well it tells your commands from talk with other people is still to be measured with your own voice (docs/ROADMAP.md, Phase 43).

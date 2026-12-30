@@ -19,6 +19,7 @@ from jarvis.services import Services, build_services
 from jarvis.storage.db import Database
 from jarvis.storage.repositories import AuditLog, HistoryLog, Preferences
 from jarvis.storage.retention import run_retention
+from jarvis.tools.apps.allowed import AllowedApps
 from jarvis.tools.catalog import build_registry
 from jarvis.tools.notifications.store import NotificationWatcher
 from jarvis.tools.policy import PolicyGate
@@ -139,6 +140,8 @@ def build_app(
         services.history = history  # recall reads the same command history
     if services.prefs is None:
         services.prefs = Preferences(db)
+    if services.allowed is None:
+        services.allowed = AllowedApps(settings.safety, services.prefs, services.apps)
     if services.focus is None:
         services.focus = Focus(services.reminders, services.notifications, services.prefs)
     llm = llm or LLMClient(settings.llm.active())
@@ -153,6 +156,7 @@ def build_app(
         bus=bus,
     )
     services.run_call = executor.run
+    services.publish = bus.publish
     agent = Agent(
         settings=settings,
         llm=llm,

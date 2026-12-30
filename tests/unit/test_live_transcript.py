@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -28,7 +29,9 @@ class CountingSTT:
 
     def load(self) -> None: ...
 
-    def transcribe(self, audio: Any, *, dictation: bool = False, draft: bool = False) -> Transcript:
+    def transcribe(
+        self, audio: Any, *, dictation: bool = False, draft: bool = False, **_: Any
+    ) -> Transcript:
         if self.gate is not None:
             assert self.gate.wait(timeout=5)
         frames = len(audio) // FRAME_SAMPLES
@@ -241,6 +244,64 @@ async def test_a_cancelled_recording_reports_nothing() -> None:
     assert settled == []
 
 
+class Unsure(CountingSTT):
+    """Never sure of what it heard, so it always asks whether a careful pass is worth it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stopped: list[bool | None] = []  # None: it did not have to ask
+
+    def transcribe(
+        self,
+        audio: Any,
+        *,
+        dictation: bool = False,
+        draft: bool = False,
+        stopped: Callable[[], bool] | None = None,
+    ) -> Transcript:
+        self.stopped.append(None if stopped is None else stopped())
+        return super().transcribe(audio, dictation=dictation, draft=draft)
+
+
+async def test_the_end_of_the_name_does_not_keep_the_command_waiting() -> None:
+    """ "Hey Jarvis, what's the date?" can start with the last bit of "Jarvis", a short pause,
+    and then the command. A careful pass over that bit took three seconds."""
+    stt = Unsure()
+    recording = LiveTranscript(stt)
+    await say(recording, TALK, 0.16)
+    await say(recording, QUIET, 0.4)
+    await say(recording, TALK, 0.8)
+    assert stt.stopped == [False]
+    assert (await recording.finish()).text == "S12."
+    assert stt.stopped == [False, True]
+
+
+async def test_a_real_stop_gets_its_careful_pass_before_the_recording_ends() -> None:
+    stt = Unsure()
+    recording = LiveTranscript(stt)
+    await say(recording, TALK, 0.8)
+    await say(recording, QUIET, 0.64)
+    assert stt.stopped == [True]
+    assert recording.settled_text == "S10."
+
+
+async def test_letting_go_of_the_key_ends_the_wait() -> None:
+    stt = Unsure()
+    recording = LiveTranscript(stt)
+    await say(recording, TALK, 0.8)
+    await say(recording, QUIET, 0.24)  # still waiting to see whether you go on
+    assert stt.stopped == []
+    assert (await recording.finish()).text == "S10."
+    assert stt.stopped == [True]
+
+
+async def test_a_part_that_is_kept_gets_its_careful_pass() -> None:
+    stt = Unsure()
+    recording = LiveTranscript(stt)
+    await say(recording, TALK, live.SPLIT_AFTER_S + 1)  # no pause: cut, and that part is final
+    assert stt.stopped[0] is None
+
+
 class Failing(CountingSTT):
     """Whisper runs out of memory on the calls in `bad` (counted from 1)."""
 
@@ -249,7 +310,9 @@ class Failing(CountingSTT):
         self.bad = bad
         self.calls = 0
 
-    def transcribe(self, audio: Any, *, dictation: bool = False, draft: bool = False) -> Transcript:
+    def transcribe(
+        self, audio: Any, *, dictation: bool = False, draft: bool = False, **_: Any
+    ) -> Transcript:
         self.calls += 1
         if self.calls in self.bad:
             raise RuntimeError("out of memory")

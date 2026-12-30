@@ -102,6 +102,7 @@ SELECTION_EDIT_COMMAND = re.compile(
 TABS = re.compile(
     r"\b(?:new|another|next|previous|closed|current|blank|empty|browser) tabs?\b"
     r"|\b(?:open|close|reopen|add|create)\b[^.]{0,30}\btabs?\b"
+    r"|\b(?:go|switch|jump|change|move|find|show|bring)\b[^.]{0,40}\btab\b"
 )
 OTHER_TABS = re.compile(r"\b(?:sheets?|excel|spreadsheet|notepad|terminal|explorer|code|editor)\b")
 
@@ -115,9 +116,28 @@ _APP = (
     r"(?:the )?(?!(?:my|our|this|that|a|an|one|short|detail|english|hindi|telugu)\b)"
     r"[a-z]\w*(?: \w+)?"
 )
+# What is done in a window that is named first. "Open the report in Word" is not, so not above.
+_IN_WINDOW = (
+    rf"(?:{_EDIT}|choose|pick|open|go to|press|drag|tick|untick|check|uncheck|enable|disable|"
+    r"right[ -]?click|double[ -]?click|mark)"
+)
 STEPS_IN_APP = re.compile(
-    rf"^(?:please )?in {_APP},? {_EDIT}\b.+\b(?:and|then) (?:then )?{_EDIT}\b"
+    rf"^(?:please )?in {_APP},? {_IN_WINDOW}\b.+\b(?:and|then) (?:then )?{_IN_WINDOW}\b"
+    rf"|^(?:please )?in {_APP},? {_IN_WINDOW}\b.+\bin the [a-z]+ menu\b"
     rf"|^(?:please )?{_EDIT}\b.+ in {_APP},? (?:and|then) (?:then )?{_EDIT}\b"
+)
+# One step in a named window that no rule could read ("in Practice, save the work address").
+STEP_IN_APP = re.compile(
+    rf"^(?:please )?in {_APP},? (?:save|choose|pick|select|turn|switch|set|change|press|drag|tick|"
+    r"untick|check|uncheck|enable|disable|go to|mark|right[ -]?click|double[ -]?click)\b"
+)
+_TASK_IN_APP = re.compile(
+    rf"^(?:please )?in (?P<app>{_APP}),? (?P<task>(?:save|{_IN_WINDOW})\b.+)$", re.I
+)
+# Parts of the app itself: "the Notes tab" is not your notes, and page margins are no web page.
+_ITS_OWN = re.compile(
+    r"\bthe \w+ (?:tab|menu)\b"
+    r"|\bpage (?:margins?|numbers?|layout|setup|size|orientation|breaks?|borders?)\b"
 )
 # In a terminal there is only operate_app's refusal, which says why; not a file search instead.
 IN_TERMINAL = re.compile(
@@ -125,7 +145,7 @@ IN_TERMINAL = re.compile(
 )
 # Groups whose own tools do the work better, or whose words mean that no app window is meant.
 _NOT_AN_APP = {
-    "sheets", "calendar", "git", "docker", "claude", "sites", "browser", "web", "mail",
+    "sheets", "tables", "calendar", "git", "docker", "claude", "sites", "browser", "web", "mail",
     "messaging", "clipboard", "time", "memory", "meetings", "notes",
 }  # fmt: skip
 
@@ -134,6 +154,26 @@ _NOT_AN_APP = {
 _THEN = re.compile(r"^(.+?)(?:,? and|,)? then (.+)$")
 _REFERS_BACK = re.compile(r"\b(they|them|their|it|its|that|this|those|these|he|she|him|her)\b")
 _LOOKS = {"notifications", "mail", "calendar", "clipboard", "screen", "notes", "news"}
+
+
+def step_in_app(text: str) -> bool:
+    lowered = " ".join(text.casefold().split())
+    return bool(STEP_IN_APP.search(lowered)) and not _elsewhere(lowered)
+
+
+def task_in_app(text: str) -> tuple[str, str] | None:
+    """The app and the work, when both are said: "in notepad, replace cat with dog and save" needs
+    no model to choose the tool, and the tool's own words are the answer (ADR-155)."""
+    said = " ".join(text.split())
+    if IN_TERMINAL.search(said.casefold()) or not (steps_in_app(said) or step_in_app(said)):
+        return None
+    match = _TASK_IN_APP.match(said)
+    return (match["app"], match["task"]) if match else None
+
+
+def _elsewhere(lowered: str) -> bool:
+    """Whether other tools do this work."""
+    return bool(_NOT_AN_APP & set(matched_groups(_ITS_OWN.sub("", lowered))))
 
 
 def look_first(text: str) -> tuple[str, str] | None:
@@ -149,7 +189,7 @@ def steps_in_app(text: str) -> bool:
     lowered = " ".join(text.casefold().split())
     if IN_TERMINAL.search(lowered):
         return True
-    return bool(STEPS_IN_APP.search(lowered)) and not _NOT_AN_APP & set(matched_groups(lowered))
+    return bool(STEPS_IN_APP.search(lowered)) and not _elsewhere(lowered)
 
 
 @dataclass(frozen=True)
@@ -179,6 +219,22 @@ GROUPS: dict[str, Group] = {
             r"|\.\w{2,4}\b"
         ),
     ),
+    "filing": Group(
+        ("move_files", "rename_file", "make_folder", "sort_files", "undo_files", "find_file"),
+        re.compile(
+            r"\brename\b|\b(new|make|create|add) (me )?(an? |another )?(new )?(folder|directory)\b|"
+            r"\b(move|put|sort|tidy|organi[sz]e|group|clean up|file away|archive)\b.*"
+            r"\b(files?|folders?|pdfs?|documents?|downloads|desktop|pictures|photos|screenshots?|"
+            r"videos|resume|cv|invoices?|selected)\b|\.\w{2,4}\b.*\b(to|into) \w|"
+            r"\bput (the files|them|everything) back\b|"
+            # The other way round: "my downloads folder is a mess, tidy it up".
+            r"\b(files?|folders?|pdfs?|documents?|downloads|desktop|pictures|photos|"
+            r"screenshots?)\b.*\b(tidy|organi[sz]e|group|clean|move|rename) "
+            r"(it|them|these|those|everything|all)\b|"
+            r"\bin(to)? (a|one|another) (new )?folder\b|"
+            r"\b(give|call) .*\b(file|folder|document|resume|cv)\b.* (the|a) (new )?name\b"
+        ),
+    ),
     "phone": Group(
         ("ring_phone", "notify_phone", "send_to_phone"),
         re.compile(
@@ -198,6 +254,14 @@ GROUPS: dict[str, Group] = {
         ("play_spotify", "media_control", "now_playing"),
         re.compile(r"\b(spotify|song|songs|album|playlist|music|play)\b"),
     ),
+    "videos": Group(
+        ("play_youtube", "video_control", "media_control", "search_site"),
+        re.compile(
+            r"\b(youtube|yt|videos?|clips?|captions?|subtitles?|rewind|fast ?forward|full ?screen|"
+            r"playback|theat(er|re) mode|(double|half|normal) speed|"
+            r"(skip|go|jump) (ahead|forward|back) \w+ (seconds?|minutes?))\b"
+        ),
+    ),
     "docker": Group(
         (
             "docker_list",
@@ -211,8 +275,20 @@ GROUPS: dict[str, Group] = {
         re.compile(r"\b(docker|containers?|compose|postgres|redis|mongo|mysql|nginx|images?)\b"),
     ),
     "claude": Group(
-        ("claude_open", "claude_sessions", "claude_ask", "claude_stop", "docker_run_code"),
-        re.compile(r"\bclaude\b"),
+        (
+            "claude_app",
+            "claude_chat",
+            "claude_new",
+            "claude_open",
+            "claude_sessions",
+            "claude_ask",
+            "claude_stop",
+            "docker_run_code",
+        ),
+        re.compile(
+            r"\bclaude\b|\b(?:chat|code|cowork) mode\b|\bremote control\b|\bactivity panel\b|"
+            r"\b(?:weekly|hour) limit\b|\busage (?:is |do i have )?left\b"
+        ),
     ),
     "web": Group(
         ("web_search", "open_url", "fetch_page"),
@@ -231,7 +307,14 @@ GROUPS: dict[str, Group] = {
     ),
     "sheets": Group(
         ("add_sheet_row", "find_file"),
-        re.compile(r"\b(sheets?|spreadsheets?|excel|xlsx|csv|workbook|row|budget)\b"),
+        re.compile(r"\b(sheets?|spreadsheets?|excel|xlsx|csv|workbook|rows?|columns?|budget)\b"),
+    ),
+    "tables": Group(
+        ("sheet_total", "sheet_sort", "sheet_highlight", "sheet_chart", "undo_sheet"),
+        re.compile(
+            r"\b(sheets?|spreadsheets?|excel|xlsx|csv|workbook|rows?|columns?|pivot|"
+            r"(pie|bar|line|column) (chart|graph)|charts?|duplicates)\b"
+        ),
     ),
     "market": Group(
         ("market_data", "crypto_price", "convert_currency"),
@@ -325,24 +408,37 @@ GROUPS: dict[str, Group] = {
         ),
     ),
     "ui": Group(
-        ("type_text", "click", "press_keys", "read_window_text", "open_app"),
+        (
+            "type_text",
+            "click",
+            "press_keys",
+            "scroll",
+            "read_window_text",
+            "open_app",
+            "set_control",
+            "drag",
+        ),
         re.compile(
             r"\b(type|typing|write|click|tap|press|hit|keys?|shortcut|ctrl|control|alt|button|"
+            r"drag|tick|untick|uncheck|check ?box|drop-?down|"
+            r"scroll\w*|"
             r"menu|window says|what does .{1,40}? say|read (the |that )?.{0,30}window|in notepad|"
             r"into notepad)\b"
         ),
     ),
     "operate": Group(
-        ("operate_app", "open_app", "click", "type_text"),
+        ("operate_app", "open_app", "click", "type_text", "set_control"),
         re.compile(
             r"\b(operate|take over|work in|do (it|this|that) for me|step by step|"
+            r"(fill|choose|select|tick|turn|switch|add|set|change) .{0,60}(on|in) this "
+            r"(page|form|window|site)|"
             r"(turn|switch) (on|off) .{2,40} in \w+|in (the )?settings|"
             r"in \w+( \w+)?,? (make|change|set|create|add|find|resize|draw|insert|turn|switch|"
             r"clear|erase|delete|remove|replace))\b"
         ),
     ),
     "sites": Group(
-        ("search_site", "open_url", "browser_open"),
+        ("search_site", "search_here", "open_url", "browser_open"),
         re.compile(
             r"\b(youtube|yt|wikipedia|wiki|amazon|flipkart|github|reddit|google maps|maps|"
             r"stack ?overflow|spotify|twitter|linkedin|imdb|netflix|pypi|npm|hugging ?face|"
@@ -358,9 +454,9 @@ GROUPS: dict[str, Group] = {
         ),
     ),
     "messaging": Group(
-        ("send_whatsapp",),
+        ("send_whatsapp", "whatsapp_reply", "whatsapp_open", "whatsapp_read"),
         re.compile(
-            r"\b(whats ?app|message|messages|msg|text \w+ (that|saying)|tell \w+ (that|to)|"
+            r"\b(whats ?app|chats?|message|messages|msg|text \w+ (that|saying)|tell \w+ (that|to)|"
             r"let \w+ know|send .+ to \w+|reply to(?! .*\be-?mails?\b))\b"
         ),
     ),
@@ -386,16 +482,25 @@ GROUPS: dict[str, Group] = {
         ),
     ),
     "mail": Group(
-        ("read_mail", "read_email", "reply_email"),
+        (
+            "read_mail",
+            "read_email",
+            "reply_email",
+            "write_email",
+            "send_email",
+            "save_email_address",
+        ),
         re.compile(r"\b(e-?mails?|mails?|inbox|gmail|outlook|repl(y|ies)|respond|newsletters?)\b"),
     ),
     "calendar": Group(
-        ("calendar_events",),
+        ("calendar_events", "add_event", "move_event", "save_event"),
         re.compile(
-            r"\b(calendar|schedule|agenda|appointments?|busy|am i free|"
+            r"\b(calendar|schedule|reschedule|postpone|agenda|appointments?|busy|am i free|"
             r"free (today|tomorrow|on|this|next|at)|what('s| is|s) on(?! (my |the )?screen)|"
             r"plans? (for|today|tomorrow)|lined up|on my plate|booked|"
             r"stand-?up|(my|next|any|first) (meetings?|events?|calls?)|"
+            r"(set up|book|plan|arrange|add|put|move|push|shift|save) (an? |the |my |our )?(\w+ )?"
+            r"(meeting|event|call|appointment|interview|lunch|dinner|dentist|review)|"
             r"(meetings?|events?) (today|tonight|tomorrow|this|next|on|at))\b"
         ),
     ),
@@ -511,6 +616,9 @@ def select_tools(
     keyed = [tool for tool in routed if tool.route and tool.route.search(lowered)]
     if not keyed and steps_in_app(lowered):
         wanted = {"operate_app", *ALWAYS}
+        return [tool for tool in registry if tool.name in wanted]
+    if not keyed and step_in_app(lowered):
+        wanted = {"operate_app", "open_app", *ALWAYS}
         return [tool for tool in registry if tool.name in wanted]
     matched = [group for group in GROUPS.values() if group.pattern.search(lowered)]
     specific = [group for group in matched if not group.fallback]

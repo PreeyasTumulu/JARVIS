@@ -184,6 +184,10 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE reminders ADD COLUMN action_json TEXT;
     """,
+    # 11: email addresses in the contact book (Phase 48, ADR-159); a phone may be missing then
+    """
+    ALTER TABLE contacts ADD COLUMN email TEXT NOT NULL DEFAULT '';
+    """,
 ]
 
 

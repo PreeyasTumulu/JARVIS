@@ -101,17 +101,23 @@ ALL_TOOLS = {
     "docker_stop", "docker_up", "docker_run_code", "claude_open", "claude_sessions", "claude_ask",
     "claude_stop", "git_changes", "git_commit", "git_push", "ssh_connect",
     "play_spotify", "look_at_screen", "rewrite_selection", "ai_news", "web_search", "search_site",
-    "open_url",
+    "search_here", "play_youtube", "video_control", "open_url",
     "fetch_page", "market_data",
     "crypto_price",
     "convert_currency", "weather", "set_volume", "set_brightness", "lock_screen", "screenshot",
     "clipboard_read", "clipboard_write", "set_timer", "set_reminder", "list_reminders",
-    "cancel_reminder", "type_text", "click", "press_keys", "read_window_text", "read_screen",
+    "cancel_reminder", "type_text", "click", "set_control", "drag", "press_keys",
+    "read_window_text", "read_screen",
     "browser_open",
     "browser_read", "browser_click", "browser_type", "browser_tab", "send_whatsapp", "call_contact",
+    "whatsapp_open", "whatsapp_read", "whatsapp_reply", "claude_new", "claude_app",
+    "claude_chat", "scroll",
     "hang_up", "ring_phone", "notify_phone", "send_to_phone", "open_chat",
     "media_control", "now_playing", "read_notifications", "read_mail", "read_email",
-    "reply_email", "calendar_events",
+    "reply_email", "calendar_events", "write_email", "send_email", "save_email_address",
+    "add_event", "move_event", "save_event", "move_files", "rename_file", "make_folder",
+    "sort_files", "undo_files", "sheet_total", "sheet_sort", "sheet_highlight", "sheet_chart",
+    "undo_sheet",
     "remember", "list_memories", "forget", "recall", "briefing", "forget_history",
     "clipboard_history", "clipboard_restore", "clipboard_forget",
     "focus_start", "focus_end", "focus_status", "calculate",
@@ -144,8 +150,13 @@ def test_send_whatsapp_always_asks_and_the_browser_counts_as_egress() -> None:
         "web_search",
         "open_url",
         "search_site",
+        "search_here",  # what is typed there goes to the site in front
+        "play_youtube",  # the words go to YouTube
         "play_spotify",  # the song request goes to Spotify
         "git_push",  # commits go to the remote
+        "write_email",  # who and what go to Gmail in the page's address (ADR-159)
+        "add_event",  # and what, when, and where to Google Calendar
+        "move_event",
         "ai_news",  # it fetches the news feeds
         "notify_phone",  # by ntfy over the internet when the phone is away (ADR-098)
         "claude_ask",  # the prompt goes to Anthropic (ADR-105)

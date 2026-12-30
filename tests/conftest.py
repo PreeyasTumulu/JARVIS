@@ -6,7 +6,9 @@ import asyncio
 import ipaddress
 import itertools
 import json
+import re
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
@@ -21,8 +23,11 @@ from jarvis.config import Settings, load_settings
 from jarvis.core.channel import ConfirmationRequest
 from jarvis.llm.router import Router
 from jarvis.llm.types import LLMReply, ToolCall
+from jarvis.platform import web_page
+from jarvis.platform.media import MediaState
 from jarvis.platform.notifications import NotificationAccessError, RawNotification
-from jarvis.platform.uia import Control, WindowContent
+from jarvis.platform.uia import Control, UIAError, WindowContent
+from jarvis.platform.web_page import Link, Part, Player, Tab
 from jarvis.platform.windows import WindowInfo
 from jarvis.services import Services
 from jarvis.storage.db import Database
@@ -42,6 +47,7 @@ from jarvis.tools.messaging.whatsapp import SendStatus, Sent
 from jarvis.tools.notifications.store import Notifications
 from jarvis.tools.registry import Registry
 from jarvis.tools.system.reminders import Reminders
+from jarvis.tools.ui.seen import Look
 from jarvis.tools.web.search import SearchHit
 
 REPO = Path(__file__).resolve().parents[1]
@@ -223,21 +229,44 @@ class FakeYahoo:
         return await api.call(self.name, request)
 
 
+def web_app(name: str) -> AppEntry:
+    """A site that Chrome installed as an app, as it stands in the Start menu."""
+    target = f"Chrome._crx_{name.replace(' ', '').casefold()}"
+    return AppEntry(name=name, target=target, kind="appsfolder", exe="chrome_proxy")
+
+
 def fake_apps(
-    *names: str,
+    *names: str | AppEntry,
     aliases: dict[str, str] | None = None,
     process_names: dict[str, str] | None = None,
+    sounds_like: dict[str, str] | None = None,
 ) -> AppIndex:
-    entries = [AppEntry(name=n, target=f"App.{n}", kind="appsfolder") for n in names]
+    entries = [
+        n if isinstance(n, AppEntry) else AppEntry(name=n, target=f"App.{n}", kind="appsfolder")
+        for n in names
+    ]
     return AppIndex(
         sources=[lambda: entries],
         aliases=aliases or {},
         process_names=process_names or {},
+        sounds_like=sounds_like or {},
         threshold=75,
     )
 
 
 DEFAULT_APPS = ("Notepad", "Visual Studio Code", "Spotify", "Calculator")
+
+
+def base_overrides(data_dir: Path) -> dict[str, Any]:
+    """What tests change in the shipped config."""
+    return {
+        "data_dir": str(data_dir),
+        # The briefing offer depends on the hour; tests that want it turn it on.
+        "briefing": {"offer": False},
+        "news": {"folder": str(data_dir / "news")},  # never the news in your Documents
+        # Spotify is the app that asks first in many tests, whatever the shipped list says.
+        "safety": {"app_allowlist": ["Notepad", "Calculator", "Visual Studio Code", "Brave"]},
+    }
 
 
 @pytest.fixture
@@ -247,7 +276,7 @@ def settings(tmp_path: Path) -> Settings:
         include_local=False,
         env_file=tmp_path / "missing.env",
         # The briefing offer depends on the hour; tests that want it turn it on.
-        overrides={"data_dir": str(tmp_path), "briefing": {"offer": False}},
+        overrides=base_overrides(tmp_path),
     )
 
 
@@ -274,6 +303,7 @@ class FakeDesktop:
         self.elevated: set[int] = set()  # process ids running as administrator
         self.controls: dict[int, list[Control]] = {}
         self.lines: dict[int, list[str]] = {}
+        self.selected: dict[int, str] = {}  # the text selected in a window
         self.field: dict[int, Control | None] = {}  # the focused control per window
         self.typed: list[str] = []
         self.keys: list[tuple[tuple[int, ...], int]] = []
@@ -281,6 +311,26 @@ class FakeDesktop:
         self.steal_focus_after: int | None = None  # chunks typed before another window takes over
         self.app_text: str | None = None  # what the focused field shows; None: what was typed
         self.launch_shows_window = True  # a launched app opens a window (see `launched`)
+        self.scrolled: list[int] = []  # wheel notches, up is positive
+        self.page = 1000  # how many notches long the page in every window is
+        # Whether a window looks different after a step. A list answers one step after another.
+        self.reacts: bool | list[bool] = True
+        self.offers: dict[str, list[str]] = {}  # what a drop-down list has, by its name
+        self.mouse: list[tuple[str, tuple[int, int]]] = []  # right and double clicks
+        self.drags: list[tuple[tuple[int, int], tuple[int, int]]] = []
+        self.pages: list[tuple[str, str]] = []  # (browser, address) opened in a named browser
+        # Browser windows (platform/web_page.py): the row of tabs, and the page that is shown.
+        self.tabs: dict[int, list[Tab]] = {}
+        self.links: dict[int, list[Link]] = {}
+        self.addresses: dict[int, str] = {}
+        self.players: dict[int, Player] = {}
+        self.buttons: list[str] = []  # the player's, pressed
+        self.search_boxes: set[int] = set()  # windows whose page has a search box
+        self.parts: dict[int, list[Part]] = {}  # what is on a page (ADR-159)
+        self.on_button: Callable[[int], None] = lambda hwnd: None  # what the page's button does
+        # What Windows says is playing, and what was done to it: never your own music in a test.
+        self.playing: MediaState | None = None
+        self.media: list[str] = []
 
     def add(self, title: str, exe: str, class_name: str = "Window", pid: int = 1) -> WindowInfo:
         window = WindowInfo(1000 + len(self.windows), title, pid, exe, class_name)
@@ -295,7 +345,7 @@ class FakeDesktop:
         return True
 
     def read_window(
-        self, hwnd: int, max_chars: int, visible_only: bool = True
+        self, hwnd: int, max_chars: int, visible_only: bool = True, whole: bool = False
     ) -> tuple[WindowContent, bool]:
         lines = self.lines.get(hwnd, [])
         return WindowContent(list(lines), list(self.controls.get(hwnd, []))), False
@@ -314,7 +364,116 @@ class FakeDesktop:
 
     def press(self, hwnd: int, control: Control) -> str:
         self.pressed.append(control.name)
+        if control.state in ("on", "off"):
+            self.put(hwnd, control, "off" if control.state == "on" else "on")
         return "pressed"
+
+    def put(self, hwnd: int, control: Control, state: str) -> None:
+        """What a control shows from now on. A window that does not react keeps showing the same."""
+        if self.reacts is False:
+            return
+        self.controls[hwnd] = [
+            replace(c, state=state) if c == control else c for c in self.controls[hwnd]
+        ]
+
+    def area(self, hwnd: int, control: Control) -> tuple[int, int, int, int] | None:
+        """Every control has a row of its own, 20 pixels high."""
+        row = self.controls[hwnd].index(control)
+        return 0, row * 20, 100, row * 20 + 20
+
+    async def look(self, ctx: Any, window: WindowInfo, content: Any = None, **_: Any) -> Look:
+        return Look(window, self.foreground, None, b"seen", 1, None)
+
+    async def changed(self, ctx: Any, before: Look, **_: Any) -> bool:
+        return self.reacts.pop(0) if isinstance(self.reacts, list) else self.reacts
+
+    async def now_playing(self, *, details: bool = False) -> MediaState | None:
+        return self.playing
+
+    async def media_control(self, action: str) -> MediaState | None:
+        self.media.append(action)
+        return self.playing
+
+    # A page in the browser. Like a real one, it can be read only while it can be seen.
+
+    def retitle(self, hwnd: int, title: str) -> None:
+        self.windows = [replace(w, title=title) if w.hwnd == hwnd else w for w in self.windows]
+
+    def seen(self, hwnd: int) -> None:
+        if hwnd != self.foreground:
+            raise UIAError(web_page.NO_PAGE)
+
+    def tab_row(self, hwnd: int) -> list[Tab]:
+        title = next((w.title for w in self.windows if w.hwnd == hwnd), "")
+        return self.tabs.get(hwnd) or [Tab(title.rpartition(" - ")[0], True)]
+
+    def select_tab(self, hwnd: int, index: int, name: str) -> None:
+        row = self.tab_row(hwnd)
+        assert row[index].name == name
+        self.tabs[hwnd] = [replace(tab, selected=i == index) for i, tab in enumerate(row)]
+        browser = next(w.title for w in self.windows if w.hwnd == hwnd).rpartition(" - ")[2]
+        self.retitle(hwnd, f"{name} - {browser}")
+
+    def address(self, hwnd: int) -> str:
+        self.seen(hwnd)
+        return self.addresses.get(hwnd, "")
+
+    def page_links(self, hwnd: int) -> list[Link]:
+        self.seen(hwnd)
+        return self.links.get(hwnd, [])
+
+    def press_link(self, hwnd: int, link: Link) -> None:
+        self.seen(hwnd)
+        self.pressed.append(link.name)
+        self.addresses[hwnd] = link.address
+        self.players.setdefault(hwnd, Player(playing=True))
+
+    def player(self, hwnd: int) -> Player | None:
+        self.seen(hwnd)
+        return self.players.get(hwnd)
+
+    def press_player(self, hwnd: int, name: str) -> None:
+        self.seen(hwnd)
+        self.buttons.append(name)
+        part = {"play": "playing", "mute": "muted", "full screen": "full_screen"}.get(name, name)
+        now = self.players[hwnd]
+        if part != "theater":  # it does not say whether it is on
+            self.players[hwnd] = replace(now, **{part: not getattr(now, part)})
+
+    def focus_player(self, hwnd: int) -> None:
+        self.seen(hwnd)
+        self.buttons.append("focus")
+
+    def focus_search(self, hwnd: int) -> bool:
+        self.seen(hwnd)
+        if hwnd not in self.search_boxes:
+            return False
+        self.field[hwnd] = Control("combo box", "Search")
+        return True
+
+    def page_parts(self, hwnd: int) -> list[Part]:
+        self.seen(hwnd)
+        return self.parts.get(hwnd, [])
+
+    def press_button(self, hwnd: int, name: re.Pattern[str]) -> None:
+        found = [p for p in self.page_parts(hwnd) if p.kind == "button" and name.search(p.name)]
+        if len(found) != 1:
+            raise UIAError("It is not there.")
+        self.pressed.append(found[0].name)
+        self.on_button(hwnd)
+
+    def focus_part(self, hwnd: int, name: re.Pattern[str]) -> None:
+        found = next((p for p in self.page_parts(hwnd) if name.search(p.name)), None)
+        if found is None:
+            raise UIAError("It is not there.")
+        self.field[hwnd] = Control("field", found.name)
+
+    def view(self, area: object) -> bytes:
+        """What a window shows: something else for every place on its page."""
+        place = 0
+        for notches in self.scrolled:
+            place = min(self.page, max(0, place - notches))
+        return place.to_bytes(4, "big") * 50
 
     def type_unicode(self, text: str) -> None:
         self.typed.append(text)
@@ -371,6 +530,35 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     monkeypatch.setattr("jarvis.platform.uia.focus_field", fake.focus_field)
     monkeypatch.setattr("jarvis.platform.uia.focused_control", lambda hwnd: fake.field.get(hwnd))
     monkeypatch.setattr("jarvis.platform.uia.press", fake.press)
+    monkeypatch.setattr("jarvis.platform.uia.control_area", fake.area)
+    monkeypatch.setattr(
+        "jarvis.platform.uia.options", lambda hwnd, control: fake.offers.get(control.name, [])
+    )
+    monkeypatch.setattr("jarvis.platform.uia.choose", fake.put)
+    monkeypatch.setattr(
+        "jarvis.platform.uia.set_number",
+        lambda hwnd, control, value: fake.put(hwnd, control, f"{value:g}"),
+    )
+    monkeypatch.setattr(
+        "jarvis.platform.sendinput.click_at",
+        lambda x, y, how="left": fake.mouse.append((how, (x, y))),
+    )
+    monkeypatch.setattr(
+        "jarvis.platform.sendinput.drag_to", lambda start, end: fake.drags.append((start, end))
+    )
+    monkeypatch.setattr("jarvis.platform.windows.same_family", lambda one, other: one == other)
+    monkeypatch.setattr("jarvis.platform.uia.window_with_cursor", lambda: 0)
+    monkeypatch.setattr("jarvis.platform.windows.reaches", lambda hwnd, x, y: True)
+    monkeypatch.setattr("jarvis.platform.windows.popups", lambda hwnd: [])
+    monkeypatch.setattr("jarvis.platform.windows.process_name", lambda pid: "")
+    monkeypatch.setattr("jarvis.tools.ui.seen.look", fake.look)
+    monkeypatch.setattr("jarvis.tools.ui.seen.changed", fake.changed)
+    monkeypatch.setattr("jarvis.tools.ui.seen.WAIT_S", 0)
+    monkeypatch.setattr("jarvis.tools.ui.seen.CHECK_S", 0)
+    monkeypatch.setattr("jarvis.tools.ui.tools.FRONT_WAIT_S", 0)
+    monkeypatch.setattr(
+        "jarvis.platform.uia.selected_text", lambda hwnd, limit: fake.selected.get(hwnd, "")[:limit]
+    )
     monkeypatch.setattr(
         "jarvis.platform.uia.focused_text",
         lambda hwnd: "".join(fake.typed) if fake.app_text is None else fake.app_text,
@@ -381,6 +569,56 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
         lambda mods, vk: fake.keys.append((tuple(mods), vk)),
     )
     monkeypatch.setattr("jarvis.platform.sendinput.is_elevated", lambda pid: pid in fake.elevated)
+    monkeypatch.setattr(
+        "jarvis.platform.sendinput.scroll_at", lambda area, notches: fake.scrolled.append(notches)
+    )
+    monkeypatch.setattr("jarvis.tools.ui.tools._view", fake.view)
+    monkeypatch.setattr("jarvis.tools.ui.tools.SCROLL_SHOWS_S", 0)
+    monkeypatch.setattr("jarvis.platform.ocr.window_rect", lambda hwnd: (0, 0, 800, 600))
+
+    async def nothing_to_read(rect: Any) -> list[Any]:
+        return []  # never a picture of the real screen
+
+    monkeypatch.setattr("jarvis.platform.ocr.read", nothing_to_read)
+    monkeypatch.setattr("jarvis.tools.files.selection.explorer_windows", dict)  # nor of real files
+    monkeypatch.setattr(
+        "jarvis.tools.web.tabs.open_in", lambda exe, url: fake.pages.append((exe, url)) or True
+    )
+    for name, double in (
+        ("listed", lambda hwnd: 1),
+        ("tabs", fake.tab_row),
+        ("select_tab", fake.select_tab),
+        ("address", fake.address),
+        ("links", fake.page_links),
+        ("press_link", fake.press_link),
+        ("player", fake.player),
+        ("press_player", fake.press_player),
+        ("focus_player", fake.focus_player),
+        ("focus_search", fake.focus_search),
+        ("parts", fake.page_parts),
+        ("press_button", fake.press_button),
+        ("focus_field", fake.focus_part),
+    ):
+        monkeypatch.setattr(f"jarvis.platform.web_page.{name}", double)
+    for name in ("tabs", "sites", "youtube", "filled"):
+        monkeypatch.setattr(f"jarvis.tools.web.{name}.run_com", _run_inline)
+        monkeypatch.setattr(f"jarvis.tools.web.{name}.POLL_S", 0.01)
+    monkeypatch.setattr("jarvis.platform.media.current", fake.now_playing)
+    monkeypatch.setattr("jarvis.platform.media.control", fake.media_control)
+    monkeypatch.setattr("jarvis.tools.web.youtube.KEY_PAUSE_S", 0)
+    for wait in (
+        "tabs.CHANGE_WAIT_S",
+        "sites.BOX_WAIT_S",
+        "sites.ANSWER_WAIT_S",
+        "youtube.PAGE_WAIT_S",
+        "youtube.PLAY_WAIT_S",
+        "filled.PAGE_WAIT_S",
+        "filled.GONE_WAIT_S",
+    ):
+        monkeypatch.setattr(f"jarvis.tools.web.{wait}", 0.1)
+    monkeypatch.setattr("jarvis.tools.calendar.entry.run_com", _run_inline)
+    monkeypatch.setattr("jarvis.tools.calendar.entry.SETTLE_S", 0)
+    monkeypatch.setattr("jarvis.tools.messaging.chats.run_com", _run_inline)
     monkeypatch.setattr("jarvis.tools.ui.tools.run_com", _run_inline)
     monkeypatch.setattr("jarvis.tools.ui.tools.READBACK_DELAY_S", 0)
     monkeypatch.setattr("jarvis.tools.apps.front.SHOW_S", 0)  # look once, wait for nothing
@@ -664,14 +902,17 @@ def make_app(
     ) -> Harness:
         cfg = settings
         if overrides:
+            base = base_overrides(settings.data_dir)
             cfg = load_settings(
                 REPO / "config",
                 include_local=False,
                 env_file=settings.data_dir / "missing.env",
                 overrides={
-                    "data_dir": str(settings.data_dir),
-                    "briefing": {"offer": False},
-                    **overrides,
+                    **base,
+                    **{
+                        key: {**base[key], **value} if isinstance(base.get(key), dict) else value
+                        for key, value in overrides.items()
+                    },
                 },
             )
         # Only fake cloud models, ever: a real API key in the environment must not matter.

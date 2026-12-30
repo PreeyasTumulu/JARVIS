@@ -10,12 +10,12 @@ from typing import Any
 import pytest
 
 from jarvis.config import SafetySettings
-from jarvis.core.tool_routing import select_tools
+from jarvis.core.tool_routing import select_tools, task_in_app
 from jarvis.platform.uia import Control
 from jarvis.tools.base import Risk, UiGrant
 from jarvis.tools.catalog import build_registry
 from jarvis.tools.ui import guard
-from jarvis.tools.ui.operate import parse_plan, parse_step
+from jarvis.tools.ui.operate import in_your_words, parse_plan, parse_step
 from tests.conftest import FakeChannel, FakeDesktop, Hang, Harness, MakeApp, reply
 
 DOC = Control("document", "Text editor")
@@ -74,7 +74,7 @@ async def operate(
         channel=channel,
         overrides={**FAST, **(overrides or {})},
     )
-    await h.app.agent.run_turn("in paint, save it")
+    await h.app.agent.run_turn("could you work in paint and save it")  # no rule reads this
     return h
 
 
@@ -162,7 +162,7 @@ async def test_the_model_cannot_name_another_app(make_app: MakeApp, desktop: Fak
         make_app, step(do="click", target="Save", app="Notes"), step(do="done", say="ok")
     )
     clicks = [json.loads(r["args_json"]) for r in h.audit() if r["tool"] == "click"]
-    assert clicks == [{"app": "paint", "target": "Save"}]
+    assert clicks == [{"app": "paint", "target": "Save", "how": "left"}]
 
 
 # What stays off limits
@@ -351,7 +351,8 @@ async def test_two_texts_in_a_form_go_into_two_boxes(
 ) -> None:
     # The plan is written before the dialog is open, so it cannot name the boxes.
     find, put = Control("field", "Find what:"), Control("field", "Replace with:")
-    paint(desktop, find, put, Control("button", "Replace all"))
+    hwnd = paint(desktop, find, put, Control("button", "Replace all"))
+    desktop.field[hwnd] = find  # a dialog opens with the cursor in its first box
     into: list[str] = []
 
     def focus(hwnd: int, field: Control | None = None) -> Control:
@@ -447,7 +448,20 @@ async def test_a_menu_entry_the_model_could_only_guess(
 def test_parse_plan(text: str, wanted: list[str]) -> None:
     parsed = parse_plan(text)
     assert [step.do for step in parsed.steps] == wanted
-    assert parsed.whole == ('"steps"' in text)
+    # Without the step that could not be read ("fly"), the task may not be finished.
+    assert parsed.whole == ('"steps"' in text and "fly" not in text)
+
+
+def test_a_plan_that_goes_round_in_a_circle_is_thrown_away() -> None:
+    """ "Zoom in to 200%" once became "Large, Apply, Large, Apply", and changed the text size."""
+
+    def plan(*targets: str) -> list[str]:
+        steps = [{"do": "click", "target": target} for target in targets]
+        return [step.target for step in parse_plan(json.dumps({"steps": steps})).steps]
+
+    assert plan(*["Large", "Apply"] * 6) == []
+    assert plan("View", "Zoom", "200%") == ["View", "Zoom", "200%"]
+    assert len(plan("Next", "Next", "Next", "Next")) == 4  # that is how some things are done
 
 
 @pytest.mark.parametrize(
@@ -463,7 +477,12 @@ async def test_replies_that_are_not_steps_get_two_more_tries(
     make_app: MakeApp, desktop: FakeDesktop
 ) -> None:
     paint(desktop)
-    h = await operate(make_app, reply("I will click Save now."), step(do="done", say="ok"))
+    h = await operate(
+        make_app,
+        reply("I will click Save now."),
+        step(do="click", target="Save"),
+        step(do="done", say="ok"),
+    )
     assert outcome(h)["ok"] == 1
     h = await operate(make_app, *[reply("Hmm.")] * 5)
     assert "couldn't work out" in outcome(h)["error"]
@@ -491,7 +510,7 @@ async def test_a_failed_step_is_told_to_the_model(make_app: MakeApp, desktop: Fa
 
 async def test_the_app_has_to_be_open(make_app: MakeApp, desktop: FakeDesktop) -> None:
     h = make_app([reply("", ("operate_app", {"app": "notepad", "task": "save"})), reply("No.")])
-    await h.app.agent.run_turn("in notepad, save it")
+    await h.app.agent.run_turn("could you work in notepad and save it")
     assert "not open" in outcome(h)["error"]
 
 
@@ -552,6 +571,369 @@ def test_requests_for_several_steps_are_offered_the_tool(text: str) -> None:
     assert "operate_app" in {t.name for t in select_tools(text, build_registry())}
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "in Word, change the page margins to narrow",
+            ("Word", "change the page margins to narrow"),
+        ),
+        ("in Word, turn on the page numbers", ("Word", "turn on the page numbers")),
+        ("in Brave, change the page to google.com", None),  # that is work for the browser's tools
+    ],
+)
+def test_a_part_of_the_app_is_no_web_page(text: str, expected: tuple[str, str] | None) -> None:
+    assert task_in_app(text) == expected
+
+
 @pytest.mark.parametrize("text", ["what's the weather", "message mom I'm late", "set a timer"])
 def test_other_requests_are_not(text: str) -> None:
     assert "operate_app" not in {t.name for t in select_tools(text, build_registry())}
+
+
+# "Done" is for a window that changed (ADR-153)
+
+
+async def test_a_button_that_shows_nothing_does_not_end_the_plan(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    """Asked again after "Apply", the model undid what had worked."""
+    paint(desktop, SAVE, Control("button", "Apply"))
+    desktop.reacts = [False, True]
+    h = await operate(
+        make_app, plan({"do": "click", "target": "Apply"}, {"do": "click", "target": "Save"})
+    )
+    assert desktop.pressed == ["Apply", "Save"]
+    said = h.llm.requests[-1][-1]["content"]
+    assert "One thing to check: I clicked Apply, but I see no change in" in said
+
+
+async def test_nothing_is_typed_blindly_after_a_step_that_changed_nothing(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop, SAVE, Control("button", "Apply"), Control("button", "OK"))
+    desktop.reacts = [False, True]
+    h = await operate(
+        make_app,
+        plan({"do": "click", "target": "Apply"}, {"do": "type", "text": "hello"}),
+        step(do="click", target="OK"),
+        step(do="done", say="Applied."),
+    )
+    assert (desktop.pressed, desktop.typed) == (["Apply", "OK"], [])
+    assert "I see no change in" in h.llm.requests[2][-1]["content"]
+
+
+NEWS = Control("check box", "Newsletter", state="off")
+
+
+@pytest.mark.parametrize(
+    ("task", "pressed"),
+    [
+        ("press Save", ["Save"]),
+        ("tick the newsletter and press Save", ["Newsletter", "Save"]),
+        ("tick every box and press Save", ["Newsletter", "Save"]),
+    ],
+)
+async def test_a_switch_that_nobody_mentioned_stays_as_it_is(
+    make_app: MakeApp, desktop: FakeDesktop, task: str, pressed: list[str]
+) -> None:
+    paint(desktop, NEWS, SAVE)
+    steps = plan({"do": "click", "target": "Newsletter"}, {"do": "click", "target": "Save"})
+    h = make_app([reply("", ("operate_app", {"app": "paint", "task": task})), steps, reply("Ok.")],
+                 overrides=FAST)  # fmt: skip
+    await h.app.agent.run_turn("could you work in paint for me")
+    assert desktop.pressed == pressed
+    left = "I left Newsletter alone, because you didn't mention it."
+    assert (left in h.llm.requests[-1][-1]["content"]) is ("Newsletter" not in pressed)
+
+
+@pytest.mark.parametrize("state", ["on", "off"])
+async def test_change_turns_a_switch_over_whatever_the_model_guessed(
+    make_app: MakeApp, desktop: FakeDesktop, state: str
+) -> None:
+    hwnd = paint(desktop, Control("check box", "Grid", state=state))
+    steps = plan({"do": "set", "target": "Grid", "value": state})
+    task = {"app": "paint", "task": "change the grid setting"}
+    h = make_app([reply("", ("operate_app", task)), steps, reply("Ok.")], overrides=FAST)
+    await h.app.agent.run_turn("could you work in paint for me")
+    assert desktop.controls[hwnd][0].state != state
+
+
+@pytest.mark.parametrize("exe", ["mspaint", "msedge"])
+async def test_a_text_without_a_box_is_not_typed_into_the_first_of_several(
+    make_app: MakeApp, desktop: FakeDesktop, exe: str
+) -> None:
+    """In a browser the first box is the address, and the page itself is a document."""
+    page = [Control("document", "Mug shop")] if exe == "msedge" else []
+    paint(desktop, Control("field", "Address bar"), Control("field", "Name"), *page, exe=exe)
+    task = {"app": exe, "task": "write Asha"}
+    h = make_app(
+        [
+            reply("", ("operate_app", task)),
+            plan({"do": "type", "text": "Asha"}),
+            step(do="stuck", say="which box?"),
+            reply("Ok."),
+        ],
+        overrides=FAST,
+    )
+    await h.app.agent.run_turn(f"could you work in {exe} for me")
+    assert desktop.typed == []
+    assert "There are several boxes: Address bar, Name." in h.llm.requests[2][-1]["content"]
+
+
+async def test_work_in_an_open_app_needs_no_model_to_choose_the_tool(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop)
+    h = make_app([plan({"do": "click", "target": "Save"})], overrides=FAST)
+    result = await h.app.agent.run_turn("in mspaint, save it")
+    assert [r.summary for r in h.channel.requests] == ["Work in mspaint for up to 2 min: save it"]
+    assert (desktop.pressed, result.text) == (["Save"], "Done in mspaint.")
+    assert len(h.llm.requests) == 1  # only the plan
+
+
+async def test_work_in_an_app_that_is_not_open_is_for_the_model(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    h = make_app([reply("Paint is not open.")], overrides=FAST)
+    assert (await h.app.agent.run_turn("in mspaint, save it")).text == "Paint is not open."
+    assert h.channel.requests == []
+
+
+async def test_done_is_not_said_when_the_last_step_changed_nothing(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop)
+    desktop.reacts = False
+    h = await operate(
+        make_app, plan({"do": "click", "target": "Save"}), step(do="done", say="It is saved.")
+    )
+    assert outcome(h)["ok"] == 0
+    assert "I'm not sure that worked. I clicked Save, but I see no change" in outcome(h)["error"]
+
+
+async def test_the_same_useless_step_is_not_tried_again(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop)
+    desktop.reacts = False
+    h = await operate(
+        make_app, plan({"do": "click", "target": "Save"}), step(do="click", target="Save")
+    )
+    assert desktop.pressed == ["Save"]
+    assert "not sure that worked" in outcome(h)["error"]
+
+
+async def test_done_without_a_single_step_is_not_believed(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop)
+    h = await operate(make_app, plan(), step(do="done", say="All set."))
+    assert "changed nothing" in outcome(h)["error"]
+
+
+@pytest.mark.parametrize(("state", "pressed"), [("on", []), ("off", ["Grid"])])
+async def test_turning_something_on_never_turns_it_off(
+    make_app: MakeApp, desktop: FakeDesktop, state: str, pressed: list[str]
+) -> None:
+    paint(desktop, Control("check box", "Grid", state=state))
+    start = reply("", ("operate_app", {"app": "paint", "task": "turn on the grid"}))
+    h = make_app(
+        [start, plan({"do": "click", "target": "Grid"}), reply("All done.")], overrides=FAST
+    )
+    await h.app.agent.run_turn("do this for me in paint: the grid should be shown")
+    assert desktop.pressed == pressed
+    assert outcome(h)["ok"] == 1
+
+
+async def test_the_model_sees_states_and_where_a_control_belongs(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    twins = [
+        Control("button", "Save", i, where=f"{w} address") for i, w in enumerate(("Home", "Work"))
+    ]
+    paint(desktop, Control("check box", "Grid", state="on"), *twins)
+    h = await operate(
+        make_app,
+        plan({"do": "click", "target": "Save"}),
+        step(do="click", target="Save (button) in Work address"),
+        step(do="done", say="Saved."),
+    )
+    shown = h.llm.requests[1][-1]["content"]
+    assert "- Grid (check box, on)" in shown
+    assert "- Save (button) in Work address" in shown
+    assert "There are 2 called 'Save'" in h.llm.requests[2][-1]["content"]
+    clicks = [json.loads(r["args_json"]) for r in h.audit() if r["tool"] == "click"]
+    assert [c["target"] for c in clicks] == ["Save in Work address"]
+
+
+async def test_the_other_mouse_actions_in_a_task(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    paint(desktop, Control("list item", "Milk"), Control("list", "Done"))
+    await operate(
+        make_app,
+        plan(
+            {"do": "right click", "target": "Milk (list item)"},
+            {"do": "double_click", "target": "Milk"},
+            {"do": "drag", "target": "Milk", "to": "Done"},
+        ),
+    )
+    assert [how for how, _ in desktop.mouse] == ["right", "double"]
+    assert desktop.drags == [((50, 10), (50, 30))]
+
+
+@pytest.mark.parametrize(
+    ("target", "name"),
+    [
+        ("Save (button) in Work address", "Save in Work address"),
+        ("Sounds (check box, on)", "Sounds"),
+        ("Bold (Ctrl+B)", "Bold (Ctrl+B)"),
+    ],
+)
+def test_a_name_copied_from_the_list(target: str, name: str) -> None:
+    (one,) = parse_plan(json.dumps({"do": "click", "target": target})).steps
+    assert one.name == name
+
+
+def test_values_as_models_write_them() -> None:
+    steps = parse_plan(
+        '{"steps": [{"do": "set", "target": "Grid", "value": true}, '
+        '{"do": "set", "target": "Size", "value": 12}, {"do": "set", "target": "Grid"}]}'
+    ).steps
+    assert [s.value for s in steps] == ["on", "12"]
+
+
+# What you asked to write, and what you did not
+
+
+def typed(*texts: str, task: str, boxes: bool = False) -> list[str]:
+    steps = [{"do": "type", "text": text} for text in texts]
+    found = in_your_words(parse_plan(json.dumps({"steps": steps})), task, boxes=boxes)
+    return [step.text for step in found.steps]
+
+
+@pytest.mark.parametrize(
+    ("texts", "task", "expected"),
+    [
+        (("Milk", "eggs", "tea"), "write the words Milk, eggs and tea", ["Milk, eggs and tea"]),
+        (("Milk", "Eggs"), "write milk and eggs", ["Milk and Eggs"]),
+        (("cat", "dog"), "replace cat with dog", ["cat", "dog"]),
+        (("Milk", "Dear"), "write Milk and then write Dear", ["Milk", "Dear"]),
+        (("A poem", "about rain"), "write something nice", ["A poem", "about rain"]),
+        (("Dear team,", " and then insert the time"), "write Dear team, and then insert the time",
+         ["Dear team,"]),
+        (("Dear team,", ", "), "write Dear team, on the first line", ["Dear team,"]),
+        (("mix it then press the red button",), "write mix it then press the red button",
+         ["mix it then press the red button"]),
+    ],
+)  # fmt: skip
+def test_what_is_written_is_what_you_said(
+    texts: tuple[str, ...], task: str, expected: list[str]
+) -> None:
+    assert typed(*texts, task=task) == expected
+
+
+def test_two_texts_stay_two_where_there_are_boxes_for_them() -> None:
+    assert typed("Asha", "Pune", task="write Asha and Pune", boxes=True) == ["Asha", "Pune"]
+
+
+def test_a_plan_with_a_step_that_cannot_be_read_is_not_whole() -> None:
+    good, bad = {"do": "click", "target": "Save"}, {"do": "fly", "target": "OK"}
+    assert parse_plan(json.dumps({"steps": [good]})).whole
+    assert not parse_plan(json.dumps({"steps": [good, bad]})).whole
+
+
+async def test_a_button_named_with_its_group_needs_no_plan(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    hwnd = paint(desktop, replace(SAVE, where="Home address"))
+    work = Control("button", "Save", 1, where="Work address")
+    desktop.controls[hwnd].append(work)
+    h = make_app([], overrides=FAST)
+    result = await h.app.agent.run_turn("in mspaint, save the work address")
+    assert (h.llm.requests, result.text) == ([], "Done in mspaint.")
+    clicks = [row for row in h.audit() if row["tool"] == "click"]
+    assert [json.loads(row["args_json"])["target"] for row in clicks] == ["Save in Work address"]
+
+
+@pytest.mark.parametrize(("exe", "ok"), [("mspaint", True), ("msedge", False)])
+async def test_a_made_up_box_is_the_text_of_an_editor(
+    make_app: MakeApp, desktop: FakeDesktop, exe: str, ok: bool
+) -> None:
+    """A page is not an editor, and what is written there would land in the address."""
+    paint(desktop, DOC, SAVE, exe=exe)
+    call = ("type_text", {"app": exe, "text": "Milk", "field": "Done"})
+    h = make_app([reply("", call), reply("Ok.")], overrides=FAST)
+    result = await h.app.agent.run_turn(f"could you write Milk in {exe} for me")
+    assert (result.outcomes[0].result.ok, desktop.typed) == (ok, ["Milk"] if ok else [])
+
+
+async def test_setting_an_entry_of_a_menu_opens_it_and_clicks_the_value(
+    make_app: MakeApp, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ "Set the zoom to 150%" was planned as a setting, and Zoom opens a menu."""
+    hwnd = paint(desktop, Control("menu item", "Zoom"))
+    pressed: list[str] = []
+
+    def menu(window: int, control: Control) -> str:
+        pressed.append(control.name)
+        if control.name == "Zoom":
+            desktop.controls[hwnd].append(Control("menu item", "150%"))
+        return "opened"
+
+    monkeypatch.setattr("jarvis.platform.uia.press", menu)
+    task = {"app": "paint", "task": "set the zoom to 150%"}
+    steps = plan({"do": "set", "target": "Zoom", "value": "150%"})
+    h = make_app([reply("", ("operate_app", task)), steps, reply("Ok.")], overrides=FAST)
+    await h.app.agent.run_turn("could you work in paint for me")
+    assert pressed == ["Zoom", "150%"]
+
+
+@pytest.mark.parametrize("entry", ["Zoom", "Toolbars"])
+async def test_the_menu_that_a_plan_forgot_is_opened_when_the_task_names_it(
+    make_app: MakeApp, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch, entry: str
+) -> None:
+    """The real Hermes planned View and then 150%, and 150% is behind Zoom."""
+    hwnd = paint(desktop, Control("menu item", "View"))
+    pressed: list[str] = []
+    opens = {"View": entry, entry: "150%"}
+
+    def menu(window: int, control: Control) -> str:
+        pressed.append(control.name)
+        if control.name in opens:
+            desktop.controls[hwnd].append(Control("menu item", opens[control.name]))
+        return "opened"
+
+    monkeypatch.setattr("jarvis.platform.uia.press", menu)
+    task = {"app": "paint", "task": "set the zoom to 150% in the View menu"}
+    steps = plan({"do": "click", "target": "View"}, {"do": "click", "target": "150%"})
+    stuck = step(do="stuck", say="there is no 150%")
+    h = make_app([reply("", ("operate_app", task)), steps, stuck, reply("Ok.")], overrides=FAST)
+    await h.app.agent.run_turn("could you work in paint for me")
+    assert pressed == (["View", "Zoom", "150%"] if entry == "Zoom" else ["View"])
+
+
+@pytest.mark.parametrize("boxes", [1, 2])
+async def test_a_list_goes_into_the_only_box_as_one_text(
+    make_app: MakeApp, desktop: FakeDesktop, boxes: int
+) -> None:
+    """The text of the older Notepad is a box too: "Milk", "eggs", "bread" became Milkeggsbread."""
+    paint(desktop, *[Control("field", f"Box {n}") for n in range(boxes)])
+    task = {"app": "paint", "task": "write the words Milk, eggs and bread"}
+    steps = plan(*({"do": "type", "text": text} for text in ("Milk", "eggs", "bread")))
+    h = make_app([reply("", ("operate_app", task)), steps, reply("Ok.")], overrides=FAST)
+    await h.app.agent.run_turn("could you work in paint for me")
+    typed = [json.loads(r["args_json"])["text"] for r in h.audit() if r["tool"] == "type_text"]
+    assert typed[0] == ("Milk, eggs and bread" if boxes == 1 else "Milk")
+
+
+@pytest.mark.parametrize("asked", [False, True])
+async def test_a_last_ok_that_nobody_asked_for_is_left_out(
+    make_app: MakeApp, desktop: FakeDesktop, asked: bool
+) -> None:
+    paint(desktop, SAVE)
+    task = {"app": "paint", "task": "save it and press OK" if asked else "save it"}
+    steps = plan({"do": "click", "target": "Save"}, {"do": "click", "target": "OK"})
+    stuck = step(do="stuck", say="there is no OK")
+    h = make_app([reply("", ("operate_app", task)), steps, stuck, reply("Ok.")], overrides=FAST)
+    await h.app.agent.run_turn("could you work in paint for me")
+    assert len(h.llm.requests) == (4 if asked else 3)

@@ -43,7 +43,7 @@ def test_app_risk_follows_allowlist() -> None:
     assert app_risk("notepad", safety) == (Risk.SAFE, None)
     risk, reason = app_risk("Spotify", safety)
     assert risk is Risk.CONFIRM
-    assert reason == "Spotify is not in the app allowlist"
+    assert reason == "Spotify is not on your list of allowed apps"
     blocking = SafetySettings(app_allowlist=[], unlisted_apps="block")
     assert app_risk("Spotify", blocking)[0] is Risk.BLOCKED
 

@@ -23,7 +23,7 @@ PROG_IDS = {
 }
 BRAVE_RELATIVE = Path("BraveSoftware") / "Brave-Browser" / "Application" / "brave.exe"
 USER_CHOICE = r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice"
-APP_PATHS = r"Software\Microsoft\Windows\CurrentVersion\App Paths\brave.exe"
+APP_PATHS = r"Software\Microsoft\Windows\CurrentVersion\App Paths"
 
 
 @dataclass(frozen=True)
@@ -52,9 +52,14 @@ def find_brave() -> Path | None:
     for root in roots:
         if root and (candidate := Path(root) / BRAVE_RELATIVE).is_file():
             return candidate
+    return find_program("brave")
+
+
+def find_program(exe: str) -> Path | None:
+    """Where a program is installed, from the list Windows keeps for the Run box."""
     for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
         try:
-            with winreg.OpenKey(hive, APP_PATHS) as key:
+            with winreg.OpenKey(hive, rf"{APP_PATHS}\{exe}.exe") as key:
                 registered = Path(str(winreg.QueryValueEx(key, "")[0]).strip('"'))
         except OSError:
             continue

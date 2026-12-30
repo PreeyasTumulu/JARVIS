@@ -1,0 +1,50 @@
+name: What you mean
+
+# Sentences that lean on what came before ("the second one", "no, in Chrome") and that no rule
+# knows: does the real local model choose the right tool? The rules' part runs in every CI run
+# (tests/unit/test_meant.py). (ADR-151)
+on:
+  push:
+    branches: ["phase/**"]
+    paths:
+      - "tests/fixtures/meant*.yaml"
+      - "tests/e2e/test_meant.py"
+      - ".github/workflows/meant.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push makes the answer of an older one worthless, and these take long.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  part:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    env:
+      OLLAMA_KEEP_ALIVE: "-1"
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+      MEANT_PART: ${{ matrix.part }}/4
+      MEANT_OUT: results/meant-${{ matrix.part }}.txt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/hermes
+
+      - name: Run
+        run: uv run --no-sync pytest -m llm tests/e2e/test_meant.py -q
+
+      # Reading the log or the files needs a sign-in, a notice does not.
+      - name: Show the score
+        if: always()
+        shell: bash
+        run: |
+          text=$(sed 's/%/%25/g' "$MEANT_OUT" | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=What you mean ${{ matrix.part }}/4::$text"

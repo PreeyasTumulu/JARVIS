@@ -9,27 +9,46 @@ from jarvis.tools.apps.tools import close_app, focus_app, open_app, schedule_app
 from jarvis.tools.apps.vscode import vscode_open
 from jarvis.tools.briefing import briefing
 from jarvis.tools.browser.tools import browser_click, browser_open, browser_read, browser_type
+from jarvis.tools.calendar.entry import add_event, move_event, save_event
 from jarvis.tools.calendar.tools import calendar_events
 from jarvis.tools.chat_window import open_chat
 from jarvis.tools.data.crypto import crypto_price
 from jarvis.tools.data.currency import convert_currency
 from jarvis.tools.data.market import market_data
 from jarvis.tools.data.weather import weather
+from jarvis.tools.dev.claude_app import claude_app, claude_chat
 from jarvis.tools.dev.claude_code import claude_ask, claude_open, claude_sessions, claude_stop
+from jarvis.tools.dev.claude_desktop import claude_new
 from jarvis.tools.dev.git import git_changes, git_commit, git_push
 from jarvis.tools.dev.ssh import ssh_connect
+from jarvis.tools.files.moving import (
+    make_folder,
+    move_files,
+    rename_file,
+    sort_files,
+    undo_files,
+)
 from jarvis.tools.files.tools import find_file, get_selected_file, open_file, read_file
 from jarvis.tools.interaction import ask_user, speak
+from jarvis.tools.mail.compose import save_email_address, send_email, write_email
 from jarvis.tools.mail.tools import read_email, read_mail, reply_email
 from jarvis.tools.media.spotify import play_spotify
 from jarvis.tools.meetings import meeting_notes, start_notes, stop_notes
 from jarvis.tools.memory import forget, list_memories, remember
 from jarvis.tools.messaging.calls import call_contact, hang_up
+from jarvis.tools.messaging.chats import whatsapp_open, whatsapp_read, whatsapp_reply
 from jarvis.tools.messaging.tools import send_whatsapp
 from jarvis.tools.news import ai_news
 from jarvis.tools.notes import open_notes, read_notes, take_note
 from jarvis.tools.notifications.tools import read_notifications
 from jarvis.tools.office.calculator import calculator_show
+from jarvis.tools.office.excel import (
+    sheet_chart,
+    sheet_highlight,
+    sheet_sort,
+    sheet_total,
+    undo_sheet,
+)
 from jarvis.tools.office.sheets import add_sheet_row
 from jarvis.tools.phone import notify_phone, ring_phone, send_to_phone
 from jarvis.tools.recall import forget_history, recall
@@ -63,13 +82,23 @@ from jarvis.tools.system.reminders import (
     set_timer,
 )
 from jarvis.tools.ui.operate import operate_app
-from jarvis.tools.ui.tools import click, press_keys, read_screen, read_window_text, type_text
+from jarvis.tools.ui.tools import (
+    click,
+    drag,
+    press_keys,
+    read_screen,
+    read_window_text,
+    scroll,
+    set_control,
+    type_text,
+)
 from jarvis.tools.vision import look_at_screen
 from jarvis.tools.web.browser import open_url
 from jarvis.tools.web.fetch import fetch_page
 from jarvis.tools.web.search import web_search
-from jarvis.tools.web.sites import search_site
+from jarvis.tools.web.sites import search_here, search_site
 from jarvis.tools.web.tabs import browser_tab
+from jarvis.tools.web.youtube import play_youtube, video_control
 from jarvis.tools.writing import improve_prompt, rewrite_selection
 
 
@@ -87,11 +116,21 @@ def build_registry() -> Registry:
             read_notes,
             open_notes,
             add_sheet_row,
+            sheet_total,
+            sheet_sort,
+            sheet_highlight,
+            sheet_chart,
+            undo_sheet,
             calculator_show,
             find_file,
             open_file,
             read_file,
             get_selected_file,
+            move_files,
+            rename_file,
+            make_folder,
+            sort_files,
+            undo_files,
             vscode_open,
             docker_list,
             docker_logs,
@@ -103,6 +142,9 @@ def build_registry() -> Registry:
             git_commit,
             git_push,
             ssh_connect,
+            claude_new,
+            claude_app,
+            claude_chat,
             claude_open,
             claude_sessions,
             claude_ask,
@@ -115,6 +157,9 @@ def build_registry() -> Registry:
             ai_news,
             web_search,
             search_site,
+            search_here,
+            play_youtube,
+            video_control,
             open_url,
             browser_tab,
             fetch_page,
@@ -152,7 +197,10 @@ def build_registry() -> Registry:
             cancel_reminder,
             type_text,
             click,
+            set_control,
+            drag,
             press_keys,
+            scroll,
             operate_app,
             read_window_text,
             read_screen,
@@ -161,6 +209,9 @@ def build_registry() -> Registry:
             browser_click,
             browser_type,
             send_whatsapp,
+            whatsapp_open,
+            whatsapp_read,
+            whatsapp_reply,
             call_contact,
             hang_up,
             ring_phone,
@@ -170,7 +221,13 @@ def build_registry() -> Registry:
             read_mail,
             read_email,
             reply_email,
+            write_email,
+            send_email,
+            save_email_address,
             calendar_events,
+            add_event,
+            move_event,
+            save_event,
             remember,
             list_memories,
             forget,

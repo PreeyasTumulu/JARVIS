@@ -21,6 +21,7 @@ class ConfirmationRequest:
     digest: str  # hash of the prepared arguments this approval is bound to
     reason: str | None
     timeout_s: float
+    final: str = ""  # it is lost or paid for good, in words: a button must be held for the yes
 
 
 class UserChannel(Protocol):
@@ -36,6 +37,12 @@ class UserChannel(Protocol):
     async def ask(self, question: str, options: Sequence[str] | None = None) -> str:
         """Ask a clarifying question and return the answer text."""
         ...
+
+
+def said_instead(channel: UserChannel | None) -> str:
+    """What was said after the no to the last confirmation: "no, to mom". Only voice has it: a
+    button says yes or no."""
+    return str(getattr(channel, "said_instead", ""))
 
 
 class ApprovedChannel:
@@ -75,10 +82,15 @@ class FirstAnswerChannel:
             raise ValueError("FirstAnswerChannel needs at least one channel")
         self._channels = channels
         self._last: str | None = None
+        self._winner: UserChannel | None = None
 
     @property
     def name(self) -> str:
         return self._last or "+".join(channel.name for channel in self._channels)
+
+    @property
+    def said_instead(self) -> str:
+        return said_instead(self._winner)
 
     async def confirm(self, request: ConfirmationRequest) -> bool:
         return await self._race(lambda channel: channel.confirm(request))
@@ -105,5 +117,6 @@ class FirstAnswerChannel:
             await asyncio.gather(*tasks, return_exceptions=True)
         if winner is None:
             return next(iter(tasks)).result()  # every channel failed: raise the first error
-        self._last = tasks[winner].name
+        self._winner = tasks[winner]
+        self._last = self._winner.name
         return winner.result()

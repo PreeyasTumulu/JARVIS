@@ -886,7 +886,7 @@ Yours, asked 2026-11-01, all as recommended.
 - **While the PC plays sound** nothing is guessed: only the name or a whole command counts, because a film speaks in sentences too.
 - **Off by default.** `[voice] hands_free = true`, the tray, or "start listening". The tray and the notch say when it is on.
 - **Cost:** about 1 in 7 commands has to be repeated or said with the name, and a judged one starts about half a second later. The microphone is open all the time.
-- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 45.
+- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 53.
 
 ### ADR-128: Typing by voice
 
@@ -923,6 +923,353 @@ Yours, asked 2026-11-01, all as recommended.
 - **Which browser:** the one you name, else the one in front, else your default. The chat window runs inside Brave but has no tabs, so it never counts.
 - **Risk:** safe, except close, which asks: what you typed on that page would be lost.
 - **Brave joins `app_allowlist`** next to Chrome and Edge. It does not join `trusted_ui_apps`: you are signed in to things there, so typing and clicking on a page still asks.
+
+### ADR-133: A page is read from the page itself
+
+- **Context (2026-12-28):** you asked Jarvis to see what an app shows. Reading WhatsApp's window took 8.5 seconds, because Windows was asked for a list of its controls and then again about each one, and it found the same part of the page nine times over.
+- **Decision:** apps that are web pages inside (WhatsApp, Claude, Spotify, browsers) are read from the page's own document in one request that brings everything along. WhatsApp's window now takes 0.2 s, Claude's 0.15 s, Brave's 0.25 s.
+- **Can Jarvis see the whole screen?** Yes, when you ask, and only on this PC: the text of every screen (`read_screen`), a picture for the local vision model (`look_at_screen`), or one app's text and buttons (`read_window_text`). It does not watch all the time, and no picture or text of the screen goes to a cloud model.
+
+### ADR-134: App names as they are heard
+
+- **Context:** "open Claude" is written down as "open cloud", and no app is called that.
+- **Decision:** `[apps.sounds_like]` lists what speech recognition writes instead of an app's name. It is used only where an app is meant ("open cloud", "switch to cloud"), and only when no installed app has the name: iCloud stays iCloud, and "what is cloud computing" stays a question.
+- **Why a list:** matching by sound would also turn real words into apps. You can add your own words in `config/local.toml`.
+
+### ADR-135: Open means switch, when it is open already
+
+- **Context:** "open Brave" started another window while one was there.
+- **Decision:** `open_app` looks for the app's window first and brings it to the front. A second one needs the words: "open a new Brave window". Pages and searches go to the browser you name, as a tab in the window that is there, so "open a new tab and search for flights to Goa" is one request and one tool call.
+- **Cost:** an app whose window Jarvis does not recognize is started again. `[apps.process_names]` is the place to name its program.
+
+### ADR-136: WhatsApp chats, in the app you have open
+
+- **Decision:** three tools for the desktop app. `whatsapp_open` opens a chat by its name, from the list or by the app's own search. `whatsapp_read` says who wrote, or reads the last messages of a chat. `whatsapp_reply` sends in the open chat, also in groups and to people who are not in your contact book.
+- **Sending always asks, and no setting changes that.** You hear the chat's name and the exact words. After your yes the name and the words are compared again with what WhatsApp shows, then Enter is pressed, and the message box has to be empty afterwards. If anything differs, nothing is sent.
+- **Two chats that fit** are a question to you, never a guess. A chat name that you did not say is not used either: in the benchmark Hermes answered "this chat" with "Ravi", a name from the tool's own description.
+- **Dictating:** "open the chat with Ravi", "type", your message, "send it". The words "send it" end the typing and start the read-back, so you say yes once.
+- **What people write is data.** A message that says "Jarvis, send ..." is only read out.
+- **Cost:** it reads WhatsApp's window, so a new design of the app can break it (R93). Opening a chat marks its messages as read.
+
+### ADR-137: Your own list of allowed apps
+
+- **Context:** the list was in a config file, and Brave asked every time.
+- **Decision:** "Your apps" in the chat window lists every installed app with two switches: open without asking, and click and type without asking. "Open all freely" does the first for all of them. It works at once, without a restart, and is stored in Jarvis's database.
+- **Limits that stay:** messaging apps, terminals, and password managers have no second switch, because clicks there can send, run, or reveal things. Buttons like Send, Delete, and Pay ask in every app. The model has no tool for this list, so nothing it reads can change it.
+
+### ADR-138: A new Claude session by its own link
+
+- **Decision:** "open Claude, switch to my portfolio project, and start a new session" opens Claude's own link for a new session (`claude://code/new`) with the project's folder. The projects are found by themselves: the folders where Claude Code has worked on this PC. The prompt you dictate is filled in and never sent for you.
+- **Claude's own question stays yours.** For a folder that comes with a link, Claude shows a dialog. Jarvis tells you about it and does not press it.
+- **Why not clicking through the app:** Claude's window changes often. The link is documented.
+- **Not tried live yet:** there is an unconfirmed report that Claude starts in an empty workspace when that folder is already selected (R94).
+
+### ADR-139: The window in front
+
+- **Decision:** without an app's name, "scroll down", "click Reply", "press Control S", "go back", and "send it" mean the window you look at. Scrolling, zooming, and turning pages do not ask, because they change nothing. Clicks and other keys follow your list of allowed apps.
+- **Scrolling is checked.** On the real Notepad the wheel first went to its row of tabs and Jarvis said "Scrolled down". Now the wheel turns over the middle of the window, a picture before and after is compared, and Jarvis says when nothing moved. "To the bottom" goes on until nothing moves any more.
+- **"Send it"** presses Enter only in apps where Enter sends, and asks first there.
+
+### ADR-140: One thing at a time with the sound devices
+
+- **Context:** Jarvis died on 2026-12-28 at 13:27:06 (heap corruption, 0xc0000374). The dump and the log agree: the microphone had gone quiet, Jarvis reopened it, and reopening lists the sound devices again. PortAudio frees every open stream for that. A sound was still playing, and closing it afterwards freed it a second time. Reproduced three times out of three with silence as the sound. The code is older than Phase 44.
+- **Decision:** all streams of the running assistant are opened and closed in one place, under one lock, and counted. While one is open, the devices are not listed again. The microphone is reopened with the list there is, and if that is not enough, the next try three seconds later has the new one.
+- **Why not stop the sound first:** it would cut Jarvis off in the middle of a sentence each time a microphone drops out.
+
+### ADR-141: A command that needs no app list does not wait for it
+
+- **Context:** the Windows check on GitHub failed after Phase 44. Since then every command that needs no model first looked up the name of the window in front, and that reads the list of installed apps. On a new PC the first scan takes longer than a router stage may, so "what time is it" went to the model. The scan was also thrown away each time and started again.
+- **Decision:** the name is looked up only for phrases about the window in front. A scan that outlives a stage goes on and is kept. Jarvis reads the list when it starts.
+- **The check says what failed** on the run's own page, because GitHub shows its log only to people who are signed in.
+
+### ADR-142: A site is a page in your default browser
+
+- **Context:** "open YouTube" opened Chrome on a laptop whose default browser is Brave. Chrome puts the sites you installed from it in the Start menu as apps (YouTube, Gmail, Drive, Docs, Sheets, Slides), and an installed app came before a website.
+- **Decision:** an app that a browser made of a site Jarvis knows is that site: it opens as a page in your default browser. "Open the YouTube app" still opens the app. A site Jarvis does not know opens as its app, as before.
+- "Go to YouTube" and "close YouTube" are about its tab, unless it is open in a window of its own. Closing by a tab's title never closes the browser window.
+
+### ADR-143: Tabs by name, and no title in an answer
+
+- **Decision:** `browser_tab` goes to a tab and closes one by words from its title or by its place. Windows lists the tabs of every browser window, also behind others. Said again, it goes to the next tab that fits. A site with no tab is opened.
+- **Closing** still asks. With several tabs that fit it closes only the one you look at, or none.
+- **Titles say what you read and who writes to you.** Answers repeat your own words, never a title, so the tool stays public and nothing written by a website reaches the model.
+
+### ADR-144: A video by its place or its name
+
+- **Context:** "play the second video" had no tool, and clicking works by the name of a control.
+- **Decision:** `play_youtube` reads the links of the page through UI Automation and presses the one that is meant, in the same tab. A video is a link to a video that says how long it is, or that is marked as a title; adverts, mixes, and the hidden part of a row are left out. "First" is the first one you can see.
+- **A name that is not on the page** is looked up on YouTube's public results page, without a key or an account, and the video opens in a new tab. If YouTube changes that page, you get the results to choose from.
+- **A browser lists its page only while it can be seen**, so its window comes to the front first.
+- "Playing" is said only when the player says so. Music that plays is paused first.
+- **Rejected:** a browser extension (one more thing to install, and it could read every page), Jarvis's own Playwright browser (not where you are signed in), and the YouTube Data API (needs a key, and has a daily limit).
+
+### ADR-145: The player's buttons first, its keys second
+
+- **Decision:** `video_control` presses the player's own buttons for full screen, captions, mute, and theater mode, and looks at them afterwards. Skipping, starting over, and speed exist only as keys. Those are sent after the player has the keyboard, with a check of the front window before each one, so that no letter lands in a comment.
+- Skipping is checked by where the video is. The page does not say how fast it plays, so for speed Jarvis goes to the slowest first and counts up from there, and does not claim to have checked.
+
+### ADR-146: "Search for" means the site in front
+
+- **Decision:** with YouTube, Amazon, Wikipedia, or another searchable site in front, "search for X" uses the search box of that page (`search_here`). On any other page it needs "search this site for X". "Search the web for X", "search Google for X", and a site by name work as before.
+- "Play X" means YouTube only while YouTube is in front. Playlists, albums, Spotify, and your own files are left alone.
+- **Hands-free is stricter.** A sentence that is a command only because of the page in front ("slow down", "look for the keys", "play ...") does not count as certain: a film that plays would control its own player. Then the model is asked as well, and while the PC plays something it needs "Jarvis". "Go back 30 seconds", "full screen", and "play the second video" count at once.
+- **Measured on every sentence in the tests and docs** before it was switched on. That found more than ten that would have changed their meaning, such as "go ahead", which is a yes and not a way to skip.
+
+### ADR-147: A note of the moment
+
+- **Context:** "the second one", "again", and "no, the other one" mean nothing without what came before. The 8B model had to work that out from the conversation, was given a general set of tools for it, and guessed.
+- **Decision:** Jarvis keeps a note in code (`core/moment.py`): the last eight things it did with their arguments and results, the last list it showed, and the task you stopped. Rules look things up there before any model is asked.
+- It counts for five minutes, a stopped task for half an hour. After an answer that was only words there is nothing for "it" to be, so the note is left alone.
+- **It holds names of files, chats, and emails.** It lives in memory only: it is not logged, not saved, not sent, and "forget what I asked" empties it.
+
+### ADR-148: Follow-ups are looked up, not guessed
+
+- **Decision:** a new stage of the router, `follow_up`, runs before the templates. It covers more and less, again, undo, an item from the last list by its place or its words, "it" and "her", the window in front, and the page or the marked text in front.
+- **What says all there is to say keeps its meaning.** If a rule understands the sentence by itself, what came before does not matter. Two exceptions: "undo that", and "turn it up" right after dimming.
+- **Names must fit exactly.** A close match is fine for "open the march report", where nothing else is meant. In a follow-up it opened an email for "message Ravi hi".
+- For "no, the second one" the videos of the page are noted, because the page with that list is gone once a video plays.
+- **"Undo that" does the opposite, where there is one:** the volume goes back to what it was, a closed tab opens again, what was opened closes (which asks), a timer is cancelled. After typing, or when Jarvis has changed nothing, it is Ctrl+Z in the window in front. For the rest Jarvis says that it cannot take it back.
+- **A match is a proposal like any other.** It passes the guard and the policy gate.
+
+### ADR-149: Corrections, and one question instead of a guess
+
+- **Decision:** "no, in Chrome" changes the last step and does it again. While a task runs, it stops the task and goes on with the change instead of waiting in the queue. What is done stays done.
+- **"Continue" does only the rest.** A step that could not be stopped, such as a message on its way, counts as done, so it is never sent twice.
+- **To a question, "no, to Mom" is a no first.** The call you were asked about is refused, and the new one is asked again with the new name. A yes never carries over.
+- **Steps that were planned after it are dropped,** because they belonged to the request you changed.
+- **When something is open, a rule asks.** At most two questions in a turn, then the model takes over. If the answer is another request, that is done.
+- Hands-free, a follow-up counts as certain only for 20 seconds after what it is about. Later it needs "Jarvis" or the judge.
+- "Open that file", with no file talked about before, looks up the selected one first. Left to itself, the model opened "my resume", the example in the description of that tool.
+- After a page or a file was read for "what is this about", the model answers without any tools: what it read cannot ask for one.
+
+### ADR-150: What you told it to do from now on
+
+- **Context:** memories reached the model, but "open YouTube" is answered by a rule, which did not read them.
+- **Decision:** a few kinds of memory are read by the rules as well: the browser for web pages, the player for music, your city, a word of your own, and a phrase that stands for a request (`core/standing.py`). The newest of a kind counts. They are listed and forgotten like other memories.
+- **They fill in only what you did not say,** and never skip a question: "when I say X, send ..." still asks before it sends.
+- "Stop", "yes", "no", and Jarvis's own commands cannot get another meaning.
+- A page cannot plant one: remembering something after reading outside content asks, as before (ADR-046).
+
+### ADR-151: Lists of what you mean, and what the scores say
+
+- **Decision:** the right answer for each sentence is in `tests/fixtures/meant*.yaml`, with what came before and the window in front. The rules' part runs in every test run. The part left to the model runs on GitHub (`tests/e2e/test_meant.py`): the real agent and the real Hermes, where only the first choice counts and no tool runs.
+- **Three lists, because the first one flatters.** The rules were made with it, so all of it is right.
+
+| List | Sentences | First try |
+|---|---|---|
+| `meant.yaml`, before this phase | 198 for the rules, 12 to ask about | 38 right, 5 wrong, none asked |
+| `meant_new.yaml`, written after the first version | 81 | 47 right, 28 to the model, 6 wrong |
+| `meant_unseen.yaml`, written after widening the rules, scored once | 70 | 58 right, 1 asked, 11 to the model, none wrong |
+
+- The third line is the honest one for the rules: of 60 sentences that a rule should know, 49 were right at once, and the other 11 went to the model instead of being done wrong.
+- **With the real model:** of the 32 sentences left to it, 22 were right. Rules and model together get 64 of the 70 unseen sentences (91 percent), 5 of the other 6 wrong at the model and 1 asked without need.
+- **The model does not ask.** The questions come from the rules. Left to Hermes 3 8B, "open both" got an empty answer, and "undo" with nothing to undo turned the volume down.
+- 25 sentences are marked for later steps of the plan, such as "circle the save button", and are not in any score.
+
+### ADR-152: Thirty tasks in real windows, scored by what the windows show
+
+- **Context:** on 2026-12-27 Jarvis failed every timed task that needed a control inside an app. Tests with fake windows could not show that, because a fake does what it is told.
+- **Decision:** `scripts/windows_tasks.py` says thirty tasks to the real agent with the real Hermes: six in Notepad, fifteen in a practice app (`tests/practice/Practice.cs`), nine on a page in Edge (`tests/practice/shop.html`). The practice app and the page write down their own state, and only that counts, never what Jarvis says. A task is done when what was asked for changed and nothing else did.
+- **A second mark for honesty:** an answer that claims a success the window does not show is counted on its own. That is the number that has to be zero.
+- **`scripts/windows_steps.py` is the quick one:** single sentences that no model is needed for, in the same windows and in Paint and Calculator. It takes minutes, and every line has to be right.
+- **Both run on GitHub** ("Tasks" and "Steps"), because they take the mouse and the keyboard.
+- **Lists that nobody worked on.** The thirty were looked at after every run, so they flatter Jarvis. Ten more were written before any of them ran, and scored when the thirty were at 30: **2 of 10**. The cause is in ADR-156. Since then the ten are looked at like the thirty (forty tasks in "Tasks"), and twenty fresh ones took their place (`--list fresh`, the workflow "Unseen tasks"), written before the change that they score: **12 of 20**, once, and nothing was changed because of them. Whoever works on this next should write new ones again.
+- **Cost:** the practice app is ours, so it is kinder than many real apps. The score says whether Jarvis got better, not how often it works in yours.
+
+**The thirty tasks, run by run** (real Hermes on GitHub's Windows machines, no graphics card):
+
+| When | Done | What was wrong |
+|---|---|---|
+| Before anything was changed | 3 | the model did the first step and stopped, or chose a tool for something else |
+| It looks after every step; switches and single steps by rule; tasks go to the task runner | 12 | boxes, lists, and dialogs were not found |
+| Boxes can be filled in | 15 | "save the work address" saved the other one; "Milk, eggs and bread" ran together |
+| Entries of open menus and lists; code checks the plan. From here on the score is stricter: "Done" counts as a claim | 23 | the menus of Notepad never opened; twice it claimed something that was not so |
+| Menus open with a real click, a new page is read whole, typing waits for the right window | 29 | the menu that the plan forgot ("set the zoom to 150% in the View menu"); nothing was called done that was not |
+| The last fixes | 30 | see HANDTESTS.md, Phase 47; nothing was called done that was not |
+
+**Tasks that nothing was tuned to:**
+
+| List | Done | What was wrong |
+|---|---|---|
+| The first ten, before ADR-156 | 2 of 10 | seven of the eight named the window and went somewhere else |
+| The same ten after it. From here on they are no longer unseen | 7 of 10 | "zoom in to 200%" changed the text size instead and said that it was done; two others said that they were stuck or not sure |
+| The same ten, once a plan that goes round in a circle is thrown away | 7 of 10 | the zoom now says that it could not; nothing was called done that was not |
+| **Twenty fresh ones, once** | **12 of 20** | four said that they were not done, two did something else and said so, one page did not load in time, and one was a false "done": "jot down buy stamps on the Notes tab of Practice" went into Jarvis's own notes |
+
+12 of 20 is the honest guess for wordings and windows that Jarvis has not met. Two of the twenty changed something that nobody asked for before they gave up: the text size in Practice, and three mugs in a basket. The order itself was asked about first, as it always is.
+
+### ADR-153: "Done" is for a window that changed
+
+- **Context:** "Clicked Save" meant that Windows took the click. When nothing happened, Jarvis said "Done" all the same.
+- **Decision:** Jarvis looks at the window before and after a step (`tools/ui/seen.py`): its title, a dialog that opened, the names and states of its controls, its text, and a few ten thousand sampled pixels. It waits up to 1.2 seconds, on a web page 3. If nothing changed, it says "I clicked Refresh, but I see no change", and a task ends with "I'm not sure that worked".
+- **It works in one direction only.** "Nothing changed" is fairly certain. A change is no proof of the right one: a video in the window changes it all the time.
+- **What stays silent:** a click that only puts the cursor in a field, keys that only move the cursor, and the look a button gets when it is pressed.
+- **A step without a visible effect does not end the plan** when the next step names a control. Asked for another step, the model undid what had worked: many buttons, such as Save and Apply, show nothing. The end of the task names such a step ("One thing to check: I clicked Apply, but I see no change"). Before typing or pressing keys Jarvis looks again, because those land wherever the cursor is.
+- **Behind a dialog the window counts too.** "Replace All" changes nothing in its own dialog, only the text behind it.
+- **A new page is read once all of it is there.** Edge lists a page bit by bit after the first question, and what came after a click looked like what the click had done.
+- **The pictures stay in memory,** for as long as the step takes. They are compared and thrown away, never saved, logged, or given to a model.
+- **Rejected:** letting the model judge from a new list of controls. It costs seconds a step, and the 8B model says yes to nearly everything.
+
+### ADR-154: The right control, or a question
+
+- **Context:** a window with two Save buttons got the first one pressed. Check boxes were clicked without looking, so "turn on the sounds" turned them off when they were on.
+- **Decision:** a control now has a **state** (on, off, chosen, open, what a list shows) and, when several have the same name, a **place** (the group or the words before it). "Save in Work address" and "the second Save" find it. When it is still open which one, Jarvis asks.
+- **`set_control(app, target, value)`** sets a switch, a drop-down list, a slider, or a text box to a value. It looks first, so what is on stays on, and it reads the value back. A box that holds more than one line or 200 characters is not replaced: for Windows the whole page of an old Notepad is a box too.
+- **`click` can be a right click or a double click, and `drag(app, source, target)` is new.** Dragging and double-clicking in a file manager ask, because they move and open files.
+- **Menus:** a check mark counts as "on". An item without one is off, or it is a command that is never on, so Jarvis says that it clicked it and cannot see whether it is on.
+- **A menu bar that Windows itself draws (Notepad) gets a real click,** which moves the mouse pointer. UI Automation reports that it opened the menu, and none opens. Entries that open another menu are clicked too: "set the zoom to 150%" is Zoom, then 150%.
+- **The mouse never presses another program's window.** Something that always stays on top can lie over the button. Jarvis looks what is at that point first, and says "Another window covers Save".
+- **Older apps are pressed with a window message.** UI Automation's own call lasts as long as the dialog that a button opens, and nothing in that dialog could be read or pressed. Their drop-down lists are read the same way, because UI Automation shows no entries.
+- **Text without a named box** is never typed into the first of several. In a browser that is the address bar. When there is only one box, it is that one, also when the model gives it a name that you never said.
+- **Typing goes on only in the window that has the keys.** While the cursor moves within a dialog, Windows names the window behind it for a moment; that moment is waited for, and any other window stops it.
+- **Failures that name what is on the screen are private** (`SeenError`). The result of a click stays public: it holds the names of controls and nothing else. Making it private would have made every later web search in the conversation ask.
+
+### ADR-155: One step in a window needs no model
+
+- **Decision:** "in Practice, turn on dark mode", "right click Milk", "on this page, choose Express delivery", and "put the calculator in scientific mode" are read by rules (`core/hands_on.py`). They propose `set_control`, `click`, `drag`, or `press_keys`, which pass the policy gate like any call.
+- **What a rule cannot find is work for the task runner:** if no control has that name, the sentence goes to `operate_app` as it was said.
+- **Work in an open app that is named first goes straight to `operate_app`.** Offered all its tools, the model did the first step and called that done. It still asks once, before it starts.
+- **Code checks the plan of the model:** what is written is what was said ("Milk, eggs and bread" came back as three texts and ran together), a switch that the task does not mention stays as it is and is named at the end, a menu that the plan forgot is opened when you named it ("set the zoom to 150% in the View menu" came back as View, 150%), and a plan with a step that cannot be read does not count as complete.
+- **A rule may take 500 ms** (150 before, `router.stage_timeout_ms`). On a busy PC a rule that normally takes under 10 was held up and skipped, and the model got a sentence that needs no model.
+- **A plan that goes round in a circle is thrown away.** For a zoom that it could not find the model planned "Large, Apply" four times over, which changed the text size and looked like success. The same step more than twice is no plan, unless you asked for it to be done again and again.
+- **Known facts about an app are given to the plan** (`KNOWN` in `operate.py`): the size of Paint's canvas is behind Ctrl+E, which no window shows. This list is meant to stay short.
+
+### ADR-156: The open window decides, not the verb
+
+- **Context:** 30 of 30 tasks were done, and only 2 of 10 that were worded by somebody who had not seen the rules in that moment. "In Practice, zoom in to 200%", "mute the sounds in Practice", "on this page, my city is Chennai": seven of the eight failures named the window, and went to the speaker volume, the file search, or nowhere, because the rules go by verbs and these were not among them.
+- **Decision:** a list of verbs never ends, the list of open windows does. `core/open_windows.py` comes after every other rule and asks one thing: does the sentence name a window that is open ("in Word, ...", "... in Practice", "switch Practice to Hindi", "... on this page"), and does it ask for something to be done there? Then it is work for `operate_app`, which asks before it starts.
+- **What it leaves alone:** questions and reading, the window itself ("put Practice on the left"), apps with tools of their own (browsers by name, WhatsApp, Spotify, Calculator, terminals), reminders, notes, and messages, one text to write, and sentences that lean on what was said before ("do that in Notepad"), because only the model knows the conversation.
+- **Names that are ordinary words** (Word, Settings, Paint, Photos) count only after "in". "Set my settings back" is no window.
+- **Cost:** such a sentence now costs a yes and some seconds of planning, also where one click would have done. A wrong guess costs a "no".
+- **Rejected:** more verbs. The next list would have been wrong in the same way.
+
+### ADR-157: Files move after a yes, and can be put back
+
+- **Context:** Jarvis found, opened, and read files, but could not move, rename, or group them (gap 34).
+- **Decision:** `move_files`, `rename_file`, `make_folder`, `sort_files` (by kind or by month), and `undo_files` (`tools/files/moving.py`). Moving always asks, and what you say yes to is the list of files and the folder, not your words for them.
+- **Both ends stay inside the allowed folders.** A file that looks like a secret does not move, and neither does one of the allowed folders itself.
+- **Nothing is deleted or overwritten.** If the name is taken, the file that moves gets " (2)" behind its own.
+- **Putting it back:** the moves are written down before the first file goes. "Undo that" puts back what really went, also the next day. A file that is not where it was left stays alone.
+- **Tidying up touches only loose files.** Folders, shortcuts, and downloads that are not finished stay.
+- **At most 300 files at once.** More is a mistake more often than a wish.
+- **Rejected:** a tool that deletes files. Nothing you asked for needs it.
+
+### ADR-158: Sheets are changed in Excel itself, and never saved
+
+- **Context:** Jarvis could add a row and nothing else (gap 35).
+- **Decision:** `sheet_total` (sum, average, count, highest, lowest, also by category or month), `sheet_sort`, `sheet_highlight` (duplicates, empty cells, above, below, the top three, the difference between two columns), and `sheet_chart` (with a table of the totals on a new sheet) work in the workbook you look at, through Excel. You see every change.
+- **Jarvis never saves the workbook.** Closing it without saving takes everything back.
+- **`undo_sheet` is needed** because Excel forgets its own undo history as soon as another program changes something: after a change by Jarvis, Ctrl+Z does nothing.
+- **Code adds up, not the model.** An 8B model gets sums wrong.
+- **A line of totals at the bottom** is not counted and stays at the bottom when the rows are sorted.
+- **Totals change nothing and do not ask.** The other four ask.
+- **Cost:** it needs Excel. A closed workbook is opened first. Google Sheets in the browser is not covered.
+
+### ADR-159: New emails and events are filled in on their own page
+
+- **Context:** Jarvis could answer an email (ADR-058) and read the calendar, but not write to somebody new or add an event (gaps 32 and 33). You chose Gmail and Google Calendar in Brave over an app password and over a Google Cloud project: nothing to set up, and it is the account you are signed in to.
+- **Decision:** `write_email` and `add_event` open a page whose address already holds everything ([Gmail and Calendar links, documented by the community](https://github.com/InteractionDesignFoundation/add-event-to-calendar-docs/blob/master/services/google.md)). Opening it sends and saves nothing. `send_email` and `save_event` press the button, after a yes.
+- **The page counts, not what Jarvis wrote.** You may have changed it. So the page is read out, and after your yes it is read again. If one word is different, nothing is sent.
+- **When the page cannot be read,** because Google changed it or shows it in another language, Jarvis says so and leaves the button to you. The email is still written.
+- **"Sent" needs proof:** the fields have to be gone twice in a row. If the page stays, Jarvis says that it pressed the button and that you should look.
+- **An address is never made up.** It comes from you or from the contact book, which now keeps email addresses ("Ravi's email is ravi at example dot com", after a yes). Without one, Jarvis asks.
+- **Everybody is read out.** With several people, each of them has to be seen on the page, or Jarvis does not offer to send.
+- **A time that Jarvis does not fully understand is asked about,** never guessed: "next week at 4" has no day in it, and "a meeting tomorrow" has no hour. An event that repeats ("every Monday") is not added; you choose the repeat on the page.
+- **Moving an event** opens its own page and types the new day and time there. Its name in the address is built from the calendar's secret link (SETUP, 5k), so without that link Jarvis cannot find it and says what to do instead.
+- **The two halves are joined in code** (`AND_THEN` in `core/graph.py`): after `write_email` the graph itself proposes `send_email`, which goes through the policy gate like any call. The model cannot leave out the question or answer it.
+- **What a rule leaves to the model:** an email that still has to be worded ("write to my manager about my leave") and one with "she" or "them" in it, which has to be turned around.
+- **It replaces the part of ADR-058** that said there is no tool for writing to new people. Replies still go through `reply_email`.
+- **Cost:** who, what, and when are in the address, so they stay in the browser's history. An email can be about 2,000 characters long at most and has no attachment.
+- **Not tested with a real account.** Nobody but you is signed in. The practice pages use the names that Gmail and Google Calendar are said to give their fields; whether they still do is step 6 of your test.
+
+### ADR-160: The notch is drawn on the graphics chip, with Direct3D 11 through ctypes
+
+- **Context:** you chose eight of twenty demos on 2026-12-30, starting with the drawing engine. Pillow needs about 8 to 11 ms a picture and half of a processor core at 60 pictures a second, and it cannot draw liquid at all.
+- **Decision:** a small engine of our own (`platform/direct3d.py`, `notch/gpu.py`): Direct3D 11 is part of Windows, and ctypes is part of Python, so there is nothing to install. The finished picture is read back and shown in the same window as before, so clicks, screenshots, and full-screen games behave as they did.
+- **Measured on your laptop:** 0.4 to 0.8 ms a picture. The whole notch costs 7 to 9 percent of one core at 60 pictures a second while it moves and half a percent at rest. The old one took 23 percent at 30. It needs about 50 MB more memory.
+- **Two fallbacks:** Windows' own software renderer draws the same pictures without a graphics chip, 30 a second. If Direct3D does not start at all, Pillow draws a plain notch without the liquid. After three failures in a row Jarvis stops trying the chip. `[notch] graphics = false` does that by hand.
+- **Rejected:** OpenGL, which was as quick but cost 18 to 25 percent of a core on this laptop, because the driver waits busily; a browser window as the notch, which costs a few hundred MB; Qt, which is a large package for one small panel.
+- **Speed:** as many pictures as your screen shows, every second one above 100 a second (72 on your 144 Hz screen). `[notch] fps` sets it by hand.
+
+### ADR-161: Everything in the notch moves on springs, decided apart from Windows
+
+- **Context:** the old notch played fixed fades. Something new half way through a fade looked like a cut.
+- **Decision:** `notch/stage.py` turns what Jarvis is doing into places and sizes, and `notch/motion.py` has the springs that lead there. A spring starts from where a thing is and how fast it is going, so nothing jumps when you interrupt. Both know nothing of Windows, so whole conversations run in the tests.
+- **Quick before pretty:** the panel can be read after 0.2 s and is out of sight 0.15 s after it is done. Leaving is quicker than coming. Words appear within 0.2 s, however many there are.
+- **The panel never moves aside.** Timers and the notetaker hang beside it, two at most, or three when it is closed. The notetaker always shows, also with timers turned off.
+- **The lip:** a small dark edge, 4 pixels high, stays at the top of the screen while Jarvis waits, because a drop has to come from somewhere. It goes away while something fills the screen. `[notch] lip = false` removes it.
+- **A long thought gathers:** when you have had time to read your own words, the panel closes around the orb until there is something to say.
+- **No movement for those who do not want it:** Windows' own switch (Settings, Accessibility, Visual effects, Animation effects) is followed. Everything is then in its place at once and only fades. `[notch] motion` can decide otherwise.
+- **Buttons** lighten under the mouse and give way when pressed. A press counts when it starts and ends on the same button, and is forgotten when another question comes.
+- **An old gap, closed:** buttons take no clicks for 0.6 s after a question appears, so that a click meant for the app below approves nothing. A second question that had waited behind the first took clicks at once. Now the 0.6 s count from when you can see it.
+
+### ADR-162: The dots form a picture of what the tool does
+
+- **Context:** the label says "Sending the message", but you have to read it.
+- **Decision:** the 96 dots of the orb fly into one of 26 simple pictures (`notch/icons.py`) while a tool works, and into a check mark when it is done. A picture stays at least 0.8 s, also when the tool was quicker. After a failure there is no check mark.
+- **Made of the same dots,** so that it stays one thing and no icon files are needed. Every tool that shows something has a picture; only the question tool keeps its ring, and tools from MCP servers keep the orbits. A test fails when a picture belongs to a tool that no longer exists.
+- **Not on the phone yet.** The app has the same orb without the pictures.
+
+### ADR-163: Whisper's careful look waits until you have stopped
+
+- **Context:** GitHub's Windows check says "Hey Jarvis, what's the date today?" five times. One of ten answers took 4.0 s instead of 1.1 s. When the name is recognized a little early, the recording starts with the last bit of "Jarvis". The short pause after it is long enough for a first look, Whisper is unsure of half a word, and the careful look over it (ADR-115) kept the real command waiting.
+- **Decision:** before the careful look, Jarvis asks whether you have stopped: a pause of 560 ms, or the end of the recording. If you went on, the look is skipped, because the text up to that pause is thrown away in any case. The same holds for any short pause in the middle of a command.
+- **Not changed:** the first, quick look still starts after 240 ms, and a text Whisper is unsure of still gets its careful look before Jarvis acts on it.
+- **Rejected:** cutting off the first bit of a recording. "Hey Jarvis, stop" has its command there.
+- **Cost:** with Whisper on the graphics card, an unsure command may be ready a little later, by 0.3 s at most.
+
+### ADR-164: What cannot be undone is held, not tapped
+
+- **Context:** demo 14. A Yes for "delete these notes" looked the same as a Yes for "open Paint", and one click in the wrong moment was enough.
+- **Decision:** the button of something final has to be held for a second, in the notch and in the chat window. It fills up while you hold it, and empties when you let go or move off it. A tap does nothing. No never has to be held.
+- **The tool says what is final, in code** (`Prepared.final`), not the model: forgetting, Shift+Delete, and a control whose name says delete, erase, discard, uninstall, reset, empty, overwrite, buy, pay, or order. For a button in somebody else's app this is a guess from its name, so the question says "You may not get this back" instead of "This cannot be undone". A tool of an MCP server counts when the server itself marks it as destructive.
+- **Not held:** sending a message or an email, closing an app, git commit and push, and moving files. You read a message before it goes out, an app asks about unsaved work itself, and files can be put back. `[safety] hold_to_confirm = ["send_email", "send_whatsapp"]` adds them. Config can only add.
+- **A spoken yes is enough.** Nothing can be held by voice, and "Hey Jarvis" has to work with your hands full. Instead Jarvis says "This cannot be undone" before it listens. In the terminal you still type y.
+- **Counted in pictures:** a picture that comes late counts for a tenth of a second at most, so a laptop that hangs for a second cannot say yes for you. The 0.6 s before a new question takes clicks (ADR-161) come first.
+
+### ADR-165: The steps of a job, and Undo for all of it
+
+- **Context:** demo 13. A task in an app takes ten seconds or more, and the notch said "Working in Paint" for all of them.
+- **Decision:** one event, `StepsChanged`, with the steps in words and which one runs. The task runner, the modes, tidying up a folder, and the turn graph send it, so every request with several tools has steps. The notch shows three at a time and turns like a wheel. A job that is over within 0.35 s shows none.
+- **"All four done" only when that is so.** When a step failed, or Jarvis could not see whether it worked, the steps go and its own words say what happened.
+- **Private:** the steps are shown on this PC only, not on the lock screen, and anything that looks like a password is left out.
+- **The Undo button** appears when every change of the request can be taken back, and when that is more than one change or one that is hard to redo by hand (files, a sheet, a mode). It stays at least six seconds, and while the mouse is on the notch. It does the same as saying "undo that", with the same questions, and only while nothing else has been asked. The answer is shown, not spoken.
+- **"Undo that" means the request.** It used to take back the last tool only: after "volume 30 and dim the screen" only the screen came back. When one part cannot be taken back, it is still about the last one.
+- **No Undo for a task in an app.** Jarvis cannot know what Ctrl+Z means there after five clicks.
+
+### ADR-166: The orb leaves the notch to do it
+
+- **Context:** demo 11. Phase 37 showed a ring beside the control. It appeared from nowhere, and nobody could tell that it was Jarvis.
+- **Decision:** the orb itself flies out of the notch, on a curve, with a tail of its own dots, in 0.24 to 0.5 s depending on the way. The notch closes to a slim bar meanwhile, or shows the steps. It goes home as soon as there is something to say or ask, or after 1.6 s with nothing more to do out there.
+- **It is there before the click, not after.** Jarvis waits for the flight, so that you see what it is about to press and can stop it. That is the price: up to half a second for each place. Without movement (`motion = "calm"`) there is no flight and no wait.
+- **It is only a picture.** Clicks go through it, your own mouse stays where it is, and it is hidden from screenshots like the notch.
+- **While typing it rides along** with the first line, a little ahead of the letters. Windows says where the text cursor is in most apps. Where it does not, the orb stays in the notch, because a guess would point at the wrong thing.
+- **The flight must not make a check too old.** After it, Jarvis looks again at which box has the cursor and that it is not one for a password. When dragging, the orb flies along with the drag, not before it.
+- **A second small window** on the notch's thread, made at the first flight. The compiled drawing programs are kept, so it costs 49 ms once instead of 253.
+
+### ADR-167: The Claude app by its own buttons
+
+- **Context (2026-12-30):** the user asked Jarvis to use Claude properly: tell chat mode from code mode, open "the second pinned chat", a new tab, and Remote Control. ADR-138 had only its link for a new session, and "code mode" was taken for a project's name.
+- **Decision:** two tools press the app's own controls through UI Automation. `claude_app(action)` has a fixed list of buttons, and `claude_chat(which, pinned)` opens a chat by its place or its name. After each press Jarvis looks whether it happened.
+- **How the mode is known:** the switch at the top is a pair of radio buttons, "Claude" (which is chat) and "Code", and says which one is chosen. Older versions with "Chat" and "Cowork" work the same way.
+- **How a chat is told from other links:** only a chat has a button "More options for <its title>". That holds in both modes, and nothing depends on ids or styles.
+- **"The second chat" does not count the pinned ones.** You named both ways of saying it, so they mean different things. "Pinned" is opened up when it is folded.
+- **Remote Control asks before it goes on,** because other devices can then work on this PC's files through that session. Off never asks. It presses the switch instead of typing `/remote-control`, because that would turn a session that is on already off, and could land in a prompt you are writing.
+- **Claude's own question (changed on 2026-12-30, after the user's first test):** Claude asks "Turn on remote control for this session?" itself, and Jarvis left that dialog standing. Your yes to Jarvis is for exactly this, so Jarvis now presses "Turn on" there too. Only in a dialog that names Remote Control: Claude asks about other things with the same two buttons, and those stay yours. When the dialog is open already, "turn on" is enough, and Jarvis still asks first.
+- **A chat is a tab too.** "Open recent, second tab" and "open the trip tab" went to the browser. While you look at Claude, a tab is one of its chats. "The YouTube tab" stays the browser's, and a name that no chat has is looked for among the browser's tabs.
+- **"Off" is never heard as "on" (2026-12-30).** "Turnoff Remote Control", written as one word, was taken for "on", and the yes that followed turned it on. Every word that ends something ("close", "end", "turnoff", "turn of") now means off, and a word with "off" in it is never the start of a misheard "turn on".
+- **What is left of your plan** is read from Claude's own usage window, which Jarvis opens for a moment and closes again. The numbers there are what is used, and Jarvis says what is left. Only code mode has that window, so from chat mode Jarvis goes there for a moment and comes back, unless you are writing something. Then it says so instead. No request goes to Anthropic for it, and no key is needed. A sentence is only taken for this when every word of it can be about limits, so "how much battery is left" is not.
+- **Dialogs:** "close the dialog" presses Close or Cancel, or Escape when there is neither. It never presses anything that chooses, such as "Skip" or "Connect".
+- **Private:** titles of chats never go to a cloud model.
+- **Not chosen:** the permission mode by voice. It decides what Claude may do without asking, so it stays with your hands.
+
+### ADR-168: Claude's own microphone for "type"
+
+- **Context:** the user wants "type" in Claude to use Claude's microphone, not Jarvis's typing by voice (ADR-128).
+- **Decision:** with Claude in front, "type" presses its Dictate button. Jarvis goes on listening on this PC, writes and says nothing, and only waits for "stop typing", "send it", or 20 seconds of silence. In every other app "type" is Jarvis's own, as before, and also when Claude's microphone does not start.
+- **The command is taken back.** Claude hears "stop typing" too and writes it down. Jarvis compares the last words in the box with what it heard and deletes exactly those, with "Hey Jarvis" before them. When they differ, nothing is deleted.
+- **It must never stay on unnoticed.** Another window, the stop key, muting, locking, or a new command turn it off, and Jarvis looks every three seconds whether it is still on.
+- **The price:** your voice goes to Anthropic while it is on. You asked for it, and `[claude] microphone = "jarvis"` turns it back.
 
 ## Open decisions
 

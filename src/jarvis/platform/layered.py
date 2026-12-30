@@ -20,6 +20,8 @@ from ctypes import wintypes
 
 from PIL import Image
 
+from jarvis.platform.pixels import pixels
+
 log = logging.getLogger(__name__)
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -35,18 +37,25 @@ WS_EX_LAYERED = 0x00080000
 WS_EX_NOACTIVATE = 0x08000000
 GWL_EXSTYLE = -20
 SW_HIDE, SW_SHOWNOACTIVATE = 0, 4
-WM_MOUSEACTIVATE, WM_LBUTTONUP = 0x0021, 0x0202
+WM_MOUSEACTIVATE = 0x0021
+WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK = 0x0201, 0x0202, 0x0203
+WM_CAPTURECHANGED = 0x0215
+WM_TABLET_QUERYSYSTEMGESTURESTATUS = 0x02CC
+TABLET_DISABLE_PRESSANDHOLD = 0x00000001
 MA_NOACTIVATE = 3
 PM_REMOVE = 1
 ULW_ALPHA = 2
 AC_SRC_OVER, AC_SRC_ALPHA = 0, 1
 WDA_NONE, WDA_EXCLUDEFROMCAPTURE = 0x00, 0x11
 IDC_ARROW = 32512
-SM_CXSCREEN = 0
+SM_CXSCREEN, SM_CYSCREEN = 0, 1
 MONITOR_DEFAULTTOPRIMARY = 1
 DPI_PER_MONITOR_V2 = -4
-# SHQueryUserNotificationState: a full-screen game or a presentation is running.
-QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE = 3, 4
+# SHQueryUserNotificationState: something fills the screen (a film in a browser, for example),
+# a full-screen game is running, or a presentation is.
+QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE = 2, 3, 4
+SPI_GETCLIENTAREAANIMATION = 0x1042
+VREFRESH = 116
 
 LRESULT = ctypes.c_ssize_t
 WNDPROC = ctypes.WINFUNCTYPE(
@@ -141,6 +150,16 @@ user32.UpdateLayeredWindow.argtypes = [
     ctypes.POINTER(BLENDFUNCTION),
     wintypes.DWORD,
 ]
+user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+user32.SetCapture.argtypes = [wintypes.HWND]
+user32.SetCapture.restype = wintypes.HWND
+user32.SystemParametersInfoW.argtypes = [
+    wintypes.UINT,
+    wintypes.UINT,
+    wintypes.LPVOID,
+    wintypes.UINT,
+]
+gdi32.GetDeviceCaps.argtypes = [wintypes.HDC, ctypes.c_int]
 user32.PeekMessageW.argtypes = [
     ctypes.POINTER(wintypes.MSG),
     wintypes.HWND,
@@ -166,12 +185,6 @@ gdi32.CreateDIBSection.restype = wintypes.HBITMAP
 gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HANDLE]
 gdi32.SelectObject.restype = wintypes.HANDLE
 gdi32.DeleteObject.argtypes = [wintypes.HANDLE]
-
-
-def pixels(image: Image.Image) -> bytes:
-    """A picture as Windows wants it: blue, green, red, alpha, with the colours already
-    multiplied by the alpha (otherwise soft edges get a bright fringe)."""
-    return image.convert("RGBa").tobytes("raw", "BGRa")
 
 
 def make_thread_dpi_aware() -> None:
@@ -203,12 +216,37 @@ def screen_width() -> int:
     return int(user32.GetSystemMetrics(SM_CXSCREEN))
 
 
-def fullscreen_app() -> bool:
-    """A full-screen game or a presentation is showing, so only questions may appear over it."""
+def screen_height() -> int:
+    return int(user32.GetSystemMetrics(SM_CYSCREEN))
+
+
+def screen_use() -> str:
+    """ "game" for a full-screen game or a presentation, which only questions may cover; "film"
+    when anything else fills the screen; "" for an ordinary desktop."""
     state = ctypes.c_int(0)
     if shell32.SHQueryUserNotificationState(ctypes.byref(state)) != 0:
-        return False
-    return state.value in (QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE)
+        return ""
+    if state.value in (QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE):
+        return "game"
+    return "film" if state.value == QUNS_BUSY else ""
+
+
+def animations_on() -> bool:
+    """Windows' own switch: Settings, Accessibility, Visual effects, Animation effects."""
+    on = wintypes.BOOL(True)
+    if not user32.SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, ctypes.byref(on), 0):
+        return True
+    return bool(on.value)
+
+
+def refresh_rate() -> int:
+    """How many pictures a second the main screen shows; 60 when Windows does not say."""
+    screen = user32.GetDC(None)
+    try:
+        rate = int(gdi32.GetDeviceCaps(screen, VREFRESH))
+    finally:
+        user32.ReleaseDC(None, screen)
+    return rate if rate >= 24 else 60  # 0 and 1 stand for "the default"
 
 
 class LayeredWindow:
@@ -218,11 +256,12 @@ class LayeredWindow:
         width: int,
         height: int,
         *,
-        on_click: Callable[[int, int], None] | None = None,
+        on_mouse: Callable[[str, int, int], None] | None = None,
         hide_from_capture: bool = True,
     ) -> None:
         self.width, self.height = width, height
-        self._on_click = on_click
+        self._on_mouse = on_mouse  # "down", "up", or "lost", and where in the window
+        self._corner = (0, 0)
         self._name = name
         self._instance = kernel32.GetModuleHandleW(None)
         # Kept on the object: Windows calls it for as long as the window lives, and ctypes would
@@ -286,20 +325,43 @@ class LayeredWindow:
     def _message(self, hwnd: int, message: int, wparam: int, lparam: int) -> int:
         if message == WM_MOUSEACTIVATE:
             return MA_NOACTIVATE  # a click must not take the focus from the app you are using
-        if message == WM_LBUTTONUP and self._on_click is not None:
+        if message == WM_TABLET_QUERYSYSTEMGESTURESTATUS:
+            # A finger that stays down is holding a button, not asking for a right click.
+            return TABLET_DISABLE_PRESSANDHOLD
+        kinds = {
+            WM_LBUTTONDOWN: "down",
+            WM_LBUTTONDBLCLK: "down",
+            WM_LBUTTONUP: "up",
+            WM_CAPTURECHANGED: "lost",
+        }
+        if message in kinds and self._on_mouse is not None:
+            kind = kinds[message]
             try:
-                self._on_click(lparam & 0xFFFF, (lparam >> 16) & 0xFFFF)
+                # The low and high halves are signed: the mouse can be left of or above the window.
+                x, y = ctypes.c_short(lparam & 0xFFFF), ctypes.c_short((lparam >> 16) & 0xFFFF)
+                self._on_mouse(kind, x.value, y.value)
+                if kind == "down":
+                    user32.SetCapture(hwnd)  # so that letting go elsewhere is noticed too
+                elif kind == "up":
+                    user32.ReleaseCapture()
             except Exception:
                 log.exception("A click on %s failed", self._name)
             return 0
         return int(user32.DefWindowProcW(hwnd, message, wparam, lparam))
 
-    def show(self, image: Image.Image, x: int, y: int) -> None:
-        """Put a picture of exactly the window's size on the screen, its corner at x, y."""
-        if image.size != (self.width, self.height):
-            raise ValueError(f"the picture is {image.size}, not {(self.width, self.height)}")
-        data = pixels(image)
+    def show(self, image: Image.Image | bytes, x: int, y: int) -> None:
+        """Put a picture of exactly the window's size on the screen, its corner at x, y. Bytes are
+        pixels as `pixels()` makes them."""
+        if isinstance(image, bytes):
+            if len(image) != self.width * self.height * 4:
+                raise ValueError(f"{len(image)} bytes are not {(self.width, self.height)}")
+            data = image
+        else:
+            if image.size != (self.width, self.height):
+                raise ValueError(f"the picture is {image.size}, not {(self.width, self.height)}")
+            data = pixels(image)
         ctypes.memmove(self._bits, data, len(data))
+        self._corner = (x, y)
         place, size, origin = (
             wintypes.POINT(x, y),
             wintypes.SIZE(self.width, self.height),
@@ -339,6 +401,14 @@ class LayeredWindow:
         self._clickable = clickable
         style = self._extended & ~WS_EX_TRANSPARENT if clickable else self._extended
         user32.SetWindowLongW(self.hwnd, GWL_EXSTYLE, ctypes.c_int32(style).value)
+
+    def cursor(self) -> tuple[int, int] | None:
+        """Where the mouse is in the window, or None when it is elsewhere."""
+        spot = wintypes.POINT()
+        if not user32.GetCursorPos(ctypes.byref(spot)):
+            return None
+        x, y = spot.x - self._corner[0], spot.y - self._corner[1]
+        return (x, y) if 0 <= x < self.width and 0 <= y < self.height else None
 
     def pump(self) -> None:
         """Handle the messages Windows has waiting for this window."""

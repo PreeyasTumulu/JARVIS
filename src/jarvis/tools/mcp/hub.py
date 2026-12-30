@@ -44,6 +44,7 @@ class RemoteTool:
     read_only: bool
     destructive: bool
     open_world: bool
+    deletes: bool = False  # the server says so itself; without a word, `destructive` assumes it
 
 
 def expand(value: str, environ: dict[str, str] | os._Environ[str] = os.environ) -> str:
@@ -198,6 +199,7 @@ class McpHub:
                     read_only=bool(notes and notes.read_only_hint),
                     destructive=bool(notes is None or notes.destructive_hint is not False),
                     open_world=bool(notes is None or notes.open_world_hint is not False),
+                    deletes=bool(notes and notes.destructive_hint and not notes.read_only_hint),
                 )
             )
         return picked

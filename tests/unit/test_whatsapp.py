@@ -79,7 +79,7 @@ async def test_a_spoken_answer_naming_the_person_also_picks_them(
         make_app([reply("", ("send_whatsapp", args)), reply("Sent.")], channel=channel)
     )
     await h.app.agent.run_turn("message ravi hi")
-    assert fake_whatsapp.sent == [("+919000000001", "hi")]
+    assert fake_whatsapp.sent == [("+919000000001", "Hi")]
 
 
 async def test_an_unclear_answer_sends_nothing(

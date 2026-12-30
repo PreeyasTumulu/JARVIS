@@ -133,6 +133,7 @@ class Transcriber:
         names: Callable[[], Sequence[str]] | None = None,
         words: Sequence[str] = (),
         fixed: Callable[[str], bool] | None = None,
+        heard: Callable[[str], str] | None = None,
     ) -> None:
         self._cfg = cfg
         self._models_dir = models_dir
@@ -140,6 +141,7 @@ class Transcriber:
         self._lock = threading.Lock()
         self._names = names  # people and apps you may name in a command
         self._fixed = fixed  # whether a text is, word for word, a command Jarvis knows
+        self._heard = heard  # puts misheard app names right, in commands only
         self._words = tuple(words)  # your own vocabulary, for dictation and notes
         self._window: ShortWindow | None = None
         self._turns = Turns()
@@ -208,14 +210,21 @@ class Transcriber:
         return model
 
     def transcribe(
-        self, audio: Audio, *, dictation: bool = False, draft: bool = False, urgent: bool = True
+        self,
+        audio: Audio,
+        *,
+        dictation: bool = False,
+        draft: bool = False,
+        urgent: bool = True,
+        stopped: Callable[[], bool] | None = None,
     ) -> Transcript:
         """Blocking. Returns empty text for clips that are too short or silent.
 
         Dictation is hinted with your own vocabulary instead of the command words, which would
         pull ordinary sentences toward app names, and keeps phrases a command would drop ("thank
         you", "Jarvis"). A `draft` is only for showing: one quick pass. It waits its turn, and so
-        does anything that is not `urgent` (meeting notes).
+        does anything that is not `urgent` (meeting notes). `stopped` is asked before the careful
+        second pass, which can take seconds: False means the text is out of date already.
         """
         audio_ms = len(audio) * 1000 // SAMPLE_RATE
         if audio_ms < MIN_AUDIO_MS or rms(audio) < MIN_RMS:
@@ -231,6 +240,7 @@ class Transcriber:
             unsure = UNSURE_DICTATION if dictation else UNSURE_COMMAND
             known = not dictation and sure > FAIRLY_SURE and self._fixed and self._fixed(text)
             again = not draft and sure < unsure and not known and self._window is not None
+            again = again and (stopped is None or stopped())
             if again:
                 text = self._pass(samples, hint, quick=False)[0]
         log.debug(
@@ -245,6 +255,8 @@ class Transcriber:
         )
         named = not dictation and is_named(text)
         text = clean_dictation(text) if dictation else clean_transcript(text)
+        if self._heard is not None and not dictation:
+            text = self._heard(text)
         return Transcript(text, audio_ms, int((time.perf_counter() - started) * 1000), named)
 
     def _hint(self, dictation: bool) -> str | None:

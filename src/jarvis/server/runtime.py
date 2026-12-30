@@ -94,6 +94,10 @@ class Runtime:
             client.send(self.contacts_message())
         elif kind in ("contact_add", "contact_remove", "contact_import"):
             self._change_contacts(client, kind, message)
+        elif kind == "apps":
+            client.send(await self.apps_message())
+        elif kind in ("app_allow", "apps_allow_all"):
+            await self._change_apps(client, kind, message)
         else:
             client.send({"type": "error", "message": f"Unknown request type {kind!r}."})
 
@@ -104,7 +108,9 @@ class Runtime:
         if len(text) > MAX_COMMAND_CHARS:
             client.send({"type": "error", "message": "That command is too long."})
             return
-        if self.busy:
+        if self.app.agent.corrects(text):  # "no, the other file" changes the task (ADR-149)
+            self.app.agent.cancel()
+        elif self.busy:
             client.send({"type": "error", "message": BUSY})
             return
         self._web_turn = asyncio.create_task(self._typed_turn(text), name="web-turn")
@@ -163,6 +169,31 @@ class Runtime:
             return
         self.hub.broadcast(self.contacts_message(note, added=kind == "contact_add"))
 
+    async def apps_message(self, note: str = "", error: bool = False) -> Message:
+        allowed = self.app.services.allowed
+        assert allowed is not None  # set by build_app
+        return {"type": "apps", "apps": await allowed.listing(), "note": note, "error": error}
+
+    async def _change_apps(self, client: Client, kind: str, message: Message) -> None:
+        """Which apps need no yes (ADR-137). The model has no tool that changes this."""
+        allowed = self.app.services.allowed
+        assert allowed is not None
+        what = message.get("what")
+        try:
+            if kind == "apps_allow_all":
+                note = f"All {await allowed.open_all()} apps open without asking."
+            elif what == "open" or what == "control":
+                on = message.get("on") is True
+                name = await allowed.switch(str(message.get("name") or ""), what, on)
+                does = "opens" if what == "open" else "takes clicks and typing"
+                note = f"{name} {does} without asking." if on else f"{name} asks first."
+            else:
+                raise ValueError("That is not something to allow.")
+        except ValueError as exc:
+            client.send(await self.apps_message(str(exc), error=True))
+            return
+        self.hub.broadcast(await self.apps_message(note))
+
     def _mic(self, client: Client, on: bool) -> None:
         """The page's talk button works like holding the push-to-talk hotkey."""
         if self.voice is None:
@@ -174,6 +205,12 @@ class Runtime:
             )
             return
         self.voice.on_hotkey("ptt", "down" if on else "up")
+
+    async def undo(self, turn_id: str) -> None:
+        """The notch's Undo button (ADR-165). A press gets its answer in the notch, not aloud."""
+        if not self.busy:
+            await self.app.services.tts.stop()  # it may still be saying what it did
+            await self.app.agent.undo_turn(turn_id)
 
     async def stop(self) -> None:
         """The Stop button: cancel the command, speech, listening, and open questions."""

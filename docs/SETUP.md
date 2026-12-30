@@ -192,12 +192,14 @@ trusted_ui_apps = ["Notepad", "Calculator"]
 uv run jarvis contacts add "Amma" "+91 98765 43210" --alias Mom --alias Mummy
 uv run jarvis contacts add "Ravi Kumar" "+91 90000 00001" --alias Ravi
 uv run jarvis contacts alias "Ravi Kumar" RK
+uv run jarvis contacts email "Ravi Kumar" ravi@example.com
+uv run jarvis contacts add "Asha" --email asha@example.com   # no phone number
 uv run jarvis contacts import C:\Users\you\Downloads\contacts.vcf
 uv run jarvis contacts                      # list them
 uv run jarvis contacts remove "Ravi Kumar"
 ```
 
-The web page has the same in its Contacts tab, including .vcf import. To export a .vcf on Android: Contacts app, Fix and manage (or Settings), Export to file. Numbers saved without a country code need one setting:
+To export a .vcf on Android: Contacts app, Fix and manage (or Settings), Export to file. Numbers saved without a country code need one setting:
 
 ```toml
 [contacts]
@@ -269,6 +271,13 @@ uv run jarvis voice --train-wake        # if your "Hey Jarvis" scores stay under
 ```
 
 It prints the microphone level and the wake word score every half second; say "Hey Jarvis" and look for `WAKE`. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) if it does not fire.
+
+**The Claude app by voice (Phase 51).** Nothing to set up. "Type" uses Claude's own microphone while Claude is in front, and that sends your voice to Anthropic. To keep it on this PC, put this in `config/local.toml`:
+
+```toml
+[claude]
+microphone = "jarvis"
+```
 
 **Claude Code asks you through Jarvis.** While `jarvis serve` runs (it starts at login), Claude Code's multiple-choice questions and permission prompts can be answered by voice or on the Jarvis page, and Jarvis says when Claude is waiting or finished.
 
@@ -527,7 +536,16 @@ Nothing to install.
 
 Nothing to install. After `git pull`, run `uv sync --extra voice --extra piper` and start Jarvis as usual.
 
-- **The notch** shows by itself while `jarvis serve` runs. See it first with `uv run jarvis notch demo`. Too small or too big: `[notch] scale = 1.25`. Off: `[notch] enabled = false`.
+- **The notch** shows by itself while `jarvis serve` runs. See it first with `uv run jarvis notch demo`. Too small or too big: `[notch] scale = 1.25`. Off: `[notch] enabled = false`. Without the small lip at the top edge: `lip = false`. Without movement: `motion = "calm"` (by default it follows Windows' Animation effects). If your graphics driver makes trouble: `graphics = false`.
+- **Hold to say yes:** what cannot be undone has a button that you hold for a second. For more than that, name the tools in `config/local.toml`:
+
+  ```toml
+  [safety]
+  hold_to_confirm = ["send_email", "send_whatsapp"]
+  ```
+
+  By voice you say yes, as always.
+- **Undo:** after a request with several changes, or one that moved files, a button beside the answer takes all of it back. So does "undo that".
 - **Working in an app:** open the app, then say the whole task: "in Paint, make the canvas 800 by 600". Say yes once. Any key, click, or real mouse movement stops it. `[operate]` sets the limits. `jarvis audit` shows every step.
 - **Modes** live in the config. Add your own in `config/local.toml`:
 
@@ -604,6 +622,104 @@ Say **"start listening"**, or tick **Hands-free** in the tray menu. From then on
   ```
 
 - **Try it without speaking:** `uv run python scripts/hands_free_selftest.py`. Nothing is opened or typed.
+
+## 5y. Your apps by voice, and which ones may open freely (Phase 44)
+
+**Allow your apps once.** Open the chat window ("open Jarvis", or the tray) and press **Your apps**. Every app has two switches:
+
+| Switch | What it does |
+|---|---|
+| Open | "open ..." and "switch to ..." no longer ask |
+| Click, type | "click ...", "press ...", and "type ... in ..." no longer ask in this app |
+
+**Open all freely** switches the first one on for every app. Changes work at once. WhatsApp and other messaging apps and terminals keep asking before clicks, Jarvis never clicks in password managers, and Send, Delete, and Pay ask everywhere.
+
+| You say | What happens |
+|---|---|
+| "open Brave" | the window that is open comes to the front; "open a new Brave window" makes another |
+| "open a new tab and search for flights to Goa" | one new tab with the results |
+| "go back", "refresh the page", "scroll down", "scroll to the bottom" | in the window in front |
+| "click Reply", "press Control S" | in the window in front; asks unless you allowed the app |
+| "what's new on WhatsApp" | who wrote, and how many messages; opens nothing |
+| "open WhatsApp and open College Friends" | that chat, with the cursor in the message box |
+| "read this chat" | its last messages |
+| "reply I'll be there at six" | reads back the chat's name and the words; "yes" sends |
+| "type", your message, "send it" | writes what you say, then reads it back; "yes" sends |
+| "open Claude, switch to my portfolio project, and start a new session" | a new session in that project's folder; Claude may ask you about the folder first |
+
+- **If an app's name is misheard,** add what Jarvis hears to `config/local.toml`:
+
+  ```toml
+  [apps.sounds_like]
+  "bray" = "Brave"
+  ```
+
+- **If "open" starts a second window,** the app's program has another name than the app. Look it up in Task Manager under Details, and add it without `.exe`:
+
+  ```toml
+  [apps.process_names]
+  "WhatsApp" = "WhatsApp.Root"
+  ```
+
+- **Claude projects** are found by themselves, from the folders where you used Claude Code. Others go under `[claude.projects]`.
+
+## 5z. What you mean (Phase 46)
+
+You do not have to say it all. Nothing needs to be switched on.
+
+| After | You say | What happens |
+|---|---|---|
+| "turn it up" | "a bit more", "too loud", "again", "undo that" | the same thing, less or more or back |
+| a list of files, emails, videos, or results | "open the second one", "the one about sales" | that one; if two fit, it asks |
+| "open YouTube" | "no, in Chrome", "close it" | the same page there; the tab |
+| "set a timer for 5 minutes" | "make it ten" | the old timer goes, a new one comes |
+| "message Mom I'm on my way" | "call her", or "no, to Ravi" at the question | it asks again with the change |
+| a task that is running | "no, the other file" | the task goes on with the change |
+| "stop" | "continue" | the rest of it, nothing twice |
+| looking at a page, or marking some text | "what is this about", "explain this" | it reads that and answers |
+
+**From now on.** Say it once, and it counts until you say "forget ...":
+
+- "use Chrome for web pages", or "use this browser for web pages"
+- "use Spotify for music": then "play some jazz" goes there
+- "my city is Pune": then "what's the weather" means Pune
+- "by editor I mean Visual Studio Code"
+- "when I say work time, open Notepad"
+
+"What do you remember?" lists them. They never skip a question: what asked before still asks.
+
+## 5aa. Inside a window (Phase 47)
+
+Name the app, or say "on this page" for the page you look at. Nothing needs to be switched on.
+
+| You say | What happens |
+|---|---|
+| "in Settings, turn on night light" | the switch is set; if it is on already, it stays on |
+| "in Paint, set the width to 800" | the box gets the new value in place of the old one |
+| "on this page, choose Express delivery" | that option |
+| "click Save in Work address", "click the second Save" | that one; if it is open which, Jarvis asks |
+| "right click Milk", "double click Bread", "drag Eggs to the Done list" | the same with the mouse; in File Explorer it asks before opening or moving |
+| "in Notepad, replace cat with dog everywhere, using Replace in the Edit menu" | several steps, after one yes |
+
+Afterwards Jarvis looks at the window. "I clicked it, but I see no change" means just that.
+
+## 5ab. Everyday work (Phase 48)
+
+Nothing needs to be switched on. For emails and events you have to be signed in to Google in the browser that Jarvis opens.
+
+| You say | What happens |
+|---|---|
+| "move all the PDFs in Downloads to a folder called Bills" | the question names the files; after your yes they move |
+| "rename my resume to Resume 2027", "tidy up my Downloads folder" | the same |
+| "undo that", "put the files back" | they go back where they were |
+| "what is the total of Amount by category" | an answer from the sheet that is open in Excel |
+| "sort by Amount, highest first", "highlight the duplicates in Name", "make a pie chart of Amount by Category" | done in Excel after your yes, and not saved |
+| "email Ravi that I'll be late" | Gmail opens with it filled in, Jarvis reads it out, and your yes sends it |
+| "Ravi's email is ravi at example dot com" | kept in the contact book after your yes |
+| "schedule a call with Ravi tomorrow from 4 to 5" | Google Calendar opens with it filled in, and your yes saves it |
+| "move the dentist to Friday at 5", "push the review by 30 minutes" | the same for an event that is there; needs the calendar's secret link (5k) |
+
+An hour without "am" or "pm" is taken as one between 8 in the morning and 8 in the evening. The question always says which.
 
 ## 6. Windows settings
 

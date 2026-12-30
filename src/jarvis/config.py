@@ -92,13 +92,16 @@ class RouterSettings(_Section):
     cooldown_s: float = Field(default=300, gt=0)  # a provider that failed is skipped this long
     # The stages a request passes through, in order, until one handles it (ADR-083). Every
     # stage but "agent" answers without a model; "agent" must come last.
-    pipeline: list[Literal["exact_phrase", "arithmetic", "template", "agent"]] = [
+    pipeline: list[Literal["exact_phrase", "arithmetic", "follow_up", "template", "agent"]] = [
         "exact_phrase",
         "arithmetic",
+        "follow_up",
         "template",
         "agent",
     ]
-    stage_timeout_ms: int = Field(default=150, ge=10, le=5000)  # a slow stage counts as no match
+    # A slower stage counts as no match. A busy PC can hold up a rule for a moment, and the model it
+    # would go to instead takes seconds.
+    stage_timeout_ms: int = Field(default=500, ge=10, le=5000)
 
     @model_validator(mode="after")
     def _agent_last(self) -> RouterSettings:
@@ -127,11 +130,16 @@ class SafetySettings(_Section):
     # Apps where click, type_text, and press_keys run without asking (destructive targets still
     # ask). Messaging apps and terminals always ask, whatever this says (tools/ui/guard.py).
     trusted_ui_apps: list[str] = []
+    # Tools whose yes has to be held on a button, on top of those that delete or pay for good
+    # (ADR-164): ["send_email", "send_whatsapp"]. They must be tools that ask.
+    hold_to_confirm: list[str] = []
 
 
 class AppsSettings(_Section):
     match_threshold: float = Field(default=75, ge=0, le=100)
     aliases: dict[str, str] = {}
+    # What speech recognition writes for an app's name: "cloud" is how it hears Claude.
+    sounds_like: dict[str, str] = {}
     process_names: dict[str, str] = {}  # app name to executable, for matching open windows
     open_wait_s: float = Field(default=10, ge=0, le=60)  # how long "open" waits for a window
 
@@ -271,7 +279,10 @@ class NotchSettings(_Section):
     timers: bool = True  # a running timer counts down in a bubble beside it
     hide_from_capture: bool = True  # not in screenshots, recordings, or screen sharing
     hide_in_fullscreen: bool = True  # over a game or a presentation, only questions appear
-    fps: int = Field(default=30, ge=10, le=60)
+    lip: bool = True  # a small lip stays at the edge of the screen while Jarvis waits
+    motion: Literal["windows", "full", "calm"] = "windows"  # follows Windows' animation switch
+    graphics: bool = True  # draw on the graphics chip; off is plainer and needs no driver
+    fps: int = Field(default=0, ge=0, le=240)  # 0 follows the screen
     scale: float = Field(default=0, ge=0, le=4)  # 0 follows Windows' display scaling
 
 
@@ -340,7 +351,8 @@ class VoiceSettings(_Section):
     stt_window_s: float = Field(default=10, ge=8, le=30)
     stt_language: str | None = "en"
     stt_hint: str = (
-        "Jarvis, open, close, search, VS Code, Docker, WhatsApp, Notepad, Chrome, Calculator."
+        "Jarvis, open Claude, open Brave, new tab, search, close, Spotify, WhatsApp, VS Code, "
+        "Docker, Notepad, Chrome, Calculator."
     )
     wake_word: str = "hey_jarvis"
     wake_word_enabled: bool = False
@@ -465,6 +477,10 @@ class ClaudeSettings(_Section):
     permission_mode: Literal["manual", "plan", "dontAsk", "acceptEdits"] = "manual"
     run_timeout_s: float = Field(default=1800, gt=0, le=7200)
     projects: dict[str, ClaudeProject] = Field(default_factory=dict)
+    # Who writes down what you say after "type" while the Claude app is in front (ADR-168).
+    # "claude": its own microphone button, which sends your voice to Anthropic. "jarvis": Jarvis,
+    # on this PC, as in every other app.
+    microphone: Literal["claude", "jarvis"] = "claude"
 
 
 class SshProfile(_Section):

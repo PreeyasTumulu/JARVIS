@@ -27,6 +27,7 @@ dist/
 .pytest_cache/
 .coverage
 htmlcov/
+tests.xml
 
 # Downloaded models and audio
 *.onnx

@@ -44,6 +44,14 @@ _NOT_LITERAL = re.compile(
 )
 
 
+# "Send it" as a sentence of its own, at the end of a piece.
+_SEND = re.compile(
+    r"(?:^|(?<=[.,;:!?]))\s*(?:and |then )?(?:send (?:it|this|that|the message)(?: now)?|"
+    r"(?:press|hit) (?:send|enter))[\s.!?]*$",
+    re.I,
+)
+
+
 def is_literal(words: str) -> bool:
     """Whether these words are to be typed as they are."""
     return _NOT_LITERAL.match(words.strip()) is None
@@ -58,6 +66,12 @@ def words_to_type(text: str) -> str | None:
     match = _WORDS.match(polite_start(strip_wake_word(text.strip())))
     words = match["words"].strip() if match else ""
     return words if words and is_literal(words) else None
+
+
+def until_sent(text: str) -> str | None:
+    """What to type before "send it", or None when the piece does not end with that."""
+    match = _SEND.search(text)
+    return None if match is None else text[: match.start()].rstrip(" ,;:")
 
 
 def until_the_end(text: str) -> tuple[str, bool]:

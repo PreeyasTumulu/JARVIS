@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 SPEECH = 0.5  # probability that counts as speech
 MAYBE_SPEECH = 0.3  # a trailing word can be quiet; text without it would be wrong
 SETTLED_MS = 240  # a pause this long: start on what there is
+STOPPED_MS = 560  # and this long: you are done, and not only between "Hey Jarvis" and the rest
 LEAD_IN_MS = 400  # keep this much before the first speech; the start of a word can be soft
 KEEP_PAUSE_MS = 560  # and this long, in a long recording: that part is finished
 KEEP_AFTER_S = 8.0  # shorter recordings stay whole, because Whisper does better with context
@@ -48,7 +49,12 @@ TextHandler = Callable[[str], Awaitable[None]]
 class SpeechToText(Protocol):
     def load(self) -> None: ...
     def transcribe(
-        self, audio: Audio, *, dictation: bool = False, draft: bool = False
+        self,
+        audio: Audio,
+        *,
+        dictation: bool = False,
+        draft: bool = False,
+        stopped: Callable[[], bool] | None = None,
     ) -> Transcript: ...
 
 
@@ -242,6 +248,18 @@ class LiveTranscript:
         recent = self._chances[here - back : here]
         return here - back + int(np.argmin(recent)) + 1
 
+    def _has_stopped(self, end: int) -> bool:
+        """Whether nothing more was said after `end`. Runs in Whisper's thread, and waits until the
+        pause is long enough to tell. The end of the word "Jarvis" is often still in the recording,
+        and Whisper cannot be sure of half a word: the careful pass over it kept the command that
+        came right after waiting for up to three seconds."""
+        latest = time.monotonic() + (STOPPED_MS - SETTLED_MS) / 1000
+        while time.monotonic() < latest and self.quiet_ms < STOPPED_MS:
+            if self._closing or self._gone or self._speech_end > end:
+                break
+            time.sleep(0.01)
+        return self._speech_end <= end and not self._gone
+
     async def _run(self, job: _Job) -> None:
         begin = self._start
         if self._speech_start is not None:  # not the silence before you started
@@ -254,7 +272,13 @@ class LiveTranscript:
                 self._stt.transcribe, audio, dictation=self._dictation, draft=True
             )
         else:
-            result = await asyncio.to_thread(self._stt.transcribe, audio, dictation=self._dictation)
+            kept = job.keep or job.part  # its text stays, whatever you say next
+            result = await asyncio.to_thread(
+                self._stt.transcribe,
+                audio,
+                dictation=self._dictation,
+                stopped=None if kept else lambda: self._has_stopped(job.end),
+            )
         if self._gone:
             return
         took = self._clock() - began

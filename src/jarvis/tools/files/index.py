@@ -191,6 +191,26 @@ class FileIndex:
         log.info("File index: %d entries in %.1fs", len(rows), time.perf_counter() - started)
         return len(rows)
 
+    def moved(self, moves: Iterable[tuple[Path, Path]], made: Iterable[Path] = ()) -> None:
+        """Files went from here to there, and folders were made: the index knows at once."""
+        with self._db.transaction() as conn:
+            for source, target in moves:
+                old, new = str(source), str(target)
+                conn.execute(
+                    "UPDATE OR REPLACE file_index SET path = ? || substr(path, ?) "
+                    "WHERE path = ? OR substr(path, 1, ?) = ?",
+                    (new, len(old) + 1, old, len(old) + 1, old + os.sep),
+                )
+                conn.execute(
+                    "UPDATE file_index SET name = ?, normalized = ? WHERE path = ?",
+                    (target.name, normalize(target.name), new),
+                )
+            conn.executemany(
+                "INSERT OR REPLACE INTO file_index "
+                "(path, name, normalized, is_dir, size, modified) VALUES (?, ?, ?, 1, 0, ?)",
+                [(str(f), f.name, normalize(f.name), time.time()) for f in made],
+            )
+
     def _built_at(self) -> datetime | None:
         rows = self._db.execute("SELECT built_at FROM index_meta WHERE name = 'files'")
         return datetime.fromisoformat(rows[0][0]) if rows else None

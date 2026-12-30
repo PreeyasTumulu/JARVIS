@@ -15,13 +15,16 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import asyncio
 import contextlib
 import ctypes
+import os
 import re
 import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 from collections.abc import Callable, Iterator
@@ -36,19 +39,32 @@ from rapidfuzz import fuzz
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from jarvis.config import default_data_dir  # noqa: E402
-from jarvis.platform import windows  # noqa: E402
+from jarvis.config import NotchSettings, default_data_dir  # noqa: E402
+from jarvis.core.channel import ConfirmationRequest  # noqa: E402
+from jarvis.core.events import ConfirmationRequested  # noqa: E402
+from jarvis.notch.model import NotchModel  # noqa: E402
+from jarvis.notch.presence import Notch, NotchChannel  # noqa: E402
+from jarvis.platform import layered, uia, windows  # noqa: E402
+from jarvis.platform.browsers import find_program  # noqa: E402
+from jarvis.platform.com import run_com  # noqa: E402
+from jarvis.tools.base import FINAL  # noqa: E402
 from voice_selftest import sapi_speech, silence  # noqa: E402
 
 user32 = ctypes.windll.user32
 CTRL, ALT, KEY_UP = 0x11, 0x12, 2
 RATE = 16_000
+WAKE_TRIES = 5
 SENTENCE = "The quarterly report is ready, and I will send it to the whole team on Friday morning."
 LONG = (
     "Let us move the review to Thursday afternoon. The design is almost finished.",
     "Two people still have to check the numbers in the second table.",
     "After that we can send everything to the customer.",
 )
+
+
+PAGE = """<!doctype html><title>Marked text check</title><p>Not this one.</p>
+<p id="this">Black holes bend light.</p><p>Nor this one.</p>
+<script>onload = () => getSelection().selectAllChildren(document.getElementById("this"))</script>"""
 
 
 class Failed(Exception):
@@ -58,6 +74,13 @@ class Failed(Exception):
 def check(condition: object, message: str) -> None:
     if not condition:
         raise Failed(message)
+
+
+def annotate(name: str, note: str, level: str = "error") -> None:
+    """On GitHub, say it on the run's own page. Its log needs a sign-in to read."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        text = f"{name}: {note[:2500]}".replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+        print(f"::{level} title=Windows check::{text}", flush=True)
 
 
 def alike(wanted: str, got: str) -> float:
@@ -102,6 +125,12 @@ def tap(letter: str) -> None:
 
 
 _clips: dict[str, np.ndarray] = {}
+
+
+def tap_plain(code: int) -> None:
+    key(code)
+    time.sleep(0.05)
+    key(code, up=True)
 
 
 def say(text: str, after: float = 0.0) -> None:
@@ -163,8 +192,6 @@ class Jarvis:
 
     @property
     def environment(self) -> dict[str, str]:
-        import os
-
         return {**os.environ, "JARVIS_CONFIG_DIR": str(self.config), "PYTHONUNBUFFERED": "1"}
 
     def command(self, *args: str) -> list[str]:
@@ -210,6 +237,11 @@ class Jarvis:
         """Every tool that ran, and why it could, from Jarvis's own audit log."""
         with contextlib.closing(sqlite3.connect(self.data / "jarvis.db", timeout=5)) as db:
             return list(db.execute("SELECT tool, decision FROM audit_log ORDER BY id"))
+
+    def commands(self) -> list[tuple[str, str]]:
+        """What it understood, and how that ended, from its own history."""
+        with contextlib.closing(sqlite3.connect(self.data / "jarvis.db", timeout=5)) as db:
+            return list(db.execute("SELECT input_text, status FROM command_history ORDER BY id"))
 
     def stop(self) -> None:
         if self.process is not None and self.process.poll() is None:
@@ -282,6 +314,7 @@ class Checks:
             if not isinstance(exc, Failed):
                 traceback.print_exc()
             self.picture("failed-" + re.sub(r"\W+", "-", name))
+            annotate(name, note)
         print(f"   {verdict}: {note}", flush=True)
         self.rows.append((name, verdict, note))
         return verdict == "pass"
@@ -330,6 +363,58 @@ class Checks:
             f"the end of a sound arrives {(loud[-1] - ended) * 1000:.0f} ms after it was played "
             f"(first frame {(frames[0][0] - begun) * 1000:.0f} ms after opening)"
         )
+
+    # What you marked, for "explain this"
+
+    @staticmethod
+    def _marked(window: int, wanted: str) -> str:
+        """As Jarvis reads it. A browser needs a moment before it tells Windows about its page."""
+        got = ""
+
+        def there() -> bool:
+            nonlocal got
+            got = asyncio.run(run_com(uia.selected_text, window, 4000))
+            return bool(got)
+
+        with contextlib.suppress(Failed):
+            wait_until(there, 15, "the marked text")
+        check(got == wanted, f"marked {wanted!r}, Jarvis read {got!r}")
+        return f"read {got!r}"
+
+    def marked_in_notepad(self) -> str:
+        pad = Notepad()
+        try:
+            pad.write("The first line.\r\nThe second line.")
+            edit = user32.FindWindowExW(pad.window, None, "Edit", None)
+            user32.SendMessageW(edit, 0x00B1, 17, 33)  # from the second line's start to its end
+            return self._marked(pad.window, "The second line.")
+        finally:
+            pad.close()
+
+    def marked_on_a_page(self) -> str:
+        browser = find_program("msedge") or find_program("chrome")
+        check(browser, "no browser here")
+        folder = Path(tempfile.mkdtemp(prefix="marked-"))
+        (folder / "page.html").write_text(PAGE, "utf-8")
+        quiet = ["--no-first-run", "--no-default-browser-check", f"--user-data-dir={folder / 'p'}"]
+        page = (folder / "page.html").as_uri()
+        process = subprocess.Popen([str(browser), *quiet, "--new-window", page])
+        try:
+            window = wait_until(
+                lambda: next(
+                    (w.hwnd for w in windows.list_windows() if "Marked text check" in w.title), None
+                ),
+                40,
+                "the page",
+            )
+            windows.focus_window(window)
+            return self._marked(window, "Black holes bend light.")
+        finally:
+            self.picture("marked-on-a-page")
+            tree = ["taskkill", "/F", "/T", "/PID", str(process.pid)]
+            subprocess.run(tree, capture_output=True, check=False)
+            time.sleep(1)
+            shutil.rmtree(folder, ignore_errors=True)
 
     # Starting
 
@@ -447,13 +532,23 @@ class Checks:
         return self._command("pc_status", act)
 
     def wake_word(self) -> str:
-        wait_for_silence()
-        since = self.jarvis.here()
-        try:
-            return self._command("tell_time", lambda: say("Hey Jarvis, what's the date today?"), 15)
-        except Failed as exc:
-            noticed = "Wake word detected" in self.jarvis.text()[since:]
-            raise Failed(f"{exc}; noticed its name: {noticed}; {self._wake_score()}") from None
+        """Several times, because where the name falls between two pieces of sound is chance."""
+        waited, missed = [], []
+        for _ in range(WAKE_TRIES):
+            wait_for_silence()
+            since, before = self.jarvis.here(), len(self.jarvis.commands())
+            try:
+                note = self._command(
+                    "tell_time", lambda: say("Hey Jarvis, what's the date today?"), 15
+                )
+                waited.append(re.sub(r"\D*(\d+) ms.*", r"\1", note))
+            except Failed:
+                # The words are the check's own, so they may be shown. Jarvis never logs them.
+                did = [line[:160] for line in self.jarvis.text()[since:].splitlines()][:25]
+                missed.append(f"heard {self.jarvis.commands()[before:]}\n" + "\n".join(did))
+        said = f"{len(waited)} of {WAKE_TRIES}, after {', '.join(waited)} ms"
+        check(not missed, f"{said}; {self._wake_score()}\n" + "\n---\n".join(missed))
+        return said
 
     @staticmethod
     def _wake_score() -> str:
@@ -560,6 +655,67 @@ class Checks:
         self.jarvis.configure()
         return most
 
+    def held_button(self) -> str:
+        """What cannot be undone: a click on the notch's button does nothing, holding it does."""
+        layered.make_thread_dpi_aware()
+        model = NotchModel(time.monotonic)
+        channel = NotchChannel(model)
+        notch = Notch(NotchSettings(), model, channel)
+        check(notch.start(), f"the notch did not start: {notch.error}")
+        request = ConfirmationRequest("held", "click", "Delete this", "", None, None, final=FINAL)
+
+        def mouse(flags: int) -> None:
+            user32.mouse_event(flags, 0, 0, 0, 0)
+            time.sleep(0.15)
+
+        async def answered() -> str:
+            asked = asyncio.create_task(channel.confirm(request))
+            await asyncio.sleep(0)
+            notch.on_event(ConfirmationRequested("t", request))
+            await asyncio.sleep(1.5)
+            x0, y0, x1, y1 = notch.buttons["yes"]
+            left = (layered.screen_width() - notch.width) // 2
+            user32.SetCursorPos(left + (x0 + x1) // 2, (y0 + y1) // 2)
+            await asyncio.to_thread(mouse, 2)
+            await asyncio.to_thread(mouse, 4)
+            await asyncio.sleep(1.5)
+            check(not asked.done(), "a click was enough")
+            await asyncio.to_thread(mouse, 2)
+            await asyncio.sleep(0.5)
+            self.picture("held-button")
+            check(not asked.done(), "half a second was enough")
+            try:
+                check(await asyncio.wait_for(asked, 3), "it was taken for a no")
+            finally:
+                await asyncio.to_thread(mouse, 4)
+            return "a click did nothing, holding it for a second did"
+
+        try:
+            return asyncio.run(answered())
+        finally:
+            notch.close()
+
+    def text_cursor(self) -> str:
+        """Where the orb goes when Jarvis types: to the end of the text, and it moves along."""
+        notepad = Notepad()
+        try:
+            notepad.write("Hello")
+            tap_plain(0x23)  # End
+            time.sleep(0.3)
+            first = asyncio.run(run_com(uia.typing_area, notepad.window))
+            notepad.write("Hello there, this is a longer line")
+            tap_plain(0x23)
+            time.sleep(0.3)
+            then = asyncio.run(run_com(uia.typing_area, notepad.window))
+            window = (ctypes.c_long * 4)()
+            user32.GetWindowRect(notepad.window, window)
+            check(first and then, f"Notepad does not say where: {first}, {then}")
+            check(then[0] > first[0] + 60, f"it did not move along: {first}, {then}")
+            check(window[1] < then[1] < window[3], f"{then} is not in {list(window)}")
+            return f"{first} and then {then}"
+        finally:
+            notepad.close()
+
     # Opening
 
     def shortcut(self) -> str:
@@ -610,6 +766,10 @@ class Checks:
         if voice:
             self.run("how late the microphone is", self.microphone_tail)
         self.run("the notch, and screenshots without it", self.notch)
+        self.run("a button that has to be held", self.held_button)
+        self.run("where the text goes", self.text_cursor)
+        self.run("what you marked in Notepad", self.marked_in_notepad)
+        self.run("what you marked on a page", self.marked_on_a_page)
         try:
             if self.run("jarvis serve --wake starts", self.start) and voice:
                 self.notepad = Notepad()
@@ -637,6 +797,7 @@ class Checks:
         lines += ["", f"Errors in the log: {len(errors)}", *(f"- {e[:300]}" for e in errors[:20])]
         (self.out / "results.md").write_text("\n".join(lines) + "\n", "utf-8")
         print("\n".join(lines))
+        annotate("Results", "\n".join(f"{b}: {a}: {c[:110]}" for a, b, c in self.rows), "notice")
         return sum(verdict != "pass" for _, verdict, _ in self.rows)
 
 

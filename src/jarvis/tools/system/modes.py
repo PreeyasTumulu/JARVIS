@@ -16,6 +16,7 @@ from typing import Any
 from rapidfuzz import fuzz
 
 from jarvis.config import ModeSettings
+from jarvis.core.steps import tell
 from jarvis.llm.types import ToolCall
 from jarvis.tools.base import Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
@@ -68,6 +69,20 @@ async def _run(ctx: ToolContext, tool_name: str, /, **args: Any) -> tuple[ToolRe
     return outcome.result, str(outcome.decision)
 
 
+def _steps(mode: ModeSettings) -> list[str]:
+    """What starting it will do, in the order it is done."""
+    return [
+        *(f"Close {app}" for app in mode.close),
+        *(f"Open {app}" for app in mode.open),
+        *(f"Open {url}" for url in mode.urls),
+        *([f"Set the volume to {mode.volume}"] if mode.volume is not None else []),
+        *([f"Set the brightness to {mode.brightness}"] if mode.brightness is not None else []),
+        *([f"Turn on the {mode.theme} theme"] if mode.theme else []),
+        *(["Keep the PC awake"] if mode.keep_awake else []),
+        *([f"Focus for {mode.focus_minutes} minutes"] if mode.focus_minutes else []),
+    ]
+
+
 def _problem(what: str, result: ToolResult, decision: str) -> str:
     if decision in ("denied", "timeout"):
         return f"left out: {what}"
@@ -92,10 +107,16 @@ async def start_mode(ctx: ToolContext, name: str) -> ToolResult:
     active = ActiveMode(key)
     keeper.active = active
     problems: list[str] = []
+    done: list[str] = []
+    to_do = _steps(mode)
 
     async def step(what: str, tool_name: str, /, **args: Any) -> bool:
+        await tell(ctx, [*done, *to_do], len(done))
         result, decision = await _run(ctx, tool_name, **args)
-        if not result.ok:
+        now = to_do.pop(0)
+        if result.ok:
+            done.append(now)
+        else:
             problems.append(_problem(what, result, decision))
         return result.ok
 
@@ -117,9 +138,9 @@ async def start_mode(ctx: ToolContext, name: str) -> ToolResult:
         from jarvis.platform import pc
 
         was_dark = pc.dark_mode()
-        if was_dark != (mode.theme == "dark") and await step(
-            "the theme", "set_theme", mode=mode.theme
-        ):
+        if was_dark == (mode.theme == "dark"):
+            to_do.pop(0)
+        elif await step("the theme", "set_theme", mode=mode.theme):
             active.before["dark"] = was_dark
     if mode.keep_awake:
         active.awake = await step("staying awake", "keep_awake")
@@ -128,6 +149,7 @@ async def start_mode(ctx: ToolContext, name: str) -> ToolResult:
     speech = f"{spoken(key).capitalize()} mode is on."
     if problems:
         speech += " But " + "; ".join(problems) + "."
+    await tell(ctx, [] if problems else done, len(done))
     return ToolResult.success(data={"mode": key, "problems": problems}, speech=speech)
 
 

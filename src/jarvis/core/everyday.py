@@ -17,7 +17,6 @@ import re
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
-from urllib.parse import urlsplit
 
 from jarvis.core.fast_path import exact_call
 from jarvis.tools.base import ToolError
@@ -25,7 +24,7 @@ from jarvis.tools.data.crypto import COIN_ALIASES
 from jarvis.tools.data.currency import currency_code
 from jarvis.tools.system.pc import SETTINGS_PAGES
 from jarvis.tools.system.reminders import parse_at
-from jarvis.tools.web.sites import ALIASES, SITES
+from jarvis.tools.web.addresses import ALIASES, SITES
 from jarvis.voice.phrases import is_stop_command, plain, polite_start, strip_wake_word
 
 Call = tuple[str, dict[str, Any]]
@@ -108,8 +107,11 @@ _EXACT: list[tuple[re.Pattern[str], Call]] = [
          ("pc_status", {})),
         (r"(?:what time is it|what's the time|what is the time|tell me the time|the time)",
          ("tell_time", {})),
-        (r"(?:what(?:'s| is) (?:the (?:date|day)(?: today)?|today's (?:date|day)|today)|"
-         r"what day is (?:it|today)(?: today)?|what date is it(?: today)?)",
+        # Whisper writes "today" as "to date" now and then. The model then looked for a date on the
+        # web and read out one from 2023.
+        (r"(?:what(?:'s| is) (?:the (?:date|day)(?: today| to date| to day)?|today's (?:date|day)|"
+         r"today)|what day is (?:it|today)(?: today| to day)?|"
+         r"what date is it(?: today| to date| to day)?)",
          ("tell_time", {"date": True})),
         (r"(?:read|check|show)(?: me)? my (?:new )?(?:notifications|messages)|(?:are there |do i "
          r"have )?any (?:new |unread )?(?:notifications|messages)", ("read_notifications", {})),
@@ -135,9 +137,9 @@ _EXACT: list[tuple[re.Pattern[str], Call]] = [
     )
 ]  # fmt: skip
 
-_BROWSER = r"(?:google )?chrome|(?:microsoft )?edge|brave|firefox|(?:the |my )?(?:web )?browser"
-_WHERE = rf"(?: (?:in|on) (?:the |my )?(?P<b>{_BROWSER})(?: browser)?)?"
-_FIRST = rf"(?:(?:in|on|open|go to|switch to) (?P<a>{_BROWSER})(?: and(?: then)?)? )?"
+BROWSER = r"(?:google )?chrome|(?:microsoft )?edge|brave|firefox|(?:the |my )?(?:web )?browser"
+_WHERE = rf"(?: (?:in|on) (?:the |my )?(?P<b>{BROWSER})(?: browser)?)?"
+_FIRST = rf"(?:(?:in|on|open|go to|switch to) (?P<a>{BROWSER})(?: and(?: then)?)? )?"
 _TABS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(rf"^{_FIRST}(?:{shape}){_WHERE}$"), action)
     for shape, action in (
@@ -150,6 +152,9 @@ _TABS: list[tuple[re.Pattern[str], str]] = [
         (r"(?:re-?open|bring back|restore|open) (?:the |my )?(?:last )?closed tab(?: again)?|"
          r"re-?open (?:the |that |my )?(?:last )?tab", "reopen"),
         (r"close (?:(?:this|the|that|my) )?(?:current |open )?tab", "close"),
+        (r"go back (?:a|one) page|go (?:back )?to the previous page", "back"),
+        (r"go forward (?:a|one) page|go to the next page", "forward"),
+        (r"(?:refresh|reload) (?:the |this |that )?(?:page|tab|website|site)", "refresh"),
     )
 ]  # fmt: skip
 _DAY = r"today|tonight|tomorrow|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day"
@@ -200,32 +205,13 @@ _ADDRESS = re.compile(
     r"(?:com|org|net|in|io|dev|ai|co|app|edu|gov)(?:/\S*)?)$",
     re.I,
 )
-_SPOTIFY = re.compile(r"^play (?P<query>.+?) (?:on|in) spotify[.!]?$", re.I)
+_SPOTIFY = re.compile(
+    r"^(?:(?:play|put(?: on)?(?! (?:it|this|that)\b)) (?P<a>.+?) (?:on|in) spotify|"
+    r"(?:open|go to|in|on) spotify(?:,| and)?(?: then)? play (?P<b>.+?))[.!]?$",
+    re.I,
+)
 # Jarvis's own browser, or your own things: not a results page.
 _NOT_A_SITE_SEARCH = re.compile(r"\b(browser|my (notes|files|documents|mail|inbox))\b", re.I)
-# "Open YouTube" with no YouTube app installed means the site.
-_PAGES = {
-    "gmail": "https://mail.google.com",
-    "google calendar": "https://calendar.google.com",
-    "google drive": "https://drive.google.com",
-    "google docs": "https://docs.google.com",
-    "google sheets": "https://sheets.google.com",
-    "chatgpt": "https://chatgpt.com",
-    "whatsapp web": "https://web.whatsapp.com",
-    "instagram": "https://www.instagram.com",
-    "facebook": "https://www.facebook.com",
-}
-
-
-def site_address(name: str) -> str | None:
-    """The front page of a site Jarvis knows by exactly this name."""
-    known = ALIASES.get(name, name)
-    if known in _PAGES:
-        return _PAGES[known]
-    if known not in SITES:
-        return None
-    parts = urlsplit(SITES[known])
-    return f"{parts.scheme}://{parts.netloc}"
 
 
 def _place(text: str | None) -> str | None:
@@ -249,7 +235,7 @@ def _clock_words(text: str) -> str:
     return re.sub(r"\b(\d{1,2}) (\d{2})\b", r"\1:\2", joined)
 
 
-def _reminder(raw: str, now: datetime) -> Call | None:
+def reminder_call(raw: str, now: datetime) -> Call | None:
     if re.search(r"\b(phone|every|daily|weekly|each)\b", raw, re.I):
         return None  # on the phone, or again and again: more than one meaning
     for shape in _REMIND:
@@ -316,12 +302,12 @@ def _coin(phrase: str) -> Call | None:
         return None
 
 
-def _search(raw: str) -> Call | None:
+def search_call(raw: str) -> Call | None:
     if _NOT_A_SITE_SEARCH.search(raw):
         return None
     spotify = _SPOTIFY.match(raw)
     if spotify:
-        return "play_spotify", {"query": spotify["query"]}
+        return "play_spotify", {"query": spotify["a"] or spotify["b"]}
     for shape in _SEARCH:
         match = shape.match(raw)
         if match:
@@ -393,7 +379,7 @@ def everyday_call(text: str, now: datetime) -> Call | None:
     address = _ADDRESS.match(raw)
     if address:
         return "open_url", {"url": address["url"]}
-    return _reminder(raw, now) or _search(raw) or _coin(phrase) or _money(raw)
+    return reminder_call(raw, now) or search_call(raw) or _coin(phrase) or _money(raw)
 
 
 # Requests about a person. The caller looks the name up: only an exact contact is taken, and

@@ -23,7 +23,7 @@ from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolErro
 from jarvis.tools.browser.session import BrowserPage, PageElement, PageSnapshot
 from jarvis.tools.naming import pick
 from jarvis.tools.registry import tool
-from jarvis.tools.ui.guard import BROWSERS, target_risk
+from jarvis.tools.ui.guard import BROWSERS, final_words, target_risk
 from jarvis.tools.web.browser import normalize_url
 from jarvis.tools.web.fetch import check_url
 
@@ -223,7 +223,7 @@ async def _prepare_browser_click(ctx: ToolContext, args: dict[str, Any]) -> Prep
     element = await find_element(page, args["target"])
     if element.disabled:
         raise ToolError(f"{element.label or 'That control'} is greyed out on the page.")
-    risk, reason = target_risk(element.label)
+    risk, reason = rating = target_risk(element.label)
     if element.submit and not element.search and risk is Risk.SAFE:
         risk, reason = Risk.CONFIRM, "it submits a form on the page"
     if element.href:
@@ -235,6 +235,7 @@ async def _prepare_browser_click(ctx: ToolContext, args: dict[str, Any]) -> Prep
         summary=f"Click the {element.label or 'unlabelled'} {element.kind} on {_host(page.url)}",
         risk=risk,
         reason=reason,
+        final=final_words(element.label, rating),
     )
 
 

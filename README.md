@@ -11,7 +11,7 @@
 
 Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools to do it, and answers out loud. It opens apps, types and clicks in them, takes dictation into any app, controls your music, searches sites in your browser, reads your WhatsApp notifications and your email, tells you what's on your calendar, sends messages and email replies, places calls through your phone, answers data questions from free APIs, and remembers what you tell it. It can also answer Claude Code's questions for you by voice. Everything runs on your laptop by default; a free cloud model helps with hard public questions, and nothing private is ever sent to it.
 
-> **New in v1.30.0:** say "start listening" once and just talk, with no key and no name. Jarvis tells your commands from talk with other people on your own PC. It also types by voice, improves your prompts, opens browser tabs, and puts whatever it opens in front of you. See the [changelog](CHANGELOG.md).
+> **New in v1.38.0:** the Claude app by voice. "Go to chat mode", "open the second pinned chat", "turn on Remote Control", and "type", which uses Claude's own microphone. Since v1.37.0 the notch works with you. The orb flies out to what Jarvis presses, the steps of a task show as they happen, one button takes all of it back, and what cannot be undone has to be held for a second. Since v1.36.0 the living notch. It falls out of the edge of the screen like a drop, timers split off and flow back, and the dots of the orb form a picture of what Jarvis is doing. Since v1.35.0 everyday work. "Move the PDFs in Downloads to Bills", "what is the total by category", "email Ravi that I'll be late", "schedule a meeting tomorrow at 4", each with a yes before anything is sent or moved. Since v1.34.0 it sees what it did. "In Settings, turn on night light", "right click ...", "drag ... to ...", and "I clicked it, but I see no change" instead of a wrong "Done". Since v1.33.0 it knows what you mean. "Again", "a bit more", "undo that", "the second one", "no, in Chrome", "continue", and one short question instead of a guess. Since v1.32.0 your browser, properly: "Open YouTube" is a tab in the browser you use. "Search for lofi beats", "play the second video", "go back 30 seconds", "full screen", "go to the Gmail tab". And since v1.31.0 your apps: "open the chat with Ravi", dictate, "send it", and it goes out after your yes. See the [changelog](CHANGELOG.md).
 >
 > **Status:** Phases 0 to 43 are on `main`. Phases 0 to 32 are hand tested and logged in [docs/HANDTESTS.md](docs/HANDTESTS.md). Phases 33 to 43 pass their tests, also on real Windows desktops in CI, but parts of them still need hands-on checks ([docs/RELEASING.md](docs/RELEASING.md)), and the Android app has not run on a phone yet. The chat window in the GIF above is the real interface: `jarvis ui` opens it, and `jarvis chat` works in a terminal. What comes next is in [docs/PLAN.md](docs/PLAN.md).
 
@@ -20,8 +20,12 @@ Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools
 | | Examples |
 |---|---|
 | Apps and windows | "open VS Code" (and how long it took), "close Spotify in 20 minutes", "switch to WhatsApp", "close the calculator", "type hello world in Notepad", "click Save in Paint", "what does Notepad say", "what's on my screen" (OCR where apps show no text) |
-| Files and projects | "open my resume", "read the README in Downloads", "open this file in VS Code", "show the logs of the postgres container" |
-| Notes and sheets | "note that the plumber comes on Tuesday", "what did I note yesterday", "open my notes", "add groceries and 450 to my budget sheet" (asks first), "show 18 percent of 2400 in the calculator" |
+| Inside an app or a page | "in Settings, turn on night light", "set the language to Hindi", "in Paint, make the canvas 800 by 600", "on this page, choose Express delivery", "the second Save", "right click ...", "double click ...", "drag ... to ..."; it says so when nothing changed |
+| Without saying it all | "again", "a bit more", "too loud", "undo that", "open the second one", "close it", "no, the other file" (also while it works), "stop" and later "continue", "explain this" about the text you marked |
+| From now on | "use Chrome for web pages", "use Spotify for music", "by editor I mean VS Code", "when I say work time, open Notepad"; "forget ..." ends it |
+| Your apps by voice | "what's new on WhatsApp", "open the chat with Ravi", "reply I'll be there" (reads it back, sends after your yes), "open a new tab and search for flights to Goa", "scroll down", "click Reply", "open Claude, switch to my portfolio project, and start a new session" |
+| Files and projects | "move the screenshots to a new folder called Shots", "rename ... to ...", "tidy up my Downloads folder" (each asks first), "undo that", "open my resume", "read the README in Downloads", "open this file in VS Code", "show the logs of the postgres container" |
+| Notes and sheets | "note that the plumber comes on Tuesday", "what did I note yesterday", "open my notes", "add groceries and 450 to my budget sheet" (asks first), "what is the total of Amount by category", "sort by price", "highlight the duplicates", "make a pie chart" (in Excel, never saved), "show 18 percent of 2400 in the calculator" |
 | Web | "search YouTube for lofi music", "look up Alan Turing on Wikipedia", "search the web for the latest Python release", "summarize https://..." |
 | Data | "what's the weather tomorrow in Bangalore", "price of Reliance shares", "bitcoin in rupees", "convert 100 dollars to rupees" |
 | A task in an app | "in Paint, make the canvas 800 by 600", "turn on night light in Settings": Jarvis works step by step while you watch; touch the mouse and it stops |
@@ -36,20 +40,21 @@ Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools
 | System | "set the volume to 30", "dim the screen", "lock my computer", "take a screenshot", "set a timer for 10 minutes", "remind me to call the bank at 5" |
 | People | "message Mom that I'll be late", "call Mom", "read my notifications", "anything new from Ravi" |
 | Your phone | "find my phone" (rings it, even on silent), "send this file to my phone", "send the clipboard to my phone", "remind me on my phone at 7" (free, over your Wi-Fi with KDE Connect, or an ntfy push away from home) |
-| Mail and calendar | "any new email", "read the one from Ravi", "reply that I'll send it tonight", "what's on today", "my next meeting", "am I free on Friday" |
+| Mail and calendar | "email Ravi that I'll be late", "schedule a meeting tomorrow at 4", "move the dentist to Friday at 5" (filled in on Gmail's or Google Calendar's own page, read out, and sent or saved after your yes), "any new email", "read the one from Ravi", "reply that I'll send it tonight", "what's on today", "my next meeting", "am I free on Friday" |
 | Focus and clipboard | "start a focus session for 50 minutes", "end my focus session", "what did I copy earlier", "put the second last thing I copied back on the clipboard" (clipboard history is off until you turn it on) |
 | Memory | "remember that my manager is Ravi", "who is my boss", "what did I ask about Docker last week", "when did I check the weather", "forget what I asked about my doctor" |
 | Briefing and news | "good morning" or "brief me": weather, today's calendar and reminders, unread email and messages, and how many AI stories there are; "what's new in AI" (saved with links) |
 | The screen | "what's on my screen", "what does this error mean" (a local vision model; the screenshot never leaves the laptop) |
 | Thinking | "think harder: why did the Roman empire fall in the west but not in the east" (a free cloud model) |
 | GitHub (and any MCP server) | "any open issues on JARVIS", "read issue 12", "open an issue titled ..." (asks first), "find repos about wake words" |
+| The Claude app | "open Claude", "go to chat mode", "open the second pinned chat", "switch to new tab", "type" (Claude's own microphone) ... "send it", "turn on Remote Control" (asks first) |
 | Claude Code | Claude asks "Which database? one, PostgreSQL. two, SQLite." and you say "two" |
 
 ## The notch and the orb
 
-A small panel at the top of the screen shows what Jarvis hears, does, and asks. The orb tells you the state before you read a word: a sphere while it listens, three orbits while it thinks, one ring while it waits for your yes ([how it is made](docs/ORB.md)).
+A small panel at the top of the screen shows what Jarvis hears, does, and asks. It moves like a liquid: it drops out of the edge of the screen, opens, and is swallowed again. Timers and the notetaker hang beside it in drops of their own. The orb tells you the state before you read a word: a sphere while it listens, three orbits while it thinks, one ring while it waits for your yes, and a picture of the task while it works ([how it is made](docs/ORB.md)). When Jarvis works in an app, the orb flies to what it is about to press, and the notch lists the steps. A Yes that cannot be undone has to be held.
 
-![The notch in eight states: listening, thinking, working, asking with Yes and No, speaking, an error, and with a timer](docs/notch.png)
+![The notch in fourteen states: listening, thinking, gathered around the orb, searching, sending, asking with Yes and No, the steps of a task with the orb there and with the orb out, a red button that says Hold to delete and is half full, All four done with an Undo button, speaking, an error, and with timers and the notetaker beside it](docs/notch.png)
 
 `uv run jarvis notch demo` plays every state without a running Jarvis.
 
@@ -136,7 +141,7 @@ Copy `.env.example` to `.env` only for the services you want (all optional: a fr
 | Cloud (optional, public questions only) | Groq gpt-oss-120b, then OpenRouter's free Nemotron, both free tiers |
 | Voice | openWakeWord ("hey jarvis"), Silero VAD, faster-whisper on the GPU, Piper or Windows SAPI |
 | Automation | Windows UI Automation (comtypes), SendInput, Playwright driving your default browser (Brave, Chrome, or Edge) |
-| Interface | the notch (Pillow on a Win32 layered window), the chat window (served by Jarvis, shown in Brave's app mode), a rich CLI, a pystray tray icon, and a local FastAPI and WebSocket API |
+| Interface | the notch (Direct3D 11 through ctypes on a Win32 layered window, with Pillow as a fallback), the chat window (served by Jarvis, shown in Brave's app mode), a rich CLI, a pystray tray icon, and a local FastAPI and WebSocket API |
 | Phone | Kotlin with Android's accessibility service, no other libraries |
 | Storage | SQLite (local audit log, history, contacts, memories) |
 

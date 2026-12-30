@@ -1,0 +1,69 @@
+name: Steps
+
+# Clicks, switches, lists, dragging, and typing in real windows, one sentence at a time and without
+# a model: does the window do it, and does Jarvis say what happened? (ADR-152)
+on:
+  push:
+    branches: ["phase/**"]
+    paths:
+      - "scripts/windows_steps.py"
+      - "scripts/windows_tasks.py"
+      - "tests/practice/**"
+      - "src/jarvis/core/hands_on.py"
+      - "src/jarvis/core/pipeline.py"
+      - "src/jarvis/platform/**"
+      - "src/jarvis/tools/ui/**"
+      - "src/jarvis/tools/dev/claude_app.py"
+      - "src/jarvis/tools/web/filled.py"
+      - "src/jarvis/tools/mail/compose.py"
+      - "src/jarvis/tools/calendar/**"
+      - "src/jarvis/core/writing.py"
+      - ".github/workflows/steps.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push makes the answer of an older one worthless, and these take long.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  steps:
+    name: ${{ matrix.window }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        window: [pad, padmenus, practiceapp, page, newpage, paint, calculator, mail, calendar, claude]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked --extra voice
+
+      - name: Use it
+        env:
+          PYTHONUTF8: "1"
+          PYTHONUNBUFFERED: "1"
+        shell: bash
+        run: |
+          uv run --no-sync python scripts/windows_steps.py --only ${{ matrix.window }} --out results/steps.md 2> error.txt || {
+            tail -n 12 error.txt
+            exit 1
+          }
+
+      # Reading the log needs a sign-in, a notice does not.
+      - name: Show the results
+        if: always()
+        shell: bash
+        run: |
+          { cat results/steps.md || tail -n 12 error.txt; } | head -c 3900 > shown.txt
+          text=$(sed 's/%/%25/g' shown.txt | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Steps ${{ matrix.window }}::$text"

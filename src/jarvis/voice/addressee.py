@@ -161,6 +161,11 @@ _BY_HAND = re.compile(
 )
 
 
+def is_request(text: str) -> bool:
+    """Whether it starts the way a request does: "open ...", "what is ..."."""
+    return _REQUEST.match(plain(text)) is not None
+
+
 def shape(text: str) -> bool | None:
     """False for talk between people, None for what may be a request. Never True: how a
     sentence looks is not enough to act on it."""

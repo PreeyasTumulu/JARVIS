@@ -1,0 +1,54 @@
+name: Tasks
+
+# Forty tasks in real windows with the real local model: how many end up done, and how often does
+# Jarvis say "done" when it is not? A score, not a check. (ADR-152)
+on:
+  push:
+    branches: ["phase/**"]
+    paths:
+      - "scripts/windows_tasks.py"
+      - "tests/practice/**"
+      - "src/jarvis/core/open_windows.py"
+      - "src/jarvis/tools/ui/**"
+      - "src/jarvis/platform/uia.py"
+      - ".github/workflows/tasks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push makes the answer of an older one worthless, and these take long.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  part:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        list: [thirty]
+        part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
+        include:
+          - {list: ten, part: 1/2}
+          - {list: ten, part: 2/2}
+    env:
+      OLLAMA_KEEP_ALIVE: "-1"
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/hermes
+
+      - name: Run
+        run: uv run --no-sync python scripts/windows_tasks.py --list ${{ matrix.list }} --part ${{ matrix.part }} --out results/tasks.md
+
+      # Reading the log or the files needs a sign-in, a notice does not.
+      - name: Show the score
+        if: always()
+        shell: bash
+        run: |
+          text=$(head -c 3900 results/tasks.md | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Tasks ${{ matrix.list }} ${{ matrix.part }}::$text"

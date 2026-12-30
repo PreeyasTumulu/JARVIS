@@ -1,0 +1,46 @@
+name: Unseen tasks
+
+# Twenty tasks in real windows, worded differently and written before the code that they score, with
+# nothing tuned to them: what the score of the others is worth. It runs only when this file changes,
+# or by hand, so that nobody is tempted to work on them. After that, write new ones. (ADR-152)
+on:
+  push:
+    branches: ["phase/**"]
+    paths:
+      - ".github/workflows/unseen.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push makes the answer of an older one worthless, and these take long.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  part:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    env:
+      OLLAMA_KEEP_ALIVE: "-1"
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/hermes
+
+      - name: Run
+        run: uv run --no-sync python scripts/windows_tasks.py --list fresh --part ${{ matrix.part }}/4 --out results/tasks-${{ matrix.part }}.md
+
+      # Reading the log or the files needs a sign-in, a notice does not.
+      - name: Show the score
+        if: always()
+        shell: bash
+        run: |
+          text=$(head -c 3900 results/tasks-${{ matrix.part }}.md | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Unseen ${{ matrix.part }}/4::$text"

@@ -132,7 +132,7 @@ Each one ends with your test, as before. Sizes: S is a day or two of building, M
 | 56 | The notch, complete, and the phone offline | M | the open rows in section 4, and "open YouTube" in airplane mode |
 | 57 | Release 2.0: signed builds, demo video, site, first contributors | M | ten people you do not know use it for a week |
 
-**What matters most now is your test.** Phases 44 to 50 wait for it, and only you can say whether Jarvis does what you mean in your own apps. 51 finishes the look you chose on 2026-12-30. 52 follows because an open microphone obeys anyone in the room, and 54 because nobody but you can install it today.
+**What matters most now is your test.** Phases 44 to 51 wait for it, and only you can say whether Jarvis does what you mean in your own apps. [TESTLIST.md](TESTLIST.md) is one short list for all of them. 52 finishes the look you chose on 2026-12-30. 53 follows because an open microphone obeys anyone in the room, and 54 because nobody but you can install it today.
 
 ## 6a. Built to last
 
@@ -172,7 +172,7 @@ Licences checked on 2026-12-25 in package metadata or on the project's page.
 
 ## 8. What only you can do
 
-In this order. Each takes minutes.
+First [the short test for Phases 44 to 51](TESTLIST.md), about 15 minutes. Then, in this order, each in minutes:
 
 1. **Phase 40 with your own voice:** the six steps in [ROADMAP.md](ROADMAP.md). It already works on a Windows machine in the cloud, so this is about your microphone, your names, and one real call.
 2. **The notch:** `uv run jarvis notch demo`, then `uv run jarvis serve --wake` and one real command. Does it look right at your display scaling?

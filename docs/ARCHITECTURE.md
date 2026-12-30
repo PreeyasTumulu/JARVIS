@@ -408,6 +408,8 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `whatsapp_open(chat)` | 44 | safe; opens a chat in the desktop app (ADR-136) | private |
 | `whatsapp_read(chat?, count?)` | 44 | safe; who wrote, or the last messages of a chat | private, untrusted |
 | `whatsapp_reply(message?, chat?)` | 44 | confirm (floor); the chat and the words are compared again after your yes | private |
+| `claude_app(action)` | 51 | safe; confirm for `remote_control_on` (ADR-167) | private |
+| `claude_chat(which, pinned?)` | 51 | safe | private |
 | `claude_new(project?, prompt?, chat?)` | 44 | safe, because the prompt is only filled in; confirm when outside content is in the conversation (ADR-138) | private |
 | `call_contact(contact)` | 9, 17 | confirm (floor); calls a saved contact by the WhatsApp app, or Phone Link if set | private |
 | `hang_up()` | 17 | safe; presses WhatsApp's end call button | private |
@@ -577,6 +579,7 @@ stateDiagram-v2
   ```
 
 - **Typing by voice (Phase 43):** "type" keeps listening as `Capture.TYPING`; each piece goes to `Inserter.insert` at its pause, only while the same window is in front (ADR-128). The phrases are in `voice/typing.py`.
+- **Claude's own microphone (Phase 51):** with Claude in front, "type" goes to `ClaudeMic` (voice/claude_mic.py) instead of `Inserter`. The session listens as before, inserts nothing, and hands the ending words to `ClaudeMic.end`, which turns the microphone off and takes them out of the box (ADR-168).
 - **App names as heard (Phase 44):** `voice/heard.py` puts "open cloud" right before the router sees it, from `[apps.sounds_like]` (ADR-134). "Send it" ends typing where it can send (`until_sent`).
 - **The notetaker (Phase 40):** `voice/notetaker.py` cuts the microphone's frames and the PC's own sound (`voice/loopback.py`, WASAPI loopback on its own thread) at their pauses, has them transcribed with low priority, and appends the text to a Markdown file. `core/meeting_notes.py` has the local model write the summary and checks it against the transcript (ADR-118).
 - **Endpointing:** Silero VAD probabilities per frame (`voice/vad.py`, the model inside faster-whisper) feed `Endpointer` (`voice/endpoint.py`), which ends the recording after 0.8 s of silence, after 12 s, or if nothing was said within 5 s. A command that needs no model ends after 0.48 s.
@@ -832,7 +835,8 @@ jarvis/
       media/                  spotify.py (play_spotify: search API, desktop app, ADR-091)
       dev/                    git.py (git_changes, git_commit, git_push, ADR-094), ssh.py (ssh_connect, ADR-093),
                               claude_code.py (claude_open, claude_sessions, claude_ask, claude_stop; ClaudeRuns,
-                              the background runs, ADR-105), claude_desktop.py (claude_new, ADR-138)
+                              the background runs, ADR-105), claude_desktop.py (claude_new, ADR-138), claude_app.py
+                              (claude_app, claude_chat, ADR-167; the window itself is read in platform/claude_ui.py)
       office/                 sheets.py (add_sheet_row: Excel, openpyxl, CSV, ADR-089),
                               excel.py (totals, sorting, highlighting, charts, ADR-158),
                               calculator.py (calculator_show, ADR-090)

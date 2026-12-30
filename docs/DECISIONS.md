@@ -886,7 +886,7 @@ Yours, asked 2026-11-01, all as recommended.
 - **While the PC plays sound** nothing is guessed: only the name or a whole command counts, because a film speaks in sentences too.
 - **Off by default.** `[voice] hands_free = true`, the tray, or "start listening". The tray and the notch say when it is on.
 - **Cost:** about 1 in 7 commands has to be repeated or said with the name, and a judged one starts about half a second later. The microphone is open all the time.
-- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 52.
+- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 53.
 
 ### ADR-128: Typing by voice
 
@@ -1246,6 +1246,25 @@ Yours, asked 2026-11-01, all as recommended.
 - **While typing it rides along** with the first line, a little ahead of the letters. Windows says where the text cursor is in most apps. Where it does not, the orb stays in the notch, because a guess would point at the wrong thing.
 - **The flight must not make a check too old.** After it, Jarvis looks again at which box has the cursor and that it is not one for a password. When dragging, the orb flies along with the drag, not before it.
 - **A second small window** on the notch's thread, made at the first flight. The compiled drawing programs are kept, so it costs 49 ms once instead of 253.
+
+### ADR-167: The Claude app by its own buttons
+
+- **Context (2026-12-30):** the user asked Jarvis to use Claude properly: tell chat mode from code mode, open "the second pinned chat", a new tab, and Remote Control. ADR-138 had only its link for a new session, and "code mode" was taken for a project's name.
+- **Decision:** two tools press the app's own controls through UI Automation. `claude_app(action)` has a fixed list of buttons, and `claude_chat(which, pinned)` opens a chat by its place or its name. After each press Jarvis looks whether it happened.
+- **How the mode is known:** the switch at the top is a pair of radio buttons, "Claude" (which is chat) and "Code", and says which one is chosen. Older versions with "Chat" and "Cowork" work the same way.
+- **How a chat is told from other links:** only a chat has a button "More options for <its title>". That holds in both modes, and nothing depends on ids or styles.
+- **"The second chat" does not count the pinned ones.** You named both ways of saying it, so they mean different things. "Pinned" is opened up when it is folded.
+- **Remote Control asks before it goes on,** because other devices can then work on this PC's files through that session. Off never asks. It presses the switch instead of typing `/remote-control`, because that would turn a session that is on already off, and could land in a prompt you are writing.
+- **Private:** titles of chats never go to a cloud model.
+- **Not chosen:** the permission mode by voice. It decides what Claude may do without asking, so it stays with your hands.
+
+### ADR-168: Claude's own microphone for "type"
+
+- **Context:** the user wants "type" in Claude to use Claude's microphone, not Jarvis's typing by voice (ADR-128).
+- **Decision:** with Claude in front, "type" presses its Dictate button. Jarvis goes on listening on this PC, writes and says nothing, and only waits for "stop typing", "send it", or 20 seconds of silence. In every other app "type" is Jarvis's own, as before, and also when Claude's microphone does not start.
+- **The command is taken back.** Claude hears "stop typing" too and writes it down. Jarvis compares the last words in the box with what it heard and deletes exactly those, with "Hey Jarvis" before them. When they differ, nothing is deleted.
+- **It must never stay on unnoticed.** Another window, the stop key, muting, locking, or a new command turn it off, and Jarvis looks every three seconds whether it is still on.
+- **The price:** your voice goes to Anthropic while it is on. You asked for it, and `[claude] microphone = "jarvis"` turns it back.
 
 ## Open decisions
 

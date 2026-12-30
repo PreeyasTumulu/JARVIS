@@ -4,6 +4,21 @@ Each phase is tested by hand on the laptop, not only with unit tests. Every row 
 
 The harness that drives `jarvis chat` through pipes is `scripts/drive_chat.py`, described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Phase 51: Claude by voice
+
+Run on 2026-12-30 on the user's own Claude (version 20.10192), without printing a title, and with scripted copies of its two layouts in the tests.
+
+| # | What | Result |
+|---|---|---|
+| 51.1 | the open mode, the chats, the microphone's button, and the Remote Control switch, read from the real window | pass, in 0.25 s |
+| 51.2 | code mode to chat mode and back | pass, 1.4 s and 2.5 s, and the same session was open afterwards |
+| 51.3 | in chat mode: open the second pinned chat, then the second of the others, and go back | both opened, in 1.3 s and 0.8 s. The chats are counted from top to bottom, and the first one is the first line under its heading |
+| 51.3b | a new chat right after opening another one | **failed** once ("Claude changed while I was looking at it"), because the page was still changing. Now it is read again: 3 of 3, in 0.1 to 0.2 s |
+| 51.4 | 77 checks of what a sentence becomes, with Claude in front and without | pass. "Switch to code mode" was taken for a project called "code mode" before |
+| 51.5 | Claude's microphone, "stop typing", "send it", and Remote Control | only with a scripted Claude. Nobody switched on the real microphone, and Remote Control was on already and left alone |
+
+**Needs your hands:** steps 5 to 8 in ROADMAP.md, Phase 51.
+
 ## Phase 50: the notch works with you
 
 Run on 2026-12-30 on the laptop. The real windows were on your screen for six seconds, twice at most, with made-up steps. Nothing of yours was clicked, typed in, or deleted. Holding with the real mouse and the text cursor of a real Notepad ran on GitHub's Windows desktop.

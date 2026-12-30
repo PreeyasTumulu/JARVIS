@@ -6,6 +6,18 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
+## [1.38.0] - 2026-12-30: Phase 51
+
+The Claude desktop app by voice.
+
+### Added
+- **Its modes:** "open chat mode" and "go to code mode" press the switch at the top of Claude and look whether it changed. "Core mode", as speech recognition often hears it, is code mode (ADR-167).
+- **Its chats by number or name:** "open the second chat", "open the second pinned chat", "next chat", "open the chat about the trip". Without "pinned", the pinned ones are not counted.
+- **A new tab:** "switch to new tab" in Claude opens a new chat, or a new session in code mode.
+- **Remote Control:** "turn on Remote Control" asks once, then presses the session's own switch and says whether it is on. Turning it off never asks.
+- **Claude's own microphone:** "type" with Claude in front turns on its Dictate button. "Stop typing" and "send it" end it, and those words are taken out of the box again (ADR-168). `[claude] microphone = "jarvis"` keeps Jarvis's own.
+- Claude's search, projects, library, scheduled tasks, plugins, sidebar, models, incognito, stop, and voice call, by name.
+
 ## [1.37.0] - 2026-12-30: Phase 50
 
 The notch works with you: the next three of the eight motion demos.

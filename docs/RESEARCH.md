@@ -239,7 +239,7 @@ Looked up on 2026-12-27.
 
 - **[SAS](https://arxiv.org/html/2604.08412)** (2026): what was said just before helps most; a television raises false triggers from 2.1 to 7.8 percent. The weights are not released.
 - **[Apple](https://arxiv.org/html/2411.00023v1)** (2024): an untrained language model judging the text alone took 46.7 percent of other talk for its own. Context and tuning help a lot.
-- **[Smart Turn v3](https://huggingface.co/pipecat-ai/smart-turn-v3)** (BSD-2, 8 MB, on the processor): whether you are done speaking, from the sound. For Phase 52.
+- **[Smart Turn v3](https://huggingface.co/pipecat-ai/smart-turn-v3)** (BSD-2, 8 MB, on the processor): whether you are done speaking, from the sound. For Phase 53.
 
 **What we took:** context (the last question and answer go to the judge for ten seconds), rules before the model, and the PC's own sound as a warning. Measured in [benchmarks/hands-free.md](benchmarks/hands-free.md).
 

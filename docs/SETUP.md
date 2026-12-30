@@ -272,6 +272,13 @@ uv run jarvis voice --train-wake        # if your "Hey Jarvis" scores stay under
 
 It prints the microphone level and the wake word score every half second; say "Hey Jarvis" and look for `WAKE`. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) if it does not fire.
 
+**The Claude app by voice (Phase 51).** Nothing to set up. "Type" uses Claude's own microphone while Claude is in front, and that sends your voice to Anthropic. To keep it on this PC, put this in `config/local.toml`:
+
+```toml
+[claude]
+microphone = "jarvis"
+```
+
 **Claude Code asks you through Jarvis.** While `jarvis serve` runs (it starts at login), Claude Code's multiple-choice questions and permission prompts can be answered by voice or on the Jarvis page, and Jarvis says when Claude is waiting or finished.
 
 ```powershell

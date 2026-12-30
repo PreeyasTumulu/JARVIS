@@ -34,7 +34,7 @@ Skydive launched on 14 December 2026 for ChatGPT on the Mac, and on Windows four
 
 | Skydive | Jarvis now | Next |
 |---|---|---|
-| Switched on once, it listens; no name needed | The same since Phase 43: commands are told from talk on your own PC | Knows your voice (Phase 52) |
+| Switched on once, it listens; no name needed | The same since Phase 43: commands are told from talk on your own PC | Knows your voice (Phase 53) |
 | Acts while you are still talking | Whole commands start half a second after your last word | Safe steps start before you finish (Phase 53) |
 | Streams video of the screen to a cloud model | Reads named controls and text; the screen stays on your hardware | A small local vision model for apps that name nothing (not decided: size and memory) |
 | Tasks take about 2 minutes on its own benchmark | About 3 s a step on this laptop | Fewer model calls (single steps need none since Phase 47; Phase 53) |
@@ -123,8 +123,9 @@ Each one ends with your test, as before. Sizes: S is a day or two of building, M
 | 48 | **Everyday work:** files moved, renamed, and tidied up; totals, sorting, highlighting, and charts in Excel; new emails and calendar events on their own page (built, waits for your test) | L | each works by voice, with a yes before anything is sent or moved |
 | 49 | **The living notch:** drawn on the graphics chip, liquid, timers that split off like drops, dots that form the picture of what Jarvis does, buttons that react (built, waits for your test) | M | you like looking at it, and it never makes you wait |
 | 50 | **The notch works with you:** the orb leaves to do something and comes back, the steps of a task as they happen, hold to say yes (built, waits for your test) | M | you can follow a task without reading a log |
-| 51 | **The first hello:** light around the screen while Jarvis listens, and a first start that shows what it can do (demos 10 and 19) | M | somebody who has never seen it says something useful within a minute |
-| 52 | **Knows your voice:** commands only from you, and you can talk over Jarvis | M | a second person's "open notepad" does nothing; "stop" works while it speaks |
+| 51 | **Claude by voice:** the modes, chats by number, Remote Control, and Claude's own microphone (asked for on 2026-12-30, built, waits for your test) | S | you can work in the Claude app without the mouse |
+| 52 | **The first hello:** light around the screen while Jarvis listens, and a first start that shows what it can do (demos 10 and 19) | M | somebody who has never seen it says something useful within a minute |
+| 53 | **Knows your voice:** commands only from you, and you can talk over Jarvis | M | a second person's "open notepad" does nothing; "stop" works while it speaks |
 | 53 | **Several things at once:** safe steps start before you finish, longer tasks run in the background with a list you can ask about, tasks across apps | L | three tasks given in a row all finish while you type in another window |
 | 54 | **An installer for everybody:** one file, a first start that picks models for the PC it is on, updates | M | a stranger has it working in 15 minutes without a terminal |
 | 55 | Phone and PC, linked: pair with a QR code, the phone uses the PC's model and memory | L | the phone works away from home over your own encrypted link |
@@ -164,7 +165,7 @@ Licences checked on 2026-12-25 in package metadata or on the project's page.
 | [Windows-MCP](https://github.com/CursorTouch/Windows-MCP) | MIT | compare its control reading with ours |
 | [LiteRT-LM](https://developers.google.com/edge/litert-lm/overview) and Gemma 4 E2B | Apache-2.0 (Gemma 4) | Phase 56 |
 | [openWakeWord](https://github.com/dscripka/openWakeWord) | Apache-2.0 | already used; "Hey Jarvis" on the phone |
-| [Pipecat](https://github.com/pipecat-ai/pipecat) | BSD-2-Clause | ideas for interruptions in Phase 52 |
+| [Pipecat](https://github.com/pipecat-ai/pipecat) | BSD-2-Clause | ideas for interruptions in Phase 53 |
 | [uiautomator2](https://github.com/openatx/uiautomator2) | MIT | automated tests of the phone app |
 | [Gizmo](https://github.com/RudraSomaiya/gizmo) | GPL-3.0 | features only, no code; optional companion through its local API |
 | [Operit](https://github.com/AAswordman/Operit) | its own GPL-style terms | ideas only |

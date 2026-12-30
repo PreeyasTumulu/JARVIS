@@ -473,7 +473,7 @@ Short sentences lean on what came before, and Jarvis can pick the wrong thing. "
 - A page is read as far as the browser shows it, so a long article can be cut off.
 - "Her" and "him" are the person of the last message, call, or chat. Jarvis does not know who is meant by anything else.
 - "Undo that" is the opposite step, not a time machine: an app that was closed opens again without what was not saved, and a window goes back to its normal size, not always to its old place. A sent message cannot be brought back, and Jarvis says so.
-- Hands-free, somebody who says "no, the other one" within 20 seconds of a command, or while a task runs, can change it. Jarvis does not know your voice yet (Phase 52).
+- Hands-free, somebody who says "no, the other one" within 20 seconds of a command, or while a task runs, can change it. Jarvis does not know your voice yet (Phase 53).
 - The rules know English only.
 
 ### R100. "I see no change" and "it worked" are both guesses
@@ -536,11 +536,20 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **A few apps have buttons at the very top in the middle of the screen,** where the lip and the panel are. Clicks go through both, except while Jarvis asks something.
 - **On a touch screen** the light around a question takes a tap that lands on it, because Windows says where a finger is only when it touches.
 
+### R107. The Claude app, from outside
+
+- **The names of its buttons can change with any update.** Jarvis goes by "Claude", "Code", "Pinned", "Dictate", "Remote Control", and "More options for ...", in English. When one is gone Jarvis says so and presses nothing else. Written for version 20.10192.
+- **What the microphone button is called while it listens was not seen.** Jarvis takes every name with "dictation" in it for "on", and never presses one that would throw your words away. Without a button it uses the shortcut Claude names, Shift+F10.
+- **What you say into Claude's microphone goes to Anthropic.** Jarvis's own typing by voice does not. Choose with `[claude] microphone`.
+- **Jarvis hears you at the same time,** to notice "stop typing". When Claude writes that down differently than Jarvis heard it, the words stay in the box. Look before you send.
+- **The microphone goes off** when you switch to another window, after 20 seconds without a word, with the stop key, and when the PC locks. When Jarvis cannot turn it off, it says so aloud. If Jarvis itself is killed meanwhile, Claude's microphone stays on until you press its button.
+- **Remote Control** lets every device with your Claude account go on with that session, on the files of this PC. Claude may ask something itself the first time, and Jarvis does not answer that.
+
 ### R106. Held buttons, Undo, and the orb out in an app
 
 - **Which button is final is a guess in other apps.** Jarvis goes by English words in its name. "Remove" is not one of them, because it often only takes something off a list, and a button with only a picture has no name at all. Both still ask, as before, but a tap is enough.
 - **Holding with a finger has not been tried.** Windows turns a long touch into a right click. The notch asks Windows not to, and no touch screen was there to test it.
-- **A spoken yes is one word,** also for something final. Who has your microphone has your yes, until Phase 52 knows your voice.
+- **A spoken yes is one word,** also for something final. Who has your microphone has your yes, until Phase 53 knows your voice.
 - **Undo is as good as its parts.** A file that somebody moved in between stays where it is, and an app that is opened again does not come back with its old windows.
 - **Not every app says where its text cursor is.** Then the orb stays in the notch while Jarvis types. In a page with zoom or two columns the orb can be a little off. What Jarvis types and clicks does not depend on it.
 - **One screen.** The orb flies on the main screen's scale. A second screen with another scale has not been tried.

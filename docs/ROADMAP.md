@@ -1437,7 +1437,7 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 
 **Scope:** an engine that draws on the graphics chip, with two fallbacks; springs for every movement; up to three timers and the notetaker as drops; 26 pictures made of the orb's dots; buttons that react; Windows' animation switch.
 
-**Not in it:** the orb that leaves to do something, live steps, and hold to say yes (Phase 50); light around the screen and the first hello (Phase 51); the chat window and the phone, which look as before.
+**Not in it:** the orb that leaves to do something, live steps, and hold to say yes (Phase 50); light around the screen and the first hello (Phase 52); the chat window and the phone, which look as before.
 
 **Test it**
 
@@ -1460,7 +1460,7 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 
 **Scope:** the orb flies to what Jarvis presses and rides along with what it types; the steps of a job as they happen, from four sources; an Undo button for a whole request; a button that has to be held for what cannot be undone, in the notch and in the chat window; `[safety] hold_to_confirm`.
 
-**Not in it:** light around the screen and the first hello (Phase 51); steps in the chat window and on the phone; undo for a task in an app.
+**Not in it:** light around the screen and the first hello (Phase 52); steps in the chat window and on the phone; undo for a task in an app.
 
 **Test it**
 
@@ -1477,6 +1477,29 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 **Measured:** see HANDTESTS.md, Phase 50.
 
 **Exit criteria:** you can follow a task without reading a log. The three demos run in the real notch, and the rules behind them are tested. Whether you can follow it is yours to say.
+
+## Phase 51: Claude by voice
+
+**Goal:** you can work in the Claude app without the mouse (ADR-167, ADR-168). Asked for on 2026-12-30.
+
+**Scope:** chat mode and code mode; chats by number, pinned or not, and by name; a new tab; Remote Control; Claude's own microphone for "type"; its other buttons by name.
+
+**Not in it:** the permission mode, answering Claude's own dialogs, and the phone.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git checkout phase/51-claude-by-voice`, start Ollama, and `uv run jarvis serve --tray --wake`.
+2. "Open Claude", then "go to chat mode", then "go to code mode". Say it a few times in your own words.
+3. In chat mode: "open the second chat", then "open the second pinned chat", then "next chat". Is it the one you meant each time?
+4. "Switch to new tab" in both modes.
+5. "Type". Claude's microphone must come on. Say a sentence, then "stop typing". The sentence stays in the box, "stop typing" does not.
+6. "Type", a harmless question, and "send it".
+7. "Type", say something, and click on another window. The microphone must go off within a few seconds.
+8. In a code session: "turn off Remote Control", then "turn on Remote Control", which asks first.
+
+**Measured:** see HANDTESTS.md, Phase 51.
+
+**Exit criteria:** the eight steps work on the user's own Claude.
 
 ## Beyond 1.0
 

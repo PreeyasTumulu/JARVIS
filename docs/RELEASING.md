@@ -29,6 +29,10 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
+## v1.38.0 (Phase 51, not merged)
+
+On `phase/51-claude-by-voice`, which starts from `phase/50-works-with-you`. The eight steps in ROADMAP.md, Phase 51. Claude's microphone and Remote Control were never switched by Jarvis on the real app, so steps 5 to 8 matter most.
+
 ## v1.37.0 (Phase 50, not merged)
 
 On `phase/50-works-with-you`, which starts from `phase/49-living-notch`, so it brings Phases 44 to 49 with it. The nine steps in ROADMAP.md, Phase 50.

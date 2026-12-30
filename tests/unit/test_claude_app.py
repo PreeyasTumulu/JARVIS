@@ -161,6 +161,23 @@ def test_whether_claudes_microphone_is_on(
     assert (part.name if part else None) == pressed
 
 
+def test_a_chat_about_dictation_is_no_microphone() -> None:
+    """Without the button, as on a settings page, such a chat's own menu would have been opened."""
+    chats = [
+        *line(520, "Dictation notes"),
+        Part(BUTTON, "Dictation notes, rename session", "", (342, 10, 568, 46)),
+    ]
+    assert ui.mic(numbered(chats)) == (Mic(None), None)
+    box = Part(ui.EDIT, "", "", (491, 939, 1402, 968))
+    heading_of_a_project = Part(BUTTON, "Recording studio", "open", (17, 600, 243, 636))
+    earlier = Part(BUTTON, "Listening test", "closed", (491, 500, 700, 530))
+    dictate = Part(BUTTON, "Dictate", "on", (1319, 936, 1356, 973))
+    around = [*chats, heading_of_a_project, earlier, box]
+    assert ui.mic(numbered(around)) == (Mic(None), None)
+    found, part = ui.mic(numbered([*around, dictate]))
+    assert (found.on, part.name if part else "") == (True, "Dictate")
+
+
 def test_the_buttons_by_what_they_do() -> None:
     parts = numbered(
         [button("New"), button("New session in shop"), button("Search"), button("Projects New")],
@@ -534,6 +551,24 @@ async def test_jarvis_types_itself_everywhere_else(claude: tuple[Harness, Claude
     assert await ClaudeMic(ClaudeSettings()).begin("type") is None
     assert app.mic is False
     assert await ClaudeMic(ClaudeSettings()).begin("use claude's mic") == app.window.hwnd
+
+
+async def test_no_letter_is_deleted_in_another_window(claude: tuple[Harness, Claude]) -> None:
+    """You switch to another window while Jarvis takes "stop typing" back."""
+    _, app = claude
+    app.mic, app.box = True, "Write a poem. Stop typing."
+    other = app.desktop.add("Untitled - Notepad", "Notepad").hwnd
+    pressed = app.key
+
+    def key(modifiers: Any, vk: int) -> None:
+        pressed(modifiers, vk)
+        if app.box.endswith("Stop typ"):
+            app.desktop.foreground = other
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(claude_mic.sendinput, "press_combo", key)
+        await ClaudeMic(ClaudeSettings()).end(app.window.hwnd, "Stop typing.")
+    assert app.box == "Write a poem. Stop typ"
 
 
 async def test_another_window_ends_it(claude: tuple[Harness, Claude]) -> None:

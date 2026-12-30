@@ -29,6 +29,8 @@ MODES = {"claude": CHAT, "chat": CHAT, "home": CHAT, "code": CODE, "cowork": COW
 READ_S = 2.0  # a page that opens has settled by then
 
 _OF_A_CHAT = re.compile(r"^More options for (?P<title>.+)$", re.S)
+_ABOUT_A_CHAT = re.compile(r"^More options for |, rename session$", re.I)
+NEAR = 60  # pixels around the box you write in
 _PINNED = re.compile(r"^(?:pinned|starred)\b", re.I)
 _SHOW_SIDEBAR = re.compile(r"^(?:show|open|expand) sidebar$", re.I)
 _MIC_IS_OFF = re.compile(r"^(?:dictate|(?:start|use) dictat(?:ion|ing))$", re.I)
@@ -296,10 +298,23 @@ class Mic:
     keys: str = ""
 
 
+def _by_the_box(parts: list[Part]) -> list[Part]:
+    """The buttons beside and below the box you write in, the last one first. A chat called
+    "Dictation notes" has buttons with that word too, and none of them is a microphone."""
+    box = next((p.area for p in reversed(parts) if p.kind == EDIT), None)
+    return [
+        part
+        for part in reversed(parts)
+        if part.kind == BUTTON
+        and not _ABOUT_A_CHAT.search(part.name)
+        and (box is None or (part.area[0] >= box[0] - NEAR and part.area[3] >= box[1] - NEAR))
+    ]
+
+
 def mic(parts: list[Part]) -> tuple[Mic, Part | None]:
     """Its state, and the button that changes it. A button that would throw away what you said is
     never that one: then only the shortcut is left."""
-    buttons = [part for part in reversed(parts) if part.kind == BUTTON]  # the box is at the bottom
+    buttons = _by_the_box(parts)
     for part in buttons:
         if _MIC_IS_OFF.match(part.name):
             return Mic(part.state == "on"), part

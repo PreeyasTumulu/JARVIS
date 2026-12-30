@@ -539,7 +539,7 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 ### R107. The Claude app, from outside
 
 - **The names of its buttons can change with any update.** Jarvis goes by "Claude", "Code", "Pinned", "Dictate", "Remote Control", and "More options for ...", in English. When one is gone Jarvis says so and presses nothing else. Written for version 20.10192.
-- **What the microphone button is called while it listens was not seen.** Jarvis takes every name with "dictation" in it for "on", and never presses one that would throw your words away. Without a button it uses the shortcut Claude names, Shift+F10.
+- **What the microphone button is called while it listens was not seen.** Jarvis takes every button beside the box with "dictation" in its name for "on", and never presses one that would throw your words away. Without a button it uses the shortcut Claude names, Shift+F10.
 - **What you say into Claude's microphone goes to Anthropic.** Jarvis's own typing by voice does not. Choose with `[claude] microphone`.
 - **Jarvis hears you at the same time,** to notice "stop typing". When Claude writes that down differently than Jarvis heard it, the words stay in the box. Look before you send.
 - **The microphone goes off** when you switch to another window, after 20 seconds without a word, with the stop key, and when the PC locks. When Jarvis cannot turn it off, it says so aloud. If Jarvis itself is killed meanwhile, Claude's microphone stays on until you press its button.

@@ -117,11 +117,11 @@ class ClaudeMic:
 
     async def _take_back(self, window: int, letters: int) -> None:
         await run_com(ui.focus_box, window)
-        if await asyncio.to_thread(win.foreground_window) != window:
-            return  # keys go to the window in front
-        await asyncio.to_thread(sendinput.press_combo, [VK_CONTROL], VK_END)
-        for _ in range(letters):
-            await asyncio.to_thread(sendinput.press_combo, [], VK_BACK)
+        for at in range(letters + 1):
+            if await asyncio.to_thread(win.foreground_window) != window:
+                return  # keys go to the window in front, and that can change in between
+            keys = ([], VK_BACK) if at else ([VK_CONTROL], VK_END)
+            await asyncio.to_thread(sendinput.press_combo, *keys)
 
 
 def _bring_claude() -> int | None:

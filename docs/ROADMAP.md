@@ -50,7 +50,7 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 41 | Two-part requests and work inside one app | On `main` | v1.29.0 |
 | 42 | A made-up name never hides notifications | On `main` | v1.29.0 |
 | 43 | Hands-free, browser tabs, windows in front | On `main`, works with synthetic voices and in first real use; needs the eight steps with your voice | v1.30.0 |
-| 44 to 51 | Your apps, your browser, what you mean, seeing what it did, everyday work, the living notch, the notch works with you, Claude by voice | On `phase/51-claude-by-voice`, which holds them all; the user's short test passed ([TESTLIST.md](TESTLIST.md)) | v1.31.0 to v1.38.0 |
+| 44 to 51 | Your apps, your browser, what you mean, seeing what it did, everyday work, the living notch, the notch works with you, Claude by voice | On `main`; the user's short test passed ([TESTLIST.md](TESTLIST.md)) | v1.31.0 to v1.38.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 

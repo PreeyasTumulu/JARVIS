@@ -6,6 +6,8 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
+The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
+
 ## [1.38.0] - 2026-12-30: Phase 51
 
 The Claude desktop app by voice.
@@ -428,8 +430,8 @@ Phases 33 to 42. This tag also contains 0.4.0 to 1.22.0, which were never tagged
 ### Added
 - Architecture, roadmap, setup, decisions, and risks; the repository.
 
-[Unreleased]: https://github.com/PreeyasTumulu/JARVIS/compare/v1.30.0...main
-[1.30.0]: https://github.com/PreeyasTumulu/JARVIS/releases/tag/v1.30.0
+[Unreleased]: https://github.com/PreeyasTumulu/JARVIS/compare/v1.38.0...main
+[1.38.0]: https://github.com/PreeyasTumulu/JARVIS/releases/tag/v1.38.0
 [1.29.0]: https://github.com/PreeyasTumulu/JARVIS/releases/tag/v1.29.0
 [0.3.0]: https://github.com/PreeyasTumulu/JARVIS/releases/tag/v0.3.0
 [0.2.0]: https://github.com/PreeyasTumulu/JARVIS/releases/tag/v0.2.0

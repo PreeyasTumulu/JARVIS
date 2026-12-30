@@ -4,7 +4,7 @@ How the built phases become a release. Nothing here runs by itself: each step ha
 
 ## The branches
 
-Each `phase/<n>-<name>` branch starts from the one before it, so the last one contains all of them. Phases 0 to 18 are merged to `main` as one merge commit (`Merge phases 4 to 18`), and Phases 19 to 32 as a second (`Merge phases 19 to 32`, 2026-11-07). Phases 33 to 40 followed as a third (`Merge phases 33 to 40`, 2026-12-27). Phases 0 to 3 are tagged, `v0.0.1` to `v0.3.0`, and `v1.29.0` holds everything up to Phase 42. Phase 43 is on `main` as 1.30.0, without a tag yet. Later phases start from `main`, stacked the same way.
+Each `phase/<n>-<name>` branch starts from the one before it, so the last one contains all of them. Phases 0 to 18 are merged to `main` as one merge commit (`Merge phases 4 to 18`), and Phases 19 to 32 as a second (`Merge phases 19 to 32`, 2026-11-07). Phases 33 to 40 followed as a third (`Merge phases 33 to 40`, 2026-12-27). Phases 0 to 3 are tagged, `v0.0.1` to `v0.3.0`, and `v1.29.0` holds everything up to Phase 42. Phase 43 came to `main` as 1.30.0, without a tag. Phases 44 to 51 followed as a fourth merge (`Merge phases 44 to 51`, 2026-12-30), tagged `v1.38.0`. Later phases start from `main`, stacked the same way.
 
 ## After the review
 
@@ -29,13 +29,13 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
-## v1.38.0 (Phases 44 to 51, tested, not merged)
+## v1.38.0 (tagged 2026-12-30, Phases 43 to 51)
 
-On `phase/51-claude-by-voice`, which holds all eight phases (versions 1.31.0 to 1.38.0). The user ran the 26 steps in [TESTLIST.md](TESTLIST.md) on 2026-12-30, and all were fine. `main` has nothing that the branch does not have, so the merge has no conflicts.
+It holds the versions 1.30.0 to 1.37.0 too, which have no tags of their own. The user ran the 26 steps in [TESTLIST.md](TESTLIST.md) on 2026-12-30, and all were fine.
 
 What the short list left out is in HANDTESTS.md, under "Still open" of each phase. It is the first version that loads the graphics driver, so let it run for a day (R105).
 
-## v1.30.0 (on `main` since 2026-12-28, Phase 43, not tagged)
+## v1.30.0 (on `main` since 2026-12-28, Phase 43, part of v1.38.0)
 
 This file said it was tagged, but the tag was never made. Still to be written down: the eight steps in ROADMAP.md, Phase 43, with your own voice. Above all step 3, five minutes of talk with somebody, and step 6, a film on the speakers.
 

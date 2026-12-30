@@ -1,0 +1,81 @@
+name: Voices
+
+# Does Jarvis tell people apart by voice? Real people, from open collections, which are fetched
+# here and never on the user's PC (ADR-171, docs/benchmarks/voice-check.md).
+on:
+  push:
+    branches: ["phase/**"]
+    paths:
+      - "scripts/benchmark_voice.py"
+      - "src/jarvis/voice/speaker.py"
+      - "src/jarvis/voice/vad.py"
+      - ".github/workflows/voice.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  voices:
+    name: ${{ matrix.who }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - who: English readers
+            url: https://www.openslr.org/resources/12/dev-clean.tar.gz
+            speaker: "dev-clean/(\\d+)/"
+          - who: Telugu men
+            url: https://www.openslr.org/resources/66/te_in_male.zip
+            speaker: "(tem_\\d+)_"
+          - who: Telugu women
+            url: https://www.openslr.org/resources/66/te_in_female.zip
+            speaker: "(tef_\\d+)_"
+          - who: One word (yes)
+            url: https://storage.googleapis.com/download.tensorflow.org/data/speech_commands_v0.02.tar.gz
+            speaker: "yes/([0-9a-f]+)_nohash"
+            only: ./yes
+            more: --same-word --speakers 100
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked --extra voice
+
+      - name: Fetch the recordings
+        shell: bash
+        run: |
+          mkdir voices
+          case "${{ matrix.url }}" in
+            *.zip) curl -sSL --retry 3 -o voices.zip "${{ matrix.url }}" && unzip -q voices.zip -d voices ;;
+            *) curl -sSL --retry 3 "${{ matrix.url }}" | tar -xz -C voices ${{ matrix.only }} ;;
+          esac
+
+      - name: Compare them
+        env:
+          PYTHONUTF8: "1"
+        shell: bash
+        run: |
+          uv run --no-sync python scripts/benchmark_voice.py voices --speaker '${{ matrix.speaker }}' ${{ matrix.more }} --out result.md 2> error.txt || {
+            tail -n 12 error.txt
+            exit 1
+          }
+
+      # Reading the log needs a sign-in, a notice does not.
+      - name: Say it
+        if: always()
+        shell: bash
+        run: |
+          { cat result.md || tail -n 12 error.txt; } | head -c 3900 > shown.txt
+          text=$(sed 's/%/%25/g' shown.txt | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Voices ${{ matrix.who }}::$text"

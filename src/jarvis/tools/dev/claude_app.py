@@ -272,7 +272,24 @@ async def _close_dialog() -> ToolResult:
 
 
 async def _usage(ctx: ToolContext) -> ToolResult:
-    """What is left of your plan. Read without bringing Claude to the front when it is open."""
+    """What is left of your plan. It is a question, so the window you are in is in front again
+    afterwards: Claude comes up by itself when its usage window opens."""
+    before = await asyncio.to_thread(win.foreground_window)
+    try:
+        seen = await _limits(ctx)
+    finally:
+        if before and before != await asyncio.to_thread(win.foreground_window):
+            await asyncio.to_thread(win.focus_window, before)
+    if not seen:
+        raise ToolError(
+            "I can't see your limits. In Claude they are behind the ring at the bottom of the "
+            "sidebar."
+        )
+    data = [{"limit": one.name, "used_percent": one.used, "resets": one.resets} for one in seen]
+    return ToolResult.success({"limits": data}, speech=" ".join(_left(one) for one in seen))
+
+
+async def _limits(ctx: ToolContext) -> tuple[ui.Limit, ...]:
     window = await _window()
     seen: tuple[ui.Limit, ...] = ()
     if window is not None and not await asyncio.to_thread(win.is_minimized, window.hwnd):
@@ -290,13 +307,7 @@ async def _usage(ctx: ToolContext) -> ToolResult:
         await _until(there, CHANGE_S)
         if look.sidebar_hidden:
             await _ask(ui.press, hwnd, "hide_sidebar")
-    if not seen:
-        raise ToolError(
-            "I can't see your limits. In Claude they are behind the ring at the bottom of the "
-            "sidebar."
-        )
-    data = [{"limit": one.name, "used_percent": one.used, "resets": one.resets} for one in seen]
-    return ToolResult.success({"limits": data}, speech=" ".join(_left(one) for one in seen))
+    return seen
 
 
 def _left(limit: ui.Limit) -> str:

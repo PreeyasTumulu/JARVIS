@@ -614,6 +614,7 @@ class Claude:
         self.panels[name] = self.panels[name] if self.stuck else on
 
     def usage(self, hwnd: int) -> tuple[Limit, ...]:
+        self.desktop.foreground = self.window.hwnd  # the real one comes up when this opens
         return () if self.hidden or self.question else self.limits
 
     def keys(self, keys: str) -> None:

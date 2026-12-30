@@ -261,7 +261,8 @@ async def main() -> int:
     if ctypes.windll.shell32.IsUserAnAdmin():
         sendinput.is_elevated = lambda pid: False  # see scripts/windows_tasks.py
     person = Person()
-    app = build_app(load_settings(), person)
+    # Before noon the first answer would end with an offer of the briefing.
+    app = build_app(load_settings(overrides={"briefing": {"offer": False}}), person)
     logging.getLogger("jarvis").addHandler(Skipped())
     for name in ("jarvis.core.pipeline", "jarvis.tools.ui.seen", "jarvis.tools.ui.tools"):
         logging.getLogger(name).setLevel(logging.INFO)

@@ -110,13 +110,13 @@ def main() -> int:
             break
         paths = rnd.sample(found[name], len(found[name]))
         if args.word:
-            tested = [p for p in paths if p.parent.name == args.word][: OWN + 1]
+            tested = [p for p in paths if p.parent.name == args.word][: OWN + 3]
             others = [p for p in paths if p.parent.name != args.word][: 3 * ENROL]
-            if len(tested) < 3 or len(others) < 3 * ENROL:
+            if len(tested) < 5 or len(others) < 3 * ENROL:
                 continue
             words = [speech(load(path), detector) for path in others]
             said = [clip for path in tested if len(clip := speech(load(path), detector)) > RATE / 5]
-            if len(said) >= 3:
+            if len(said) >= 5:
                 people[name] = [np.concatenate(words[i::ENROL]) for i in range(ENROL)], said
             continue
         clips = [speech(load(path), detector) for path in paths[: args.files]]
@@ -125,7 +125,10 @@ def main() -> int:
     babble = np.concatenate(
         [p[0][0] if isinstance(p, tuple) else p[-4 * RATE :] for p in people.values()]
     )
-    # Two ways to know a voice: by the five sentences together, or also by the closest of them.
+    ways: dict[str, Any] = {"": lambda scores: scores[0]}  # by the five sentences together
+    if args.word:  # or by the one that has the word in it
+        ways[", by the last sentence alone"] = lambda scores: scores[-1]
+        ways[", by both"] = lambda scores: (scores[0] + scores[-1]) / 2
     profiles: dict[str, np.ndarray] = {}
     tests: dict[float, list[Any]] = defaultdict(list)
     took: list[float] = []
@@ -137,11 +140,10 @@ def main() -> int:
         return row
 
     for name, voice in people.items():
-        if isinstance(voice, tuple):  # the last of the five sentences begins with "yes"
-            first, rest = (
-                [*voice[0][:-1], np.concatenate([voice[1][0], voice[0][-1]])],
-                {0.5: voice[1][1:]},
-            )
+        if isinstance(voice, tuple):  # the last of the five sentences says "yes" three times
+            words, said = voice
+            last = np.concatenate([*said[:3], words[-1]])
+            first, rest = [*words[:-1], last], {0.5: said[3:]}
         else:
             size = int(ENROL_S * RATE)
             first = [voice[i * size : (i + 1) * size] for i in range(ENROL)]
@@ -157,18 +159,15 @@ def main() -> int:
                 tests[seconds].append((name, embed(clip), embed(mixed(clip, babble, 10.0))))
     text = [f"{len(profiles)} speakers, {len(took)} clips, {np.mean(took) * 1000:.0f} ms each"]
     for which, title in ((1, "As recorded"), (2, "Others talking in the background, 10 dB")):
-        for closest in (False, True):
+        for way, count in ways.items():
             own: dict[float, list[float]] = {s: [] for s in tests}
             other: dict[float, list[float]] = {s: [] for s in tests}
             for seconds, rows in tests.items():
                 for row in rows:
                     for name, profile in profiles.items():
-                        scores = profile @ row[which]
-                        score = float(scores[0] + scores[1:].max()) / 2 if closest else scores[0]
+                        score = count(profile @ row[which])
                         (own if name == row[0] else other)[seconds].append(float(score))
-            text.append(
-                table(title + (", with the closest sentence" if closest else ""), own, other)
-            )
+            text.append(table(title + way, own, other))
     report = "\n\n".join(text)
     print(report)
     if args.out:

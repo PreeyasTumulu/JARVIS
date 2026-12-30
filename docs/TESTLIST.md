@@ -12,10 +12,10 @@ One list instead of eight, about 15 minutes. It has only what a machine cannot c
    git pull
    ```
 
-4. Make a contact that is really you, so that every test message goes to yourself. Put in your own number and address:
+4. Make a contact that is really you, so that every test message goes to yourself. Put in your own number and address first. As it stands here, Jarvis refuses it:
 
    ```powershell
-   uv run jarvis contacts add "Robin" "+91 98765 43210" --email "you@example.com"
+   uv run jarvis contacts add "Robin" "+91 YOUR NUMBER" --email "YOUR ADDRESS"
    ```
 
 5. Open Brave and be signed in to Gmail. Open WhatsApp. Open Notepad with a **new, empty tab**, because Jarvis types into the one it sees.

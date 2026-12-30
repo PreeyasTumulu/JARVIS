@@ -161,9 +161,12 @@ class Page:
         self.address = f"http://127.0.0.1:{self.server.server_port}/"
         self.start = [str(edge), *flags]
         first = self.address + self.file
-        self.process = subprocess.Popen([*self.start, "--new-window", first])
+        self.process = subprocess.Popen([*self.start, *self.window(first)])
         wait_until(lambda: Page.now, 40, "the page")
         in_front(self.title)
+
+    def window(self, address: str) -> list[str]:
+        return ["--new-window", address]
 
     def state(self) -> State:
         return dict(Page.now)

@@ -1,0 +1,119 @@
+<!doctype html>
+<!-- A page to practise in, with the names that the Claude desktop app gives its controls (version
+     20.10192). It tells the server it came from what was really done to it. The chats are made up. -->
+<html lang="en">
+<title>New chat - Claude</title>
+<style>
+  body { font: 15px/1.4 system-ui; margin: 0; display: grid; grid-template-columns: 330px 1fr 380px; height: 100vh }
+  nav, main, aside { padding: 10px } nav button.heading { width: 230px; height: 36px; display: block; text-align: left }
+  li { list-style: none; display: flex; justify-content: space-between; height: 40px } ul { margin: 0; padding: 0 }
+  [role=radio][aria-checked=true], [role=switch][aria-checked=true] { background: #9c9 }
+  #ask { position: fixed; left: 35%; top: 38%; width: 460px; background: #fff; border: 1px solid #333; padding: 24px }
+  #ask div { text-align: right } #box { border: 1px solid #999; min-height: 28px }
+</style>
+<div id="page" style="display: contents">
+  <nav>
+    <div role="radiogroup" aria-label="Mode">
+      <button role="radio" aria-checked="false" data-mode="chat">Claude</button>
+      <button role="radio" aria-checked="true" data-mode="code">Code</button>
+    </div>
+    <button id="new">New</button>
+    <div id="list"></div>
+  </nav>
+  <main>
+    <p>Say "turn on Remote Control" and Claude asks: turn on remote control for this session?</p>
+    <div id="box" role="textbox" contenteditable="true" aria-label="Write to Claude"></div>
+    <button aria-pressed="false">Dictate</button>
+  </main>
+  <aside>
+    <button id="card" aria-expanded="false">Environment</button>
+    <p id="inside" hidden>Remote Control <button role="switch" id="remote" aria-checked="false" aria-label="Remote Control"></button></p>
+  </aside>
+</div>
+<div id="ask" role="dialog" aria-modal="true" aria-labelledby="question" hidden>
+  <h2 id="question"></h2>
+  <p id="about"></p>
+  <div><button id="no">Cancel</button> <button id="yes">Turn on</button></div>
+</div>
+<script>
+  const chats = {
+    chat: { Pinned: ["Trip to Goa", "Tax form"], Recents: ["Soup recipe", "Japan address format", "Exam plan"] },
+    code: { Pinned: ["Release notes"], shop: ["Fix the login", "Add a test"] },
+  };
+  const closed = new Set(["code/Pinned"]);
+  const state = { mode: "code", open: "", remote: "false", other: "false", asked: "0" };
+  const $ = (id) => document.getElementById(id);
+  const note = (what, value) => {
+    state[what] = String(value).toLowerCase();
+    fetch("/state", { method: "POST", body: JSON.stringify(state) });
+  };
+  const button = (name, more) => Object.assign(document.createElement("button"), { textContent: name, ...more });
+  function show(title) {
+    document.title = title + " - Claude";
+    note("open", title);
+  }
+  function draw() {
+    const list = $("list");
+    list.textContent = "";
+    for (const [section, titles] of Object.entries(chats[state.mode])) {
+      const key = state.mode + "/" + section;
+      const heading = button(section, { className: "heading" });
+      heading.setAttribute("aria-expanded", !closed.has(key));
+      heading.onclick = () => { closed.has(key) ? closed.delete(key) : closed.add(key); draw(); };
+      list.append(heading);
+      if (closed.has(key)) continue;
+      const lines = document.createElement("ul");
+      for (const title of titles) {
+        const line = document.createElement("li");
+        const link = Object.assign(document.createElement("a"), { href: "#", textContent: title });
+        link.onclick = (e) => { e.preventDefault(); setTimeout(() => show(title), 300); };
+        const more = button("...");
+        more.setAttribute("aria-label", "More options for " + title);
+        more.setAttribute("aria-haspopup", "menu");
+        more.setAttribute("aria-expanded", "false");
+        line.append(link, more);
+        lines.append(line);
+      }
+      list.append(lines);
+    }
+  }
+  document.querySelectorAll("[data-mode]").forEach((radio) => {
+    radio.onclick = () => {
+      document.querySelectorAll("[data-mode]").forEach((r) => r.setAttribute("aria-checked", r === radio));
+      note("mode", radio.dataset.mode);
+      draw();
+    };
+  });
+  $("new").onclick = () => show("New " + (state.mode === "code" ? "session" : "chat"));
+  $("card").onclick = () => {
+    $("inside").hidden = !$("inside").hidden;
+    $("card").setAttribute("aria-expanded", !$("inside").hidden);
+  };
+  // Like Claude: off at once, and on only after a question. The second time it asks about
+  // something else with the same two buttons, and nobody said yes to that.
+  function ask(about) {
+    note("asked", Number(state.asked) + 1);
+    $("question").textContent = about === "remote" ? "Turn on remote control for this session?" : "Turn on auto mode?";
+    $("about").textContent = about === "remote" ? "Control this session from your phone." : "Claude works without asking.";
+    $("ask").hidden = false;
+    $("page").setAttribute("aria-hidden", "true");
+    $("no").focus();
+    const close = () => { $("ask").hidden = true; $("page").removeAttribute("aria-hidden"); };
+    $("no").onclick = close;
+    $("yes").onclick = () => {
+      close();
+      if (about !== "remote") return note("other", true);
+      setTimeout(() => { $("remote").setAttribute("aria-checked", "true"); note("remote", true); }, 700);
+    };
+  }
+  $("remote").onclick = () => {
+    if (state.remote === "true") {
+      $("remote").setAttribute("aria-checked", "false");
+      return note("remote", false);
+    }
+    ask(state.asked === "0" ? "remote" : "other");
+  };
+  draw();
+  note("ready", true);
+</script>
+</html>

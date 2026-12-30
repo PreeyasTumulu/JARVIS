@@ -379,34 +379,47 @@ _REMOTE = re.compile(
 _REMOTE_LAST = re.compile(
     rf"^(?:turn|switch) (?:the )?remote[ -]?control(?: mode)? (?P<way>on|off){_IN_IT}{_END}", re.I
 )
-_CHATS = r"(?:chats?|sessions?|conversations?)"
-_PLACE = (
-    r"(?:(?P<nth>first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|next|"
-    r"previous|latest|top|bottom|\d{1,2}(?:st|nd|rd|th)))"
+# "Chrome, Remote Control" is how "turn on Remote Control" was heard. Turning it on asks first.
+_REMOTE_HEARD = re.compile(
+    r"^(?:(?!(?:what|whats|what's|no|not|off|without|about|explain|is|why|how)\b)[\w']+,? )?"
+    rf"(?:on )?remote[ -]?control(?: mode)?{_END}",
+    re.I,
 )
-_LISTED = re.compile(
-    r"^(?:(?:open(?: up)?|go(?: back)? to|switch(?: back)? to|show(?: me)?|select|pick|choose|"
-    r"click(?: on)?|load|take me to) )?(?P<rest>.*\b(?:chats?|sessions?|conversations?|one)\b.*?)"
+_JUST_ON = re.compile(rf"^(?:yes,? )?turn on{_END}", re.I)  # what Claude's own button says
+
+# One of its chats. People call them tabs as well.
+_CHAT = r"(?:chat|session|conversation|tab)"
+_OPENS = re.compile(
+    r"^(?P<verb>(?:open(?: up)?|go(?: back)?(?: in)?to|go(?: back)? to|switch(?: back)? to|"
+    r"show(?: me)?|select|pick|choose|click(?: on)?|load|take me to) )?(?P<rest>.+?)"
     rf"{_END}",
     re.I,
 )
-_BY_PLACE = re.compile(
-    rf"^(?:the |my )?(?:(?P<pin>pinned) )?(?:the )?(?:number )?{_PLACE} (?:(?P<pin2>pinned) )?"
-    rf"(?:claude )?(?:{_CHATS}|one)(?: (?:in|from|of|on) (?:the |my )?(?P<pin3>pinned)"
-    rf"(?: ones| {_CHATS}| section| list)?)?(?: (?:in|from|on) (?:the |my )?(?:list|sidebar))?"
-    rf"{_IN_IT}$",
-    re.I,
-)
-_BY_NUMBER = re.compile(
-    rf"^(?:the |my )?(?:(?P<pin>pinned) )?{_CHATS} (?:number |no\.? ?)?(?P<n>[a-z]+|\d{{1,2}})"
-    rf"{_IN_IT}$",
-    re.I,
-)
+_LIST = r"(?:the |my )?(?:pinned|starred|recents?|list|side ?bar|chats|sessions|tabs)"
 _BY_NAME = re.compile(
-    rf"^(?:the |my |a )?(?:(?P<pin>pinned) )?(?:claude )?{_CHATS} (?P<sure>called|named|about|"
+    rf"^(?:the |my |a )?(?:(?P<pin>pinned) )?(?:claude )?{_CHAT} (?:called|named|about|"
     rf"titled|on|with the name) (?P<name>.+?){_IN_IT}$",
     re.I,
 )
+_NAME_FIRST = re.compile(
+    rf"^(?:the |my )?(?:(?P<pin>pinned) |recent )?(?P<name>.+?)"
+    rf"(?: {_CHAT}(?:,? (?:in|from|of|on|under) {_LIST})?|,? (?:in|from|of|on|under) {_LIST})"
+    rf"{_IN_IT}$",
+    re.I,
+)
+_NO_NAME = re.compile(
+    r"^(?:new|another|fresh|blank|empty|incognito|private|this|that|other|same|current|closed|"
+    r"browser|right|left|all)\b|\b(?:whatsapp|chrome|brave|edge|firefox|browser)\b|"
+    r"\b(?:new|another|fresh)$",
+    re.I,
+)
+_NOUNS = {"chat", "session", "conversation", "tab"}
+_PLURALS = {noun + "s" for noun in _NOUNS}
+_PINS = {"pinned", "starred", "pins"}
+_RECENT = {"recent", "recents"}
+_AROUND = {"the", "my", "a", "in", "from", "of", "on", "under", "number", "no", "one", "ones",
+           "list", "section", "sidebar", "side", "bar", "claude", "claude's", "app", "most",
+           "please"}  # fmt: skip
 _NTH = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
         "tenth")  # fmt: skip
 _NUMBER = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
@@ -435,32 +448,66 @@ _BUTTON_SHAPES = tuple(
 )
 
 
-def _one_of_the_chats(rest: str) -> Call | None:
-    """ "The second pinned chat", "chat number two", "the chat about the trip"."""
-    place = _BY_PLACE.match(rest)
-    if place:
-        nth = place["nth"].casefold()
-        which = {"latest": "1", "top": "1", "bottom": "last"}.get(nth, nth)
-        if which in _NTH:
-            which = str(_NTH.index(which) + 1)
-        elif which[0].isdigit():
-            which = re.sub(r"\D", "", which)
-        pinned = bool(place["pin"] or place["pin2"] or place["pin3"])
-        return "claude_chat", {"which": which, **({"pinned": True} if pinned else {})}
-    number = _BY_NUMBER.match(rest)
-    if number:
-        said = number["n"].casefold()
-        which = str(_NUMBER.index(said) + 1) if said in _NUMBER else said
-        if which.isdigit():
-            return "claude_chat", {"which": which, **({"pinned": True} if number["pin"] else {})}
+def _place(word: str, before: str) -> str | None:
+    """The place in the list that a word means: "second", "2nd", "last", "two". "One" is only a
+    number after "chat" or "number": "the second one" is not the first."""
+    if word in _NTH:
+        return str(_NTH.index(word) + 1)
+    if re.fullmatch(r"\d{1,2}(?:st|nd|rd|th)?", word):
+        return re.sub(r"\D", "", word)
+    if word in _NUMBER and (word != "one" or before in _NOUNS | {"number", "no"}):
+        return str(_NUMBER.index(word) + 1)
+    return {"latest": "1", "top": "1", "bottom": "last"}.get(
+        word, word if word in ("last", "next", "previous") else None
+    )
+
+
+def _by_place(rest: str) -> Call | None:
+    """ "The second pinned chat", "chat number two", "recent, second tab", in any order. One word
+    that is not about the list, and it is something else."""
+    words = re.findall(r"[\w']+", rest.casefold())
+    places = []
+    for before, word in zip(["", *words], words, strict=False):
+        place = _place(word, before)
+        if place is not None:
+            places.append(place)
+        elif word not in _AROUND | _NOUNS | _PLURALS | _PINS | _RECENT:
+            return None
+    said = set(words)
+    if not said & (_NOUNS | _PLURALS | _PINS | _RECENT | {"one"}):
+        return None
+    if not places and said & _RECENT and said & _NOUNS:
+        places = ["1"]  # "the most recent chat"
+    if len(places) != 1 or (said & _PLURALS and said & set(_NUMBER[1:])):
+        return None  # "open two chats"
+    return "claude_chat", {"which": places[0], **({"pinned": True} if said & _PINS else {})}
+
+
+def _one_of_the_chats(said: str) -> Call | None:
+    """By its place, or by its name after the word: "the chat about the trip"."""
+    opens = _OPENS.match(said)
+    rest = opens["rest"].strip() if opens else ""
     name = _BY_NAME.match(rest)
-    if name:
-        pin = {"pinned": True} if name["pin"] else {}
-        return "claude_chat", {"which": name["name"].strip(), **pin}
-    return None
+    return _by_place(rest) or (_chat_named(name) if name else None)
 
 
-def _claude_app_call(raw: str, *, here: bool) -> Call | None:
+def _chat_named(name: re.Match[str]) -> Call:
+    pin = {"pinned": True} if name["pin"] else {}
+    return "claude_chat", {"which": name["name"].strip(" ,"), **pin}
+
+
+def _by_name_first(said: str) -> Call | None:
+    """ "Open the trip tab", while you look at Claude."""
+    opens = _OPENS.match(said)
+    name = _NAME_FIRST.match(opens["rest"].strip()) if opens and opens["verb"] else None
+    if name is None or _NO_NAME.search(name["name"]):
+        return None
+    if site_address(name["name"].casefold()) and re.search(r"\btabs?\b", said, re.I):
+        return None  # "the YouTube tab" is the browser's, also while you look at Claude
+    return _chat_named(name)
+
+
+def _claude_app_call(raw: str, here: bool, in_front: bool) -> Call | None:
     """One of the app's own buttons. `here`: Claude is named, or the window you look at. "Chat
     mode" and "Remote Control" are Claude's words wherever you are."""
 
@@ -479,6 +526,8 @@ def _claude_app_call(raw: str, *, here: bool) -> Call | None:
             "disable", "deactivate", "stop", "disconnect",
         )  # fmt: skip
         return app("remote_control_off" if off else "remote_control_on")
+    if in_front and (_REMOTE_HEARD.match(raw) or _JUST_ON.match(raw)):
+        return app("remote_control_on")
     if not here:
         return None
     if _NEW_TAB_IN.match(raw):
@@ -489,8 +538,7 @@ def _claude_app_call(raw: str, *, here: bool) -> Call | None:
     for action, shape in _BUTTON_SHAPES:
         if shape.match(raw):
             return app(action)
-    listed = _LISTED.match(raw)
-    return _one_of_the_chats(listed["rest"].strip()) if listed else None
+    return _one_of_the_chats(raw)
 
 
 def claude_call(raw: str, *, in_front: bool) -> Call | None:
@@ -498,7 +546,7 @@ def claude_call(raw: str, *, in_front: bool) -> Call | None:
     window you look at: "start a new session" alone could be anything."""
     here = in_front or re.search(r"\bclaude\b", raw, re.I) is not None
     rest = _IN_CLAUDE.sub("", raw, count=1)
-    button = _claude_app_call(raw, here=here) or _claude_app_call(rest, here=here)
+    button = _claude_app_call(raw, here, in_front) or _claude_app_call(rest, here, in_front)
     if button is not None:
         return button
     if not here:
@@ -515,6 +563,9 @@ def claude_call(raw: str, *, in_front: bool) -> Call | None:
             return "claude_new", {
                 key: True if key == "chat" else value for key, value in args.items() if value
             }
+    chat = _by_name_first(rest) if in_front else None
+    if chat is not None:
+        return chat
     switch = _SWITCH_PROJECT.match(rest) if rest != raw or in_front else None
     if switch and _A_PROJECT.search(rest):
         return "claude_new", {"project": switch["project"].strip()}

@@ -59,6 +59,11 @@ BUTTONS = {
 _FROM_THE_BOTTOM = {"stop", "hang_up", "call", "models"}
 REMOTE, PANEL, CARD = "Remote Control", "Activity panel", "Environment"
 
+_YES = re.compile(r"^(?:turn on|enable|connect)(?: remote control)?$", re.I)
+_NO = re.compile(r"^(?:cancel|not now|no)$", re.I)
+_ABOUT_REMOTE = re.compile(r"\bremote[ -]?control\b", re.I)
+MAX_UP = 8  # steps from a button to the dialog it is in
+
 HEADING_SHAPE = 3  # a heading is a wide line; a button that opens a menu is about square
 TITLE_END = re.compile(r"\s+\W\s+Claude(?: Code)?$")  # with whichever dash it uses
 
@@ -402,6 +407,52 @@ def show_remote_control(hwnd: int, wait_s: float = 3.0) -> bool:
         if time.monotonic() >= end:
             return False
         time.sleep(0.4)
+
+
+def _says_remote_control(button: Any, hwnd: int) -> bool:
+    """Whether the dialog around this button is about Remote Control. Claude asks about other
+    things with the same two buttons, and those are not Jarvis's to answer."""
+    api = uia._get()
+    everything = api.client.CreateTrueCondition()
+    window = api.client.ElementFromHandle(hwnd).CurrentBoundingRectangle
+    half = (window.right - window.left) * (window.bottom - window.top) // 2
+    current = button
+    for _ in range(MAX_UP):
+        current = api.client.ControlViewWalker.GetParentElement(current)
+        if not current:
+            return False
+        area = current.CurrentBoundingRectangle
+        if (area.right - area.left) * (area.bottom - area.top) > half:
+            return False  # that is the page behind it, which may talk about anything
+        inside = current.FindAllBuildCache(api.lib.TreeScope_Subtree, everything, api.cache)
+        names = (str(inside.GetElement(i).CachedName or "") for i in range(inside.Length))
+        if any(_ABOUT_REMOTE.search(name) for name in names):
+            return True
+        if str(current.CurrentAriaRole or "") in ("dialog", "alertdialog"):
+            return False
+    return False
+
+
+def _beside(one: Part, other: Part) -> bool:
+    """On the same line, and near."""
+    tall = one.area[3] - one.area[1]
+    gap = max(one.area[0], other.area[0]) - min(one.area[2], other.area[2])
+    return abs(one.area[1] - other.area[1]) < tall and gap < 4 * tall
+
+
+@_steady
+def confirm_remote_control(hwnd: int) -> bool:
+    """Press "Turn on" in Claude's own question "Turn on remote control for this session?". False
+    when it is not asking that. Only for somebody who has said yes to exactly this."""
+    elements, parts = _read(hwnd)
+    buttons = [part for part in parts if part.kind == BUTTON]
+    no = [part for part in buttons if _NO.match(part.name)]
+    for part in buttons:
+        pair = _YES.match(part.name) and any(_beside(part, other) for other in no)
+        if pair and _says_remote_control(elements[part.at], hwnd):
+            _press(elements[part.at])
+            return True
+    return False
 
 
 @_steady

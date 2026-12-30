@@ -26,6 +26,7 @@ from jarvis.tools.apps import front
 from jarvis.tools.apps.index import launch
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
+from jarvis.tools.web import tabs
 
 T = TypeVar("T")
 
@@ -39,6 +40,7 @@ Action = Literal[
 START_S = 12.0  # Claude takes a while to show its page after it is started
 CHANGE_S = 5.0  # for a press to show
 REMOTE_S = 12.0  # Remote Control connects first
+ASK_AGAIN_S = 1.5  # Claude's dialog is gone by then when "Turn on" was pressed
 MIC_S = 2.5
 POLL_S = 0.15
 MATCH = 80
@@ -126,7 +128,10 @@ async def ready(ctx: ToolContext) -> tuple[int, ui.Look]:
         return bool(seen[-1].modes)
 
     if not await _until(page, START_S):
-        raise ToolError("I can't see Claude's modes. Is it signed in and past its first page?")
+        raise ToolError(
+            "I can't see Claude's modes. It may be asking something in its window, or not be "
+            "signed in."
+        )
     return window.hwnd, seen[-1]
 
 
@@ -155,6 +160,10 @@ async def claude_app(ctx: ToolContext, action: Action) -> ToolResult:
         action: chat_mode, code_mode or cowork_mode switch the mode. new_chat opens a new chat or
             session in the mode that is on. dictate turns on Claude's own microphone.
     """
+    window = await _window() if action == "remote_control_on" else None
+    # Claude's own question about it can be open already, and nothing else is seen behind it.
+    if window is not None and await _ask(ui.confirm_remote_control, window.hwnd):
+        return await _remote_control_is(window.hwnd, on=True, pressed=True)
     hwnd, look = await ready(ctx)
     mode = action.removesuffix("_mode")
     if action.endswith("_mode"):
@@ -205,13 +214,27 @@ async def _remote_control(hwnd: int, look: ui.Look, *, on: bool) -> ToolResult:
         said = f"Remote Control is {way} already."
         return ToolResult.success({"remote_control": on}, speech=said)
     await _ask(ui.press_remote_control, hwnd, on)
+    return await _remote_control_is(hwnd, on=on)
+
+
+async def _remote_control_is(hwnd: int, *, on: bool, pressed: bool = False) -> ToolResult:
+    """Wait until it is so. Claude asks "Turn on remote control for this session?" itself. You
+    have just said yes to that, so Jarvis presses its "Turn on" too."""
+    answered = [time.monotonic()] if pressed else []
 
     async def changed() -> bool:
-        return await _ask(ui.remote_control, hwnd) is on
+        if await _ask(ui.remote_control, hwnd) is on:
+            return True
+        may_ask = on and (not answered or time.monotonic() - answered[-1] >= ASK_AGAIN_S)
+        if may_ask and await _ask(ui.confirm_remote_control, hwnd):
+            answered.append(time.monotonic())
+        return False
 
+    way = "on" if on else "off"
     if not await _until(changed, REMOTE_S):
+        what = "the switch and Claude's Turn on" if answered else "the switch"
         raise ToolError(
-            f"I pressed the switch, but Remote Control is not {way}. Claude may be asking you "
+            f"I pressed {what}, but Remote Control is not {way}. Claude may be asking you "
             "something in its window."
         )
     return ToolResult.success({"remote_control": on}, speech=f"Remote Control is {way}.")
@@ -262,6 +285,10 @@ def _title(window_title: str) -> str:
     return ui.TITLE_END.sub("", window_title).strip()
 
 
+class NoSuchChat(ToolError):
+    """Nothing in the list has that name."""
+
+
 def _plain(text: str) -> str:
     return " ".join(re.sub(r"[^\w\s]|_", " ", text.casefold()).split())
 
@@ -302,7 +329,7 @@ def choose(chats: Sequence[ui.Chat], which: str, *, pinned: bool, now: str) -> u
     names = {i: _plain(c.title) for i, c in enumerate(pool)}
     ranked = process.extract(wanted, names, scorer=fuzz.WRatio, limit=2)
     if not ranked or ranked[0][1] < MATCH:
-        raise ToolError(f"No chat in Claude's list is called '{which}'. Search in Claude for it.")
+        raise NoSuchChat(f"No chat in Claude's list is called '{which}'. Search in Claude for it.")
     if len(ranked) > 1 and ranked[0][1] - ranked[1][1] < 3:
         first, second = pool[ranked[0][2]].title, pool[ranked[1][2]].title
         raise ToolError(f"That could be '{first}' or '{second}'. Ask the user which one.")
@@ -331,7 +358,13 @@ async def claude_chat(ctx: ToolContext, which: str, pinned: bool = False) -> Too
             now = await _listed(hwnd, lambda now: any(c.pinned is pinned for c in now.chats))
             look = now or look
     title = await asyncio.to_thread(win.window_title, hwnd)
-    chat = choose(look.chats, which, pinned=pinned, now=_title(title))
+    try:
+        chat = choose(look.chats, which, pinned=pinned, now=_title(title))
+    except NoSuchChat:
+        found = await _browser_tab(which) if re.search(r"\btabs?\b", ctx.said, re.I) else None
+        if found is None:
+            raise
+        return found
     if not await _ask(ui.open_chat, hwnd, chat):
         raise ToolError("Claude's list changed while I was looking. Please say it again.")
 
@@ -342,6 +375,17 @@ async def claude_chat(ctx: ToolContext, which: str, pinned: bool = False) -> Too
     if not await _until(opened, CHANGE_S):
         return ToolResult.success(data, speech=f"I pressed {chat.title}. Claude is still loading.")
     return ToolResult.success(data, speech=f"{chat.title}.")
+
+
+async def _browser_tab(name: str) -> ToolResult | None:
+    """ "Open the invoice tab" can mean a tab of your browser too, when no chat has that name."""
+    found = await tabs.find_tabs(name, "")
+    if not found:
+        return None
+    await tabs.show_tab(found[0])
+    return ToolResult.success(
+        {"tab": name}, speech=f"No chat has that name. Here is the {name} tab."
+    )
 
 
 async def _listed(hwnd: int, enough: Callable[[ui.Look], bool]) -> ui.Look | None:

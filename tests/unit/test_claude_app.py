@@ -280,8 +280,52 @@ def test_the_rest_is_about_the_window_in_front(said: str, call: Any) -> None:
 
 
 @pytest.mark.parametrize(
+    ("said", "args"),
+    [
+        ("Open Recent, second tab.", {"which": "2"}),  # these two were said on 2026-12-30
+        ("Open Japan address tab.", {"which": "Japan address"}),
+        ("open the second tab in recents", {"which": "2"}),
+        ("open pinned, second tab", {"which": "2", "pinned": True}),
+        ("open the third tab from the pinned section", {"which": "3", "pinned": True}),
+        ("go to the soup recipe chat", {"which": "soup recipe"}),
+        ("open soup recipe from the tabs", {"which": "soup recipe"}),
+        ("open the pinned tax form chat", {"which": "tax form", "pinned": True}),
+        ("open tab 3", {"which": "3"}),
+        ("open chat one", {"which": "1"}),
+        ("the second one", {"which": "2"}),
+        ("open the most recent chat", {"which": "1"}),
+        ("next tab", {"which": "next"}),
+        ("previous tab", {"which": "previous"}),
+    ],
+)
+def test_a_chat_is_a_tab_too(said: str, args: dict[str, Any]) -> None:
+    assert claude_call(said, in_front=True) == ("claude_chat", args)
+    assert claude_call(said, in_front=False) is None  # then it is a tab of your browser
+
+
+@pytest.mark.parametrize(
+    ("said", "on"),
+    [
+        ("Chrome, Remote Control.", True),  # how "turn on Remote Control" was heard
+        ("Remote control", True),
+        ("Turn on.", True),  # what Claude's own button says
+        ("what's remote control", False),
+        ("no remote control", False),
+        ("turn on bluetooth", False),
+        ("turn it on", False),
+    ],
+)
+def test_remote_control_as_it_is_heard(said: str, on: bool) -> None:
+    call = claude_call(said, in_front=True)
+    assert call == (("claude_app", {"action": "remote_control_on"}) if on else None)
+    assert claude_call(said, in_front=False) is None
+
+
+@pytest.mark.parametrize(
     "said",
-    ["turn on dark mode", "open remote desktop", "open the second link", "close the tab",
+    ["open the youtube tab", "go to the gmail tab", "open the other tab", "open two chats",
+     "open the ravi chat on whatsapp", "open the invoice tab in brave", "close the second tab",
+     "turn on dark mode", "open remote desktop", "open the second link", "close the tab",
      "what's a good chat app", "open notepad", "select the second paragraph"],
 )  # fmt: skip
 def test_other_requests_are_left_alone(said: str) -> None:
@@ -337,6 +381,9 @@ class Claude:
         self.presses: list[str] = []
         self.opened: list[Chat] = []
         self.remote: bool | None = False
+        self.asks = False  # Claude asks "Turn on remote control for this session?" first
+        self.asking = False  # and its page is hidden behind that question
+        self.answered = 0
         self.mic: bool | None = False
         self.mic_needs_keys = False
         self.box = ""
@@ -345,7 +392,8 @@ class Claude:
         patch.setattr(claude_app.win, "window_title", lambda hwnd: self.window.title)
         for name in ("shown", "select_mode", "press", "unfold", "open_chat", "microphone",
                      "press_microphone", "written", "focus_box", "remote_control",
-                     "show_remote_control", "press_remote_control"):  # fmt: skip
+                     "show_remote_control", "press_remote_control",
+                     "confirm_remote_control"):  # fmt: skip
             patch.setattr(ui, name, getattr(self, name))
         for module in (claude_app, claude_mic):
             patch.setattr(module, "run_com", self.run)
@@ -363,6 +411,8 @@ class Claude:
         return fn(*args)
 
     def shown(self, hwnd: int) -> Look:
+        if self.asking:
+            return Look("", (), (), (), False)
         chats = [c for c in self.chats if c.section not in self.folded]
         listed = () if self.hidden else tuple(chats)
         return Look(self.mode, self.modes, listed, tuple(self.folded), self.hidden)
@@ -408,13 +458,21 @@ class Claude:
         self.presses.append("box")
 
     def remote_control(self, hwnd: int) -> bool | None:
-        return self.remote
+        return None if self.asking else self.remote
 
     def show_remote_control(self, hwnd: int) -> bool:
         return self.remote is not None
 
     def press_remote_control(self, hwnd: int, on: bool) -> None:
-        self.remote = self.remote if self.stuck else on
+        self.asking = on and self.asks
+        self.remote = self.remote if self.stuck or self.asking else on
+
+    def confirm_remote_control(self, hwnd: int) -> bool:
+        if not self.asking:
+            return False
+        self.asking, self.remote = False, True
+        self.answered += 1
+        return True
 
 
 @pytest.fixture
@@ -468,6 +526,29 @@ async def test_the_second_pinned_chat(claude: tuple[Harness, Claude]) -> None:
     assert app.opened[-1].title == "Exam plan"
 
 
+async def test_a_tab_that_is_no_chat_is_looked_for_in_the_browser(
+    claude: tuple[Harness, Claude], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h, app = claude
+    shown: list[Any] = []
+    there: list[Any] = ["a tab"]
+
+    async def find(name: str, exe: str = "") -> list[Any]:
+        return there
+
+    async def show(tab: Any) -> None:
+        shown.append(tab)
+
+    monkeypatch.setattr(claude_app.tabs, "find_tabs", find)
+    monkeypatch.setattr(claude_app.tabs, "show_tab", show)
+    await h.app.agent.run_turn("open the electricity bill tab", source="test")
+    assert (shown, app.opened) == (["a tab"], [])
+    await h.app.agent.run_turn("open the soup recipe tab", source="test")
+    assert (shown, [c.title for c in app.opened]) == (["a tab"], ["Soup recipe"])
+    outcome = await call(h, "claude_chat", which="electricity bill")  # nobody said "tab"
+    assert "No chat in Claude's list" in outcome.result.error
+
+
 async def test_it_says_which_chat_opened(claude: tuple[Harness, Claude]) -> None:
     h, _ = claude
     assert (await call(h, "claude_chat", which="exam plan")).result.speech == "Exam plan."
@@ -488,6 +569,31 @@ async def test_remote_control_asks_before_it_goes_on(claude: tuple[Harness, Clau
     asked = len(h.channel.requests)
     outcome = await call(h, "claude_app", action="remote_control_off")
     assert (app.remote, len(h.channel.requests)) == (False, asked)  # off never asks
+
+
+async def test_claudes_own_question_is_answered_too(claude: tuple[Harness, Claude]) -> None:
+    """You said yes to Jarvis, and Claude asked the same again in a dialog (seen 2026-12-30)."""
+    h, app = claude
+    app.asks = True
+    h.channel._confirm = False
+    await call(h, "claude_app", action="remote_control_on")
+    assert (app.asking, app.answered) == (False, 0)  # without your yes nothing is pressed
+    h.channel._confirm = True
+    outcome = await call(h, "claude_app", action="remote_control_on")
+    assert (app.remote, app.answered) == (True, 1)
+    assert outcome.result.speech == "Remote Control is on."
+
+
+async def test_a_question_that_is_open_already_is_answered(claude: tuple[Harness, Claude]) -> None:
+    """You see Claude's dialog and say "turn on". Behind it no mode and no switch can be seen."""
+    h, app = claude
+    app.asking = True
+    await h.app.agent.run_turn("turn on", source="test")
+    assert (app.remote, app.answered, len(h.channel.requests)) == (True, 1, 1)
+    app.asking, app.remote = True, False
+    outcome = await call(h, "claude_app", action="chat_mode")
+    assert "may be asking something" in outcome.result.error
+    assert app.answered == 1  # only Remote Control answers it
 
 
 async def test_remote_control_that_did_not_come_on(claude: tuple[Harness, Claude]) -> None:
@@ -601,3 +707,16 @@ async def test_another_window_ends_it(claude: tuple[Harness, Claude]) -> None:
     assert await mic.end(app.window.hwnd)
     await asyncio.sleep(0)
     assert app.mic is False
+
+
+@pytest.mark.parametrize(
+    ("said", "call"),
+    [
+        ("switch to jarvis and start a new session", ("claude_new", {"project": "jarvis"})),
+        ("switch to the shop project", ("claude_new", {"project": "shop"})),
+        ("switch to Japan address tab", ("claude_chat", {"which": "Japan address"})),
+        ("open claude and go to the soup recipe tab", ("claude_chat", {"which": "soup recipe"})),
+    ],
+)
+def test_a_chats_name_is_not_a_project(said: str, call: Any) -> None:
+    assert claude_call(said, in_front=True) == call

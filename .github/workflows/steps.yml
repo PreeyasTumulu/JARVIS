@@ -13,6 +13,7 @@ on:
       - "src/jarvis/core/pipeline.py"
       - "src/jarvis/platform/**"
       - "src/jarvis/tools/ui/**"
+      - "src/jarvis/tools/dev/claude_app.py"
       - "src/jarvis/tools/web/filled.py"
       - "src/jarvis/tools/mail/compose.py"
       - "src/jarvis/tools/calendar/**"
@@ -36,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        window: [pad, padmenus, practiceapp, page, newpage, paint, calculator, mail, calendar]
+        window: [pad, padmenus, practiceapp, page, newpage, paint, calculator, mail, calendar, claude]
     steps:
       - uses: actions/checkout@v4
 

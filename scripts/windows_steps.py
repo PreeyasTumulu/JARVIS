@@ -88,6 +88,28 @@ class Calendar(Mail):
     file = "start.html?saved=no"
 
 
+class Claude(Page):
+    """A page with the names of the Claude desktop app's controls, in a window of its own that
+    passes for the app (ADR-167). Its chats are made up."""
+
+    file, title = "claude.html", "New chat - Claude"
+
+    def __init__(self, text: str) -> None:
+        listed = windows.list_windows
+
+        def passes() -> list[windows.WindowInfo]:
+            return [
+                replace(w, exe="claude.exe") if w.title.endswith(" - Claude") else w
+                for w in listed()
+            ]
+
+        windows.list_windows = passes
+        super().__init__(text)
+
+    def window(self, address: str) -> list[str]:
+        return [f"--app={address}", "--window-size=1500,950"]
+
+
 WORDS = [f"line {n} is right" for n in range(1, 9)]
 STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
     (
@@ -171,6 +193,25 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
             Say("in Calculator, switch to standard", {"mode": "standard"}, "Pressed Alt"),
         ]
         * 4,  # it went wrong once in two runs of the same code
+    ),
+    (
+        Claude,
+        [
+            Say("go to chat mode", {"mode": "chat"}, "^Chat mode"),
+            Say("Open Recent, second tab.", {"open": "japan address format"}, "^Japan address"),
+            Say("open the second pinned chat", {"open": "tax form"}, "^Tax form"),
+            Say("Open Japan address tab.", {"open": "japan address format"}, "^Japan address"),
+            Say("next tab", {"open": "exam plan"}, "^Exam plan"),
+            Say("switch to new tab", {"open": "new chat"}, "^A new chat"),
+            Say("switch to code mode", {"mode": "code"}, "^Code mode"),
+            Say("open the first pinned chat", {"open": "release notes"}, "^Release notes"),
+            Say("open the second session", {"open": "add a test"}, "^Add a test"),
+            # Claude asks once more itself, and the yes was for exactly that.
+            Say("turn on remote control", {"remote": "true", "asked": "1"}, "Control is on"),
+            Say("turn off remote control", {"remote": "false"}, "Control is off"),
+            # This time it asks about something else with the same buttons.
+            Say("Chrome, Remote Control.", {"asked": "2"}, "may be asking you something"),
+        ],
     ),
     (
         Mail,

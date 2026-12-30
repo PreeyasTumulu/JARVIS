@@ -124,6 +124,11 @@ async def _browser(ctx: ToolContext, spoken: str) -> tuple[str, AppEntry | None,
         return name, await ctx.services.apps.get(name), exe
     entry = await resolve_app(ctx, spoken)
     exe = (ctx.services.apps.process_name(entry, spoken) or "").casefold()
+    if exe == "claude":
+        raise ToolError(
+            "Claude has chats, not tabs of a browser. Use claude_chat, or ask the user to say "
+            '"open the second chat" or its name.'
+        )
     if exe not in BROWSERS:
         raise ToolError(f"{entry.name} is not a browser with tabs that I know.")
     return entry.name, entry, exe

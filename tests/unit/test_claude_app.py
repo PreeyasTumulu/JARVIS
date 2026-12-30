@@ -293,7 +293,7 @@ def test_the_rest_is_about_the_window_in_front(said: str, call: Any) -> None:
     ("said", "args"),
     [
         ("Open Recent, second tab.", {"which": "2"}),  # these two were said on 2026-12-30
-        ("Open Japan address tab.", {"which": "Japan address"}),
+        ("Open Moon landing tab.", {"which": "Moon landing"}),
         ("open the second tab in recents", {"which": "2"}),
         ("open pinned, second tab", {"which": "2", "pinned": True}),
         ("open the third tab from the pinned section", {"which": "3", "pinned": True}),
@@ -724,7 +724,7 @@ async def test_another_window_ends_it(claude: tuple[Harness, Claude]) -> None:
     [
         ("switch to jarvis and start a new session", ("claude_new", {"project": "jarvis"})),
         ("switch to the shop project", ("claude_new", {"project": "shop"})),
-        ("switch to Japan address tab", ("claude_chat", {"which": "Japan address"})),
+        ("switch to Moon landing tab", ("claude_chat", {"which": "Moon landing"})),
         ("open claude and go to the soup recipe tab", ("claude_chat", {"which": "soup recipe"})),
     ],
 )

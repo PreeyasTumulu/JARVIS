@@ -198,9 +198,9 @@ STEPS: list[tuple[Callable[[str], Any], list[Say]]] = [
         Claude,
         [
             Say("go to chat mode", {"mode": "chat"}, "^Chat mode"),
-            Say("Open Recent, second tab.", {"open": "japan address format"}, "^Japan address"),
+            Say("Open Recent, second tab.", {"open": "moon landing essay"}, "^Moon landing"),
             Say("open the second pinned chat", {"open": "tax form"}, "^Tax form"),
-            Say("Open Japan address tab.", {"open": "japan address format"}, "^Japan address"),
+            Say("Open Moon landing tab.", {"open": "moon landing essay"}, "^Moon landing"),
             Say("next tab", {"open": "exam plan"}, "^Exam plan"),
             Say("switch to new tab", {"open": "new chat"}, "^A new chat"),
             Say("switch to code mode", {"mode": "code"}, "^Code mode"),

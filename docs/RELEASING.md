@@ -29,6 +29,10 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
+## v1.40.0 (on `phase/53-your-voice`, on top of 1.39.0, waits for the user's test)
+
+The ten steps in ROADMAP.md, Phase 53. Steps 4 and 6 need a second person.
+
 ## v1.39.0 (on `phase/52-your-names`, waits for the user's test)
 
 The nine steps in ROADMAP.md, Phase 52. Above all step 3, with your ten hardest names.

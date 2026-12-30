@@ -886,7 +886,7 @@ Yours, asked 2026-11-01, all as recommended.
 - **While the PC plays sound** nothing is guessed: only the name or a whole command counts, because a film speaks in sentences too.
 - **Off by default.** `[voice] hands_free = true`, the tray, or "start listening". The tray and the notch say when it is on.
 - **Cost:** about 1 in 7 commands has to be repeated or said with the name, and a judged one starts about half a second later. The microphone is open all the time.
-- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 53.
+- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Since Phase 53 it can know your voice (ADR-171).
 
 ### ADR-128: Typing by voice
 
@@ -1291,6 +1291,33 @@ Yours, asked 2026-11-01, all as recommended.
 - **What is somebody's real name is never overwritten:** when a Lakshmi is known, "Lakshmi" can never become somebody else.
 - **It loosens nothing.** Whatever was learned, a message, a call, and an email are still read back with the name, and wait for your yes.
 - **No answer within a minute** means that nothing is done.
+
+### ADR-171: Without a key, only your voice counts
+
+- **Context (2026-12-30):** hands-free obeyed anybody in the room, and so did a spoken yes. The user wants Jarvis fitted to one person, as with Siri, and light.
+- **Your choice:** "Hands-free only for me". Without a key Jarvis listens only to you; holding the talk key works for anybody at the PC; a spoken yes to something risky has to be yours.
+- **How it knows you:** a small network turns speech into 256 numbers that describe the voice and not the words. They are compared with those of your five sentences (ADR-172). The network is WeSpeaker's ResNet34, trained on VoxCeleb (CC BY 4.0), one file of 26.5 MB. It runs on the processor in 23 ms for a second of speech, while Whisper is listening anyway, so nothing takes longer. It needs about 70 MB of memory, and none of the graphics card's. No new package.
+- **The shorter, the milder.** A second of speech says less about a voice than four, so the limit rises with the length. The limits come from recordings of real people ([benchmark](benchmarks/voice-check.md)). The first ones came from English readers and let in up to 27 of 100 sentences when Telugu speakers were compared, who are much closer to each other. So the limits are set for those.
+- **"Hey Jarvis" counts too.** "Next song" alone is half a second. The sound of the wake word before it belongs to the same person, so both are looked at together.
+- **What happens to others:** hands-free nothing at all, because most of it is not meant for Jarvis. After "Hey Jarvis" the notch says that it did not sound like you and names the key, because somebody is waiting for an answer.
+- **A yes is checked even with the key held.** The key says that somebody is at the PC, not who. When Jarvis is not sure, it asks for "yes, go ahead", which is longer, and after that only the screen counts. The button there is the way out when you have a cold.
+- **Anybody may say no and stop.** Refusing something can do no harm.
+- **It learns, with a brake.** Siri keeps up to forty examples and so does Jarvis. But the five sentences alone decide what is added, and only what is surely you. Otherwise one stranger who slipped in would pull the profile towards themselves. Apple describes that as the weak point of its own.
+- **It only makes Jarvis stricter.** A voice that matches skips no question of the policy gate. When the check cannot run, nobody counts without a key; it never falls back to everybody.
+- **Without a known voice nothing changes.** There is no switch in the config: "forget my voice" is the switch, it asks, and it has to be held.
+- **Not chosen:** Resemblyzer and SpeechBrain, which need PyTorch, and a check in the cloud.
+
+### ADR-172: Five sentences from the screen
+
+- **Decision:** "learn my voice", the tray menu, or Jarvis's own offer at the first start. The notch shows a sentence, a beep sounds, you read it, five times. It took 31 to 34 seconds with computer voices.
+- **Which sentences:** four begin with "Hey Jarvis" and sound like what you say anyway. The last one says "yes" three times, because "yes" is the shortest word that matters most.
+- **What is asked again:** nothing heard, too quiet, other words, or another voice than in the sentences before. After three tries it stops, and everything is as it was.
+- **The wake word learns from the same recordings.** ADR-064 did that with a command in a terminal and two minutes of recording. Now it happens in the background, in 6 seconds. The old one stays when the new one is not clearly better: it has to know nine of ten recordings and be woken by none of the others. Earlier recordings are used too when they are of the same person.
+- **A second voice in place of the first asks first,** in the known voice, and has to be held. Otherwise a visitor could take your place with one sentence.
+- **The offer comes at most three times,** and never again after an answer. It comes only when Jarvis listens without a key.
+- **Names from your contacts are not in the sentences.** They would help Whisper nothing, because the sentences are for telling voices apart, and they would stand on the screen for everybody.
+- **The recordings are kept,** so that a better network can use them without asking you again. They are in your data folder and go nowhere.
+- **Not chosen:** training Whisper on your voice. Five sentences are far too few for that, and Siri does not do it either.
 
 ## Open decisions
 

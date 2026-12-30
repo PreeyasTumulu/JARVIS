@@ -18,6 +18,21 @@ Run by the user on 2026-12-30 with version 1.38.0, by voice, in their own apps a
 
 What this list left out is named at the end of each phase below, under "Still open".
 
+## Phase 53: your voice
+
+Run on 2026-12-30: with recordings of real people on GitHub, and on the laptop with Windows' two Indian English voices in a scratch data folder. The numbers are in [benchmarks/voice-check.md](benchmarks/voice-check.md).
+
+| # | What | Result |
+|---|---|---|
+| 53.1 | telling people apart: 40 English readers, 20 Telugu men, 24 Telugu women | **failed** at first: the limits came from the English readers, and 9 to 27 of 100 sentences of other Telugu speakers got through. Now 1 to 5 of 100, and at most 3 of 100 of your own are turned away in quiet |
+| 53.2 | the single word "yes", 60 people | 12 of 100 own ones are asked for again, 1 of 100 others counts. With the first five sentences it was 19 of 100, so the fifth one now says "yes" three times |
+| 53.3 | five sentences, eight commands of each voice, and a yes of each, both ways round | the right voice: 16 of 16 done. The other one: 0 of 16, and its yes did not count |
+| 53.4 | the wake word learns from four sentences | "Hey Jarvis" in Heera's voice caught 10 of 10 times instead of 4 |
+| 53.5 | the user's own old wake word recordings, only scores printed | none would have been turned away |
+| 53.6 | time and memory | 23 ms for a second of speech, about 70 MB |
+
+**Still open:** your voice over a day, a second person in the room, and music or television in the background. Nobody has read the five sentences from the real notch yet.
+
 ## Phase 52: your names
 
 Run on 2026-12-30 on the laptop, with Windows' two Indian English voices and made-up chats, and once on the user's real WhatsApp, where only counts were printed.
@@ -31,6 +46,8 @@ Run on 2026-12-30 on the laptop, with Windows' two Indian English voices and mad
 | 52.5 | "learn my WhatsApp names" on the real WhatsApp | **failed** at first: it went through 21 chats and called that all. WhatsApp says its list is 70,000 pixels tall, so the mouse wheel turned far below the screen. Now 669 chats in 37 s, 531 names, 92 of them in other letters than Latin. The same chat was open afterwards, and the list was at its top again |
 | 52.6 | names that Whisper repeated from its hint | **failed** at first: "Aishwarya" for "Abhishek", "Lakshmi" for "Vaishnavi". Such a name is checked by a listen without names now |
 | 52.7 | "message mom", with no Mom in the list | **failed** at first: Mohan. A short name has to sound the same now |
+
+The model's choice of tools on 153 sentences was 136 right (135 before this phase).
 
 **Still open:** your own voice and your own names. No chat was opened on the real WhatsApp, and nothing was sent.
 

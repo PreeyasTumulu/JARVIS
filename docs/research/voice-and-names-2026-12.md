@@ -1,5 +1,7 @@
 # Your voice and your names: Wispr Flow, Siri, and what Jarvis does today
 
+**Since then:** the names were built as Phase 52 and the voice as Phase 53. "Today" below is the morning of 2026-12-30.
+
 2026-12-30. Asked for by the user: Jarvis should learn one person's voice from about five spoken
 sentences, as Siri does, stay light, and stop getting Indian names wrong, above all in WhatsApp.
 Everything measured here used made-up names and Windows' two Indian English voices, never a real

@@ -635,6 +635,20 @@ Say **"start listening"**, or tick **Hands-free** in the tray menu. From then on
 
 - **Try it without speaking:** `uv run python scripts/hands_free_selftest.py`. Nothing is opened or typed.
 
+**Only your voice (Phase 53).** Say **"learn my voice"**, or choose it in the tray menu, and read the five sentences on the notch, one after each beep. Jarvis also offers it at the first start. The first time it fetches one file of 26.5 MB.
+
+| Who talks | Without a key | With the talk key held | "Yes" to something risky | "No" and "stop" |
+|---|---|---|---|---|
+| you | works | works | counts | count |
+| somebody else | nothing happens | works | does not count | count |
+
+- **Read them where you use Jarvis,** with the microphone you use. With a new microphone, say "learn my voice" again.
+- **If it turns you away,** say it again a little longer, or hold the talk key. It gets better with use.
+- **"Forget my voice"** deletes everything, and Jarvis listens to everybody again.
+- **It is a filter, not a lock.** A recording of you sounds like you. What is risky still asks.
+- **Private:** the recordings and what Jarvis made of them are in `%LOCALAPPDATA%\Jarvis\voice` and go nowhere.
+- **Try it without speaking:** `uv run python scripts/your_voice_selftest.py`. Your own voice is not touched.
+
 ## 5y. Your apps by voice, and which ones may open freely (Phase 44)
 
 **Allow your apps once.** Open the chat window ("open Jarvis", or the tray) and press **Your apps**. Every app has two switches:

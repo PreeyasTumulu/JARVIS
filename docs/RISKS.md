@@ -264,7 +264,7 @@ OCR reads what is visible, so a window must be in front (Jarvis brings it forwar
 
 ### R55. Voice on a locked PC
 
-- Until 2026-11-02 the wake word kept listening on a locked PC, so anyone in the room could wake it and a spoken yes could approve a confirmation. Jarvis does not recognise whose voice it is. The microphone now closes while the PC is locked (ADR-074).
+- Until 2026-11-02 the wake word kept listening on a locked PC, so anyone in the room could wake it and a spoken yes could approve a confirmation. Jarvis did not recognise whose voice it was before Phase 53 (R109). The microphone now closes while the PC is locked (ADR-074).
 - It is checked once a second, so a wake word in the first second after locking can still start a recording. The recording is dropped at the next check.
 - Speech goes quiet too (ADR-076): locking cuts it off, and a reminder says only that something is waiting. The check is once a second, so up to a second of a private sentence can still be heard. Only the voice session knows about the lock; `jarvis chat` does not.
 - Windows' lock state was read correctly on a locked PC on this laptop. A real lock and unlock with Jarvis running is not verified yet. If voice stays off after unlocking, this check is the first place to look; the log says when voice goes off and comes back.
@@ -413,7 +413,7 @@ The patterns in `core/everyday.py` are strict and tested both ways, but a senten
 
 ### R89. An open microphone guesses
 
-Hands-free listening (ADR-127) decides from words alone who you are talking to. On sentences it had never seen it acted on none of 44 lines of talk and missed 5 of 35 commands, but those were written by a model, in good English, and not said by you. Expect mistakes in both directions: a sentence with "open", "find", or "play" in it can be taken for a command. Risky actions still wait for a yes, and that yes can come from anyone in the room too. Switch it off with visitors or in a call. It does not listen while the notetaker runs or while Jarvis talks, so what you say over its answer is lost.
+Hands-free listening (ADR-127) decides from words alone who you are talking to. On sentences it had never seen it acted on none of 44 lines of talk and missed 5 of 35 commands, but those were written by a model, in good English, and not said by you. Expect mistakes in both directions: a sentence with "open", "find", or "play" in it can be taken for a command. Risky actions still wait for a yes. Until Jarvis knows your voice ("learn my voice", Phase 53), both a command and that yes can come from anyone in the room. Switch it off with visitors or in a call. It does not listen while the notetaker runs or while Jarvis talks, so what you say over its answer is lost.
 
 ### R90. Typing by voice hears the room
 
@@ -473,7 +473,7 @@ Short sentences lean on what came before, and Jarvis can pick the wrong thing. "
 - A page is read as far as the browser shows it, so a long article can be cut off.
 - "Her" and "him" are the person of the last message, call, or chat. Jarvis does not know who is meant by anything else.
 - "Undo that" is the opposite step, not a time machine: an app that was closed opens again without what was not saved, and a window goes back to its normal size, not always to its old place. A sent message cannot be brought back, and Jarvis says so.
-- Hands-free, somebody who says "no, the other one" within 20 seconds of a command, or while a task runs, can change it. Jarvis does not know your voice yet (Phase 53).
+- Hands-free, somebody who says "no, the other one" within 20 seconds of a command, or while a task runs, can change it, unless Jarvis knows your voice (Phase 53).
 - The rules know English only.
 
 ### R100. "I see no change" and "it worked" are both guesses
@@ -536,6 +536,19 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **A few apps have buttons at the very top in the middle of the screen,** where the lip and the panel are. Clicks go through both, except while Jarvis asks something.
 - **On a touch screen** the light around a question takes a tap that lands on it, because Windows says where a finger is only when it touches.
 
+### R109. Whose voice it is
+
+- **It is a filter and not a lock.** A recording of you sounds like you, and so does a good imitation by a computer. It keeps out visitors and the television. What is risky asks as before, and Windows' own lock is the lock.
+- **It makes mistakes in both directions.** Measured with Telugu speakers of the same sex: 1 to 5 of 100 commands of somebody else get through. In quiet, up to 3 of 100 of your own commands of one second are turned away and hardly any longer ones; with people talking in the background it is 11 to 30 of 100, and 1 to 8 for commands of two seconds ([benchmark](benchmarks/voice-check.md)).
+- **Some people sound alike.** Brothers and sisters, or a parent and a grown child, can be too close. That was not measured.
+- **Half a second says little.** A bare "yes" or "stop" is the hardest. Jarvis asks for a longer yes then.
+- **You change too:** a cold, a whisper, another microphone, a headset, the far end of the room. The talk key always works. With a new microphone say "learn my voice" again.
+- **When two people talk at once,** it is one mixed voice for Jarvis, and it can go either way.
+- **Before the first time, anybody can be first.** Until a voice is known, whoever says "learn my voice" is the one Jarvis knows. After that, a change asks and has to be held.
+- **Claude's microphone and Wispr Flow hear everybody.** Jarvis can only check what goes through its own microphone. When "type" uses Claude's, everything said in the room is written.
+- **Voice recordings are personal data.** Five short ones are in `%LOCALAPPDATA%\Jarvis\voice`, not encrypted, like the rest of that folder. "Forget my voice" deletes them. They are never sent or logged; the log has only how alike a voice was.
+- **The network was trained on celebrities' interviews,** mostly in English. It told Telugu speakers apart less well than English readers. The limits are set for them, and stricter than English readers would need.
+
 ### R108. Names
 
 - **Two computer voices are not you.** The numbers in [benchmarks/names.md](benchmarks/names.md) come from Windows' two Indian English voices and made-up names, and the limits were set on the same clips. Your own voice decides.
@@ -562,7 +575,7 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 
 - **Which button is final is a guess in other apps.** Jarvis goes by English words in its name. "Remove" is not one of them, because it often only takes something off a list, and a button with only a picture has no name at all. Both still ask, as before, but a tap is enough.
 - **Holding with a finger has not been tried.** Windows turns a long touch into a right click. The notch asks Windows not to, and no touch screen was there to test it.
-- **A spoken yes is one word,** also for something final. Who has your microphone has your yes, until Phase 53 knows your voice.
+- **A spoken yes is one word,** also for something final. Who has your microphone has your yes, until Jarvis knows your voice (R109).
 - **Undo is as good as its parts.** A file that somebody moved in between stays where it is, and an app that is opened again does not come back with its old windows.
 - **Not every app says where its text cursor is.** Then the orb stays in the notch while Jarvis types. In a page with zoom or two columns the orb can be a little off. What Jarvis types and clicks does not depend on it.
 - **One screen.** The orb flies on the main screen's scale. A second screen with another scale has not been tried.

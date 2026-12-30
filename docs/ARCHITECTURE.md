@@ -397,6 +397,7 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `power(action)` | 38 | confirm for sleep, restart, and shut down (which wait 20 s); cancelling is safe | public |
 | `start_mode(name)`, `end_mode()` | 38 | safe; each step inside is rated on its own | private |
 | `hands_free(on)` | 43 | safe; always shown while it listens | private |
+| `learn_my_voice()`, `forget_my_voice()` | 53 | the first voice is safe; a voice in place of a known one, and forgetting it, confirm and have to be held (ADR-172) | private |
 | `improve_prompt()` | 43 | safe, blocked where typing is; the local model writes it | private |
 | `start_notes(title?)`, `stop_notes()` | 40 | safe; always shown while it listens | private |
 | `meeting_notes(which?, about?, show?)` | 40 | safe; the summary, or the lines about a topic | private, untrusted |
@@ -579,6 +580,18 @@ stateDiagram-v2
     J --> Q[Waits for the command before it,<br/>then runs on the local model only]
   ```
 
+- **Whose voice (Phase 53):** `KnownVoice` (`voice/known_voice.py`) turns the frames with speech in them into 256 numbers (`voice/speaker.py`, a WeSpeaker ResNet34 on the processor) and compares them with the five sentences and the commands since (ADR-171). `VoiceSession._whose` asks it while Whisper listens, so it adds no wait:
+
+  | What was said | In another voice |
+  |---|---|
+  | hands-free, or a correction | forgotten: not shown, logged, or stored |
+  | after "Hey Jarvis" (whose sound counts too) | the notch says that it did not sound like you |
+  | with a key | works |
+  | a yes, with or without the key (`voice/channel.py`, `hear_you`) | asked once more, then only the screen counts |
+  | "no", "stop" | works |
+
+  Without a known voice nothing of this runs. When the check fails, only the keys work. It only ever refuses: a voice that matches skips no question of the policy gate.
+- **Learning it (Phase 53):** `MyVoice` (`voice/my_voice.py`) publishes `ReadAloud` for the notch and listens with `VoiceSession.listen(now=True)`. The wake word is trained on the same clips afterwards (`wake_training.train_or_keep`, ADR-172).
 - **Typing by voice (Phase 43):** "type" keeps listening as `Capture.TYPING`; each piece goes to `Inserter.insert` at its pause, only while the same window is in front (ADR-128). The phrases are in `voice/typing.py`.
 - **Claude's own microphone (Phase 51):** with Claude in front, "type" goes to `ClaudeMic` (voice/claude_mic.py) instead of `Inserter`. The session listens as before, inserts nothing, and hands the ending words to `ClaudeMic.end`, which turns the microphone off and takes them out of the box (ADR-168).
 - **App names as heard (Phase 44):** `voice/heard.py` puts "open cloud" right before the router sees it, from `[apps.sounds_like]` (ADR-134). "Send it" ends typing where it can send (`until_sent`).
@@ -716,7 +729,7 @@ SQLite at `%LOCALAPPDATA%\Jarvis\jarvis.db`, migrations tracked with `PRAGMA use
 
 Commands, their vectors, and finished reminders are deleted after `history.keep_days`, the audit log after `history.audit_keep_days` (`storage/retention.py`, ADR-075). `secure_delete` overwrites deleted text.
 
-Everything that is personal (database, logs, the two browser profiles `browser-profile` and `whatsapp-profile`, downloaded voice models) lives under `%LOCALAPPDATA%\Jarvis\`, outside the repo, so it can never be committed by accident.
+Everything that is personal (database, logs, the two browser profiles `browser-profile` and `whatsapp-profile`, your voice in `voice`, downloaded voice models) lives under `%LOCALAPPDATA%\Jarvis\`, outside the repo, so it can never be committed by accident.
 
 At every start Jarvis runs SQLite's quick check. A damaged database is renamed to `jarvis.db.corrupt-<time>` untouched, and the readable rows of preferences, history, audit, reminders, and contacts are copied into a fresh one (ADR-043).
 
@@ -875,7 +888,8 @@ jarvis/
                               when.py (days and times as people say them), entry.py (events on their page)
       mcp/                    hub.py (one task per server, stdio or HTTP, calls), tools.py (risk, schemas, registration)
       system/                 volume, brightness, lock, screenshot, clipboard, timers and reminders,
-                              media (play, pause, next, now playing), listening.py (hands_free, ADR-127)
+                              media (play, pause, next, now playing), listening.py (hands_free, ADR-127),
+                              voice.py (learn_my_voice, forget_my_voice, ADR-172)
     voice/
       audio.py                microphone stream, player, earcons, device resolution, mic check
       session.py              the voice loop (states, frame routing, turns, confirmations)
@@ -883,6 +897,9 @@ jarvis/
       stt.py, vad.py, wake.py faster-whisper in a short window; Silero VAD; openWakeWord
       live.py                 text while you talk (ADR-116)
       addressee.py            hands-free: was this sentence for Jarvis? (ADR-127)
+      speaker.py              how a voice sounds, as 256 numbers (ADR-171)
+      known_voice.py          the voice Jarvis knows: checking, growing, forgetting (ADR-171)
+      my_voice.py             the five sentences (ADR-172)
       heard.py                app names as speech recognition hears them (ADR-134)
       typing.py               the phrases of typing by voice: "type", "stop typing" (ADR-128)
       notetaker.py            meeting notes from the microphone and the PC (ADR-118)

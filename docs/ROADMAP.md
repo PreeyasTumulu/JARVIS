@@ -52,6 +52,7 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 43 | Hands-free, browser tabs, windows in front | On `main`, works with synthetic voices and in first real use; needs the eight steps with your voice | v1.30.0 |
 | 44 to 51 | Your apps, your browser, what you mean, seeing what it did, everyday work, the living notch, the notch works with you, Claude by voice | On `main`; the user's short test passed ([TESTLIST.md](TESTLIST.md)) | v1.31.0 to v1.38.0 |
 | 52 | Your names: Indian names understood, asked about when unsure, and remembered | On `phase/52-your-names`; measured with two computer voices, needs your own names in your voice | v1.39.0 |
+| 53 | Your voice: five sentences, then hands-free and a spoken yes only for you | On `phase/53-your-voice`; measured with recordings of real people, needs you and a second person | v1.40.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
@@ -1529,6 +1530,31 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 **Measured:** see HANDTESTS.md, Phase 52, and [benchmarks/names.md](benchmarks/names.md).
 
 **Exit criteria:** eight of your ten hardest names open or are asked about rightly, all ten do after one answer, and no wrong chat opens.
+
+## Phase 53: Your voice
+
+**Goal:** Jarvis knows whose voice it hears (ADR-171, ADR-172). You read five sentences once, as with Siri. After that, without a key, it listens only to you. Asked for on 2026-12-30, as the second of three.
+
+**Scope:** "learn my voice", offered at the first start and in the tray menu; hands-free, "Hey Jarvis", corrections, and typing by voice only for you; a spoken yes only from you; it goes on learning; the wake word learns from the same sentences; "forget my voice".
+
+**Not in it:** understanding your accent better. The five sentences tell Jarvis who speaks, not what is said ([research](research/voice-and-names-2026-12.md)). For that there are the names (Phase 52) and Hindi and Hinglish (Phase 54). It is a filter and not a lock: see R109.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git fetch`, `git checkout phase/53-your-voice`, start Ollama, and `uv run jarvis serve --tray --wake`.
+2. Jarvis offers to learn your voice. Say or press "Yes". It fetches one file of 26.5 MB, once. Read the five sentences from the notch, one after each beep, the way you normally talk. If it does not offer it, say "learn my voice".
+3. Say "start listening", and then ten ordinary commands without a key, some short ("next song") and some long. Count how often it does nothing.
+4. Now a second person: ten commands without a key, and three beginning with "Hey Jarvis". Count how often Jarvis does one. After "Hey Jarvis" the notch must say that it did not sound like you.
+5. "Open a new tab in Brave", then "close this tab". It asks. Say only "yes".
+6. The same once more, and the second person says "yes", twice. Jarvis must ask again, and then name the screen, and the tab must stay open. Then you say "close this tab" again, and the second person says "no": that counts.
+7. The second person holds the talk key and says "what time is it". That works.
+8. Say a command from the other end of the room, and one with music on.
+9. Say "Hey Jarvis" ten times over the day. It must hear you at least as well as before.
+10. "Forget my voice" asks first and must be held. Do this last, or say no.
+
+**Measured:** see HANDTESTS.md, Phase 53, and [benchmarks/voice-check.md](benchmarks/voice-check.md).
+
+**Exit criteria:** a second person's "open Notepad" does nothing, and you are not turned away more than once in twenty.
 
 ## Beyond 1.0
 

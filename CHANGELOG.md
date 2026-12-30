@@ -8,6 +8,24 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [1.40.0] - 2026-12-30: Phase 53
+
+Your voice: five sentences, and without a key Jarvis listens only to you.
+
+### Added
+- **"Learn my voice":** you read five sentences from the notch, in about half a minute. Jarvis offers it at the first start, and it is in the tray menu too (ADR-172).
+- **Hands-free is only for you.** Somebody else's "open Notepad" does nothing. After "Hey Jarvis" from somebody else the notch says that it did not sound like you (ADR-171).
+- **A spoken yes has to be yours.** When Jarvis is not sure it asks once more, and then only the screen counts. Anybody may say no, and anybody may say stop.
+- **The talk key works for anybody at the PC,** as before.
+- **It gets better with use.** Commands that surely were yours are added to what it knows, up to forty.
+- **"Hey Jarvis" learns too:** four of the five sentences begin with it, and the wake word is trained on them in the background. A result that is not better is thrown away.
+- **"Forget my voice"** deletes it with its recordings. Everything stays on this PC.
+- `scripts/benchmark_voice.py` measures it with real people on GitHub, `scripts/your_voice_selftest.py` with two computer voices on your PC.
+
+### Changed
+- While you type by voice, what somebody else says in between is left out.
+- The first "learn my voice" fetches one file of 26.5 MB from Hugging Face. Its checksum is compared, and nothing else is accepted.
+
 ## [1.39.0] - 2026-12-30: Phase 52
 
 Your names: Indian names, said the way you say them.

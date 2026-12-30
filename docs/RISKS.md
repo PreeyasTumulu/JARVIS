@@ -543,6 +543,9 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **What you say into Claude's microphone goes to Anthropic.** Jarvis's own typing by voice does not. Choose with `[claude] microphone`.
 - **Jarvis hears you at the same time,** to notice "stop typing". When Claude writes that down differently than Jarvis heard it, the words stay in the box. Look before you send.
 - **The microphone goes off** when you switch to another window, after 20 seconds without a word, with the stop key, and when the PC locks. When Jarvis cannot turn it off, it says so aloud. If Jarvis itself is killed meanwhile, Claude's microphone stays on until you press its button.
+- **The side menu can be changed.** Claude has "Edit sidebar", and an item that you hide there cannot be opened by voice either. Jarvis says that it does not see it.
+- **Claude's pages open dialogs of their own.** Opening Projects showed "Finish GitHub setup" on the user's PC, and nothing behind it can be read. Jarvis names the dialog and waits for you.
+- **Usage is as fresh as Claude's own window.** Jarvis reads the bars as they are and does not ask Anthropic. Claude comes to the front by itself for that moment, under a second, and then Jarvis brings back the window you were in.
 - **Remote Control** lets every device with your Claude account go on with that session, on the files of this PC. Jarvis asks you, and then answers Claude's own question about it too. When Claude words that question without "remote control" one day, Jarvis leaves it to you.
 
 ### R106. Held buttons, Undo, and the orb out in an app

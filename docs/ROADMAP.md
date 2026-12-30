@@ -1482,9 +1482,9 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 
 **Goal:** you can work in the Claude app without the mouse (ADR-167, ADR-168). Asked for on 2026-12-30.
 
-**Scope:** chat mode and code mode; chats by number, pinned or not, and by name; a new tab; Remote Control; Claude's own microphone for "type"; its other buttons by name.
+**Scope:** chat mode and code mode; chats by number, pinned or not, and by name; a new tab; Remote Control; Claude's own microphone for "type"; its side menu, its panels, and its other buttons by name; how much of your limits is left.
 
-**Not in it:** the permission mode, answering Claude's own dialogs, and the phone.
+**Not in it:** the permission mode, answering Claude's own dialogs (except the one about Remote Control), and the phone.
 
 **Test it**
 
@@ -1496,10 +1496,13 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 6. "Type", a harmless question, and "send it".
 7. "Type", say something, and click on another window. The microphone must go off within a few seconds.
 8. In a code session: "turn off Remote Control", then "turn on Remote Control". Jarvis asks, you say yes, and it presses "Turn on" in Claude's own question.
+9. "Open projects", "open your library", "open my scheduled", "open explore", "open plugins". Then "click the search button" and "close search". When Claude puts a dialog in front: "close the dialog".
+10. In a chat: "close the activity panel", then "open the activity panel".
+11. "How much usage is left?", in Claude and in another window. Compare it with the ring at the bottom of Claude's sidebar.
 
 **Measured:** see HANDTESTS.md, Phase 51.
 
-**Exit criteria:** the eight steps work on the user's own Claude.
+**Exit criteria:** the eleven steps work on the user's own Claude.
 
 ## Beyond 1.0
 

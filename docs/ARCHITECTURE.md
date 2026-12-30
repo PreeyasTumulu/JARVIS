@@ -408,7 +408,7 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `whatsapp_open(chat)` | 44 | safe; opens a chat in the desktop app (ADR-136) | private |
 | `whatsapp_read(chat?, count?)` | 44 | safe; who wrote, or the last messages of a chat | private, untrusted |
 | `whatsapp_reply(message?, chat?)` | 44 | confirm (floor); the chat and the words are compared again after your yes | private |
-| `claude_app(action)` | 51 | safe; confirm for `remote_control_on` (ADR-167) | private |
+| `claude_app(action)`: modes, side menu, panels, usage, dialogs | 51 | safe; confirm for `remote_control_on` (ADR-167) | private |
 | `claude_chat(which, pinned?)` | 51 | safe | private |
 | `claude_new(project?, prompt?, chat?)` | 44 | safe, because the prompt is only filled in; confirm when outside content is in the conversation (ADR-138) | private |
 | `call_contact(contact)` | 9, 17 | confirm (floor); calls a saved contact by the WhatsApp app, or Phone Link if set | private |

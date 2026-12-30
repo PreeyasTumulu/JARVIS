@@ -29,7 +29,21 @@ Run on 2026-12-30 on the user's own Claude (version 20.10192), without printing 
 | 51.11 | the chat of 51.8 by its name, in the user's own list, without printing a title | found (score 90, the next one 49) and opened in 0.1 s | |
 | 51.12 | the mode switch while a session waits for an answer | **failed**: the button is called "Code, awaiting your input" then, and no mode was seen | the first word counts |
 
-**Needs your hands:** steps 3 and 5 to 8 in ROADMAP.md, Phase 51.
+**The user's second test, on 2026-12-30.** Remote Control went on through Claude's own dialog, twice, and chats opened by name and by number. New:
+
+| # | Said | Result | Now |
+|---|---|---|---|
+| 51.13 | "Turnoff Remote Control" | **failed**: taken for "on", and turned on after a yes | off, like every other word that ends something |
+| 51.14 | "Open Projects tab", "Open plug-ins tab" | **failed**: looked for a chat of that name | the item of the side menu |
+| 51.15 | "Close Activity panel" | **failed**: no rule, and the model did not understand it | closed and looked at |
+| 51.16 | "Switch to chat more", "Open Resistance, second tab" (heard for "chat mode" and "recents") | **failed** | understood |
+| 51.17 | the usage window and both panels on the real app | pass: both limits in 0.7 to 1.0 s from code mode, each panel in 0.6 s | Claude came to the front by itself when its usage window opened. The window you were in is brought back now |
+| 51.17b | the limits, asked while chat mode is open | **failed** at first: chat mode has no such window | read in code mode and back in the same chat, in 3 s. Not while you are writing something |
+| 51.18 | the side menu, search, and closing a dialog on the real app, in both modes | pass: all five items were pressed in both modes, search opened and closed | Claude's own dialog "Finish GitHub setup" came once after Projects, and is named and closed now |
+| 51.19 | 25 sentences in the practice copy of Claude's window (GitHub) | 25 of 25 | The last one ends in "Remote Control is not on" on purpose: the dialog is about something else there, and its buttons are left alone |
+| 51.20 | the first tool of the model for 153 sentences (GitHub) | 135 right, the same as in 51.6 | None of the misses is about Claude |
+
+**Needs your hands:** steps 5 to 7 and 9 to 11 in ROADMAP.md, Phase 51.
 
 ## Phase 50: the notch works with you
 

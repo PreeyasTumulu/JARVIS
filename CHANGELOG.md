@@ -17,7 +17,10 @@ The Claude desktop app by voice.
 - **A new tab:** "switch to new tab" in Claude opens a new chat, or a new session in code mode.
 - **Remote Control:** "turn on Remote Control" asks once, then presses the session's own switch and "Turn on" in the question that Claude asks after it, and says whether it is on. Turning it off never asks.
 - **Claude's own microphone:** "type" with Claude in front turns on its Dictate button. "Stop typing" and "send it" end it, and those words are taken out of the box again (ADR-168). `[claude] microphone = "jarvis"` keeps Jarvis's own.
-- Claude's search, projects, library, scheduled tasks, plugins, sidebar, models, incognito, stop, and voice call, by name.
+- **Its side menu:** "open the projects tab", "click the search button", "open your library", "open my scheduled", Explore, Plugins, More, and New. Also the sidebar, models, incognito, stop, and voice call, by name.
+- **Its panels:** "open the activity panel" and "close the activity panel", and the same for the side panel. Jarvis looks whether it happened.
+- **"How much usage is left?"** tells you what is left of your 5-hour limit and of your weekly limit, and when each one resets. You can ask from any window.
+- **A dialog in front:** Jarvis says which question Claude is asking when nothing behind it can be used, and "close the dialog" leaves it without choosing anything.
 
 ## [1.37.0] - 2026-12-30: Phase 50
 

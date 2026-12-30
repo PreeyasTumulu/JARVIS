@@ -39,7 +39,7 @@ from jarvis.voice.session import NOT_YOU, Answer, VoiceSession, VoiceState
 from jarvis.voice.speaker import BANDS, features
 from tests.conftest import Harness, MakeApp
 from tests.unit.test_hands_free import listening, settled
-from tests.unit.test_voice_session import FakeMic, FakeSTT, Scripted, make_session, until
+from tests.unit.test_voice_session import FakeMic, FakeSTT, Scripted, make_session, tap, until
 
 ME, VISITOR, HOARSE = 1000, 3000, 2000  # how loud a frame is: whose voice it is
 ROWS = {
@@ -225,6 +225,20 @@ async def hold_and_say(session: VoiceSession, mic: FakeMic, voice: int) -> None:
         mic.queue.put_nowait(np.full(FRAME_SAMPLES, voice, dtype=np.int16))
     await until(lambda: mic.queue.empty())
     session.on_hotkey("ptt", "up", 2.0)
+
+
+async def test_a_tapped_key_is_the_key_too(
+    make_app: MakeApp, launched: list, tmp_path: Path
+) -> None:
+    h = make_app()
+    session, mic, _, _ = make_session(
+        h, FakeSTT("open notepad"), vad=Scripted([]), voice=knows_me(tmp_path)
+    )
+    await tap(session, "ptt")
+    await until(lambda: session.state is VoiceState.LISTENING)
+    talk(mic, session._vad, VISITOR)
+    await until(lambda: [entry.name for entry in launched] == ["Notepad"])
+    await session.close()
 
 
 @asynccontextmanager

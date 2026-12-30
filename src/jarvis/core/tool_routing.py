@@ -285,7 +285,10 @@ GROUPS: dict[str, Group] = {
             "claude_stop",
             "docker_run_code",
         ),
-        re.compile(r"\bclaude\b|\b(?:chat|code|cowork) mode\b|\bremote control\b"),
+        re.compile(
+            r"\bclaude\b|\b(?:chat|code|cowork) mode\b|\bremote control\b|\bactivity panel\b|"
+            r"\b(?:weekly|hour) limit\b|\busage (?:is |do i have )?left\b"
+        ),
     ),
     "web": Group(
         ("web_search", "open_url", "fetch_page"),

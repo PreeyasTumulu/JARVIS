@@ -14,7 +14,19 @@ from jarvis.core.hands_on import claude_call
 from jarvis.llm.types import ToolCall
 from jarvis.platform import claude_ui as ui
 from jarvis.platform import uia
-from jarvis.platform.claude_ui import BUTTON, ITEM, LINK, RADIO, Chat, Look, Mic, Part
+from jarvis.platform.claude_ui import (
+    BAR,
+    BUTTON,
+    ITEM,
+    LINK,
+    RADIO,
+    TEXT,
+    Chat,
+    Limit,
+    Look,
+    Mic,
+    Part,
+)
 from jarvis.tools.base import Risk, ToolContext, ToolError
 from jarvis.tools.catalog import build_registry
 from jarvis.tools.dev import claude_app
@@ -200,6 +212,64 @@ def test_the_buttons_by_what_they_do() -> None:
     assert ui.named(parts, "hang_up") is None
 
 
+def test_the_side_menu_with_its_badges() -> None:
+    """Claude writes "New" and "Beta" behind some names, and chats can be called the same."""
+    parts = numbered(
+        [button("Projects New"), button("Create project"), button("Your library")],
+        [button("Scheduled"), button("Explore Beta"), button("Plugins")],
+        [button("More navigation items", "closed")],
+        line(500, "Explore the old town"),
+        line(541, "Usage of the word whom"),
+        [button("Usage: Weekly \u00b7 all models: 85%, Resets Thu 3:30 PM", "closed")],
+    )
+    places = {"projects": 0, "library": 2, "scheduled": 3, "explore": 4, "plugins": 5, "more": 6,
+              "usage": 11}  # fmt: skip
+    for what, at in places.items():
+        part = ui.named(parts, what)
+        assert (part.at if part else None) == at, what
+    assert ui.named(line(500, "Explore the old town"), "explore") is None
+
+
+def bar(name: str, says: str) -> Part:
+    return Part(BAR, name, says, (306, 907, 754, 913))
+
+
+def text(name: str) -> Part:
+    return Part(TEXT, name, "", (306, 879, 393, 902))
+
+
+def test_the_limits_as_claude_shows_them() -> None:
+    week = "Weekly \u00b7 all models"
+    shown = [
+        text("Plan usage limits"), text("5-hour limit"), button("2x usage until Jan 3", "closed"),
+        text("Resets at 3:50 PM"), bar("5-hour limit", "61% used"),
+        text(week), text("Resets Thu 3:30 PM"), bar(week, "85% used"),
+        bar("Extra", "20% left"), bar("Loading", ""),
+    ]  # fmt: skip
+    assert ui.limits(shown) == (
+        Limit("5-hour limit", 61, "Resets at 3:50 PM"),
+        Limit(week, 85, "Resets Thu 3:30 PM"),
+        Limit("Extra", 80, ""),
+    )
+    assert ui.limits([]) == ()
+
+
+@pytest.mark.parametrize(
+    ("limit", "said"),
+    [
+        (Limit("5-hour limit", 61, "Resets at 3:50 PM"),
+         "5-hour limit: 39 percent left, resets at 3:50 PM."),
+        (Limit("Weekly \u00b7 all models", 85, "Resets Thu 3:30 PM"),
+         "Weekly limit: 15 percent left, resets on Thursday at 3:30 PM."),
+        (Limit("Weekly \u00b7 Opus", 100, "Resets Jan 3"),
+         "Weekly limit for Opus: nothing left, resets Jan 3."),
+        (Limit("5-hour limit", 0, ""), "5-hour limit: 100 percent left."),
+    ],
+)  # fmt: skip
+def test_what_is_left_in_words(limit: Limit, said: str) -> None:
+    assert claude_app._left(limit) == said
+
+
 # Which chat is meant
 
 PINS = [Chat("Trip to Goa", "Pinned", 1), Chat("Tax form", "Pinned", 2)]
@@ -290,8 +360,72 @@ def test_the_rest_is_about_the_window_in_front(said: str, call: Any) -> None:
 
 
 @pytest.mark.parametrize(
+    ("said", "action"),
+    [
+        ("Open Projects tab.", "projects"),  # these four were said on 2026-12-30
+        ("Open plug-ins tab", "plugins"),
+        ("Close Activity panel.", "close_activity_panel"),
+        ("Switch to chat more.", "chat_mode"),
+        ("open the project tab", "projects"),
+        ("click the search button", "search"),
+        ("open, click the search button", "search"),
+        ("open search", "search"),
+        ("open your library", "library"),
+        ("open my library", "library"),
+        ("open my scheduled", "scheduled"),
+        ("click on scheduled", "scheduled"),
+        ("open the explore tab", "explore"),
+        ("click the more button", "more"),
+        ("click new", "new_chat"),
+        ("open the activity panel", "open_activity_panel"),
+        ("show me the activities panel", "open_activity_panel"),
+        ("hide the activity panel", "close_activity_panel"),
+        ("close the panel", "close_activity_panel"),
+        ("open the side panel", "open_side_panel"),
+        ("close the side panel", "close_side_panel"),
+        ("close this dialog box", "close_dialog"),
+        ("close search", "close_dialog"),
+        ("check my usage", "usage"),
+        ("what's my limit", "usage"),
+    ],
+)
+def test_the_side_menu_and_the_panels(said: str, action: str) -> None:
+    assert claude_call(said, in_front=True) == ("claude_app", {"action": action})
+    assert claude_call(said, in_front=False) is None
+    assert claude_call(f"in claude, {said}", in_front=False) == ("claude_app", {"action": action})
+
+
+@pytest.mark.parametrize("in_front", [True, False])
+@pytest.mark.parametrize(
+    "said",
+    ["How much usage is left?", "how much usage do I have left", "what's my 5-hour limit",
+     "what is my weekly limit", "tell me my five hour limit and also my weekly limit",
+     "how much of my weekly limit is left", "how much Claude do I have left", "Claude usage"],
+)  # fmt: skip
+def test_the_limits_are_asked_for_anywhere(said: str, in_front: bool) -> None:
+    assert claude_call(said, in_front=in_front) == ("claude_app", {"action": "usage"})
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["Turnoff Remote Control", "turn of remote control", "close remote control",
+     "end remote control", "Remote Control off", "switched off remote control"],
+)  # fmt: skip
+def test_off_is_never_taken_for_on(said: str) -> None:
+    """ "Turnoff", heard as one word, turned it on after a yes on 2026-12-30."""
+    for in_front in (True, False):
+        call = claude_call(said, in_front=in_front)
+        assert call == ("claude_app", {"action": "remote_control_off"})
+    assert claude_call("of remote control", in_front=True) is None
+
+
+@pytest.mark.parametrize(
     ("said", "args"),
     [
+        ("Open Resistance, second tab.", {"which": "2"}),  # how "recents" was heard
+        ("Click the recent chat mode, second one.", {"which": "2"}),
+        ("open the resistance tab", {"which": "resistance"}),
+        ("open the plugins chat", {"which": "plugins"}),
         ("Open Recent, second tab.", {"which": "2"}),  # these two were said on 2026-12-30
         ("Open Moon landing tab.", {"which": "Moon landing"}),
         ("open the second tab in recents", {"which": "2"}),
@@ -333,7 +467,10 @@ def test_remote_control_as_it_is_heard(said: str, on: bool) -> None:
 
 @pytest.mark.parametrize(
     "said",
-    ["open the youtube tab", "go to the gmail tab", "open the other tab", "open two chats",
+    ["how much battery is left", "data usage left", "cpu usage", "what's the speed limit",
+     "how much is left", "open file explorer", "show me more", "what's on my schedule",
+     "close the window", "open the recent chat mode",
+     "open the youtube tab", "go to the gmail tab", "open the other tab", "open two chats",
      "open the ravi chat on whatsapp", "open the invoice tab in brave", "close the second tab",
      "turn on dark mode", "open remote desktop", "open the second link", "close the tab",
      "what's a good chat app", "open notepad", "select the second paragraph"],
@@ -394,6 +531,13 @@ class Claude:
         self.asks = False  # Claude asks "Turn on remote control for this session?" first
         self.asking = False  # and its page is hidden behind that question
         self.answered = 0
+        self.question = ""  # a dialog in front of the page
+        self.leaves = True  # and it has a button to close it
+        self.panels: dict[str, bool] = {ui.PANEL: True, ui.SIDE_PANEL: False}
+        self.limits: tuple[Limit, ...] = (
+            Limit("5-hour limit", 61, "Resets at 3:50 PM"),
+            Limit("Weekly \u00b7 all models", 85, "Resets Thu 3:30 PM"),
+        )
         self.mic: bool | None = False
         self.mic_needs_keys = False
         self.box = ""
@@ -403,8 +547,9 @@ class Claude:
         for name in ("shown", "select_mode", "press", "unfold", "open_chat", "microphone",
                      "press_microphone", "written", "focus_box", "remote_control",
                      "show_remote_control", "press_remote_control",
-                     "confirm_remote_control"):  # fmt: skip
-            patch.setattr(ui, name, getattr(self, name))
+                     "confirm_remote_control", "asking", "close_dialog", "panel", "press_panel",
+                     "usage"):  # fmt: skip
+            patch.setattr(ui, name, getattr(self, "asking_what" if name == "asking" else name))
         for module in (claude_app, claude_mic):
             patch.setattr(module, "run_com", self.run)
             patch.setattr(module, "POLL_S", 0.001)
@@ -421,7 +566,7 @@ class Claude:
         return fn(*args)
 
     def shown(self, hwnd: int) -> Look:
-        if self.asking:
+        if self.asking or self.question:
             return Look("", (), (), (), False)
         chats = [c for c in self.chats if c.section not in self.folded]
         listed = () if self.hidden else tuple(chats)
@@ -453,8 +598,29 @@ class Claude:
             self.mic = on
         return self.mic is not None
 
+    def asking_what(self, hwnd: int) -> str:
+        return self.question
+
+    def close_dialog(self, hwnd: int) -> bool | None:
+        if not self.question:
+            return None
+        self.question = "" if self.leaves else self.question
+        return self.leaves
+
+    def panel(self, hwnd: int, name: str) -> bool | None:
+        return self.panels.get(name)
+
+    def press_panel(self, hwnd: int, name: str, on: bool) -> None:
+        self.panels[name] = self.panels[name] if self.stuck else on
+
+    def usage(self, hwnd: int) -> tuple[Limit, ...]:
+        return () if self.hidden or self.question else self.limits
+
     def keys(self, keys: str) -> None:
         self.presses.append(keys)
+        if keys == "escape":
+            self.question = ""
+            return
         self.mic = self.mic is False
 
     def key(self, modifiers: Any, vk: int) -> None:
@@ -522,6 +688,73 @@ async def test_a_new_chat_in_the_mode_that_is_on(claude: tuple[Harness, Claude])
     outcome = await call(h, "claude_app", action="stop_answer")
     assert "not answering" in outcome.result.error
     assert app.presses == ["new", "new", "stop"]
+
+
+async def test_an_item_of_the_side_menu(claude: tuple[Harness, Claude]) -> None:
+    h, app = claude
+    for said in ("open the projects tab", "click the search button", "open explore"):
+        await h.app.agent.run_turn(said, source="test")
+    assert app.presses == ["projects", "search", "explore"]
+    assert h.llm.requests == []
+    app.hidden, app.presses = True, []
+    outcome = await call(h, "claude_app", action="plugins")
+    assert (app.presses, outcome.result.speech) == (
+        ["show_sidebar", "plugins"],
+        "Claude's plugins.",
+    )
+
+
+async def test_the_activity_panel_is_looked_at(claude: tuple[Harness, Claude]) -> None:
+    h, app = claude
+    outcome = await call(h, "claude_app", action="close_activity_panel")
+    assert (app.panels[ui.PANEL], outcome.result.speech) == (False, "The activity panel is closed.")
+    outcome = await call(h, "claude_app", action="close_activity_panel")
+    assert outcome.result.speech == "The activity panel is closed already."
+    await call(h, "claude_app", action="open_activity_panel")
+    await call(h, "claude_app", action="open_side_panel")
+    assert app.panels == {ui.PANEL: True, ui.SIDE_PANEL: True}
+    app.stuck = True
+    outcome = await call(h, "claude_app", action="close_side_panel")
+    assert "is not closed" in outcome.result.error
+    app.panels.clear()  # as on the page of your projects
+    outcome = await call(h, "claude_app", action="open_activity_panel")
+    assert "Open a chat first" in outcome.result.error
+
+
+async def test_how_much_usage_is_left(claude: tuple[Harness, Claude], desktop: FakeDesktop) -> None:
+    """Both limits, and the window you are in stays in front."""
+    h, app = claude
+    other = desktop.add("notes.txt - Notepad", "notepad")
+    desktop.foreground = other.hwnd
+    turn = await h.app.agent.run_turn("How much usage is left?", source="test")
+    assert turn.text == (
+        "5-hour limit: 39 percent left, resets at 3:50 PM. "
+        "Weekly limit: 15 percent left, resets on Thursday at 3:30 PM."
+    )
+    assert (desktop.foreground, app.presses, h.llm.requests) == (other.hwnd, [], [])
+    app.hidden = True  # the ring is in the sidebar
+    outcome = await call(h, "claude_app", action="usage")
+    assert outcome.result.data["limits"][0]["used_percent"] == 61
+    assert app.presses == ["show_sidebar", "hide_sidebar"]
+    app.limits = ()
+    outcome = await call(h, "claude_app", action="usage")
+    assert "can't see your limits" in outcome.result.error
+
+
+async def test_a_dialog_in_front_is_named_and_closed(claude: tuple[Harness, Claude]) -> None:
+    """Claude's page of projects opened "Finish GitHub setup", and nothing worked behind it."""
+    h, app = claude
+    app.question = "Finish GitHub setup"
+    outcome = await call(h, "claude_app", action="library")
+    assert "asking something first: Finish GitHub setup" in outcome.result.error
+    assert app.presses == []
+    await h.app.agent.run_turn("close the dialog", source="test")
+    assert (app.question, app.presses) == ("", [])
+    app.question, app.leaves = "Search", False
+    outcome = await call(h, "claude_app", action="close_dialog")
+    assert (outcome.result.speech, app.presses) == ("Closed.", ["escape"])
+    outcome = await call(h, "claude_app", action="close_dialog")
+    assert "no dialog open" in outcome.result.error
 
 
 async def test_the_second_pinned_chat(claude: tuple[Harness, Claude]) -> None:

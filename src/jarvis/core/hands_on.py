@@ -355,6 +355,12 @@ _A_MODE = re.compile(
     rf" (?P<unit>mode|tab|section|side|view|page|screen){_IN_IT}{_END}",
     re.I,
 )
+# "Switch to chat mode" is heard as "switch to chat more" too.
+_MODE_MISHEARD = re.compile(
+    rf"^{_GO} {_ITS}(?P<mode>chat|chart|chad|code|core|coat|cord|co[ -]?work)"
+    rf" (?P<unit>more|mood|mod|moat|mold|mowed|moment){_IN_IT}{_END}",
+    re.I,
+)
 _OPEN_IN_MODE = re.compile(
     rf"^{_GO} (?:the )?claude(?: app| desktop)?,? (?:(?:in|on|with|and) )?(?:the |its )?"
     rf"(?P<mode>chat|code|co[ -]?work)(?: mode| tab)?{_END}",
@@ -370,18 +376,21 @@ _TO_A_NEW = re.compile(
     rf" (?P<kind>chat|session|conversation){_IN_IT}{_END}",
     re.I,
 )
+# "Turnoff Remote Control", heard as one word, was once taken for "on".
 _REMOTE = re.compile(
-    r"^(?:(?P<a>turn|switch) (?P<way>on|off) |(?P<do>enable|disable|activate|deactivate|start|stop|"
-    rf"open|connect|disconnect) |{_GO} )(?:the |claude'?s? )*remote[ -]?control(?: mode)?"
+    r"^(?:(?P<a>turn(?:ed)?|switch(?:ed)?) ?(?P<way>on|off?) |(?P<do>enable|disable|activate|"
+    r"deactivate|start|stop|open|close|connect|disconnect|end|exit|quit|leave|kill|cancel|remove)"
+    rf" |{_GO} )(?:the |claude'?s? )*remote[ -]?control(?: mode)?"
     rf"(?: for (?:this|the) (?:session|chat))?{_IN_IT}{_END}",
     re.I,
 )
 _REMOTE_LAST = re.compile(
-    rf"^(?:turn|switch) (?:the )?remote[ -]?control(?: mode)? (?P<way>on|off){_IN_IT}{_END}", re.I
+    rf"^(?:(?:turn|switch) )?(?:the )?remote[ -]?control(?: mode)? (?P<way>on|off?){_IN_IT}{_END}",
+    re.I,
 )
 # "Chrome, Remote Control" is how "turn on Remote Control" was heard. Turning it on asks first.
 _REMOTE_HEARD = re.compile(
-    r"^(?:(?!(?:what|whats|what's|no|not|off|without|about|explain|is|why|how)\b)[\w']+,? )?"
+    r"^(?:(?!(?:what|whats|what's|no|not|without|about|explain|is|why|how|\w*of+)\b)[\w']+,? )?"
     rf"(?:on )?remote[ -]?control(?: mode)?{_END}",
     re.I,
 )
@@ -416,19 +425,47 @@ _NO_NAME = re.compile(
 _NOUNS = {"chat", "session", "conversation", "tab"}
 _PLURALS = {noun + "s" for noun in _NOUNS}
 _PINS = {"pinned", "starred", "pins"}
-_RECENT = {"recent", "recents"}
+# "Open recents, second tab" was heard as "open resistance, second tab".
+_RECENT = {"recent", "recents", "resistance", "resents", "residents", "recess"}
 _AROUND = {"the", "my", "a", "in", "from", "of", "on", "under", "number", "no", "one", "ones",
            "list", "section", "sidebar", "side", "bar", "claude", "claude's", "app", "most",
            "please"}  # fmt: skip
 _NTH = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
         "tenth")  # fmt: skip
 _NUMBER = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+# "Open the projects tab", "click the search button", "open, click the search button".
+_PRESSES = r"(?:click(?: on)?|tap(?: on)?|press|hit|select|choose|pick)"
+_SHOWS = (
+    rf"(?:(?:open(?: up)?|show(?: me)?|go(?: back| over)? ?(?:in)?to|switch to|take me to|bring up|"
+    rf"{_PRESSES}),? )+(?:the |my |your |claude'?s? )*"
+)
+_THING = r" (?:tab|page|section|button|menu|item|icon|option|screen|view)s?"
+_CLOSES = (
+    r"(?:close|hide|collapse|shut|dismiss|remove|turn off)(?: down)? (?:the |my |claude'?s? )*"
+)
+_ACTIVITY = (
+    r"(?:activit(?:y|ies)|activate|active) (?:pan(?:el|els|nel|al|e)|penal|tab|sidebar|side bar|"
+    r"window|section)"
+)
+_SIDE = r"(?:side|right|right[ -]hand) (?:pan(?:el|els|nel|al|e)|penal)"
 _ITS_BUTTONS = (
-    ("search", r"(?:search|open (?:the )?search|search (?:in )?(?:my |the )?(?:claude )?chats)"),
-    ("projects", r"(?:open|show|go to)(?: me)? (?:my |the )?(?:claude )?projects"),
-    ("library", r"(?:open|show|go to)(?: me)? (?:my |the )?(?:claude )?library"),
-    ("scheduled", r"(?:open|show|go to)(?: me)? (?:my |the )?scheduled(?: tasks)?"),
-    ("plugins", r"(?:open|show|go to)(?: me)? (?:my |the )?plug-?ins"),
+    ("search", rf"(?:search|{_SHOWS}search(?: (?:bar|box))?(?:{_THING})?|"
+               r"search (?:in )?(?:my |the )?(?:claude )?chats)"),
+    ("projects", rf"{_SHOWS}(?:projects(?:{_THING})?|project{_THING})"),
+    ("library", rf"{_SHOWS}librar(?:y|ies)(?:{_THING})?"),
+    ("scheduled", rf"{_SHOWS}schedule[ds]?(?: tasks?)?(?:{_THING})?"),
+    ("explore", rf"{_SHOWS}explore(?:{_THING})?"),
+    ("plugins", rf"{_SHOWS}plug[ -]?ins?(?:{_THING})?"),
+    ("more", rf"(?:(?:open|{_PRESSES}) (?:the |on )?more(?: navigation)?(?:{_THING})?|"
+             rf"show(?: me)? (?:the )?more(?: navigation)?{_THING})"),
+    ("new_chat", rf"{_PRESSES} (?:the )?new(?:{_THING})?"),
+    ("close_activity_panel", rf"{_CLOSES}(?:{_ACTIVITY}|panel)"),
+    ("close_side_panel", rf"{_CLOSES}{_SIDE}"),
+    ("open_activity_panel", rf"(?:(?:{_SHOWS}|turn on (?:the )?|expand (?:the )?)?{_ACTIVITY}|"
+                            r"(?:open|show(?: me)?) the panel)"),
+    ("open_side_panel", rf"(?:{_SHOWS}|expand (?:the )?){_SIDE}"),
+    ("close_dialog", rf"{_CLOSES}(?:this |that )?(?:dialog(?:ue)?(?: box)?|pop[ -]?up(?: window)?|"
+                     r"search(?: (?:bar|box|window))?|question)"),
     ("hide_sidebar", r"(?:hide|close|collapse) (?:the )?side ?bar"),
     ("show_sidebar", r"(?:show|open|expand)(?: me)? (?:the )?side ?bar"),
     ("models", r"(?:change|switch|choose|pick|open|show)(?: me)? (?:the )?(?:claude )?models?"
@@ -446,6 +483,30 @@ _ITS_BUTTONS = (
 _BUTTON_SHAPES = tuple(
     (action, re.compile(rf"^{shape}{_IN_IT}{_END}", re.I)) for action, shape in _ITS_BUTTONS
 )
+
+
+# What is left of your plan. Asked in many ways, so by its words: all of them have to be about it.
+_ABOUT_LIMITS = {"usage", "limit", "limits"}
+_LIMITS_ONLY = _ABOUT_LIMITS | {
+    "how", "much", "many", "what", "what's", "whats", "is", "are", "my", "the", "of", "do", "does",
+    "i", "have", "has", "left", "remaining", "remain", "still", "used", "use", "weekly", "week",
+    "week's", "this", "for", "5", "five", "hour", "hours", "hr", "session", "claude", "claude's",
+    "code", "plan", "tell", "me", "show", "check", "see", "when", "when's", "will", "it", "and",
+    "also", "now", "right", "today", "current", "currently", "can", "could", "you", "please", "in",
+    "on", "to", "got", "percent", "percentage", "amount", "all", "reset", "resets",
+}  # fmt: skip
+
+
+def _asks_for_limits(raw: str, here: bool) -> bool:
+    """ "How much usage is left?", "what's my weekly limit". Away from Claude only when nothing
+    else can be meant: "show my usage" could be about the battery."""
+    words = set(re.findall(r"[\w']+", raw.casefold()))
+    if not words <= _LIMITS_ONLY:
+        return False
+    if not words & _ABOUT_LIMITS:
+        return {"much", "claude"} <= words and bool(words & {"left", "remaining", "used"})
+    span = bool(words & {"weekly", "hour", "session"} and words & {"limit", "limits", "usage"})
+    return here or span or ("usage" in words and bool(words & {"left", "remaining", "limit"}))
 
 
 def _place(word: str, before: str) -> str | None:
@@ -471,12 +532,14 @@ def _by_place(rest: str) -> Call | None:
         place = _place(word, before)
         if place is not None:
             places.append(place)
-        elif word not in _AROUND | _NOUNS | _PLURALS | _PINS | _RECENT:
+        elif word not in _AROUND | _NOUNS | _PLURALS | _PINS | _RECENT | {"mode"}:
             return None
     said = set(words)
+    if "mode" in said and not places:
+        return None  # "the recent chat mode, second one" is a chat, "the chat mode" is not
     if not said & (_NOUNS | _PLURALS | _PINS | _RECENT | {"one"}):
         return None
-    if not places and said & _RECENT and said & _NOUNS:
+    if not places and said & {"recent", "recents"} and said & _NOUNS:
         places = ["1"]  # "the most recent chat"
     if len(places) != 1 or (said & _PLURALS and said & set(_NUMBER[1:])):
         return None  # "open two chats"
@@ -514,7 +577,7 @@ def _claude_app_call(raw: str, here: bool, in_front: bool) -> Call | None:
     def app(action: str) -> Call:
         return "claude_app", {"action": action}
 
-    mode = _OPEN_IN_MODE.match(raw) or _A_MODE.match(raw)
+    mode = _OPEN_IN_MODE.match(raw) or _A_MODE.match(raw) or _MODE_MISHEARD.match(raw)
     if mode and (here or mode.groupdict().get("unit", "").casefold() == "mode"):
         heard = mode["mode"].casefold()
         if here or heard in ("chat", "code", "core") or heard.startswith("co"):
@@ -522,12 +585,15 @@ def _claude_app_call(raw: str, here: bool, in_front: bool) -> Call | None:
     remote = _REMOTE_LAST.match(raw) or _REMOTE.match(raw)
     if remote:
         said = remote.groupdict()
-        off = said["way"] == "off" or (said.get("do") or "").casefold() in (
-            "disable", "deactivate", "stop", "disconnect",
-        )  # fmt: skip
+        does = (said.get("do") or "").casefold()
+        off = (said["way"] or "").casefold().startswith("of") or (
+            does not in ("", "enable", "activate", "start", "open", "connect")
+        )
         return app("remote_control_off" if off else "remote_control_on")
     if in_front and (_REMOTE_HEARD.match(raw) or _JUST_ON.match(raw)):
         return app("remote_control_on")
+    if _asks_for_limits(raw, here):
+        return app("usage")
     if not here:
         return None
     if _NEW_TAB_IN.match(raw):

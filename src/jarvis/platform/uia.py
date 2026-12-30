@@ -56,7 +56,7 @@ TYPABLE_KINDS = EDITABLE_KINDS | {50003}  # an editable combo box takes typing t
 
 # Pattern ids, tried in this order to press a control without moving the mouse.
 INVOKE, SELECTION_ITEM, EXPAND_COLLAPSE, TOGGLE, TEXT = 10000, 10010, 10005, 10015, 10014
-RANGE_VALUE, LEGACY = 10003, 10018
+VALUE, RANGE_VALUE, LEGACY = 10002, 10003, 10018
 STATE_CHECKED = 0x10  # of the accessibility interface before UI Automation
 OPENS_S = 0.3  # a drop-down list unfolds
 STARTS_S = 1.0  # what fails to be pressed says so by then

@@ -14,12 +14,13 @@ from __future__ import annotations
 import contextlib
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from jarvis.platform import uia
 
 BUTTON, EDIT, LINK, ITEM, RADIO = 50000, 50004, 50005, 50007, 50013
+BAR, TEXT, DIALOG = 50012, 50020, 50032
 KINDS = (BUTTON, EDIT, LINK, ITEM, RADIO)
 
 CHAT, CODE, COWORK = "chat", "code", "cowork"
@@ -45,7 +46,10 @@ BUTTONS = {
     "projects": re.compile(r"^projects\b", re.I),
     "library": re.compile(r"^(?:your )?library\b", re.I),
     "scheduled": re.compile(r"^scheduled\b", re.I),
+    "explore": re.compile(r"^explore(?: (?:new|beta|preview))?$", re.I),
     "plugins": re.compile(r"^plugins\b", re.I),
+    "more": re.compile(r"^more(?: navigation items)?$", re.I),
+    "usage": re.compile(r"^usage(?::|$)", re.I),
     "back": re.compile(r"^back$", re.I),
     "forward": re.compile(r"^forward$", re.I),
     "hide_sidebar": re.compile(r"^(?:hide|close|collapse) sidebar$", re.I),
@@ -56,13 +60,17 @@ BUTTONS = {
     "hang_up": re.compile(r"^(?:end call|(?:stop|exit|end|leave) voice(?: mode)?)$", re.I),
     "stop": re.compile(r"^stop(?: response| generating)?$", re.I),
 }
-_FROM_THE_BOTTOM = {"stop", "hang_up", "call", "models"}
+_FROM_THE_BOTTOM = {"stop", "hang_up", "call", "models", "usage"}
 REMOTE, PANEL, CARD = "Remote Control", "Activity panel", "Environment"
+SIDE_PANEL = "Side panel"
 
 _YES = re.compile(r"^(?:turn on|enable|connect)(?: remote control)?$", re.I)
 _NO = re.compile(r"^(?:cancel|not now|no)$", re.I)
 _ABOUT_REMOTE = re.compile(r"\bremote[ -]?control\b", re.I)
 MAX_UP = 8  # steps from a button to the dialog it is in
+# How to leave a dialog without choosing anything in it, the best way first.
+_LEAVES = (re.compile(r"^(?:close|dismiss)\b", re.I), _NO)
+_PERCENT = re.compile(r"(\d+)(?:\.\d+)?\s*%(?:\s*(left|remaining))?", re.I)
 
 HEADING_SHAPE = 3  # a heading is a wide line; a button that opens a menu is about square
 TITLE_END = re.compile(r"\s+\W\s+Claude(?: Code)?$")  # with whichever dash it uses
@@ -267,17 +275,24 @@ def press(hwnd: int, what: str) -> bool:
     return True
 
 
+def _fold(element: Any, *, out: bool) -> None:
+    """Open or close something that folds out."""
+    menu = _do(element, uia.EXPAND_COLLAPSE, "IUIAutomationExpandCollapsePattern")
+    if menu is None:
+        _press(element)
+    elif out:
+        menu.Expand()
+    else:
+        menu.Collapse()
+
+
 @_steady
 def unfold(hwnd: int, section: str) -> bool:
     """Open a heading that is closed, so that what is under it is listed."""
     elements, parts = _read(hwnd)
     for part in parts:
         if _is_heading(part) and part.name == section and part.state == "closed":
-            menu = _do(elements[part.at], uia.EXPAND_COLLAPSE, "IUIAutomationExpandCollapsePattern")
-            if menu is None:
-                _press(elements[part.at])
-            else:
-                menu.Expand()
+            _fold(elements[part.at], out=True)
             return True
     return False
 
@@ -292,6 +307,142 @@ def open_chat(hwnd: int, chat: Chat) -> bool:
     # Two chats can have the same title: the one at the place that was meant.
     _press(elements[min(listed, key=lambda c: abs(c.at - chat.at)).at])
     return True
+
+
+# Its panels on the right
+
+
+@_steady
+def panel(hwnd: int, name: str) -> bool | None:
+    """Whether this panel is open, or None when the page has none."""
+    part = _one(_read(hwnd)[1], name, "on", "off", "open", "closed")
+    return None if part is None else part.state in ("on", "open")
+
+
+@_steady
+def press_panel(hwnd: int, name: str, on: bool) -> None:
+    """Open or close a panel, unless it is so already."""
+    elements, parts = _read(hwnd)
+    part = _one(parts, name, "off", "closed") if on else _one(parts, name, "on", "open")
+    if part is None:
+        return
+    if part.state in ("open", "closed"):
+        _fold(elements[part.at], out=on)
+    else:
+        _press(elements[part.at])
+
+
+# A dialog in front of the page. Nothing behind it can be seen or pressed.
+
+
+def _dialogs(hwnd: int) -> list[Any]:
+    api = uia._get()
+    kind = api.client.CreatePropertyCondition(api.lib.UIA_ControlTypePropertyId, DIALOG)
+    window = api.client.ElementFromHandle(hwnd)
+    found = window.FindAllBuildCache(api.lib.TreeScope_Descendants, kind, api.cache)
+    return [found.GetElement(i) for i in range(found.Length)]
+
+
+def _inside(element: Any) -> list[Any]:
+    api = uia._get()
+    everything = api.client.CreateTrueCondition()
+    found = element.FindAllBuildCache(api.lib.TreeScope_Descendants, everything, api.cache)
+    return [found.GetElement(i) for i in range(found.Length)]
+
+
+@_steady
+def asking(hwnd: int) -> str:
+    """What the dialog that is open is called, or ""."""
+    names = (" ".join(str(e.CachedName or "").split()) for e in _dialogs(hwnd))
+    return next((name for name in names if name), "")
+
+
+@_steady
+def close_dialog(hwnd: int) -> bool | None:
+    """Leave the dialog that is open with its own Close or Cancel. False when it has neither,
+    None when no dialog is open. Never anything that chooses, such as "Skip"."""
+    dialogs = _dialogs(hwnd)
+    if not dialogs:
+        return None
+    inside = _inside(dialogs[-1])
+    for way in _LEAVES:
+        for element in inside:
+            if element.CachedControlType == BUTTON and way.match(str(element.CachedName or "")):
+                _press(element)
+                return True
+    return False
+
+
+# Your plan's limits
+
+
+@dataclass(frozen=True)
+class Limit:
+    """ "5-hour limit", 61 percent of it used, "Resets at 3:50 PM"."""
+
+    name: str
+    used: int
+    resets: str
+
+
+def limits(parts: list[Part]) -> tuple[Limit, ...]:
+    """The bars in Claude's usage window, each with the text about its reset before it. The
+    `state` of a bar is what it says: "61% used"."""
+    found, resets = [], ""
+    for part in parts:
+        if part.kind == TEXT and re.match(r"resets?\b", part.name, re.I):
+            resets = part.name
+        elif part.kind == BAR and part.name and (says := _PERCENT.search(part.state)):
+            number = min(100, int(says[1]))
+            found.append(Limit(part.name, 100 - number if says[2] else number, resets))
+            resets = ""
+    return tuple(found)
+
+
+def _bar(element: Any) -> str:
+    """ "61% used": what a bar says, or its number when it says nothing."""
+    text = _do(element, uia.VALUE, "IUIAutomationValuePattern")
+    said = str(text.CurrentValue or "") if text is not None else ""
+    if _PERCENT.search(said):
+        return said
+    number = _do(element, uia.RANGE_VALUE, "IUIAutomationRangeValuePattern")
+    if number is None or not number.CurrentMaximum:
+        return ""
+    return f"{round(100 * number.CurrentValue / number.CurrentMaximum)}%"
+
+
+def _limits_shown(hwnd: int) -> tuple[Limit, ...]:
+    for dialog in _dialogs(hwnd):
+        if str(dialog.CachedName or "").strip().casefold() == "usage":
+            elements = _inside(dialog)
+            parts = [_part(element, at) for at, element in enumerate(elements)]
+            return limits(
+                [replace(p, state=_bar(elements[p.at])) if p.kind == BAR else p for p in parts]
+            )
+    return ()
+
+
+@_steady
+def usage(hwnd: int, wait_s: float = 3.0) -> tuple[Limit, ...]:
+    """The limits behind the ring at the bottom of the sidebar. It is opened for a moment, and
+    closed again when it was closed. Empty when there is no ring, or it shows no bars."""
+    elements, parts = _read(hwnd)
+    ring = named(parts, "usage")
+    if ring is None:
+        return ()
+    if ring.state != "open":
+        _fold(elements[ring.at], out=True)
+    end = time.monotonic() + wait_s
+    try:
+        while not (found := _limits_shown(hwnd)) and time.monotonic() < end:
+            time.sleep(0.1)
+        return found
+    finally:
+        if ring.state != "open":
+            elements, parts = _read(hwnd)
+            now = named(parts, "usage")
+            if now is not None and now.state == "open":
+                _fold(elements[now.at], out=False)
 
 
 # Claude's microphone

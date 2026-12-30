@@ -32,9 +32,10 @@ T = TypeVar("T")
 
 Action = Literal[
     "chat_mode", "code_mode", "cowork_mode", "new_chat", "search", "projects", "library",
-    "scheduled", "plugins", "show_sidebar", "hide_sidebar", "models", "incognito", "stop_answer",
-    "voice_call", "end_call", "dictate", "stop_dictating", "remote_control_on",
-    "remote_control_off",
+    "scheduled", "explore", "plugins", "more", "show_sidebar", "hide_sidebar",
+    "open_activity_panel", "close_activity_panel", "open_side_panel", "close_side_panel",
+    "close_dialog", "usage", "models", "incognito", "stop_answer", "voice_call", "end_call",
+    "dictate", "stop_dictating", "remote_control_on", "remote_control_off",
 ]  # fmt: skip
 
 START_S = 12.0  # Claude takes a while to show its page after it is started
@@ -51,7 +52,9 @@ _PRESSES: dict[str, tuple[str, str]] = {
     "projects": ("projects", "Your Claude projects."),
     "library": ("library", "Your Claude library."),
     "scheduled": ("scheduled", "Your scheduled tasks."),
+    "explore": ("explore", "Claude's Explore page."),
     "plugins": ("plugins", "Claude's plugins."),
+    "more": ("more", "Here is the rest of the menu."),
     "show_sidebar": ("show_sidebar", "Here is the sidebar."),
     "hide_sidebar": ("hide_sidebar", "The sidebar is hidden."),
     "models": ("models", "The models are open. Say which one to click."),
@@ -60,6 +63,11 @@ _PRESSES: dict[str, tuple[str, str]] = {
     "voice_call": ("call", "You can talk to Claude now."),
     "end_call": ("hang_up", "The call is over."),
 }
+# These are in the sidebar, which can be hidden.
+_IN_THE_MENU = {"search", "projects", "library", "scheduled", "explore", "plugins", "more"}
+_PANELS = {"activity_panel": ui.PANEL, "side_panel": ui.SIDE_PANEL}
+_DAYS = {day[:3]: day for day in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+                                  "Saturday", "Sunday")}  # fmt: skip
 _NOT_THERE = {
     "stop_answer": "Claude is not answering anything right now.",
     "end_call": "There is no voice call to end.",
@@ -122,12 +130,21 @@ async def ready(ctx: ToolContext) -> tuple[int, ui.Look]:
             raise ToolError("Claude's window went away again.")
     await front.bring(window)
     seen: list[ui.Look] = []
+    question = ""
 
     async def page() -> bool:
+        nonlocal question
         seen.append(await _ask(ui.shown, window.hwnd))
-        return bool(seen[-1].modes)
+        question = "" if seen[-1].modes else await _ask(ui.asking, window.hwnd)
+        return bool(seen[-1].modes or question)
 
-    if not await _until(page, START_S):
+    there = await _until(page, START_S)
+    if question:
+        raise ToolError(
+            f"Claude is asking something first: {question}. Say click and the name of one of its "
+            "buttons, or: close the dialog."
+        )
+    if not there:
         raise ToolError(
             "I can't see Claude's modes. It may be asking something in its window, or not be "
             "signed in."
@@ -153,13 +170,19 @@ async def switch(hwnd: int, look: ui.Look, mode: str) -> None:
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PRIVATE, timeout_s=60)
 async def claude_app(ctx: ToolContext, action: Action) -> ToolResult:
     """Use the Claude desktop app's own buttons: "go to chat mode", "code mode", "new tab in
-    Claude", "turn on Remote Control", "use Claude's microphone", "stop the answer". Opens Claude
+    Claude", "open projects", "close the activity panel", "how much usage is left", "turn on
+    Remote Control", "use Claude's microphone", "stop the answer". Opens Claude
     if needed. To open one of the chats use claude_chat; to give Claude Code work, claude_ask.
 
     Args:
         action: chat_mode, code_mode or cowork_mode switch the mode. new_chat opens a new chat or
-            session in the mode that is on. dictate turns on Claude's own microphone.
+            session in the mode that is on. dictate turns on Claude's own microphone. usage tells
+            what is left of the 5-hour and the weekly limit.
     """
+    if action == "usage":
+        return await _usage(ctx)
+    if action == "close_dialog":
+        return await _close_dialog()
     window = await _window() if action == "remote_control_on" else None
     # Claude's own question about it can be open already, and nothing else is seen behind it.
     if window is not None and await _ask(ui.confirm_remote_control, window.hwnd):
@@ -183,8 +206,16 @@ async def claude_app(ctx: ToolContext, action: Action) -> ToolResult:
             raise ToolError("I don't see Claude's button for a new chat.")
         what = "session" if look.mode == ui.CODE else "chat"
         return ToolResult.success({"new": what}, speech=f"A new {what}.")
+    way, _, name = action.partition("_")
+    if name in _PANELS:
+        return await _panel(hwnd, _PANELS[name], on=way == "open")
     button, said = _PRESSES[action]
-    if not await _ask(ui.press, hwnd, button):
+    if action in _IN_THE_MENU and look.sidebar_hidden:
+        await _ask(ui.press, hwnd, "show_sidebar")
+        pressed = await _until(lambda: _ask(ui.press, hwnd, button), CHANGE_S)
+    else:
+        pressed = await _ask(ui.press, hwnd, button)
+    if not pressed:
         raise ToolError(_NOT_THERE.get(action, "I don't see that button in Claude right now."))
     return ToolResult.success({"pressed": action}, speech=said)
 
@@ -200,6 +231,88 @@ async def _prepare_app(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     if action == "remote_control_on":
         return Prepared({"action": action}, summary, Risk.CONFIRM, REMOTE_REASON)
     return Prepared({"action": action}, summary)
+
+
+async def _panel(hwnd: int, name: str, *, on: bool) -> ToolResult:
+    """Open or close one of the panels on the right, and make sure of it."""
+    way, data = "open" if on else "closed", {"panel": name, "open": on}
+    now = await _ask(ui.panel, hwnd, name)
+    if now is None:
+        raise ToolError(f"I don't see Claude's {name.casefold()} here. Open a chat first.")
+    if now is on:
+        return ToolResult.success(data, speech=f"The {name.casefold()} is {way} already.")
+    await _ask(ui.press_panel, hwnd, name, on)
+
+    async def changed() -> bool:
+        return await _ask(ui.panel, hwnd, name) is on
+
+    if not await _until(changed, CHANGE_S):
+        raise ToolError(f"I pressed it, but the {name.casefold()} is not {way}.")
+    return ToolResult.success(data, speech=f"The {name.casefold()} is {way}.")
+
+
+async def _close_dialog() -> ToolResult:
+    """Leave what Claude has open in front of its page, without choosing anything in it."""
+    window = await _window()
+    if window is None:
+        raise ToolError("Claude is not open.")
+    await front.bring(window)
+    closed = await _ask(ui.close_dialog, window.hwnd)
+    if closed is None:
+        raise ToolError("Claude has no dialog open.")
+    if not closed:  # it has no button for that, as Claude's search
+        await asyncio.to_thread(_press_keys, "escape")
+
+    async def gone() -> bool:
+        return not await _ask(ui.asking, window.hwnd)
+
+    if not await _until(gone, CHANGE_S):
+        raise ToolError("I tried to close it, but it is still open.")
+    return ToolResult.success({"closed": True}, speech="Closed.")
+
+
+async def _usage(ctx: ToolContext) -> ToolResult:
+    """What is left of your plan. Read without bringing Claude to the front when it is open."""
+    window = await _window()
+    seen: tuple[ui.Limit, ...] = ()
+    if window is not None and not await asyncio.to_thread(win.is_minimized, window.hwnd):
+        seen = await _ask(ui.usage, window.hwnd)
+    if not seen:
+        hwnd, look = await ready(ctx)
+        if look.sidebar_hidden:
+            await _ask(ui.press, hwnd, "show_sidebar")
+
+        async def there() -> bool:
+            nonlocal seen
+            seen = await _ask(ui.usage, hwnd)
+            return bool(seen)
+
+        await _until(there, CHANGE_S)
+        if look.sidebar_hidden:
+            await _ask(ui.press, hwnd, "hide_sidebar")
+    if not seen:
+        raise ToolError(
+            "I can't see your limits. In Claude they are behind the ring at the bottom of the "
+            "sidebar."
+        )
+    data = [{"limit": one.name, "used_percent": one.used, "resets": one.resets} for one in seen]
+    return ToolResult.success({"limits": data}, speech=" ".join(_left(one) for one in seen))
+
+
+def _left(limit: ui.Limit) -> str:
+    """ "5-hour limit: 39 percent left, resets at 3:50 PM." """
+    week = re.match(r"weekly\W+(?P<of>.+)$", limit.name, re.I)
+    name = limit.name[:1].upper() + limit.name[1:]
+    if week:
+        every = week["of"].casefold() == "all models"
+        name = "Weekly limit" if every else f"Weekly limit for {week['of']}"
+    left = f"{100 - limit.used} percent left" if limit.used < 100 else "nothing left"
+    resets = re.sub(
+        r"\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?=\d)",
+        lambda day: f"on {_DAYS[day[1]]} at ",
+        limit.resets,
+    )
+    return f"{name}: {left}{', ' + resets[:1].lower() + resets[1:] if resets else ''}."
 
 
 async def _remote_control(hwnd: int, look: ui.Look, *, on: bool) -> ToolResult:

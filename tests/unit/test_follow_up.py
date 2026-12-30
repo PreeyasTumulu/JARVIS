@@ -20,7 +20,7 @@ from jarvis.tools.base import Risk, ToolContext, ToolResult
 from jarvis.tools.registry import tool
 from jarvis.voice.addressee import Addressee, Why
 from jarvis.voice.channel import VoiceChannel
-from jarvis.voice.session import VoiceState
+from jarvis.voice.session import Answer, VoiceState
 from tests.conftest import FakeChannel, FakeDesktop, Hang, Harness, MakeApp, reply
 from tests.meant import BEFORE, note
 from tests.unit.test_files import make_tree
@@ -478,8 +478,8 @@ async def test_cancel_that_by_voice_takes_the_timer_back(make_app: MakeApp) -> N
 )
 async def test_a_spoken_answer_to_a_confirmation(answer: str, yes: bool, instead: str) -> None:
     class Asked:
-        async def ask_and_listen(self, question: str) -> str:
-            return answer
+        async def listen(self, question: str, **_: Any) -> Answer:
+            return Answer(answer)
 
     channel = VoiceChannel()
     channel.attach(Asked())  # type: ignore[arg-type]

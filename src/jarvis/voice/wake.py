@@ -34,8 +34,14 @@ class WakeWordDetector:
         self.verified = False  # a verifier trained on your voice is in use
 
     def load(self) -> None:
-        if self._model is not None:
-            return
+        if self._model is None:
+            self._model = self._build()
+
+    def reload(self) -> None:
+        """Blocking. Take up a verifier that was trained since; until then the old one listens."""
+        self._model = self._build()
+
+    def _build(self) -> Any:
         from openwakeword.model import Model
 
         paths = ensure_wake_models(self._models_dir, self._wake_word)
@@ -49,7 +55,7 @@ class WakeWordDetector:
             }
             self.verified = True
             log.info("Wake word: using the verifier trained on your voice")
-        self._model = Model(
+        return Model(
             wakeword_models=[str(paths["wake"])],
             inference_framework="onnx",
             melspec_model_path=str(paths["melspec"]),

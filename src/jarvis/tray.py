@@ -69,7 +69,11 @@ class Tray:
         toggle_hands_free: Callable[[], Coroutine[Any, Any, None]] | None = None,
         has_hands_free: Callable[[], bool] = lambda: False,
         hands_free: bool = False,
+        learn_voice: Callable[[], Coroutine[Any, Any, None]] | None = None,
+        has_voice: Callable[[], bool] = lambda: False,
     ) -> None:
+        self._learn_voice = learn_voice
+        self._has_voice = has_voice
         self._toggle_hands_free = toggle_hands_free
         self._has_hands_free = has_hands_free
         self._hands_free = hands_free
@@ -108,6 +112,11 @@ class Tray:
                 visible=lambda _item: (
                     self._toggle_hands_free is not None and self._has_hands_free()
                 ),
+            ),
+            pystray.MenuItem(
+                "Learn my voice",
+                self._on_learn_voice,
+                visible=lambda _item: self._learn_voice is not None and self._has_voice(),
             ),
             pystray.MenuItem(
                 "Take notes",
@@ -175,6 +184,10 @@ class Tray:
     def _on_hands_free(self, _icon: Any = None, _item: Any = None) -> None:
         if self._toggle_hands_free is not None:
             asyncio.run_coroutine_threadsafe(self._toggle_hands_free(), self._loop)
+
+    def _on_learn_voice(self, _icon: Any = None, _item: Any = None) -> None:
+        if self._learn_voice is not None:
+            asyncio.run_coroutine_threadsafe(self._learn_voice(), self._loop)
 
     def _on_open(self, _icon: Any = None, _item: Any = None) -> None:
         if self._open_chat is not None:

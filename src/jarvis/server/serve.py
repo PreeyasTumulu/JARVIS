@@ -24,6 +24,7 @@ from rich.markup import escape
 
 from jarvis import __version__
 from jarvis.app import App, build_app
+from jarvis.bridge.answers import yes_or_no
 from jarvis.bridge.phone import phone_asker
 from jarvis.bridge.service import (
     BridgeRequest,
@@ -43,6 +44,8 @@ from jarvis.server.app import create_server
 from jarvis.server.hub import WebChannel, WebHub
 from jarvis.server.mcp_server import McpGateway
 from jarvis.server.runtime import Runtime
+from jarvis.voice.channel import SAY_YES, hear_you
+from jarvis.voice.phrases import parse_yes
 
 if TYPE_CHECKING:
     from jarvis.platform.hotkeys import HotkeyListener
@@ -53,6 +56,14 @@ if TYPE_CHECKING:
 HOST = "127.0.0.1"
 VOICE_RETRY_S = (10.0, 20.0, 40.0, 60.0, 120.0)  # then every two minutes
 STARTUP_HANG_S = 300  # not serving after this long: write every thread's stack to the log folder
+LEARN_MY_VOICE = "learn my voice"
+OFFER = (
+    "I can learn your voice from five sentences. Without the talk key I then listen only to you. "
+    "Shall we do that now?"
+)
+OFFER_S = 60.0
+OFFERS = 3  # nobody may be there to answer; after a no it never comes again
+OFFERED_VOICE = "voice.offered"
 log = logging.getLogger(__name__)
 
 
@@ -253,6 +264,7 @@ class _Voice:
         self._loading: asyncio.Task[None] | None = None
         self._retry: asyncio.Task[None] | None = None
         self._ending: asyncio.Task[None] | None = None
+        self._offer: asyncio.Task[None] | None = None
         self._closing = False
 
     async def start(self) -> bool:
@@ -278,6 +290,9 @@ class _Voice:
 
         try:
             await load_models(session, self.runtime.app.settings, self.console)
+            self._offer = asyncio.create_task(
+                _offer_to_learn(self.runtime, session), name="offer-voice"
+            )
         except Exception as exc:
             log.warning("Voice could not load: %s", exc, exc_info=True)
             self.console.print(
@@ -298,7 +313,7 @@ class _Voice:
         self.session = self._hotkeys = None
         self.runtime.voice = None
         services = self.runtime.app.services
-        services.set_hands_free = None
+        services.set_hands_free = services.my_voice = None
         notes, services.notetaker = services.notetaker, None
         if notes is not None:  # a meeting may be running: what was said is kept
             self._ending = asyncio.create_task(notes.close(), name="notes-close")
@@ -327,7 +342,7 @@ class _Voice:
 
     async def close(self) -> None:
         self._closing = True
-        for task in (self._retry, self._loading):
+        for task in (self._retry, self._loading, self._offer):
             if task is not None:
                 task.cancel()
         notes = self.runtime.app.services.notetaker
@@ -431,6 +446,8 @@ def _start_tray(
         toggle_hands_free=lambda: _toggle_hands_free(runtime),
         has_hands_free=lambda: runtime.voice is not None and runtime.voice.can_be_hands_free,
         hands_free=session is not None and session.hands_free,
+        learn_voice=lambda: _learn_voice(runtime),
+        has_voice=lambda: runtime.voice is not None and runtime.app.services.my_voice is not None,
     )
     try:
         icon.start()
@@ -453,6 +470,36 @@ async def _toggle_hands_free(runtime: Runtime) -> None:
         await runtime.voice.set_hands_free(not runtime.voice.hands_free)
 
 
+async def _learn_voice(runtime: Runtime) -> None:
+    """The same as saying it, with the same question first when a voice is known already."""
+    if runtime.app.agent.busy:
+        return
+    result = await runtime.app.agent.run_turn(LEARN_MY_VOICE, source="tray")
+    if runtime.voice is not None and result.text:
+        await runtime.voice.announce(result.text)
+
+
+async def _offer_to_learn(runtime: Runtime, session: VoiceSession) -> None:
+    """At the first start: until now anybody in the room can give commands."""
+    app = runtime.app
+    mine, prefs = app.services.my_voice, app.services.prefs
+    if mine is None or mine.known or prefs is None:
+        return
+    offered = int(prefs.get(OFFERED_VOICE, 0))
+    if offered >= OFFERS:
+        return
+    if not (session.wake_enabled or session.hands_free) or session.state != "idle":
+        return
+    prefs.set(OFFERED_VOICE, offered + 1)
+    with contextlib.suppress(TimeoutError, RuntimeError):
+        async with asyncio.timeout(OFFER_S):
+            answer = await app.agent.channel.ask(OFFER, ["Yes", "No"])
+        if answer:
+            prefs.set(OFFERED_VOICE, OFFERS)
+        if answer == "Yes" or parse_yes(answer):
+            await _learn_voice(runtime)
+
+
 def _bridge(runtime: Runtime, console: Console) -> BridgeService:
     """Claude Code's questions reach you by voice and through every API client (ADR-051)."""
     web = WebChannel(runtime.hub)
@@ -466,7 +513,12 @@ def _bridge(runtime: Runtime, console: Console) -> BridgeService:
         session = runtime.voice
         if session is None:
             raise RuntimeError("voice is not running")
-        return await session.ask_and_listen(spoken_question(request))
+        question = spoken_question(request)
+        if request.kind == "permission":
+            return await hear_you(
+                session, question, lambda said: yes_or_no(said) is True, again=SAY_YES, whose=True
+            )
+        return await hear_you(session, question, bool)
 
     async def announce(text: str) -> None:
         log.info("Claude Code: %s", text)

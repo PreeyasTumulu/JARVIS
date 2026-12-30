@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -21,6 +22,7 @@ from jarvis.tools.registry import tool
 from jarvis.tools.ui import guard
 from jarvis.tools.ui.keys import parse_keys
 from jarvis.voice.channel import VoiceChannel
+from jarvis.voice.session import Answer
 from tests.conftest import FakeChannel, FakeDesktop, Harness, MakeApp, reply
 
 SAVE = Control("button", "Save")
@@ -41,9 +43,9 @@ class Asked:
     def __init__(self, answer: str) -> None:
         self.answer, self.heard = answer, list[str]()
 
-    async def ask_and_listen(self, question: str) -> str:
+    async def listen(self, question: str, **_: Any) -> Answer:
         self.heard.append(question)
-        return self.answer
+        return Answer(self.answer)
 
 
 class Hands:

@@ -18,6 +18,7 @@ from jarvis.core.events import (
     AssistantMessage,
     Event,
     ModelReplied,
+    ReadAloud,
     ReminderDue,
     ToolCallFinished,
     ToolCallStarted,
@@ -131,6 +132,8 @@ class ConsoleRenderer:
                 console.print(f"\n[bold magenta]reminder[/bold magenta] > {escape(text)}")
             case Announcement(text=text):
                 console.print(f"\n[bold green]jarvis[/bold green] > {escape(text)}")
+            case ReadAloud(text=text, at=at, of=of) if text:
+                console.print(f"\n[bold]Say this, {at} of {of}:[/bold] {escape(text)}")
             case TurnFinished(status=status, latency_ms=ms, timings=timings) if self._verbose:
                 detail = f" {timings}" if timings else ""
                 console.print(f"  [dim]turn {status} in {ms / 1000:.1f}s{detail}[/dim]")

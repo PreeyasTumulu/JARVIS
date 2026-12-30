@@ -108,6 +108,7 @@ async def run(script: list[tuple[str, bool]]) -> int:
         inside._mic = inside._cues = quiet
         inside._dictation = typist
         inside._pc_plays = None  # whatever plays on this laptop now is not part of the test
+        inside._voice = None  # a computer's voice is not yours
         started: list[tuple[str, float, bool]] = []
         logging.basicConfig(level=logging.WARNING, format="     %(message)s")
         logging.getLogger("jarvis.voice.session").setLevel(logging.INFO)

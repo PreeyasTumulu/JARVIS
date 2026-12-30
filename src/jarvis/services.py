@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from jarvis.llm.router import Router
     from jarvis.llm.types import ChatModel, ToolCall
     from jarvis.tools.base import ToolContext
+    from jarvis.voice.my_voice import MyVoice
     from jarvis.voice.notetaker import NoteTaker
 
 
@@ -95,6 +96,7 @@ class Services:
     notetaker: NoteTaker | None = None  # while voice runs (ADR-118)
     # Turns hands-free listening on or off, while voice runs (ADR-127).
     set_hands_free: Callable[[bool], Awaitable[None]] | None = None
+    my_voice: MyVoice | None = None  # learning how you sound, while voice runs (ADR-172)
     # The videos of the page the last one was picked from, for "no, the second one" (ADR-148).
     videos: list[str] = field(default_factory=list)
     awake: KeepAwake = field(default_factory=KeepAwake)

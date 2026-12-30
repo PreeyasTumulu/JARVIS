@@ -26,6 +26,7 @@ from typing import Any
 import numpy as np
 
 from jarvis.config import load_settings
+from jarvis.voice import known_voice
 from jarvis.voice.models import ensure_speaker_model
 from jarvis.voice.speaker import SpeakerModel
 from jarvis.voice.vad import SpeechDetector
@@ -66,15 +67,16 @@ def table(title: str, own: dict[float, list[float]], other: dict[float, list[flo
         "",
         "| Speech | own, 5th percentile and middle | others, 95th and 99th |"
         + "".join(f" {limit:.2f} |" for limit in LIMITS)
-        + " others let in when 5% of your own are lost |",
-        "|---|---|---|" + "---|" * (len(LIMITS) + 1),
+        + " as Jarvis does it | others let in when 5% of your own are lost |",
+        "|---|---|---|" + "---|" * (len(LIMITS) + 2),
     ]
     for seconds in own:
         mine, theirs = np.array(own[seconds]), np.array(other[seconds])
         if not len(mine) or not len(theirs):
             continue
         cells = "".join(
-            f" {(mine < limit).mean():.1%} / {(theirs >= limit).mean():.1%} |" for limit in LIMITS
+            f" {(mine < limit).mean():.1%} / {(theirs >= limit).mean():.1%} |"
+            for limit in (*LIMITS, known_voice.limit(seconds))
         )
         five = np.percentile(mine, 5)
         lines.append(
@@ -125,10 +127,6 @@ def main() -> int:
     babble = np.concatenate(
         [p[0][0] if isinstance(p, tuple) else p[-4 * RATE :] for p in people.values()]
     )
-    ways: dict[str, Any] = {"": lambda scores: scores[0]}  # by the five sentences together
-    if args.word:  # or by the one that has the word in it
-        ways[", by the last sentence alone"] = lambda scores: scores[-1]
-        ways[", by both"] = lambda scores: (scores[0] + scores[-1]) / 2
     profiles: dict[str, np.ndarray] = {}
     tests: dict[float, list[Any]] = defaultdict(list)
     took: list[float] = []
@@ -151,23 +149,21 @@ def main() -> int:
             rest = {
                 s: [left[int(i * 4 * RATE) :][: int(s * RATE)] for i in range(OWN)] for s in SECONDS
             }
-        rows = [embed(clip) for clip in first]
-        mean = np.mean(rows, axis=0)
-        profiles[name] = np.vstack([mean / np.linalg.norm(mean), *rows])
+        middle = np.mean([embed(clip) for clip in first], axis=0)
+        profiles[name] = middle / np.linalg.norm(middle)
         for seconds, clips in rest.items():
             for clip in clips:
                 tests[seconds].append((name, embed(clip), embed(mixed(clip, babble, 10.0))))
     text = [f"{len(profiles)} speakers, {len(took)} clips, {np.mean(took) * 1000:.0f} ms each"]
     for which, title in ((1, "As recorded"), (2, "Others talking in the background, 10 dB")):
-        for way, count in ways.items():
-            own: dict[float, list[float]] = {s: [] for s in tests}
-            other: dict[float, list[float]] = {s: [] for s in tests}
-            for seconds, rows in tests.items():
-                for row in rows:
-                    for name, profile in profiles.items():
-                        score = count(profile @ row[which])
-                        (own if name == row[0] else other)[seconds].append(float(score))
-            text.append(table(title + way, own, other))
+        own: dict[float, list[float]] = {s: [] for s in tests}
+        other: dict[float, list[float]] = {s: [] for s in tests}
+        for seconds, rows in tests.items():
+            for row in rows:
+                for name, profile in profiles.items():
+                    score = float(profile @ row[which])
+                    (own if name == row[0] else other)[seconds].append(score)
+        text.append(table(title, own, other))
     report = "\n\n".join(text)
     print(report)
     if args.out:

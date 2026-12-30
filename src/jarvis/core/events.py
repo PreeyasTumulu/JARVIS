@@ -171,6 +171,16 @@ class HandsFreeChanged:
     active: bool
 
 
+@dataclass(frozen=True)
+class ReadAloud:
+    """A sentence to read aloud while Jarvis learns your voice (ADR-172): this one of so many. It
+    stays on the screen while you say it. Empty when that is over."""
+
+    text: str
+    at: int
+    of: int
+
+
 Event = (
     TurnStarted
     | ModelReplied
@@ -192,6 +202,7 @@ Event = (
     | NotificationsArrived
     | NotesChanged
     | HandsFreeChanged
+    | ReadAloud
 )
 Handler = Callable[[Event], Awaitable[None] | None]
 

@@ -128,6 +128,12 @@ HANDS_FREE_OFF = {
     "turn off hands free mode",
     "stop hands free mode",
 }
+LEARN_VOICE = {
+    f"{verb} my voice{again}"
+    for verb in ("learn", "train", "recognize", "recognise", "remember", "know")
+    for again in ("", " again")
+}
+FORGET_VOICE = {"forget my voice", "delete my voice"}
 IMPROVE_PROMPT = {
     f"{verb} {which} prompt"
     for verb in ("improve", "enhance", "polish", "upgrade", "fix")
@@ -196,6 +202,10 @@ def exact_call(text: str) -> tuple[str, str] | None:
         return "briefing", "{}"
     if phrase in HANDS_FREE_ON or phrase in HANDS_FREE_OFF:
         return "hands_free", json.dumps({"on": phrase in HANDS_FREE_ON})
+    if phrase in LEARN_VOICE:
+        return "learn_my_voice", "{}"
+    if phrase in FORGET_VOICE:
+        return "forget_my_voice", "{}"
     if phrase in IMPROVE_PROMPT:
         return "improve_prompt", "{}"
     if phrase in NOTES_START:

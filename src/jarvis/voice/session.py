@@ -18,6 +18,9 @@ Everything runs on the asyncio loop. Hotkeys arrive from their own thread throug
 calls (Whisper, openWakeWord, Silero) run in worker threads. The microphone has a single reader,
 `_frame_loop`, which routes each 80 ms frame to the recording, the endpointer, the notetaker, or
 the wake word detector.
+
+Once Jarvis knows your voice (voice/known_voice.py), what is said without a key counts only when it
+sounds like you. A key press works for anybody: whoever presses it sits at the PC (ADR-171).
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ import statistics
 import time
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol
 
@@ -36,6 +40,7 @@ import numpy as np
 from jarvis.config import Settings
 from jarvis.core.agent import Agent, TurnStatus
 from jarvis.core.events import (
+    Announcement,
     DictationDraft,
     EventBus,
     HandsFreeChanged,
@@ -47,10 +52,11 @@ from jarvis.core.events import (
 from jarvis.core.fast_path import exact_call
 from jarvis.core.speech import SpeechStream
 from jarvis.voice.addressee import Addressee, Exchange
-from jarvis.voice.audio import FRAME_MS, Audio
+from jarvis.voice.audio import FRAME_MS, SAMPLE_RATE, Audio
 from jarvis.voice.dictation import DictationError
 from jarvis.voice.endpoint import Endpoint, Endpointer
-from jarvis.voice.live import LiveTranscript, SpeechToText
+from jarvis.voice.known_voice import Heard, KnownVoice
+from jarvis.voice.live import LiveTranscript, SpeechToText, spoken
 from jarvis.voice.phrases import is_stop_command, parse_yes
 from jarvis.voice.stt import Transcript
 from jarvis.voice.tts.base import TTSEngine, speak_stream
@@ -78,6 +84,8 @@ STILL_LISTENING = "Claude's microphone may still be on. Please look at its windo
 OTHER_MIC_CHECK_S = 3.0  # how often to look whether the app still listens
 TYPING_QUIET_S = 20.0  # typing by voice ends by itself, or it would type the next visitor
 TYPING_PIECE_S = 60.0
+CALL_FRAMES = 16  # "Hey Jarvis" is in what came just before the wake word fired
+NOT_YOU = "That didn't sound like you. Hold the talk key and say it again."
 LEVEL_GAIN = 2.3  # quiet speech is about 0.02 RMS and loud speech about 0.2
 
 
@@ -115,6 +123,21 @@ class Capture(StrEnum):
 
 
 NOBODY_ASKED = (Capture.NONE, Capture.OVERHEARD)  # free for an answer to a question
+
+
+def _silence() -> Audio:
+    return np.empty(0, dtype=np.int16)
+
+
+@dataclass(frozen=True)
+class Answer:
+    """What was said to a question. `heard` is None when nobody has to ask whose voice it was: a
+    key was pressed, or Jarvis knows no voice."""
+
+    text: str = ""
+    heard: Heard | None = None
+    sound: Audio = field(default_factory=_silence, repr=False, compare=False)
+    speech: Audio = field(default_factory=_silence, repr=False, compare=False)
 
 
 class AudioIn(Protocol):
@@ -191,6 +214,7 @@ class VoiceSession:
         addressee: Addressee | None = None,
         hands_free: bool = False,
         pc_plays: Callable[[], Awaitable[bool]] | None = None,
+        voice: KnownVoice | None = None,
     ) -> None:
         if wake is not None and vad is None:
             raise ValueError("Wake word mode needs a VAD to hear when you have finished")
@@ -241,7 +265,12 @@ class VoiceSession:
         self._typing_lock = asyncio.Lock()  # pieces are typed in the order they were said
         self._frame_task: asyncio.Task[None] | None = None
         self._turn_task: asyncio.Task[None] | None = None
-        self._pending_answer: asyncio.Future[str] | None = None
+        self._pending_answer: asyncio.Future[Answer] | None = None
+        self._hears_answers = False  # that question is answered without a key
+        self._whose_answer = False  # and with one it still matters whose voice it is
+        self._voice = voice  # yours, once Jarvis has learned it
+        self._before_wake: deque[Audio] = deque(maxlen=CALL_FRAMES)
+        self._call: Audio | None = None  # the "Hey Jarvis" that this recording belongs to
         self._ptt_lock = asyncio.Lock()
         self._wake_quiet_until = 0.0
         self._speech_end = 0.0
@@ -282,6 +311,10 @@ class VoiceSession:
     @property
     def hands_free(self) -> bool:
         return self._open_ear
+
+    @property
+    def knows_you(self) -> bool:
+        return self._voice is not None and self._voice.known
 
     @property
     def _answers_need_no_key(self) -> bool:
@@ -325,8 +358,8 @@ class VoiceSession:
         """Close the microphone while the PC is locked, whatever the tray says (ADR-074), and
         say nothing private to whoever is in the room (ADR-076).
 
-        A spoken yes approves things and Jarvis does not know whose voice it is, so a question
-        still waiting counts as no.
+        A spoken yes approves things and the room may be full of other people, so a question still
+        waiting counts as no.
         """
         if locked == self._locked:
             return
@@ -338,7 +371,7 @@ class VoiceSession:
         if locked:
             await self._tts.stop()
         if locked and self._pending_answer is not None and not self._pending_answer.done():
-            self._pending_answer.set_result("")
+            self._pending_answer.set_result(Answer())
         await self._mic_changed(was_off, "PC locked")
         if not locked and self._held:
             self._spawn(self._say_held())
@@ -385,7 +418,7 @@ class VoiceSession:
         then the voice that answers."""
         self._loading = True
         try:
-            for parts in ((self._vad, self._stt, self._wake), (self._tts,)):
+            for parts in ((self._vad, self._stt, self._wake, self._voice), (self._tts,)):
                 loaders = [getattr(part, "load", None) for part in parts]
                 await asyncio.gather(
                     *(asyncio.to_thread(load) for load in loaders if callable(load))
@@ -460,7 +493,7 @@ class VoiceSession:
         self._drop_capture()
         await self._let_go_of_mic()  # a tapped recording has no key release to close it
         if self._pending_answer is not None and not self._pending_answer.done():
-            self._pending_answer.set_result("")
+            self._pending_answer.set_result(Answer())
         await self._cues.cancelled()
         await self._set_state(self._rest_state, "stopped")
 
@@ -483,30 +516,40 @@ class VoiceSession:
             await self._speak(text)
 
     async def ask_and_listen(self, prompt: str) -> str:
+        return (await self.listen(prompt)).text
+
+    async def listen(
+        self, prompt: str, *, key_only: bool = False, now: bool = False, whose: bool = False
+    ) -> Answer:
         """Speak a question and return the next thing the user says (used for confirmations).
 
         The question may belong to a command typed in the web UI, and the page may answer
         first; either way the session goes back to the state it was in before asking.
+
+        `key_only` waits for the talk key. `now` listens after the beep even when neither the wake
+        word nor hands-free listening is on. `whose` wants to know whose voice it was even when
+        the key was held.
         """
         if self._mic_off:
             # Voice drops out of the race; the page or the terminal answers instead.
             raise RuntimeError("The microphone is off.")
+        self._hears_answers = now or (self._answers_need_no_key and not key_only)
+        self._whose_answer = whose
         before = self._state
         resume: VoiceState = (
             before if before in (VoiceState.IDLE, VoiceState.THINKING) else VoiceState.THINKING
         )
-        future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+        future: asyncio.Future[Answer] = asyncio.get_running_loop().create_future()
         self._pending_answer = future
         try:
-            await self._speak(prompt)
+            if prompt:
+                await self._speak(prompt)
             if not future.done():
                 detail = (
-                    "say it after the beep"
-                    if self._answers_need_no_key
-                    else "hold the hotkey to answer"
+                    "say it after the beep" if self._hears_answers else "hold the hotkey to answer"
                 )
                 await self._set_state(VoiceState.AWAITING_ANSWER, detail)
-                if self._answers_need_no_key and self._capture in NOBODY_ASKED:
+                if self._hears_answers and self._capture in NOBODY_ASKED:
                     await self._start_listening(after_speaking=True)
             return await future
         finally:
@@ -557,9 +600,11 @@ class VoiceSession:
             await self._let_go_of_mic()
 
     def _finish_command(self) -> None:
+        by_key = self._capture is Capture.PUSH_TO_TALK or self._hands_free
+        call = self._call
         live = self._end_capture()
         self._speech_end = time.perf_counter()
-        self._spawn(self._process(live))
+        self._spawn(self._process(live, by_key=by_key, call=call))
 
     def _ignored_up(self) -> bool:
         ignored, self._ignore_up = self._ignore_up, False
@@ -739,13 +784,27 @@ class VoiceSession:
         if self._notes is not None and self._notes.active and self._state in RESTING:
             self._notes.feed(frame, chance)  # not while Jarvis itself is talking
         if self._wake is not None and self._wake_armed():
+            self._before_wake.append(frame)
             score = await asyncio.to_thread(self._wake.score, frame)
             if score >= self._cfg.wake_threshold:
                 log.info("Wake word detected (%.2f)", score)
                 self._wake.reset()
                 self._wake_quiet_until = time.monotonic() + WAKE_COOLDOWN_S
+                call = self._spoken_call()
                 await self._interrupt()
                 await self._start_listening()
+                self._call = call
+        else:
+            self._before_wake.clear()
+
+    def _spoken_call(self) -> Audio | None:
+        """The "Hey Jarvis" itself: a second more of your voice to know you by."""
+        frames = list(self._before_wake)
+        self._before_wake.clear()
+        if not self.knows_you or self._vad is None:
+            return None
+        self._vad.reset()
+        return spoken(frames, [self._vad.probability(frame) for frame in frames])
 
     # Hands-free
 
@@ -818,10 +877,13 @@ class VoiceSession:
         """Somebody said something. Do it if it was for Jarvis; otherwise leave no trace: the
         words are not shown, logged, or kept."""
         assert self._addressee is not None
-        transcript = await self._finished(live)
+        transcript, heard = await asyncio.gather(self._finished(live), self._whose(live))
         over_sound = (sound is not None and await sound) or await self._pc_is_playing()
         text = transcript.text
         if not self._may_act():
+            return
+        if heard is not None and not heard.you and not is_stop_command(text):
+            log.info("Hands-free: %.1f s of speech, not your voice", heard.seconds)
             return
         if not text:
             if transcript.named and self._state is VoiceState.IDLE:
@@ -836,7 +898,7 @@ class VoiceSession:
             # task ends, and these words go on with it (ADR-149).
             await self._bus.publish(TranscriptHeard(text, transcript.audio_ms, transcript.stt_ms))
             await self._finish_previous_turn()
-            self._queue_turn(text, transcript, over)
+            self._queue_turn(text, transcript, over, heard)
             return
         async with self._judging:
             if not starts_typing(text) and not await self._for_jarvis(transcript, over_sound):
@@ -846,7 +908,19 @@ class VoiceSession:
             await self._bus.publish(TranscriptHeard(text, transcript.audio_ms, transcript.stt_ms))
             # A second command waits for the first instead of ending it: that is how you can ask
             # for three things in a row and go on with your work.
-            self._queue_turn(text, transcript, over)
+            self._queue_turn(text, transcript, over, heard)
+
+    async def _whose(self, live: LiveTranscript, call: Audio | None = None) -> Heard | None:
+        """Whether it is your voice. None while Jarvis knows no voice: then everybody counts."""
+        if self._voice is None or not self._voice.known:
+            return None
+        speech = live.speech if call is None else np.concatenate([call, live.speech])
+        try:
+            return await asyncio.to_thread(self._voice.check, speech)
+        except Exception:
+            # Not a reason to let everybody in. The keys still work, for anybody.
+            log.exception("Whose voice that was could not be checked")
+            return Heard(False, 0.0, len(speech) / SAMPLE_RATE)
 
     async def _for_jarvis(self, transcript: Transcript, over_sound: bool) -> bool:
         assert self._addressee is not None
@@ -874,7 +948,9 @@ class VoiceSession:
         you, jarvis, when = self._last
         return Exchange(you, jarvis, time.monotonic() - when)
 
-    def _queue_turn(self, text: str, transcript: Transcript, over: float) -> None:
+    def _queue_turn(
+        self, text: str, transcript: Transcript, over: float, heard: Heard | None = None
+    ) -> None:
         queued = self._queue_end
         previous = queued if queued is not None and not queued.done() else self._turn_task
 
@@ -886,7 +962,7 @@ class VoiceSession:
             if await self._begin_typing(text):  # after "open Claude", once Claude is there
                 return
             self._speech_end = over
-            await self._run_turn(text, transcript, private=not transcript.named)
+            await self._run_turn(text, transcript, private=not transcript.named, heard=heard)
 
         task = self._spawn(in_turn())
         self._waiting.add(task)
@@ -966,9 +1042,12 @@ class VoiceSession:
     async def _type_piece(self, live: LiveTranscript) -> None:
         assert self._dictation is not None
         async with self._typing_lock:
-            transcript = await self._finished(live)
+            transcript, heard = await asyncio.gather(self._finished(live), self._whose(live))
             window = self._typing
             if window is None or not transcript.text:
+                return
+            if heard is not None and heard.somebody_else:
+                log.info("Typing by voice: %.1f s of another voice left out", heard.seconds)
                 return
             words, done = until_the_end(transcript.text)
             to_send = until_sent(transcript.text)
@@ -1030,6 +1109,7 @@ class VoiceSession:
             self._mic.drain()  # drop audio recorded while the cue played
         else:
             self._spawn(self._cues.listening())
+        await self._open_mic()  # for a question it may be closed
         self._begin_capture(Capture.ENDPOINT)
         self._listen_for_the_end()
         await self._set_state(VoiceState.LISTENING, "speak now")
@@ -1066,7 +1146,7 @@ class VoiceSession:
         self._drop_capture()
         await self._let_go_of_mic()
         if self._pending_answer is not None and not self._pending_answer.done():
-            self._pending_answer.set_result("")  # silence after a question counts as no
+            self._pending_answer.set_result(Answer())  # silence after a question counts as no
         else:
             await self._nothing_heard()
 
@@ -1080,6 +1160,7 @@ class VoiceSession:
         self._capture = mode
         self._capture_id += 1
         self._hands_free = self._instant = False
+        self._call = None
         if mode not in (Capture.OVERHEARD, Capture.TYPING):
             self._forget_typing()  # a key or the wake word: that is what you want now
             if self._vad is not None and not self._taking_notes:
@@ -1137,22 +1218,38 @@ class VoiceSession:
 
     # Understanding and acting
 
-    async def _process(self, live: LiveTranscript) -> None:
+    async def _process(self, live: LiveTranscript, *, by_key: bool, call: Audio | None) -> None:
         await self._set_state(VoiceState.TRANSCRIBING)
-        transcript = await self._finished(live)
-        if transcript.text:
-            await self._bus.publish(
-                TranscriptHeard(transcript.text, transcript.audio_ms, transcript.stt_ms)
-            )
-        await self._handle(transcript)
+        heard: Heard | None = None
+        asked = self._pending_answer is not None and not self._pending_answer.done()
+        if by_key and not (asked and self._whose_answer):
+            transcript = await self._finished(live)
+        else:
+            transcript, heard = await asyncio.gather(self._finished(live), self._whose(live, call))
+        text = transcript.text
+        answering = self._pending_answer is not None and not self._pending_answer.done()
+        stranger = heard is not None and not heard.you and not answering
+        if text and stranger and not is_stop_command(text):  # anybody may stop it
+            await self._not_you(heard)
+            return
+        if text:
+            await self._bus.publish(TranscriptHeard(text, transcript.audio_ms, transcript.stt_ms))
+        await self._handle(transcript, Answer(text, heard, live.sound, live.speech))
 
-    async def _handle(self, transcript: Transcript) -> None:
+    async def _not_you(self, heard: Heard | None) -> None:
+        if heard is not None:
+            log.info("Not your voice (%.2f, %.1f s of speech)", heard.score, heard.seconds)
+        await self._cues.cancelled()
+        await self._set_state(self._rest_state, "not your voice")
+        await self._bus.publish(Announcement("voice", NOT_YOU))
+
+    async def _handle(self, transcript: Transcript, answer: Answer) -> None:
         text = transcript.text
         answering = self._pending_answer is not None and not self._pending_answer.done()
         if not text:
             if answering:
                 await self._set_state(VoiceState.AWAITING_ANSWER, "I didn't catch that")
-                if self._answers_need_no_key:
+                if self._hears_answers:
                     await self._start_listening(after_speaking=True)
             else:
                 await self._nothing_heard()
@@ -1162,14 +1259,21 @@ class VoiceSession:
             return
         if answering:
             assert self._pending_answer is not None
-            self._pending_answer.set_result(text)
+            self._pending_answer.set_result(answer)
             return
         await self._finish_previous_turn()
         if await self._begin_typing(text):
             return
-        self._turn_task = self._spawn(self._run_turn(text, transcript))
+        self._turn_task = self._spawn(self._run_turn(text, transcript, heard=answer.heard))
 
-    async def _run_turn(self, text: str, transcript: Transcript, *, private: bool = False) -> None:
+    async def _run_turn(
+        self,
+        text: str,
+        transcript: Transcript,
+        *,
+        private: bool = False,
+        heard: Heard | None = None,
+    ) -> None:
         await self._set_state(VoiceState.THINKING)
         pre_turn_ms = int((time.perf_counter() - self._speech_end) * 1000)
         timings = {
@@ -1198,6 +1302,8 @@ class VoiceSession:
                 ms = int((first_audio - self._speech_end) * 1000)
                 self._agent.add_timings(result.turn_id, {"first_audio_ms": ms})
             self._last = (text, result.text, time.monotonic())
+            if self._voice is not None and heard is not None:
+                await asyncio.to_thread(self._voice.add, heard)
         if self._state in (VoiceState.THINKING, VoiceState.SPEAKING):
             await self._set_state(self._rest_state)
 

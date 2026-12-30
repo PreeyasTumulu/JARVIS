@@ -23,6 +23,7 @@ from jarvis.core.events import (
     HandsFreeChanged,
     NotesChanged,
     NotificationsArrived,
+    ReadAloud,
     ReminderDue,
     StepsChanged,
     ToolCallFinished,
@@ -229,6 +230,7 @@ class NotchModel:
         self._at = 0
         self._steps_since = 0.0
         self._job_since: float | None = None  # when this request's first tool started
+        self._read = ReadAloud("", 0, 0)  # the sentence you are to say
         self._undo = ""  # the turn that the Undo button on screen takes back
         self._shown_at = 0.0
 
@@ -345,6 +347,8 @@ class NotchModel:
             case HandsFreeChanged(active=active):
                 text = 'Just say it. "Stop listening" ends it.' if active else ""
                 self._show("done", text, f"Hands-free {'on' if active else 'off'}", hold=3.0)
+            case ReadAloud():
+                self._read = event
             case NotificationsArrived(count=count, apps=apps):
                 if self._turn is None and self._voice == "idle":
                     names = ", ".join(apps[:3])
@@ -475,6 +479,16 @@ class NotchModel:
                 )
                 # No buttons while locked: nobody at the keyboard has proved who they are.
                 return replace(view, label="", text=LOCKED_TEXT, buttons=()) if locked else view
+            if self._read.text and not locked:
+                hears = self._voice in ("listening", "awaiting_answer")
+                return View(
+                    state="listening" if hears else "thinking",
+                    label=f"Say this, {self._read.at} of {self._read.of}",
+                    text=self._read.text,
+                    level=self._level if hears else 0.0,
+                    bubbles=bubbles,
+                    visible=True,
+                )
             showing = self._until is None or now < self._until
             label, text = self._label, self._text
             waited = now - self._thinking_since

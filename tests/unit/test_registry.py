@@ -122,7 +122,7 @@ ALL_TOOLS = {
     "remember", "list_memories", "forget", "recall", "briefing", "forget_history",
     "clipboard_history", "clipboard_restore", "clipboard_forget",
     "focus_start", "focus_end", "focus_status", "calculate",
-    "speak", "ask_user", "hands_free", "improve_prompt",
+    "speak", "ask_user", "hands_free", "learn_my_voice", "forget_my_voice", "improve_prompt",
 }  # fmt: skip
 
 

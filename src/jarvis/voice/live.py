@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -68,6 +68,11 @@ class _Job:
 
 def _frames(ms: float) -> int:
     return max(1, round(ms / FRAME_MS))
+
+
+def spoken(frames: Sequence[Audio], chances: Sequence[float]) -> Audio:
+    kept = [f for f, chance in zip(frames, chances, strict=True) if chance >= MAYBE_SPEECH]
+    return np.concatenate(kept) if kept else np.empty(0, dtype=np.int16)
 
 
 class LiveTranscript:
@@ -142,6 +147,18 @@ class LiveTranscript:
     @property
     def seconds(self) -> float:
         return len(self._frames) * FRAME_MS / 1000
+
+    @property
+    def sound(self) -> Audio:
+        """The recording, from just before the first word."""
+        first = next((i for i, c in enumerate(self._chances) if c >= MAYBE_SPEECH), 0)
+        kept = self._frames[max(0, first - _frames(LEAD_IN_MS)) :]
+        return np.concatenate(kept) if kept else np.empty(0, dtype=np.int16)
+
+    @property
+    def speech(self) -> Audio:
+        """Only the parts with somebody talking, for telling who it is."""
+        return spoken(self._frames, self._chances)
 
     async def finish(self) -> Transcript:
         """The text of the whole recording. `stt_ms` is how long you waited for it."""

@@ -7,6 +7,7 @@ on:
     branches: ["phase/**"]
     paths:
       - "scripts/benchmark_voice.py"
+      - "src/jarvis/voice/known_voice.py"
       - "src/jarvis/voice/speaker.py"
       - "src/jarvis/voice/vad.py"
       - ".github/workflows/voice.yml"
@@ -56,9 +57,13 @@ jobs:
         shell: bash
         run: |
           mkdir voices
+          for try in 1 2 3 4 5 6; do # a cut connection goes on where it was
+            curl -fsSL -C - -o voices.file "${{ matrix.url }}" && break
+            sleep 10
+          done
           case "${{ matrix.url }}" in
-            *.zip) curl -sSL --retry 3 -o voices.zip "${{ matrix.url }}" && 7z x -y -ovoices voices.zip > /dev/null ;;
-            *) curl -sSL --retry 3 "${{ matrix.url }}" | tar -xz -C voices ${{ matrix.only }} ;;
+            *.zip) 7z x -y -ovoices voices.file > /dev/null ;;
+            *) tar -xzf voices.file -C voices ${{ matrix.only }} ;;
           esac
 
       - name: Compare them

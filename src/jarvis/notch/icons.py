@@ -129,7 +129,8 @@ _TOOLS: dict[str, str] = {
     "window": "open_app close_app focus_app arrange_window read_window_text open_settings",
     "sheet": "add_sheet_row sheet_chart sheet_highlight sheet_sort sheet_total calculate "
     "calculator_show",
-    "send": "send_whatsapp whatsapp_reply whatsapp_open whatsapp_read open_chat",
+    "send": "send_whatsapp whatsapp_reply whatsapp_open whatsapp_read whatsapp_learn_names "
+    "open_chat",
     "search": "web_search search_here search_site",
     "globe": "open_url browser_open browser_read browser_tab browser_click fetch_page ai_news",
     "calendar": "calendar_events add_event save_event move_event briefing",

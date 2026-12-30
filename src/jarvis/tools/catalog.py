@@ -36,7 +36,12 @@ from jarvis.tools.media.spotify import play_spotify
 from jarvis.tools.meetings import meeting_notes, start_notes, stop_notes
 from jarvis.tools.memory import forget, list_memories, remember
 from jarvis.tools.messaging.calls import call_contact, hang_up
-from jarvis.tools.messaging.chats import whatsapp_open, whatsapp_read, whatsapp_reply
+from jarvis.tools.messaging.chats import (
+    whatsapp_learn_names,
+    whatsapp_open,
+    whatsapp_read,
+    whatsapp_reply,
+)
 from jarvis.tools.messaging.tools import send_whatsapp
 from jarvis.tools.news import ai_news
 from jarvis.tools.notes import open_notes, read_notes, take_note
@@ -212,6 +217,7 @@ def build_registry() -> Registry:
             whatsapp_open,
             whatsapp_read,
             whatsapp_reply,
+            whatsapp_learn_names,
             call_contact,
             hang_up,
             ring_phone,

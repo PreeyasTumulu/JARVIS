@@ -102,6 +102,18 @@ def build_parser() -> argparse.ArgumentParser:
     load = actions.add_parser("import", help="import a .vcf file exported from your phone")
     load.add_argument("file")
 
+    names = sub.add_parser("names", help="the names Jarvis listens for, and what it learned")
+    actions = names.add_subparsers(dest="action")
+    actions.add_parser("list", help="show them (the default)")
+    add = actions.add_parser("add", help="a name that is not in WhatsApp or your contacts")
+    add.add_argument("name")
+    teach = actions.add_parser("teach", help='"cartique" is "Karthik"')
+    teach.add_argument("heard", help="how Jarvis writes it")
+    teach.add_argument("name", help="who it is")
+    forget = actions.add_parser("forget", help="forget one name, or one mishearing")
+    forget.add_argument("name")
+    actions.add_parser("clear", help="forget every name and mishearing; contacts stay")
+
     notes = sub.add_parser("notifications", help="what Jarvis has kept from allowed apps")
     notes.add_argument(
         "action",
@@ -224,6 +236,8 @@ def main(argv: list[str] | None = None) -> int:
         return rebuild_indexes(settings, console)
     if args.command == "contacts":
         return manage_contacts(settings, args, console)
+    if args.command == "names":
+        return manage_names(settings, args, console)
     if args.command == "whatsapp":
         return whatsapp_login(settings, console)
     if args.command == "notifications":
@@ -413,6 +427,41 @@ def manage_contacts(settings: Settings, args: argparse.Namespace, console: Conso
     except (ContactError, OSError) as exc:
         console.print(f"[red]{escape(str(exc))}[/red]")
         return 1
+    finally:
+        db.close()
+    return 0
+
+
+def manage_names(settings: Settings, args: argparse.Namespace, console: Console) -> int:
+    from jarvis.tools.messaging.contacts import ContactBook
+    from jarvis.tools.messaging.names import NameBook
+
+    db = Database(settings.data_dir / "jarvis.db")
+    book = NameBook(db, ContactBook(db, settings.contacts))
+    try:
+        if args.action == "add":
+            book.used(" ".join(args.name.split()))
+            console.print(f"Jarvis listens for {escape(args.name)} now.")
+        elif args.action == "teach":
+            name = book.right(args.name)
+            book.learn(args.heard, name)
+            if book.learned().get(" ".join(args.heard.casefold().split())) != name:
+                console.print(f"[red]Somebody is called {escape(args.heard)} already.[/red]")
+                return 1
+            console.print(f"When Jarvis hears {escape(args.heard)}, it is {escape(name)}.")
+        elif args.action == "forget":
+            gone = book.forget(args.name)
+            console.print(f"Forgot {escape(args.name)}." if gone else "Jarvis knows no such name.")
+            return 0 if gone else 1
+        elif args.action == "clear":
+            book.forget_all()
+            console.print("Forgot every name and mishearing. Your contacts are still there.")
+        else:
+            names, learned = book.all(), book.learned()
+            console.print(f"[bold]{len(names)} names[/bold], the ones you use most lately first:")
+            console.print(escape(", ".join(names)) or "none yet: open WhatsApp while Jarvis runs")
+            for heard, name in learned.items():
+                console.print(f"[dim]heard as[/dim] {escape(heard)}: {escape(name)}")
     finally:
         db.close()
     return 0

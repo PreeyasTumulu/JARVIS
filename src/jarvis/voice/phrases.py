@@ -41,6 +41,9 @@ _WAKE_PREFIX = re.compile(r"^(?:(?:hey|hi|ok|okay)\s+)?jarvis\b[\s,.!?]*", re.IG
 _HALLUCINATIONS = {"", "you", "thank you", "thanks for watching", "bye", "so"}
 
 
+NOBODY = "Somebody else"  # the answer that is always there when Jarvis asks who you meant
+
+
 def normalize(text: str) -> str:
     text = text.casefold().replace(chr(0x2019), "'")  # curly apostrophe
     text = re.sub(r"[^\w\s']", " ", text)

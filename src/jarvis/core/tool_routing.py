@@ -453,6 +453,10 @@ GROUPS: dict[str, Group] = {
             r"search (it|on|for .+ on) \w*)\b"  # site names are the "sites" group
         ),
     ),
+    "names": Group(
+        ("whatsapp_learn_names",),
+        re.compile(r"\blearn\b.*\b(names?|chats?|contacts?)\b"),
+    ),
     "messaging": Group(
         ("send_whatsapp", "whatsapp_reply", "whatsapp_open", "whatsapp_read"),
         re.compile(

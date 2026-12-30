@@ -43,6 +43,7 @@ from jarvis.tools.mail.mailbox import Mailbox, MailError, MailHeader, MailMessag
 from jarvis.tools.mcp.hub import McpHub
 from jarvis.tools.memory import MemoryStore
 from jarvis.tools.messaging.contacts import ContactBook
+from jarvis.tools.messaging.names import NameBook
 from jarvis.tools.messaging.whatsapp import SendStatus, Sent
 from jarvis.tools.notifications.store import Notifications
 from jarvis.tools.registry import Registry
@@ -940,7 +941,8 @@ def make_app(
             ),
             reminders=Reminders(db),
             browser=fake_browser,  # type: ignore[arg-type]
-            contacts=ContactBook(db, cfg.contacts),
+            contacts=(contacts := ContactBook(db, cfg.contacts)),
+            names=NameBook(db, contacts, keep=cfg.contacts.learn_names),
             whatsapp=fake_whatsapp,  # type: ignore[arg-type]
             notifications=Notifications(
                 db,

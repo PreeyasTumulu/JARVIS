@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from jarvis.core.channel import ConfirmationRequest
 from jarvis.core.follow_up import corrects
-from jarvis.voice.phrases import normalize, parse_yes
+from jarvis.voice.phrases import NOBODY, normalize, parse_yes
 
 if TYPE_CHECKING:
     from jarvis.voice.session import VoiceSession
 
 _ORDINALS = {
     "first": 0, "one": 0, "1": 0,
-    "second": 1, "two": 1, "2": 1,
+    "second": 1, "two": 1, "2": 1, "other": 1,
     "third": 2, "three": 2, "3": 2,
     "fourth": 3, "four": 3, "4": 3,
 }  # fmt: skip
@@ -41,7 +42,9 @@ class VoiceChannel:
         return parse_yes(answer)
 
     async def ask(self, question: str, options: Sequence[str] | None = None) -> str:
-        prompt = question if not options else f"{question} Options: {', '.join(options)}."
+        said = normalize(question)  # "Did you mean Ravi or Rani?" names them already
+        unsaid = [o for o in options or () if o != NOBODY and normalize(o) not in said]
+        prompt = f"{question} Options: {', '.join(options or ())}." if unsaid else question
         answer = await self._require().ask_and_listen(prompt)
         return match_option(answer, options) if options else answer
 
@@ -54,8 +57,10 @@ class VoiceChannel:
 def match_option(answer: str, options: Sequence[str]) -> str:
     """Map "the second one" or "spotify" to an option; otherwise return the answer unchanged."""
     spoken = normalize(answer)
-    for option in options:
-        if normalize(option) and normalize(option) in spoken:
+    for option in options:  # "not Ravi" is no choice of Ravi
+        spoken = re.sub(rf"\bnot {re.escape(normalize(option))}\b", "", spoken)
+    for option in sorted(options, key=len, reverse=True):  # "Ravi Kumar" before "Ravi"
+        if normalize(option) and re.search(rf"\b{re.escape(normalize(option))}\b", spoken):
             return option
     for word in spoken.split():
         index = _ORDINALS.get(word)

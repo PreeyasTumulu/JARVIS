@@ -125,6 +125,10 @@ def test_a_message_to_somebody_you_know(said: str, expected: tuple[str, str] | N
             ("whatsapp_reply", {"chat": "college friends", "message": "I'm in"}),
         ),
         ("what's new on whatsapp", False, ("whatsapp_read", {})),
+        ("learn my whatsapp names", False, ("whatsapp_learn_names", {})),
+        ("Learn the names of all my chats.", False, ("whatsapp_learn_names", {})),
+        ("learn my contacts from WhatsApp", False, ("whatsapp_learn_names", {})),
+        ("learn python on whatsapp", False, None),
         ("any new whatsapp messages", False, ("whatsapp_read", {})),
         ("read my chat with ravi", False, ("whatsapp_read", {"chat": "Ravi Kumar"})),
         ("read messages from ravi", False, None),  # what the notifications say opens nothing

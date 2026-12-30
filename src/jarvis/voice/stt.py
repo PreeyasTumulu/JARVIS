@@ -20,7 +20,7 @@ import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -41,6 +41,8 @@ FRAMES_PER_S = 100  # of Whisper's spectrogram
 UNSURE_COMMAND, UNSURE_DICTATION = -0.3, -0.5
 # A few words are too few for Whisper to be sure of, even when it has them right. When they are
 # one of Jarvis's fixed phrases ("what time is it"), chance did not do that: no second look.
+# Below this, a name that stood in the hint may only be repeated from it (docs/benchmarks/names.md).
+SURE_OF_A_NAME = -0.2
 FAIRLY_SURE = -1.0
 REPEATS = 2.4  # text that compresses better than this is Whisper repeating itself
 MAX_TOKENS_PER_S = 8  # no one speaks faster than this; stops a runaway early
@@ -78,6 +80,16 @@ class Transcript:
     named: bool = False  # it called Jarvis by name; the name itself is no longer in the text
 
 
+class People(Protocol):
+    """Who may be named in a command (tools/messaging/names.py)."""
+
+    def likely(self) -> list[str]: ...
+    def hinted(self, text: str) -> str: ...
+    def said(self, text: str, name: str) -> bool: ...
+    def settle(self, text: str) -> tuple[str, list[str]]: ...
+    def decide(self, first: str, again: str) -> str: ...
+
+
 def _clip(hint: str) -> str:
     """As much of a list of words as Whisper reads, without half a word at the end."""
     return hint if len(hint) <= MAX_HINT_CHARS else hint[:MAX_HINT_CHARS].rsplit(",", 1)[0]
@@ -95,6 +107,14 @@ class ShortWindow:
         if self.frames is not None and features.shape[-1] > self.frames:
             features = np.ascontiguousarray(features[..., : self.frames])
         return self._encode(features)
+
+
+def _in_commands(names: Sequence[str]) -> str:
+    """Names as part of commands. After a bare list of them, Whisper took the whole of "call
+    Karthik" for a name, "Kolkartik"."""
+    if len(names) < 3:
+        return " ".join(f"call {name}." for name in names)
+    return f"call {names[0]}, message {', '.join(names[1:-1])}, call {names[-1]}."
 
 
 class Turns:
@@ -130,7 +150,7 @@ class Transcriber:
         cfg: VoiceSettings,
         models_dir: Path,
         *,
-        names: Callable[[], Sequence[str]] | None = None,
+        people: People | None = None,
         words: Sequence[str] = (),
         fixed: Callable[[str], bool] | None = None,
         heard: Callable[[str], str] | None = None,
@@ -139,7 +159,7 @@ class Transcriber:
         self._models_dir = models_dir
         self._model: Any = None
         self._lock = threading.Lock()
-        self._names = names  # people and apps you may name in a command
+        self._people = people  # the names around you, in commands only
         self._fixed = fixed  # whether a text is, word for word, a command Jarvis knows
         self._heard = heard  # puts misheard app names right, in commands only
         self._words = tuple(words)  # your own vocabulary, for dictation and notes
@@ -241,8 +261,16 @@ class Transcriber:
             known = not dictation and sure > FAIRLY_SURE and self._fixed and self._fixed(text)
             again = not draft and sure < unsure and not known and self._window is not None
             again = again and (stopped is None or stopped())
-            if again:
-                text = self._pass(samples, hint, quick=False)[0]
+            named = False
+            if self._people is not None and not (dictation or draft or known):
+                heard = self._not_repeated(text, sure, samples)
+                hint = hint if heard == text else self._cfg.stt_hint or None
+                text, named = self._names_right(heard, samples, stopped)
+            if again and not named:
+                text, sure_now = self._pass(samples, hint, quick=False)
+                if self._people is not None and not dictation:
+                    text = self._not_repeated(text, sure_now, samples)
+                    text = self._names_right(text, samples, stopped)[0]
         log.debug(
             "Looked at %.1f s in %.2f s, sure %.2f%s%s",
             audio_ms / 1000,
@@ -253,20 +281,49 @@ class Transcriber:
             if again
             else "",
         )
-        named = not dictation and is_named(text)
+        by_name = not dictation and is_named(text)
         text = clean_dictation(text) if dictation else clean_transcript(text)
         if self._heard is not None and not dictation:
             text = self._heard(text)
-        return Transcript(text, audio_ms, int((time.perf_counter() - started) * 1000), named)
+        return Transcript(text, audio_ms, int((time.perf_counter() - started) * 1000), by_name)
+
+    def _not_repeated(self, text: str, sure: float, samples: Any) -> str:
+        """Whisper sometimes writes a name from the hint that nobody said: "Aishwarya" for
+        "Abhishek". When it is not sure, the clip is heard once more without any names, and the
+        name has to sound like what is heard then."""
+        assert self._people is not None
+        name = self._people.hinted(text) if sure < SURE_OF_A_NAME else ""
+        if not name:
+            return text
+        plain = self._pass(samples, self._cfg.stt_hint or None, quick=True)[0]
+        return text if self._people.said(plain, name) else plain
+
+    def _names_right(
+        self, text: str, samples: Any, stopped: Callable[[], bool] | None
+    ) -> tuple[str, bool]:
+        """(the sentence, whether a name in it is certain). A person who is named, but not by a
+        name Jarvis knows, is listened for again with only the names in mind that sound like it
+        (ADR-169)."""
+        assert self._people is not None
+        right, near = self._people.settle(text)
+        if not near or not (stopped is None or stopped()):
+            return right, right != text
+        began = time.perf_counter()
+        hint = _clip(f"{self._cfg.stt_hint} {_in_commands(near)}")
+        again = self._pass(samples, hint, quick=True)[0]
+        log.debug("Listened for a name again in %.2f s", time.perf_counter() - began)
+        right = self._people.decide(text, again)
+        return right, right != text
 
     def _hint(self, dictation: bool) -> str | None:
         """Words Whisper should expect. It spells a name it was told about, and guesses others."""
+        names = self._people.likely() if self._people is not None else []
         if dictation:
             # Whisper copies the hint's style: after a bare list it left out the full stops.
-            hint = _clip(", ".join(self._words)) + HINT_STYLE if self._words else ""
+            words = [*self._words, *names]
+            hint = _clip(", ".join(words)) + HINT_STYLE if words else ""
         else:
-            names = self._names() if self._names is not None else ()
-            hint = _clip(" ".join(filter(None, (self._cfg.stt_hint, ", ".join(names)))))
+            hint = _clip(" ".join(filter(None, (self._cfg.stt_hint, _in_commands(names)))))
         return hint or None
 
     def _pass(

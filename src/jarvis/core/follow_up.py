@@ -122,6 +122,10 @@ def without_no(raw: str) -> tuple[bool, bool, str]:
         raw = polite_start(raw[match.end() :])
 
 
+def says_no(text: str) -> bool:
+    return without_no(polite_start(strip_wake_word(" ".join(text.split()))))[0]
+
+
 _TALK = re.compile(r"\b(?:i'?ll|i'?m|i am|i was|you|your|we|we're|he|she|they|us)\b", re.I)
 
 
@@ -811,7 +815,7 @@ _FREE = {  # tools with one argument that is your own words
     "market_data": "query", "crypto_price": "coin",
 }  # fmt: skip
 _QUESTIONS = {"weather", "calendar_events", "market_data", "crypto_price"}
-_PEOPLE = {
+PEOPLE = {  # the argument that is a person
     "send_whatsapp": "contact", "call_contact": "contact", "whatsapp_open": "chat",
     "whatsapp_read": "chat", "read_notifications": "person", "read_mail": "sender",
 }  # fmt: skip
@@ -911,10 +915,10 @@ async def _typed(value: str, done: Done, known: Known) -> tuple[Call, ...] | Non
         if _SOMEBODY.search(place) or _WHEN.search(place) or not 1 <= len(place.split()) <= 3:
             return None  # "wait for me downstairs", "what about next week"
         return ((tool, {**args, "place": place}),)
-    if tool in _PEOPLE:
+    if tool in PEOPLE:
         to = r"^(?:(?:send|text|message|give|call)(?: (?:it|that|this))? )?(?:(?:to|from|with) )?"
         who = known.person(re.sub(to, "", value))
-        return ((tool, {**args, _PEOPLE[tool]: who}),) if who else None
+        return ((tool, {**args, PEOPLE[tool]: who}),) if who else None
     if tool in ("play_spotify", "play_youtube", "search_site") and args.get("query"):
         on = _ON_SITE.match(value)
         site = ALIASES.get(on["site"], on["site"]) if on else ""

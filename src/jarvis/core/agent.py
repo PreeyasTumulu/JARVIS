@@ -25,7 +25,15 @@ from jarvis.config import Settings
 from jarvis.core.channel import UserChannel
 from jarvis.core.events import AssistantMessage, EventBus, TurnFinished, TurnStarted
 from jarvis.core.executor import CallOutcome, ToolExecutor
-from jarvis.core.follow_up import Meant, can_undo, correction, corrects, only_looked
+from jarvis.core.follow_up import (
+    PEOPLE,
+    Meant,
+    can_undo,
+    correction,
+    corrects,
+    only_looked,
+    says_no,
+)
 from jarvis.core.graph import AgentGraph, TurnRuntime
 from jarvis.core.guard import Guard
 from jarvis.core.hands_on import has_more_to_come
@@ -241,6 +249,11 @@ class Agent:
         checks an argument against your words may find it in either, or in what a rule looked up."""
         self._read_as = meant
         subject = self.moment.subject
+        for tool, args in meant.calls:
+            slot = PEOPLE.get(tool, "")
+            before = subject.args.get(slot) if subject and subject.tool == tool else None
+            if before and args.get(slot) and says_no(ctx.said):  # "no, I meant Karthik"
+                self.services.names.corrected(str(before), str(args[slot]))
         looked_up = [str(value) for _, args in meant.calls for value in args.values()]
         ctx.said = " ".join([subject.said if subject else "", meant.request, ctx.said, *looked_up])
 

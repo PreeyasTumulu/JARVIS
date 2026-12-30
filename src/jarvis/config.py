@@ -226,6 +226,7 @@ class ContactsSettings(_Section):
     # Numbers saved without a country code get this one, for example "91" for India.
     default_country_code: str = Field(default="", pattern=r"^\d{0,3}$")
     match_threshold: float = Field(default=85, ge=0, le=100)
+    learn_names: bool = True  # the chat names WhatsApp shows, and names it misheard (ADR-169)
 
 
 class WhatsAppSettings(_Section):

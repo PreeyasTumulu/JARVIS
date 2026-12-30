@@ -13,6 +13,7 @@ from typing import Any
 
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.messaging.contacts import Contact, key
+from jarvis.tools.messaging.names import who_is_meant
 from jarvis.tools.messaging.whatsapp import SendStatus
 from jarvis.tools.registry import tool
 
@@ -31,7 +32,10 @@ def _spoken_name(text: str) -> str:
 async def resolve_contact(ctx: ToolContext, spoken: str) -> Contact:
     """The one contact meant. Asks the user when the name fits several (ARCHITECTURE.md 3)."""
     name = _spoken_name(spoken).strip()
-    found = ctx.services.contacts.find(name)
+    book = ctx.services.contacts
+    found = book.find(name)
+    if not found:  # misheard, maybe
+        found = book.find(await who_is_meant(ctx, name, [c.name for c in book.all()]))
     if not found:
         raise ToolError(
             f"There is no contact called '{name}'. Tell the user to add one with "
@@ -39,6 +43,7 @@ async def resolve_contact(ctx: ToolContext, spoken: str) -> Contact:
             "that WhatsApp shows, use whatsapp_reply with its name as the chat."
         )
     if len(found) == 1:
+        ctx.services.names.used(found[0].name)
         return found[0]
     choices = found[:MAX_OPTIONS]
     options = [f"{c.name}, number ending {c.last_digits}" for c in choices]

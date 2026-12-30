@@ -50,7 +50,6 @@ from jarvis.voice.wake import WakeWordDetector
 
 SECTIONS = {"dictate": "dictation", "notes": "notes"}  # where a hotkey is set
 PLAYING_PEAK = 0.005  # a silent PC reads 0; a quiet passage in a film about 0.01
-MAX_NAMES = 25  # contacts Whisper is told about; more would crowd out the command words
 
 
 log = logging.getLogger(__name__)
@@ -128,14 +127,10 @@ def wake_detector(settings: Settings) -> WakeWordDetector:
 def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> VoiceSession:
     cfg = settings.voice
 
-    def names() -> list[str]:
-        """People you may name in a command. Whisper runs here, so they stay here."""
-        return [contact.name for contact in app.services.contacts.all()][:MAX_NAMES]
-
     stt = Transcriber(
         cfg,
         settings.models_dir,
-        names=names,
+        people=app.services.names,  # Whisper runs here, so they stay here
         words=settings.dictation.words,
         fixed=fixed_phrase,
         heard=app_names(settings.apps.sounds_like),

@@ -265,7 +265,8 @@ class AgentGraph:
         if routed is not None:
             return self._begin(rt, routed)
         router = agent.router
-        if router is not None and not rt.private and router.wants_cloud(rt.text):
+        public = not rt.private and not agent.services.names.named_in(rt.text)
+        if router is not None and public and router.wants_cloud(rt.text):
             models = list(router.available())
             if models:
                 tools = [t for n in CLOUD_TOOLS if (t := agent.registry.get(n)) is not None]

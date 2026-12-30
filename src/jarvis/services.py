@@ -27,6 +27,7 @@ from jarvis.tools.mail.mailbox import Mailbox
 from jarvis.tools.mcp.hub import McpHub
 from jarvis.tools.memory import MemoryStore
 from jarvis.tools.messaging.contacts import ContactBook
+from jarvis.tools.messaging.names import NameBook
 from jarvis.tools.messaging.whatsapp import WhatsApp, WhatsAppDesktop, WhatsAppWeb
 from jarvis.tools.notifications.store import Notifications
 from jarvis.tools.system.clipboard import ClipboardHistory
@@ -72,6 +73,7 @@ class Services:
     reminders: Reminders
     browser: BrowserManager
     contacts: ContactBook
+    names: NameBook  # everybody you may name, and how that was misheard (ADR-169)
     whatsapp: WhatsApp
     notifications: Notifications
     memory: MemoryStore
@@ -114,6 +116,7 @@ class Services:
 
 def build_services(settings: Settings, db: Database) -> Services:
     browser = BrowserManager(settings)
+    contacts = ContactBook(db, settings.contacts)
     return Services(
         tts=build_tts(settings),
         apps=AppIndex(
@@ -128,7 +131,8 @@ def build_services(settings: Settings, db: Database) -> Services:
         data=DataHub(db, settings),
         reminders=Reminders(db),
         browser=browser,
-        contacts=ContactBook(db, settings.contacts),
+        contacts=contacts,
+        names=NameBook(db, contacts, keep=settings.contacts.learn_names),
         whatsapp=WhatsApp(
             WhatsAppWeb(browser, Preferences(db), settings.whatsapp),
             WhatsAppDesktop(),

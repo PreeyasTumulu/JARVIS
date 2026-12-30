@@ -234,6 +234,8 @@ navigation_timeout_s = 30
 [contacts]
 default_country_code = ""    # for numbers saved without one, for example "91"; set it in local.toml
 match_threshold = 85         # 0 to 100, how close a spoken name must be to a contact or alias
+learn_names = true           # listen for the names WhatsApp shows, and remember which name you meant;
+                             # they stay on this PC. "jarvis names" shows and deletes them
 
 [whatsapp]
 # "auto": WhatsApp Web in its own profile (link it once: uv run jarvis whatsapp login), or the

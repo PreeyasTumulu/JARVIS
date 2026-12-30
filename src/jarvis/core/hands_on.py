@@ -193,6 +193,13 @@ _NOT_A_PERSON = re.compile(
 Known = Callable[[str], str | None]  # a contact's name for what was said, only when it is exact
 
 
+_LEARN_NAMES = re.compile(  # "learn my WhatsApp names", "learn the names of my chats"
+    r"^learn (?:(?:all|the|my|of|in|from|on|names?|chats?|contacts?|people|everyone|whats ?app) ?)*"
+    r"(?:names?|chats?|contacts?|whats ?app)[.!]?$",
+    re.I,
+)
+
+
 def message_call(raw: str, names: Mapping[str, str]) -> Call | None:
     """ "Text Ravi I'm late", "send Ravi a message saying I'm late", for people in the contact
     book: `names` holds what they are called and whom to ask for. The gate reads it back."""
@@ -244,6 +251,8 @@ def _name(who: str) -> str:
 def whatsapp_call(raw: str, known: Known, *, in_front: bool) -> Call | None:
     """Requests about the WhatsApp app. `in_front`: it is the window you look at, and then "send
     it" and "read this chat" are about it."""
+    if _LEARN_NAMES.match(raw):
+        return "whatsapp_learn_names", {}
     if _READ_CHATS.match(raw):
         return "whatsapp_read", {}
     rest = _IN_WHATSAPP.sub("", raw, count=1)

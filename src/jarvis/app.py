@@ -21,6 +21,7 @@ from jarvis.storage.repositories import AuditLog, HistoryLog, Preferences
 from jarvis.storage.retention import run_retention
 from jarvis.tools.apps.allowed import AllowedApps
 from jarvis.tools.catalog import build_registry
+from jarvis.tools.messaging.names import watch_names
 from jarvis.tools.notifications.store import NotificationWatcher
 from jarvis.tools.policy import PolicyGate
 from jarvis.tools.registry import Registry
@@ -87,6 +88,7 @@ class App:
         )
         self.background.append(asyncio.create_task(scheduler.run(), name="reminders"))
         services = self.services
+        self.background.append(asyncio.create_task(watch_names(services), name="names"))
         if services.claude is not None:
             # Claude Code runs started by voice report what they do and when they finish.
             async def show_claude(text: str) -> None:

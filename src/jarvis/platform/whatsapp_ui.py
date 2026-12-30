@@ -126,6 +126,25 @@ def chats(hwnd: int) -> list[Chat]:
 
 
 @_steady
+def list_area(hwnd: int) -> tuple[int, int, int, int] | None:
+    """The part of the list of chats that is on the screen. The table itself is as tall as all
+    chats together: 70,000 pixels for 700 of them."""
+    page = _page(hwnd)
+    elements = uia.below(page)
+    table = next((e for e in elements if e.CachedControlType == TABLE), None)
+    if table is None:
+        return None
+    rect, shown = table.CachedBoundingRectangle, page.CurrentBoundingRectangle
+    area = (
+        max(rect.left, shown.left),
+        max(rect.top, shown.top),
+        min(rect.right, shown.right),
+        min(rect.bottom, shown.bottom),
+    )
+    return area if area[0] < area[2] and area[1] < area[3] else None
+
+
+@_steady
 def open_chat(hwnd: int) -> str | None:
     """Whose chat is open, or None when there is none."""
     box = _message_box(uia.below(_page(hwnd)))

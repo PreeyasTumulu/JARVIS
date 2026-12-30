@@ -135,6 +135,101 @@ async def test_nobody_by_that_name(make_app: MakeApp, phone: Phone) -> None:
     assert phone.searched == ""
 
 
+async def test_a_misheard_chat_is_asked_about_once(make_app: MakeApp, phone: Phone) -> None:
+    phone.list.append(Chat("Karthik"))
+    h = make_app(channel=FakeChannel(answers=["yes"]))
+    for _ in range(2):
+        phone.open = "Amma"
+        outcome = await call(h, "whatsapp_open", "open Cartique's chat", chat="Cartique")
+        assert outcome.result.speech == "Karthik's chat is open."
+        assert phone.open == "Karthik"
+    assert [question for question, _ in h.channel.questions] == ["Did you mean Karthik?"]
+
+
+async def test_a_no_opens_nothing(make_app: MakeApp, phone: Phone) -> None:
+    phone.list.append(Chat("Karthik"))
+    h = make_app(channel=FakeChannel(answers=["no"]))
+    outcome = await call(h, "whatsapp_open", "open Cartique's chat", chat="Cartique")
+    assert not outcome.result.ok
+    assert phone.open == "Amma"
+
+
+async def test_no_i_meant_somebody_else_is_learned(make_app: MakeApp, phone: Phone) -> None:
+    phone.list += [Chat("Keerthi"), Chat("Karthik")]
+    h = make_app()
+    await h.app.agent.run_turn("open Kirti's chat on whatsapp")
+    assert phone.open == "Keerthi"
+    await h.app.agent.run_turn("no, I meant Karthik")
+    assert phone.open == "Karthik"
+    assert h.app.services.names.learned() == {"kirti": "Karthik"}
+
+
+async def test_the_chats_are_remembered_for_listening(make_app: MakeApp, phone: Phone) -> None:
+    h = make_app()
+    await call(h, "whatsapp_read")
+    assert set(h.app.services.names.all()) == {"Ravi Kumar", "College Friends", "Amma"}
+
+
+class LongList:
+    """More chats than the window shows. The wheel moves them."""
+
+    def __init__(self, phone: Phone, monkeypatch: pytest.MonkeyPatch, chats_: int = 90) -> None:
+        self.names = [f"Friend {chr(65 + n // 26)}{chr(97 + n % 26)}" for n in range(chats_)]
+        self.top = 0
+        self.turns: list[int] = []
+        self.phone = phone
+        monkeypatch.setattr(whatsapp_ui, "chats", self.chats)
+        monkeypatch.setattr(whatsapp_ui, "list_area", lambda hwnd: (0, 0, 300, 900))
+        monkeypatch.setattr("jarvis.platform.sendinput.scroll_at", self.wheel)
+        monkeypatch.setattr(chats, "SETTLE_S", 0.0)
+
+    def chats(self, hwnd: int) -> list[Chat]:
+        return [Chat(name) for name in self.names[self.top : self.top + 21]]
+
+    def wheel(self, area: tuple[int, int, int, int], notches: int) -> None:
+        self.turns.append(notches)
+        rows = -notches * 5 // 4  # as measured in the real app, which has 21 rows loaded
+        self.top = max(0, min(self.top + rows, len(self.names) - 21))
+
+
+async def test_all_names_are_learned_by_scrolling_once(
+    make_app: MakeApp, phone: Phone, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = LongList(phone, monkeypatch)
+    h = make_app()
+    result = await h.app.agent.run_turn("learn my whatsapp names")
+    assert result.text == "I went through 90 chats, and I know 90 names now."
+    assert h.app.services.names.all() == listed.names  # the latest chat first
+    assert listed.top == 0  # the list is back at the top
+    assert phone.presses == []  # and nothing was opened
+    assert h.llm.requests == []
+
+
+async def test_learning_stops_when_you_go_elsewhere(
+    make_app: MakeApp, phone: Phone, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = LongList(phone, monkeypatch)
+    other = phone.desktop.add("Notes", "Notepad")
+    turn = listed.wheel
+
+    def interrupted(area: tuple[int, int, int, int], notches: int) -> None:
+        turn(area, notches)
+        phone.desktop.foreground = other.hwnd
+
+    monkeypatch.setattr("jarvis.platform.sendinput.scroll_at", interrupted)
+    h = make_app()
+    outcome = await call(h, "whatsapp_learn_names")
+    assert not outcome.result.ok
+    assert len(listed.turns) == 1
+    assert len(h.app.services.names.all()) == 36  # what it saw until then
+
+
+async def test_learning_names_can_be_off(make_app: MakeApp, phone: Phone) -> None:
+    h = make_app(overrides={"contacts": {"learn_names": False}})
+    outcome = await call(h, "whatsapp_learn_names")
+    assert "switched off" in outcome.result.error
+
+
 async def test_a_contact_is_opened_by_number(make_app: MakeApp, phone: Phone) -> None:
     h = make_app()
     h.app.services.contacts.add("Sanjay", "+91 90000 00009")

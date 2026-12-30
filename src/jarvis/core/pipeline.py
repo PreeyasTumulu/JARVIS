@@ -222,7 +222,7 @@ def known_to(request: RouteRequest) -> Known:
         return entry.name if entry else None
 
     def person(spoken: str) -> str | None:
-        return names.get(spoken.casefold().strip())
+        return names.get(spoken.casefold().strip()) or request.services.names.surely(spoken)
 
     def now() -> datetime:
         return datetime.fromtimestamp(request.services.reminders.clock())
@@ -375,6 +375,9 @@ def _people(request: RouteRequest) -> dict[str, str]:
     for contact in request.services.contacts.all():
         for name in (contact.name, *contact.aliases):
             called.setdefault(name.casefold(), set()).add(contact.name)
+    for heard, name in request.services.names.learned().items():
+        if name.casefold() in called:  # "Cartique", which you said is Karthik
+            called.setdefault(heard, {name})
     return {name: min(whose) if len(whose) == 1 else name for name, whose in called.items()}
 
 

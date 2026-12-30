@@ -188,6 +188,21 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE contacts ADD COLUMN email TEXT NOT NULL DEFAULT '';
     """,
+    # 12: names WhatsApp showed on this PC, and what a misheard name turned out to be (ADR-169)
+    """
+    CREATE TABLE known_names (
+        name_key TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        seen_at REAL NOT NULL,
+        used_at REAL NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE heard_names (
+        heard_key TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        learned_at REAL NOT NULL
+    );
+    """,
 ]
 
 

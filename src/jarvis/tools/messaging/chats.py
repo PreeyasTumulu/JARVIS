@@ -25,6 +25,7 @@ from jarvis.platform.whatsapp_ui import Chat, plain_name
 from jarvis.tools.apps.tools import start_and_wait
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.messaging.contacts import Contact
+from jarvis.tools.messaging.names import chats_shown, who_is_meant
 from jarvis.tools.messaging.whatsapp import same_text
 from jarvis.tools.naming import pick
 from jarvis.tools.notifications.tools import was_named
@@ -45,6 +46,10 @@ WRITE_S = 3.0
 SENT_S = 5.0
 NAME_SCORE = 86
 SPOKEN_CHATS, SPOKEN_MESSAGES = 5, 3
+LEARN_S = 120.0  # at most, for going through all chats once
+LEARN_NOTCHES = 12  # of the mouse wheel at a time: less than the list shows, so no chat is missed
+SETTLE_S = 0.25  # until the list stands still
+END_ROUNDS = 3  # nothing new this often is the end of the list
 MAX_MESSAGES = 20
 THIS_CHAT = {"this", "this chat", "the chat", "the open chat", "open", "current", "here"}
 VK_SHIFT, VK_RETURN = 0x10, 0x0D
@@ -97,6 +102,7 @@ async def _window(ctx: ToolContext, *, to_front: bool) -> tuple[win.WindowInfo, 
     chats = await _until(ready, READY_S)
     if not chats:
         raise ToolError("WhatsApp is open, but it does not show any chats yet.")
+    ctx.services.names.saw(chat.name for chat in chats)
     return window, chats
 
 
@@ -120,6 +126,15 @@ def _named(ctx: ToolContext, chat: str) -> str:
         f"The user did not name a chat called '{chat}'. Leave chat empty for the chat that is "
         "open, or ask the user whose chat they mean."
     )
+
+
+async def _who(ctx: ToolContext, chat: str) -> str:
+    """The chat that is meant, by its real name, asked for when it is not sure (ADR-169)."""
+    if ctx.services.contacts.find(chat):
+        return chat  # the contact book knows who, or asks which
+    names = ctx.services.names
+    names.saw(shown.name for shown in await chats_shown())
+    return await who_is_meant(ctx, chat, names.all())
 
 
 def match_chat(chats: list[Chat], wanted: str) -> Chat | None:
@@ -236,6 +251,7 @@ async def whatsapp_open(ctx: ToolContext, chat: str) -> ToolResult:
     """
     window, _ = await _window(ctx, to_front=True)
     who = await _go_to(ctx, window, chat)
+    ctx.services.names.used(who)
     await _ask(whatsapp_ui.focus_box, window.hwnd)
     return ToolResult.success(data={"chat": who, "open": True}, speech=f"{who}'s chat is open.")
 
@@ -245,6 +261,7 @@ async def _prepare_open(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     chat = _named(ctx, str(args["chat"]))
     if not chat:
         raise ToolError("Ask the user whose chat to open.")
+    chat = await _who(ctx, chat)
     return Prepared(args={"chat": chat}, summary=f"Open the WhatsApp chat with {chat}")
 
 
@@ -257,7 +274,7 @@ async def whatsapp_read(ctx: ToolContext, chat: str = "", count: int = 10) -> To
         chat: The person or group; "this" for the chat that is open; empty for the list of chats.
         count: How many of the last messages to read, at most 20.
     """
-    here = bool(chat) and not _named(ctx, chat)
+    here = chat.strip().casefold() in THIS_CHAT
     window, chats = await _window(ctx, to_front=bool(chat) and not here)
     if not chat:
         return _listed(chats)
@@ -282,6 +299,18 @@ async def whatsapp_read(ctx: ToolContext, chat: str = "", count: int = 10) -> To
     )
 
 
+@whatsapp_read.preparer
+async def _prepare_read(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
+    chat = str(args.get("chat") or "")
+    if chat:
+        named = _named(ctx, chat)
+        chat = await _who(ctx, named) if named else "this"
+    whose = f"the WhatsApp chat {'that is open' if chat == 'this' else f'with {chat}'}"
+    return Prepared(
+        args={**args, "chat": chat}, summary=f"Read {whose if chat else 'the WhatsApp chats'}"
+    )
+
+
 def _listed(chats: list[Chat]) -> ToolResult:
     unread = [chat for chat in chats if chat.unread]
     data = {
@@ -301,6 +330,39 @@ def _listed(chats: list[Chat]) -> ToolResult:
     noun = "chat has" if len(unread) == 1 else "chats have"
     return ToolResult.success(
         data=data, speech=f"{len(unread)} WhatsApp {noun} unread messages: {named}{more}."
+    )
+
+
+@tool(risk=Risk.SAFE, sensitivity=Sensitivity.PRIVATE, timeout_s=LEARN_S + 30)
+async def whatsapp_learn_names(ctx: ToolContext) -> ToolResult:
+    """Learn the names of all the user's WhatsApp chats, so that Jarvis understands them when they
+    are spoken: "learn my WhatsApp names". Scrolls through the list of chats once, opens none.
+    """
+    if not ctx.settings.contacts.learn_names:
+        raise ToolError("Learning names is switched off: [contacts] learn_names.")
+    window, chats = await _window(ctx, to_front=True)
+    area = await _ask(whatsapp_ui.list_area, window.hwnd)
+    if area is None:
+        raise ToolError("I can't see the list of chats in WhatsApp.")
+    seen = [chat.name for chat in chats]
+    ends = time.monotonic() + LEARN_S
+    rounds = still = 0
+    while still < END_ROUNDS and time.monotonic() < ends:
+        await still_in_front(window, APP, " while I was scrolling")
+        await asyncio.to_thread(sendinput.scroll_at, area, -LEARN_NOTCHES)
+        rounds += 1
+        await asyncio.sleep(SETTLE_S)
+        shown = [chat.name for chat in await _ask(whatsapp_ui.chats, window.hwnd)]
+        new = [name for name in dict.fromkeys(shown) if name not in seen]
+        still = 0 if new else still + 1
+        seen += new
+        ctx.services.names.saw(seen)  # each time, so that nothing is lost when you interrupt
+    await still_in_front(window, APP, " while I was scrolling")
+    await asyncio.to_thread(sendinput.scroll_at, area, (rounds + 1) * LEARN_NOTCHES)
+    many = len(ctx.services.names.all())
+    return ToolResult.success(
+        data={"chats_seen": len(set(seen)), "names_known": many},
+        speech=f"I went through {len(set(seen))} chats, and I know {many} names now.",
     )
 
 
@@ -378,6 +440,7 @@ async def _prepare_reply(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     window, _ = await _window(ctx, to_front=False)
     message = str(args.get("message") or "").strip()
     chat = _named(ctx, str(args.get("chat") or ""))
+    chat = await _who(ctx, chat) if chat else ""
     written = await _ask(whatsapp_ui.draft, window.hwnd)
     if chat and not (written and plain_name(written[0]) == plain_name(chat)):
         found = match_chat(await _ask(whatsapp_ui.chats, window.hwnd), chat)

@@ -107,8 +107,11 @@ _EXACT: list[tuple[re.Pattern[str], Call]] = [
          ("pc_status", {})),
         (r"(?:what time is it|what's the time|what is the time|tell me the time|the time)",
          ("tell_time", {})),
-        (r"(?:what(?:'s| is) (?:the (?:date|day)(?: today)?|today's (?:date|day)|today)|"
-         r"what day is (?:it|today)(?: today)?|what date is it(?: today)?)",
+        # Whisper writes "today" as "to date" now and then. The model then looked for a date on the
+        # web and read out one from 2023.
+        (r"(?:what(?:'s| is) (?:the (?:date|day)(?: today| to date| to day)?|today's (?:date|day)|"
+         r"today)|what day is (?:it|today)(?: today| to day)?|"
+         r"what date is it(?: today| to date| to day)?)",
          ("tell_time", {"date": True})),
         (r"(?:read|check|show)(?: me)? my (?:new )?(?:notifications|messages)|(?:are there |do i "
          r"have )?any (?:new |unread )?(?:notifications|messages)", ("read_notifications", {})),

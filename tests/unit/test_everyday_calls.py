@@ -50,6 +50,8 @@ def test_durations(text: str, minutes: float | None) -> None:
         ("How much battery do I have?", "pc_status", {}),
         ("what time is it", "tell_time", {}),
         ("what day is it today", "tell_time", {"date": True}),
+        ("What's the date to date?", "tell_time", {"date": True}),  # how Whisper heard "today"
+        ("what date is it to day", "tell_time", {"date": True}),
         ("read my screen to me", "read_screen", {}),
         ("what's the day today", "tell_time", {"date": True}),
         ("read my notifications", "read_notifications", {}),

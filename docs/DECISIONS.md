@@ -1210,6 +1210,14 @@ Yours, asked 2026-11-01, all as recommended.
 - **Made of the same dots,** so that it stays one thing and no icon files are needed. Every tool that shows something has a picture; only the question tool keeps its ring, and tools from MCP servers keep the orbits. A test fails when a picture belongs to a tool that no longer exists.
 - **Not on the phone yet.** The app has the same orb without the pictures.
 
+### ADR-163: Whisper's careful look waits until you have stopped
+
+- **Context:** GitHub's Windows check says "Hey Jarvis, what's the date today?" five times. One of ten answers took 4.0 s instead of 1.1 s. When the name is recognized a little early, the recording starts with the last bit of "Jarvis". The short pause after it is long enough for a first look, Whisper is unsure of half a word, and the careful look over it (ADR-115) kept the real command waiting.
+- **Decision:** before the careful look, Jarvis asks whether you have stopped: a pause of 560 ms, or the end of the recording. If you went on, the look is skipped, because the text up to that pause is thrown away in any case. The same holds for any short pause in the middle of a command.
+- **Not changed:** the first, quick look still starts after 240 ms, and a text Whisper is unsure of still gets its careful look before Jarvis acts on it.
+- **Rejected:** cutting off the first bit of a recording. "Hey Jarvis, stop" has its command there.
+- **Cost:** with Whisper on the graphics card, an unsure command may be ready a little later, by 0.3 s at most.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

@@ -24,6 +24,7 @@ The living notch: the first three of the eight motion demos, in the real thing.
 
 ### Fixed
 - A question that had waited behind another one took clicks the moment it appeared. Now you have the same 0.6 seconds as with the first.
+- "Hey Jarvis, what's the date today?" in one breath now and then took 3 to 4 seconds instead of one. Whisper was busy with the last bit of the word "Jarvis" (ADR-163).
 
 ## [1.35.0] - 2026-12-29: Phase 48
 

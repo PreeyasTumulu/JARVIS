@@ -20,8 +20,9 @@ Run on 2026-12-30 on the laptop, in windows outside the visible screen, so that 
 | 49.8 | Windows' animation switch off | pass: in place at once, only fading |
 | 49.9 | the graphics chip failing again and again | pass: three tries, then the plain notch |
 | 49.10 | 10,000 pictures, 50 restarts of the engine, and two times 45 s of random events in the real window | pass: no growth while drawing, no crash. Each restart leaves one small handle behind in the graphics driver, also without any of our code |
-| 49.11 | GitHub's Windows check | "Hey Jarvis" was missed once: it heard its name and then ran nothing. Not explained. It said too little about why, so now it tries five times and shows what Jarvis did. Since then 5 of 5, twice, but one of the ten took 4.0 s instead of 1.1 s: see 49.12 |
-| 49.12 | "Hey Jarvis, what's the date today?" played to the live recorder in real time, Whisper on the processor, recording started 80, 160, and 240 ms sooner than here, 15 tries | 14 of 15 waited 2.2 to 4.4 s. After the fix (ADR-163) all 15 took 0.8 to 1.2 s, with the right words. Also right: 24 of 24 with Jarvis's own listening sound mixed in or left out, and 5 of 5 with a pause of 1.5 s after the name. This explains the slow try. Whether it also explains the one that was missed is not proven |
+| 49.11 | GitHub's Windows check | "Hey Jarvis" was missed once: it heard its name and then ran nothing. It said too little about why, so now it tries five times and shows what Jarvis did. Then 5 of 5, twice, with one of the ten at 4.0 s instead of 1.1 s (49.12). Then 4 of 5, and this time it showed why (49.13) |
+| 49.12 | "Hey Jarvis, what's the date today?" played to the live recorder in real time, Whisper on the processor, recording started 80, 160, and 240 ms sooner than here, 15 tries | 14 of 15 waited 2.2 to 4.4 s. After the fix (ADR-163) all 15 took 0.8 to 1.2 s, with the right words. Also right: 24 of 24 with Jarvis's own listening sound mixed in or left out, and 5 of 5 with a pause of 1.5 s after the name. |
+| 49.13 | "What's the date to date?", which is what Whisper made of "today" in the try that failed, given to `jarvis ask` with Hermes on scratch data | wrong, twice: it searched the web and said "25th of March, 2023" and "26th of April, 2023". Now it is the same question as with "today", answered without the model. The very first miss looked the same, but left no record to prove it |
 
 **What the checks found, all fixed:**
 
@@ -31,6 +32,7 @@ Run on 2026-12-30 on the laptop, in windows outside the visible screen, so that 
 - A timer showed its numbers on top of the text while it was still inside the panel.
 - A PC without a graphics card would have drawn 60 pictures a second with the processor, because Windows offers its software renderer as if it were a card.
 - A command in one breath with "Hey Jarvis" could wait for a careful look at the end of the word "Jarvis". This was there before this phase (ADR-163).
+- The date question, misheard by one word, got a false date from the web.
 
 **Needs your hands:** the eight steps in ROADMAP.md, Phase 49.
 

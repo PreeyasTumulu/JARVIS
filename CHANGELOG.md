@@ -6,6 +6,25 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-12-30: Phase 50
+
+The notch works with you: the next three of the eight motion demos.
+
+### Added
+- **The orb leaves to do it:** when Jarvis clicks, chooses, or drags something in an app, the orb flies out of the notch to that place, presses, and comes home with the answer. While Jarvis types it rides along with the text (ADR-166).
+- **Live steps:** a job of several steps shows them in the notch as they happen, with what is done, what runs, and what is still to come, and at the end "All four done in six seconds". This works for a task in an app, modes, tidying up a folder, and every request that takes several tools (ADR-165).
+- **Undo:** a button beside the answer, for at least six seconds, when all of the request can be taken back. "Undo that" now takes back the whole request too, not only its last part.
+- **Hold to say yes:** what cannot be undone (delete, forget, uninstall, buy) is confirmed by holding the button for a second, in the notch and in the chat window. A tap does nothing, and letting go early empties it. A spoken yes still counts, and by voice Jarvis now says "This cannot be undone" before you answer (ADR-164).
+- `[safety] hold_to_confirm` names more tools to hold, for example `["send_email"]`. It can only add.
+
+### Changed
+- Questions about something final say so: "This cannot be undone" where Jarvis knows, "You may not get this back" where it goes by the name of a button.
+- The old pointer, a ring that appeared beside the control, is gone. The orb takes its place.
+
+### Fixed
+- "Undo that" after "volume to 30 and mute it" brings back the old volume too, not only the sound.
+- Jarvis looks again at which box has the cursor, and that it is not one for a password, right before it types.
+
 ## [1.36.0] - 2026-12-30: Phase 49
 
 The living notch: the first three of the eight motion demos, in the real thing.

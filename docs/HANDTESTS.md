@@ -4,6 +4,36 @@ Each phase is tested by hand on the laptop, not only with unit tests. Every row 
 
 The harness that drives `jarvis chat` through pipes is `scripts/drive_chat.py`, described in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Phase 50: the notch works with you
+
+Run on 2026-12-30 on the laptop. The real windows were on your screen for six seconds, twice at most, with made-up steps. Nothing of yours was clicked, typed in, or deleted. Holding with the real mouse and the text cursor of a real Notepad ran on GitHub's Windows desktop.
+
+| # | Check | Result |
+|---|---|---|
+| 50.1 | the steps, the Undo line, the button filling up, and a whole flight (out, press, typing, home), picture by picture, with the graphics chip and with Pillow | pass, after the fixes below |
+| 50.2 | four flights and a ride in the real windows | 282 to 483 ms each, on the spot to within 0.6 pixels |
+| 50.3 | how even the movement is, on your 144 Hz screen at every second picture | 14.1 ms between two pictures, 95% within 14.7, the worst 22.6 (notch) and 17.9 (orb) |
+| 50.4 | the processor and memory while notch and orb both move all the time | 14% of one core, 48 MB, which is what the notch alone takes |
+| 50.5 | one picture of the flying orb | graphics chip 1.3 to 1.9 ms, Pillow 13 ms |
+| 50.6 | making the orb's window at the first flight | 253 ms at first, 49 ms now that the compiled drawing programs are kept |
+| 50.7 | the held button in the chat window, in a real browser: a click, half a second, moving off it, a full second, the space key | only the full second counts, with the mouse and with the key |
+| 50.8 | GitHub's Windows check: a click on the held button, half a second, a full second, with the real mouse | pass: the click and the half second did nothing, the second did |
+| 50.9 | GitHub's Windows check: where the text cursor is in a real Notepad, for a short and a long line | failed at first: that Notepad gave no answer at all, so the orb would have stayed in the notch. After the fix: pass, and the place moves along with the text |
+| 50.10 | the same in two text fields made for the test on the laptop, one plain and one with rich text as in the Notepad of Windows 11, where nobody could see them | pass: empty, at the end, in the middle, and on a second line |
+| 50.11 | the thirty tasks and the ten harder ones, with the real model | 30 of 30 and 7 of 10, as in Phase 48 |
+| 50.12 | single steps in real windows (`windows_steps.py` on GitHub) | 82 of 82, as in Phase 48. One was marked wrong at first: it was morning there, and the first answer ended with the offer of a briefing, which the check did not expect |
+| 50.13 | the older model check, four tasks in Notepad | 3 of 4, with the same miss as in Phases 47 and 48 |
+
+**What the checks found, all fixed:**
+
+- White words on a light red button could not be read. The red is darker now, and in the chat window the letters turn white only where the red has come to.
+- The first flight waited a quarter of a second for its window.
+- While the orb flew to a text box you had half a second to click into another one, and the look for password boxes had been before that. Now it comes after, too.
+- "Undo that" after two changes took back only the second. After "volume to 30 and mute it" it brought back the sound, but not the volume.
+- The Notepad of Windows 10 does not describe its text to other programs, so the orb would not have gone there. Windows itself knows where the text cursor is.
+
+**Needs your hands:** the nine steps in ROADMAP.md, Phase 50. Nobody has worked with it in real apps yet, and no touch screen was there.
+
 ## Phase 49: the living notch
 
 Run on 2026-12-30 on the laptop, in windows outside the visible screen, so that nothing disturbed you. Nobody has watched it move on a real screen yet, apart from GitHub's Windows check.

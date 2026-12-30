@@ -1454,6 +1454,30 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 
 **Exit criteria:** the three demos run in the real notch, readable within a quarter of a second, for less of the processor than before. Met on this laptop in windows outside the screen. Whether you like it is yours to say.
 
+## Phase 50: The notch works with you
+
+**Goal:** you can follow a task without reading a log, and nothing final happens by accident (ADR-164 to ADR-166). The next three of the eight demos: the orb leaves to do it (11), live steps (13), and hold to say yes (14).
+
+**Scope:** the orb flies to what Jarvis presses and rides along with what it types; the steps of a job as they happen, from four sources; an Undo button for a whole request; a button that has to be held for what cannot be undone, in the notch and in the chat window; `[safety] hold_to_confirm`.
+
+**Not in it:** light around the screen and the first hello (Phase 51); steps in the chat window and on the phone; undo for a task in an app.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git checkout phase/50-works-with-you`.
+2. `uv run jarvis notch demo` and look at the top of your screen for a minute. Near the end the orb leaves and goes to four places, where in the demo there is nothing. When it says **Hold to delete**, first tap it (nothing happens), then hold it until it is full. You have ten seconds, and it deletes nothing.
+3. Is anything too slow, too much, or in the way? The flight, the second of holding, and the size are single numbers.
+4. `uv run jarvis serve --tray --wake`, with Ollama running. Open Calculator and say "in Calculator, press seven, then plus, then five, then equals". Watch the orb and the steps.
+5. "Type hello from Jarvis in Notepad", with a new, empty Notepad. The orb must go along with the text.
+6. "Start study mode" (volume 20 and 50 minutes of focus), and press **Undo**. Both must come back.
+7. "Tidy up my Downloads folder", yes, look, and press **Undo**.
+8. "Remember that my locker number is 12", then "forget my locker number". Tap the button, then hold it. Then the same again, and say yes this time.
+9. The same question in the chat window (`Ctrl+Alt+O`), with the mouse. If you have a touch screen, hold it with a finger in both places: that has never been tried.
+
+**Measured:** see HANDTESTS.md, Phase 50.
+
+**Exit criteria:** you can follow a task without reading a log. The three demos run in the real notch, and the rules behind them are tested. Whether you can follow it is yours to say.
+
 ## Beyond 1.0
 
 Ideas from [RESEARCH.md](RESEARCH.md), in the order they would pay off. Each would be a phase of its own, with its decisions asked first.

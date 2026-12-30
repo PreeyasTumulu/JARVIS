@@ -1218,6 +1218,35 @@ Yours, asked 2026-11-01, all as recommended.
 - **Rejected:** cutting off the first bit of a recording. "Hey Jarvis, stop" has its command there.
 - **Cost:** with Whisper on the graphics card, an unsure command may be ready a little later, by 0.3 s at most.
 
+### ADR-164: What cannot be undone is held, not tapped
+
+- **Context:** demo 14. A Yes for "delete these notes" looked the same as a Yes for "open Paint", and one click in the wrong moment was enough.
+- **Decision:** the button of something final has to be held for a second, in the notch and in the chat window. It fills up while you hold it, and empties when you let go or move off it. A tap does nothing. No never has to be held.
+- **The tool says what is final, in code** (`Prepared.final`), not the model: forgetting, Shift+Delete, and a control whose name says delete, erase, discard, uninstall, reset, empty, overwrite, buy, pay, or order. For a button in somebody else's app this is a guess from its name, so the question says "You may not get this back" instead of "This cannot be undone". A tool of an MCP server counts when the server itself marks it as destructive.
+- **Not held:** sending a message or an email, closing an app, git commit and push, and moving files. You read a message before it goes out, an app asks about unsaved work itself, and files can be put back. `[safety] hold_to_confirm = ["send_email", "send_whatsapp"]` adds them. Config can only add.
+- **A spoken yes is enough.** Nothing can be held by voice, and "Hey Jarvis" has to work with your hands full. Instead Jarvis says "This cannot be undone" before it listens. In the terminal you still type y.
+- **Counted in pictures:** a picture that comes late counts for a tenth of a second at most, so a laptop that hangs for a second cannot say yes for you. The 0.6 s before a new question takes clicks (ADR-161) come first.
+
+### ADR-165: The steps of a job, and Undo for all of it
+
+- **Context:** demo 13. A task in an app takes ten seconds or more, and the notch said "Working in Paint" for all of them.
+- **Decision:** one event, `StepsChanged`, with the steps in words and which one runs. The task runner, the modes, tidying up a folder, and the turn graph send it, so every request with several tools has steps. The notch shows three at a time and turns like a wheel. A job that is over within 0.35 s shows none.
+- **"All four done" only when that is so.** When a step failed, or Jarvis could not see whether it worked, the steps go and its own words say what happened.
+- **Private:** the steps are shown on this PC only, not on the lock screen, and anything that looks like a password is left out.
+- **The Undo button** appears when every change of the request can be taken back, and when that is more than one change or one that is hard to redo by hand (files, a sheet, a mode). It stays at least six seconds, and while the mouse is on the notch. It does the same as saying "undo that", with the same questions, and only while nothing else has been asked. The answer is shown, not spoken.
+- **"Undo that" means the request.** It used to take back the last tool only: after "volume 30 and dim the screen" only the screen came back. When one part cannot be taken back, it is still about the last one.
+- **No Undo for a task in an app.** Jarvis cannot know what Ctrl+Z means there after five clicks.
+
+### ADR-166: The orb leaves the notch to do it
+
+- **Context:** demo 11. Phase 37 showed a ring beside the control. It appeared from nowhere, and nobody could tell that it was Jarvis.
+- **Decision:** the orb itself flies out of the notch, on a curve, with a tail of its own dots, in 0.24 to 0.5 s depending on the way. The notch closes to a slim bar meanwhile, or shows the steps. It goes home as soon as there is something to say or ask, or after 1.6 s with nothing more to do out there.
+- **It is there before the click, not after.** Jarvis waits for the flight, so that you see what it is about to press and can stop it. That is the price: up to half a second for each place. Without movement (`motion = "calm"`) there is no flight and no wait.
+- **It is only a picture.** Clicks go through it, your own mouse stays where it is, and it is hidden from screenshots like the notch.
+- **While typing it rides along** with the first line, a little ahead of the letters. Windows says where the text cursor is in most apps. Where it does not, the orb stays in the notch, because a guess would point at the wrong thing.
+- **The flight must not make a check too old.** After it, Jarvis looks again at which box has the cursor and that it is not one for a password. When dragging, the orb flies along with the drag, not before it.
+- **A second small window** on the notch's thread, made at the first flight. The compiled drawing programs are kept, so it costs 49 ms once instead of 253.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

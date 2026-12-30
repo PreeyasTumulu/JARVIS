@@ -449,6 +449,7 @@ Every outcome, including blocked and denied attempts, is written to the audit lo
 
 - The confirmation is about the **prepared** call: resolved contact, resolved path, exact message text. The request stores a hash of the prepared arguments, and `execute` refuses to run if anything changed after approval.
 - Any channel can answer: a UI button, a CLI prompt, or voice.
+- **Final calls (Phase 50):** a tool says in code that something is lost or paid for good (`Prepared.final`), and `safety.hold_to_confirm` can add tools, never take one away. The policy gate passes it on as `ConfirmationRequest.final`. Buttons then have to be held for a second, and voice says it before it listens (ADR-164).
 - Voice approval needs a clear affirmative from a short list ("yes", "yes send it", "confirm", "go ahead"). Anything else, silence, or a timeout counts as no.
 - One pending confirmation per session. A new command while one is pending cancels it.
 - Content read from tools can never answer a confirmation. Only the input channels can.
@@ -660,7 +661,7 @@ sequenceDiagram
 
 `server/mcp_server.py` decides what is offered and runs calls; `server/mcp_stdio.py` is the command clients start. Only public tools listed in `[mcp_server] tools` are offered (ADR-085): an MCP client usually sends results to a cloud model. Calls run one at a time with voice and chat turns, and never enter the conversation. `/mcp/` sits behind the same checks as the rest of the local API (127.0.0.1, Host header, no Origin, the token).
 
-### 9.6 The notch (Phases 36 and 49)
+### 9.6 The notch (Phases 36, 49, and 50)
 
 ```text
 event bus -> NotchModel (lock) -> View -> Stage (springs) -> Scene -> Canvas -> LayeredWindow
@@ -672,11 +673,14 @@ NotchChannel <- FirstAnswerChannel race  <-  pressed(card, button) <------------
 |---|---|
 | `model.py` | what is shown: the state, the words, the buttons, the picture, the bubbles |
 | `stage.py`, `motion.py`, `orb.py`, `icons.py` | where everything is at this moment, and how it moves there (ADR-161, ADR-162) |
+| `pointer.py` | the orb out of the notch: its way there, its tail, and its way home (ADR-166) |
 | `scene.py` | one moment as a list of shapes, dots, and words |
 | `gpu.py` on `platform/direct3d.py`, or `draw.py` with Pillow | the pixels (ADR-160) |
 | `presence.py`, `platform/layered.py` | the thread, the window, the mouse, how often |
 
-Only the last two rows know Windows, so everything above them is tested anywhere, and the drawing is tested with Windows' software renderer. The window has its own thread, because a Windows window belongs to the thread that made it and painting must not hold up the microphone. When nothing moves, nothing is painted and the thread only waits. The pointer for `operate_app` and `click` is a second small window on the same thread (`Services.pointer`).
+Only the last two rows know Windows, so everything above them is tested anywhere, and the drawing is tested with Windows' software renderer. The window has its own thread, because a Windows window belongs to the thread that made it and painting must not hold up the microphone. When nothing moves, nothing is painted and the thread only waits. The orb that flies to a control is a second small window on the same thread, made at its first flight. Tools send it through `Services.pointer` (`point`, `tap`, `ride`) and never wait for more than the flight.
+
+**The steps of a job (Phase 50).** `core/steps.py` puts steps into words and publishes `StepsChanged(steps, at)`. The turn graph does it for a request with several tools; `operate_app`, `sort_files`, and the modes do it for their own steps. `AssistantMessage.can_undo` says that all of the request can be taken back (`core/follow_up.py`), and the notch's Undo button runs "undo that" as a normal turn through the same gate (ADR-165).
 
 ### 9.7 The phone app (Phase 39)
 

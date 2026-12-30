@@ -122,7 +122,7 @@ Each one ends with your test, as before. Sizes: S is a day or two of building, M
 | 47 | **It sees what it did:** look at the window after every step and never say "Done" when nothing changed; pick the right control; a 30-task benchmark (built, waits for your test; the small screen model is left out, see ROADMAP.md) | L | Paint's canvas, Calculator's modes, and typing in Notepad work every time; 20 of 30 tasks finish without help |
 | 48 | **Everyday work:** files moved, renamed, and tidied up; totals, sorting, highlighting, and charts in Excel; new emails and calendar events on their own page (built, waits for your test) | L | each works by voice, with a yes before anything is sent or moved |
 | 49 | **The living notch:** drawn on the graphics chip, liquid, timers that split off like drops, dots that form the picture of what Jarvis does, buttons that react (built, waits for your test) | M | you like looking at it, and it never makes you wait |
-| 50 | **The notch works with you:** the orb leaves to do something and comes back, the steps of a task as they happen, hold to say yes (demos 11, 13, and 14) | M | you can follow a task without reading a log |
+| 50 | **The notch works with you:** the orb leaves to do something and comes back, the steps of a task as they happen, hold to say yes (built, waits for your test) | M | you can follow a task without reading a log |
 | 51 | **The first hello:** light around the screen while Jarvis listens, and a first start that shows what it can do (demos 10 and 19) | M | somebody who has never seen it says something useful within a minute |
 | 52 | **Knows your voice:** commands only from you, and you can talk over Jarvis | M | a second person's "open notepad" does nothing; "stop" works while it speaks |
 | 53 | **Several things at once:** safe steps start before you finish, longer tasks run in the background with a list you can ask about, tasks across apps | L | three tasks given in a row all finish while you type in another window |
@@ -131,7 +131,7 @@ Each one ends with your test, as before. Sizes: S is a day or two of building, M
 | 56 | The notch, complete, and the phone offline | M | the open rows in section 4, and "open YouTube" in airplane mode |
 | 57 | Release 2.0: signed builds, demo video, site, first contributors | M | ten people you do not know use it for a week |
 
-**What matters most now is your test.** Phases 44 to 49 wait for it, and only you can say whether Jarvis does what you mean in your own apps. 50 and 51 finish the look you chose on 2026-12-30. 52 follows because an open microphone obeys anyone in the room, and 54 because nobody but you can install it today.
+**What matters most now is your test.** Phases 44 to 50 wait for it, and only you can say whether Jarvis does what you mean in your own apps. 51 finishes the look you chose on 2026-12-30. 52 follows because an open microphone obeys anyone in the room, and 54 because nobody but you can install it today.
 
 ## 6a. Built to last
 

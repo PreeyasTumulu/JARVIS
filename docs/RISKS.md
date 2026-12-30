@@ -535,3 +535,12 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **About 50 MB more memory** while Jarvis runs.
 - **A few apps have buttons at the very top in the middle of the screen,** where the lip and the panel are. Clicks go through both, except while Jarvis asks something.
 - **On a touch screen** the light around a question takes a tap that lands on it, because Windows says where a finger is only when it touches.
+
+### R106. Held buttons, Undo, and the orb out in an app
+
+- **Which button is final is a guess in other apps.** Jarvis goes by English words in its name. "Remove" is not one of them, because it often only takes something off a list, and a button with only a picture has no name at all. Both still ask, as before, but a tap is enough.
+- **Holding with a finger has not been tried.** Windows turns a long touch into a right click. The notch asks Windows not to, and no touch screen was there to test it.
+- **A spoken yes is one word,** also for something final. Who has your microphone has your yes, until Phase 52 knows your voice.
+- **Undo is as good as its parts.** A file that somebody moved in between stays where it is, and an app that is opened again does not come back with its old windows.
+- **Not every app says where its text cursor is.** Then the orb stays in the notch while Jarvis types. In a page with zoom or two columns the orb can be a little off. What Jarvis types and clicks does not depend on it.
+- **One screen.** The orb flies on the main screen's scale. A second screen with another scale has not been tried.

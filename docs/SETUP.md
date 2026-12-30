@@ -530,6 +530,15 @@ Nothing to install.
 Nothing to install. After `git pull`, run `uv sync --extra voice --extra piper` and start Jarvis as usual.
 
 - **The notch** shows by itself while `jarvis serve` runs. See it first with `uv run jarvis notch demo`. Too small or too big: `[notch] scale = 1.25`. Off: `[notch] enabled = false`. Without the small lip at the top edge: `lip = false`. Without movement: `motion = "calm"` (by default it follows Windows' Animation effects). If your graphics driver makes trouble: `graphics = false`.
+- **Hold to say yes:** what cannot be undone has a button that you hold for a second. For more than that, name the tools in `config/local.toml`:
+
+  ```toml
+  [safety]
+  hold_to_confirm = ["send_email", "send_whatsapp"]
+  ```
+
+  By voice you say yes, as always.
+- **Undo:** after a request with several changes, or one that moved files, a button beside the answer takes all of it back. So does "undo that".
 - **Working in an app:** open the app, then say the whole task: "in Paint, make the canvas 800 by 600". Say yes once. Any key, click, or real mouse movement stops it. `[operate]` sets the limits. `jarvis audit` shows every step.
 - **Modes** live in the config. Add your own in `config/local.toml`:
 

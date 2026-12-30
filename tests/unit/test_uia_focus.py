@@ -167,6 +167,7 @@ def box(chosen: Letters | None, *, high: int = 400) -> Any:
     )
     return SimpleNamespace(
         CachedControlType=EDIT,
+        CurrentNativeWindowHandle=9,
         CachedBoundingRectangle=SimpleNamespace(left=90, top=40, right=600, bottom=40 + high),
         GetCurrentPattern=lambda _which: pattern if chosen else None,
     )
@@ -194,6 +195,15 @@ def test_a_box_without_a_text_cursor_is_known_by_its_place(window: dict[str, Any
     assert typing_area(HWND) == (94, 40, 600, 70)
     window["focused"] = box(None)  # a whole page: anywhere in it would be a guess
     assert typing_area(HWND) is None
+
+
+def test_an_old_edit_field_has_windows_own_text_cursor(
+    window: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The Notepad of Windows 10: it has no text pattern at all."""
+    monkeypatch.setattr(windows, "text_cursor", lambda hwnd: (300, 60, 76) if hwnd == 9 else None)
+    window["focused"] = box(None)
+    assert typing_area(HWND) == (300, 60, 600, 76)
 
 
 def test_nobody_says_where_the_text_goes(window: dict[str, Any]) -> None:

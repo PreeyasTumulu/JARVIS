@@ -764,8 +764,8 @@ def typing_area(hwnd: int) -> tuple[int, int, int, int] | None:
 def _cursor_in(element: Any) -> tuple[int, int, int] | None:
     """The text cursor's left, top, and bottom, from the letter it stands at."""
     pattern = element.GetCurrentPattern(TEXT)
-    if not pattern:
-        return None
+    if not pattern:  # an old edit field, as in the Notepad of Windows 10
+        return win.text_cursor(element.CurrentNativeWindowHandle or 0)
     lib = _get().lib
     chosen = pattern.QueryInterface(lib.IUIAutomationTextPattern).GetSelection()
     if not chosen.Length:

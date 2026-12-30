@@ -53,6 +53,7 @@ user32.GetDlgCtrlID.argtypes = [wintypes.HWND]
 user32.WindowFromPoint.argtypes = [wintypes.POINT]
 user32.WindowFromPoint.restype = wintypes.HWND
 user32.ScreenToClient.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
 user32.GetMenu.argtypes = [wintypes.HWND]
 user32.GetMenu.restype = wintypes.HMENU
 user32.GetSubMenu.argtypes = [wintypes.HMENU, ctypes.c_int]
@@ -377,6 +378,36 @@ def edit_selection(hwnd: int) -> tuple[int, int]:
         return 0, 0
     start, end = answer.value & 0xFFFF, answer.value >> 16 & 0xFFFF
     return (start, end) if start < end else (0, 0)
+
+
+class _ThreadState(ctypes.Structure):  # GUITHREADINFO
+    _fields_ = (
+        ("size", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("active", wintypes.HWND),
+        ("focus", wintypes.HWND),
+        ("capture", wintypes.HWND),
+        ("menu", wintypes.HWND),
+        ("moving", wintypes.HWND),
+        ("caret", wintypes.HWND),
+        ("spot", wintypes.RECT),
+    )
+
+
+user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(_ThreadState)]
+
+
+def text_cursor(hwnd: int) -> tuple[int, int, int] | None:
+    """The left, top, and bottom of the blinking text cursor in this window, as Windows knows it.
+    Only for apps that use Windows' own: old edit fields do, browsers do not."""
+    state = _ThreadState(size=ctypes.sizeof(_ThreadState))
+    thread = user32.GetWindowThreadProcessId(hwnd, None)
+    if not user32.GetGUIThreadInfo(thread, ctypes.byref(state)) or not state.caret:
+        return None
+    top, bottom = wintypes.POINT(state.spot.left, state.spot.top), state.spot.bottom
+    if bottom <= state.spot.top or not user32.ClientToScreen(state.caret, ctypes.byref(top)):
+        return None
+    return top.x, top.y, top.y + bottom - state.spot.top
 
 
 def window_pid(hwnd: int) -> int:

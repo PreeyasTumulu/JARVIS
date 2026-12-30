@@ -224,7 +224,7 @@ def preview(path: Path, scale: float = 1.5) -> Path:
         back = Image.new("RGBA", frame.size, (88, 112, 142, 255))
         back.alpha_composite(frame)
         side = round(144 * scale)  # nothing is drawn that far out in these
-        tiles.append(back.crop((side, 0, frame.width - side, round(frame.height * 0.56))))
+        tiles.append(back.crop((side, 0, frame.width - side, round(frame.height * 0.61))))
     w, h = tiles[0].size
     sheet = Image.new("RGB", (w * 2, h * math.ceil(len(tiles) / 2)))
     for i, tile in enumerate(tiles):

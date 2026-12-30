@@ -276,6 +276,8 @@ GROUPS: dict[str, Group] = {
     ),
     "claude": Group(
         (
+            "claude_app",
+            "claude_chat",
             "claude_new",
             "claude_open",
             "claude_sessions",
@@ -283,7 +285,7 @@ GROUPS: dict[str, Group] = {
             "claude_stop",
             "docker_run_code",
         ),
-        re.compile(r"\bclaude\b"),
+        re.compile(r"\bclaude\b|\b(?:chat|code|cowork) mode\b|\bremote control\b"),
     ),
     "web": Group(
         ("web_search", "open_url", "fetch_page"),

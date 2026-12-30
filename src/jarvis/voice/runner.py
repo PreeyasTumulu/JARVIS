@@ -37,6 +37,7 @@ from jarvis.voice.audio import (
     rms,
 )
 from jarvis.voice.channel import VoiceChannel
+from jarvis.voice.claude_mic import ClaudeMic
 from jarvis.voice.dictation import Inserter
 from jarvis.voice.heard import app_names
 from jarvis.voice.loopback import SystemAudio
@@ -152,6 +153,7 @@ def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> Voice
         dictation=(
             Inserter(settings.dictation, settings.safety) if settings.dictation.enabled else None
         ),
+        other_mic=ClaudeMic(settings.claude),
         is_locked=session_locked,
         on_locked=lambda locked: _on_locked(app, locked),
         is_instant=app.agent.is_instant,

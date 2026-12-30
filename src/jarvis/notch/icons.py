@@ -137,7 +137,8 @@ _TOOLS: dict[str, str] = {
     "pen": "type_text browser_type take_note rewrite_selection improve_prompt",
     "speaker": "set_volume speak",
     "chart": "crypto_price market_data convert_currency pc_status",
-    "code": "claude_ask claude_new claude_open claude_sessions claude_stop vscode_open git_changes "
+    "code": "claude_ask claude_app claude_chat claude_new claude_open claude_sessions claude_stop "
+    "vscode_open git_changes "
     "git_commit git_push docker_list docker_logs docker_run_code docker_start docker_stop "
     "docker_up ssh_connect",
     "clipboard": "clipboard_read clipboard_write clipboard_history clipboard_restore "

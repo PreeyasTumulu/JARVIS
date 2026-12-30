@@ -477,6 +477,10 @@ class ClaudeSettings(_Section):
     permission_mode: Literal["manual", "plan", "dontAsk", "acceptEdits"] = "manual"
     run_timeout_s: float = Field(default=1800, gt=0, le=7200)
     projects: dict[str, ClaudeProject] = Field(default_factory=dict)
+    # Who writes down what you say after "type" while the Claude app is in front (ADR-168).
+    # "claude": its own microphone button, which sends your voice to Anthropic. "jarvis": Jarvis,
+    # on this PC, as in every other app.
+    microphone: Literal["claude", "jarvis"] = "claude"
 
 
 class SshProfile(_Section):

@@ -337,11 +337,169 @@ _SWITCH_PROJECT = re.compile(
 _A_PROJECT = re.compile(r"\b(?:project|folder|repo|repository)\b|^(?:switch|change)", re.I)
 
 
+# Its modes, its chats, and its buttons (ADR-167). "Code mode" is often heard as "core mode".
+_MODE_HEARD = {
+    "chat": "chat", "chart": "chat", "chad": "chat", "code": "code", "core": "code",
+    "coat": "code", "cord": "code", "cowork": "cowork", "co-work": "cowork", "co work": "cowork",
+}  # fmt: skip
+_GO = (
+    r"(?:open(?: up)?|go(?: back| over)?(?: in)?to|go(?: back| over)? to|show(?: me)?|start|use|"
+    r"(?:switch|change|move|jump|get)(?: back| over)?(?: me)? to|turn on|enter|activate)"
+)
+_ITS = r"(?:(?:the|my|claude'?s|claude) )*"
+_IN_IT = r"(?:,? (?:in|on|of|from|for) (?:the )?claude(?: app| desktop)?)?"
+_A_MODE = re.compile(
+    rf"^(?:{_GO} )?{_ITS}(?P<mode>chat|chart|chad|code|core|coat|cord|co[ -]?work)"
+    rf" (?P<unit>mode|tab|section|side|view|page|screen){_IN_IT}{_END}",
+    re.I,
+)
+_OPEN_IN_MODE = re.compile(
+    rf"^{_GO} (?:the )?claude(?: app| desktop)?,? (?:(?:in|on|with|and) )?(?:the |its )?"
+    rf"(?P<mode>chat|code|co[ -]?work)(?: mode| tab)?{_END}",
+    re.I,
+)
+_NEW_TAB_IN = re.compile(
+    rf"^(?:{_GO}|create|make|add)?(?: up)? ?(?:a |an |the |one )?(?:new|another|fresh)"
+    rf" (?:claude )?tab{_IN_IT}{_END}",
+    re.I,
+)
+_TO_A_NEW = re.compile(
+    rf"^(?:switch|go|change|move|jump)(?: over)? to (?:a |the )?(?:new|fresh|another)"
+    rf" (?P<kind>chat|session|conversation){_IN_IT}{_END}",
+    re.I,
+)
+_REMOTE = re.compile(
+    r"^(?:(?P<a>turn|switch) (?P<way>on|off) |(?P<do>enable|disable|activate|deactivate|start|stop|"
+    rf"open|connect|disconnect) |{_GO} )(?:the |claude'?s? )*remote[ -]?control(?: mode)?"
+    rf"(?: for (?:this|the) (?:session|chat))?{_IN_IT}{_END}",
+    re.I,
+)
+_REMOTE_LAST = re.compile(
+    rf"^(?:turn|switch) (?:the )?remote[ -]?control(?: mode)? (?P<way>on|off){_IN_IT}{_END}", re.I
+)
+_CHATS = r"(?:chats?|sessions?|conversations?)"
+_PLACE = (
+    r"(?:(?P<nth>first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|next|"
+    r"previous|latest|top|bottom|\d{1,2}(?:st|nd|rd|th)))"
+)
+_LISTED = re.compile(
+    r"^(?:(?:open(?: up)?|go(?: back)? to|switch(?: back)? to|show(?: me)?|select|pick|choose|"
+    r"click(?: on)?|load|take me to) )?(?P<rest>.*\b(?:chats?|sessions?|conversations?|one)\b.*?)"
+    rf"{_END}",
+    re.I,
+)
+_BY_PLACE = re.compile(
+    rf"^(?:the |my )?(?:(?P<pin>pinned) )?(?:the )?(?:number )?{_PLACE} (?:(?P<pin2>pinned) )?"
+    rf"(?:claude )?(?:{_CHATS}|one)(?: (?:in|from|of|on) (?:the |my )?(?P<pin3>pinned)"
+    rf"(?: ones| {_CHATS}| section| list)?)?(?: (?:in|from|on) (?:the |my )?(?:list|sidebar))?"
+    rf"{_IN_IT}$",
+    re.I,
+)
+_BY_NUMBER = re.compile(
+    rf"^(?:the |my )?(?:(?P<pin>pinned) )?{_CHATS} (?:number |no\.? ?)?(?P<n>[a-z]+|\d{{1,2}})"
+    rf"{_IN_IT}$",
+    re.I,
+)
+_BY_NAME = re.compile(
+    rf"^(?:the |my |a )?(?:(?P<pin>pinned) )?(?:claude )?{_CHATS} (?P<sure>called|named|about|"
+    rf"titled|on|with the name) (?P<name>.+?){_IN_IT}$",
+    re.I,
+)
+_NTH = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
+        "tenth")  # fmt: skip
+_NUMBER = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+_ITS_BUTTONS = (
+    ("search", r"(?:search|open (?:the )?search|search (?:in )?(?:my |the )?(?:claude )?chats)"),
+    ("projects", r"(?:open|show|go to)(?: me)? (?:my |the )?(?:claude )?projects"),
+    ("library", r"(?:open|show|go to)(?: me)? (?:my |the )?(?:claude )?library"),
+    ("scheduled", r"(?:open|show|go to)(?: me)? (?:my |the )?scheduled(?: tasks)?"),
+    ("plugins", r"(?:open|show|go to)(?: me)? (?:my |the )?plug-?ins"),
+    ("hide_sidebar", r"(?:hide|close|collapse) (?:the )?side ?bar"),
+    ("show_sidebar", r"(?:show|open|expand)(?: me)? (?:the )?side ?bar"),
+    ("models", r"(?:change|switch|choose|pick|open|show)(?: me)? (?:the )?(?:claude )?models?"
+               r"(?: menu| list)?"),
+    ("incognito", r"(?:(?:start|open|use|go) )?(?:an? )?incognito(?: chat| mode)?"),
+    ("stop_answer", r"(?:stop|cancel|interrupt) (?:the (?:answer|response|reply)|answering|"
+                    r"responding|generating|writing)"),
+    ("voice_call", r"(?:talk to claude|(?:start|open|use) (?:a |the )?(?:voice call|voice mode))"),
+    ("end_call", r"(?:end|stop) (?:the )?(?:voice )?(?:call|mode)"),
+    ("dictate", r"(?:(?:start|use|open|turn on|go to|switch to) )?(?:the )?(?:claude'?s? )?"
+                r"(?:own |default |built[ -]?in )?(?:mic(?:rophone)?|dictat(?:e|ion)(?: mode)?)"),
+    ("stop_dictating", r"(?:(?:stop|end) (?:typing|dictating|(?:the )?dictation)|"
+                       r"(?:turn off|close|stop) (?:the |claude'?s? )?mic(?:rophone)?)"),
+)  # fmt: skip
+_BUTTON_SHAPES = tuple(
+    (action, re.compile(rf"^{shape}{_IN_IT}{_END}", re.I)) for action, shape in _ITS_BUTTONS
+)
+
+
+def _one_of_the_chats(rest: str) -> Call | None:
+    """ "The second pinned chat", "chat number two", "the chat about the trip"."""
+    place = _BY_PLACE.match(rest)
+    if place:
+        nth = place["nth"].casefold()
+        which = {"latest": "1", "top": "1", "bottom": "last"}.get(nth, nth)
+        if which in _NTH:
+            which = str(_NTH.index(which) + 1)
+        elif which[0].isdigit():
+            which = re.sub(r"\D", "", which)
+        pinned = bool(place["pin"] or place["pin2"] or place["pin3"])
+        return "claude_chat", {"which": which, **({"pinned": True} if pinned else {})}
+    number = _BY_NUMBER.match(rest)
+    if number:
+        said = number["n"].casefold()
+        which = str(_NUMBER.index(said) + 1) if said in _NUMBER else said
+        if which.isdigit():
+            return "claude_chat", {"which": which, **({"pinned": True} if number["pin"] else {})}
+    name = _BY_NAME.match(rest)
+    if name:
+        pin = {"pinned": True} if name["pin"] else {}
+        return "claude_chat", {"which": name["name"].strip(), **pin}
+    return None
+
+
+def _claude_app_call(raw: str, *, here: bool) -> Call | None:
+    """One of the app's own buttons. `here`: Claude is named, or the window you look at. "Chat
+    mode" and "Remote Control" are Claude's words wherever you are."""
+
+    def app(action: str) -> Call:
+        return "claude_app", {"action": action}
+
+    mode = _OPEN_IN_MODE.match(raw) or _A_MODE.match(raw)
+    if mode and (here or mode.groupdict().get("unit", "").casefold() == "mode"):
+        heard = mode["mode"].casefold()
+        if here or heard in ("chat", "code", "core") or heard.startswith("co"):
+            return app(f"{_MODE_HEARD[heard]}_mode")
+    remote = _REMOTE_LAST.match(raw) or _REMOTE.match(raw)
+    if remote:
+        said = remote.groupdict()
+        off = said["way"] == "off" or (said.get("do") or "").casefold() in (
+            "disable", "deactivate", "stop", "disconnect",
+        )  # fmt: skip
+        return app("remote_control_off" if off else "remote_control_on")
+    if not here:
+        return None
+    if _NEW_TAB_IN.match(raw):
+        return app("new_chat")
+    fresh = _TO_A_NEW.match(raw)
+    if fresh:
+        return "claude_new", {} if fresh["kind"].casefold() == "session" else {"chat": True}
+    for action, shape in _BUTTON_SHAPES:
+        if shape.match(raw):
+            return app(action)
+    listed = _LISTED.match(raw)
+    return _one_of_the_chats(listed["rest"].strip()) if listed else None
+
+
 def claude_call(raw: str, *, in_front: bool) -> Call | None:
     """ "Open Claude, switch to Jarvis and start a new session". Claude has to be named, or be the
     window you look at: "start a new session" alone could be anything."""
+    here = in_front or re.search(r"\bclaude\b", raw, re.I) is not None
     rest = _IN_CLAUDE.sub("", raw, count=1)
-    if not (in_front or re.search(r"\bclaude\b", raw, re.I)):
+    button = _claude_app_call(raw, here=here) or _claude_app_call(rest, here=here)
+    if button is not None:
+        return button
+    if not here:
         return None
     for shape in _SESSIONS:
         match = shape.match(rest)

@@ -1,0 +1,369 @@
+"""The Claude desktop app by voice: its modes, its chats, and its own microphone (ADR-167).
+
+"Go to chat mode", "open the second pinned chat", "turn on Remote Control". Jarvis presses the
+app's own buttons through UI Automation and then looks whether it happened, so "Chat mode." means
+that the switch says so. Nothing here writes or sends a prompt.
+
+Remote Control asks first: it lets your other devices, signed in to your Claude account, go on
+with a session that can change files on this PC.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import time
+from collections.abc import Callable, Sequence
+from typing import Any, Literal, TypeVar, get_args
+
+from rapidfuzz import fuzz, process
+
+from jarvis.platform import claude_ui as ui
+from jarvis.platform import windows as win
+from jarvis.platform.com import run_com
+from jarvis.platform.uia import UIAError
+from jarvis.tools.apps import front
+from jarvis.tools.apps.index import launch
+from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
+from jarvis.tools.registry import tool
+
+T = TypeVar("T")
+
+Action = Literal[
+    "chat_mode", "code_mode", "cowork_mode", "new_chat", "search", "projects", "library",
+    "scheduled", "plugins", "show_sidebar", "hide_sidebar", "models", "incognito", "stop_answer",
+    "voice_call", "end_call", "dictate", "stop_dictating", "remote_control_on",
+    "remote_control_off",
+]  # fmt: skip
+
+START_S = 12.0  # Claude takes a while to show its page after it is started
+CHANGE_S = 5.0  # for a press to show
+REMOTE_S = 12.0  # Remote Control connects first
+MIC_S = 2.5
+POLL_S = 0.15
+MATCH = 80
+
+# Which button an action presses, and what Jarvis says then.
+_PRESSES: dict[str, tuple[str, str]] = {
+    "search": ("search", "Claude's search is open."),
+    "projects": ("projects", "Your Claude projects."),
+    "library": ("library", "Your Claude library."),
+    "scheduled": ("scheduled", "Your scheduled tasks."),
+    "plugins": ("plugins", "Claude's plugins."),
+    "show_sidebar": ("show_sidebar", "Here is the sidebar."),
+    "hide_sidebar": ("hide_sidebar", "The sidebar is hidden."),
+    "models": ("models", "The models are open. Say which one to click."),
+    "incognito": ("incognito", "An incognito chat."),
+    "stop_answer": ("stop", "Claude stopped."),
+    "voice_call": ("call", "You can talk to Claude now."),
+    "end_call": ("hang_up", "The call is over."),
+}
+_NOT_THERE = {
+    "stop_answer": "Claude is not answering anything right now.",
+    "end_call": "There is no voice call to end.",
+    "show_sidebar": "The sidebar is there already.",
+    "hide_sidebar": "The sidebar is hidden already.",
+    "incognito": "I see no incognito button. It is on the page of a new chat, in chat mode.",
+}
+_MODE_NAMES = {"chat": "Chat mode", "code": "Code mode", "cowork": "Cowork mode"}
+_SUMMARY = {
+    "remote_control_on": "Turn on Remote Control for the session that is open in Claude",
+    "remote_control_off": "Turn off Remote Control for the session that is open in Claude",
+}
+REMOTE_REASON = (
+    "your other devices with your Claude account could then go on with it, on the files of this PC"
+)
+
+
+def is_claude(window: win.WindowInfo) -> bool:
+    return window.exe.casefold().removesuffix(".exe") == "claude"
+
+
+async def _ask(fn: Callable[..., T], *args: Any) -> T:
+    try:
+        return await run_com(fn, *args)
+    except UIAError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+async def _until(true: Callable[[], Any], wait_s: float) -> bool:
+    """Ask again until it is so. A page that is changing cannot be read for a moment."""
+    end = time.monotonic() + wait_s
+    while True:
+        try:
+            if await true():
+                return True
+        except ToolError:
+            pass
+        if time.monotonic() >= end:
+            return False
+        await asyncio.sleep(POLL_S)
+
+
+async def _window() -> win.WindowInfo | None:
+    windows = await asyncio.to_thread(win.list_windows)
+    return next((w for w in windows if is_claude(w)), None)
+
+
+async def ready(ctx: ToolContext) -> tuple[int, ui.Look]:
+    """Claude's window, in front and with its page there. Starts Claude when it is not running."""
+    window = await _window()
+    if window is None:
+        entry = await ctx.services.apps.named("Claude")
+        if entry is None:
+            raise ToolError("The Claude desktop app is not installed.")
+        await asyncio.to_thread(launch, entry)
+        if not await _until(_window, max(START_S, ctx.settings.apps.open_wait_s)):
+            raise ToolError("Claude did not show a window.")
+        window = await _window()
+        if window is None:
+            raise ToolError("Claude's window went away again.")
+    await front.bring(window)
+    seen: list[ui.Look] = []
+
+    async def page() -> bool:
+        seen.append(await _ask(ui.shown, window.hwnd))
+        return bool(seen[-1].modes)
+
+    if not await _until(page, START_S):
+        raise ToolError("I can't see Claude's modes. Is it signed in and past its first page?")
+    return window.hwnd, seen[-1]
+
+
+async def switch(hwnd: int, look: ui.Look, mode: str) -> None:
+    """Change the mode, and make sure of it."""
+    if look.mode == mode:
+        return
+    if not await _ask(ui.select_mode, hwnd, mode):
+        there = " and ".join(look.modes)
+        raise ToolError(f"This Claude has no {mode} mode, only {there}.")
+
+    async def changed() -> bool:
+        return (await _ask(ui.shown, hwnd)).mode == mode
+
+    if not await _until(changed, CHANGE_S):
+        raise ToolError(f"I pressed it, but Claude did not go to {mode} mode.")
+
+
+@tool(risk=Risk.SAFE, sensitivity=Sensitivity.PRIVATE, timeout_s=60)
+async def claude_app(ctx: ToolContext, action: Action) -> ToolResult:
+    """Use the Claude desktop app's own buttons: "go to chat mode", "code mode", "new tab in
+    Claude", "turn on Remote Control", "use Claude's microphone", "stop the answer". Opens Claude
+    if needed. To open one of the chats use claude_chat; to give Claude Code work, claude_ask.
+
+    Args:
+        action: chat_mode, code_mode or cowork_mode switch the mode. new_chat opens a new chat or
+            session in the mode that is on. dictate turns on Claude's own microphone.
+    """
+    hwnd, look = await ready(ctx)
+    mode = action.removesuffix("_mode")
+    if action.endswith("_mode"):
+        await switch(hwnd, look, mode)
+        said = f"{_MODE_NAMES[mode]} is on already." if look.mode == mode else _MODE_NAMES[mode]
+        return ToolResult.success({"mode": mode}, speech=said.rstrip(".") + ".")
+    if action in ("remote_control_on", "remote_control_off"):
+        return await _remote_control(hwnd, look, on=action.endswith("_on"))
+    if action in ("dictate", "stop_dictating"):
+        on = action == "dictate"
+        if not await use_microphone(hwnd, on=on):
+            raise ToolError("Claude's microphone did not start." if on else "It is still on.")
+        said = 'Claude is listening. Say "stop typing" when you are done.' if on else "Done."
+        return ToolResult.success({"microphone": on}, speech=said)
+    if action == "new_chat":
+        if not await _ask(ui.press, hwnd, "new"):
+            raise ToolError("I don't see Claude's button for a new chat.")
+        what = "session" if look.mode == ui.CODE else "chat"
+        return ToolResult.success({"new": what}, speech=f"A new {what}.")
+    button, said = _PRESSES[action]
+    if not await _ask(ui.press, hwnd, button):
+        raise ToolError(_NOT_THERE.get(action, "I don't see that button in Claude right now."))
+    return ToolResult.success({"pressed": action}, speech=said)
+
+
+@claude_app.preparer
+async def _prepare_app(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
+    if not ctx.settings.claude.enabled:
+        raise ToolError("Claude control is off ([claude] enabled).")
+    action = str(args.get("action") or "")
+    if action not in get_args(Action):
+        raise ToolError(f"Claude has no action called '{action}'.")
+    summary = _SUMMARY.get(action, f"In Claude: {action.replace('_', ' ')}")
+    if action == "remote_control_on":
+        return Prepared({"action": action}, summary, Risk.CONFIRM, REMOTE_REASON)
+    return Prepared({"action": action}, summary)
+
+
+async def _remote_control(hwnd: int, look: ui.Look, *, on: bool) -> ToolResult:
+    """Press the session's own switch. It is only there for a session that runs on this PC."""
+    await switch(hwnd, look, ui.CODE)
+    if not await _ask(ui.show_remote_control, hwnd):
+        raise ToolError(
+            "I don't see a Remote Control switch. Open a session that runs on this PC first."
+        )
+    way = "on" if on else "off"
+    if await _ask(ui.remote_control, hwnd) is on:
+        said = f"Remote Control is {way} already."
+        return ToolResult.success({"remote_control": on}, speech=said)
+    await _ask(ui.press_remote_control, hwnd, on)
+
+    async def changed() -> bool:
+        return await _ask(ui.remote_control, hwnd) is on
+
+    if not await _until(changed, REMOTE_S):
+        raise ToolError(
+            f"I pressed the switch, but Remote Control is not {way}. Claude may be asking you "
+            "something in its window."
+        )
+    return ToolResult.success({"remote_control": on}, speech=f"Remote Control is {way}.")
+
+
+# Claude's own microphone
+
+
+async def use_microphone(hwnd: int, *, on: bool) -> bool:
+    """Turn Claude's microphone on or off with its own button, and with the button's shortcut
+    when that did nothing. Whether it is so now."""
+    try:
+        before = await _ask(ui.microphone, hwnd)
+        if before.on is on:
+            return True
+        if on and before.on is None:
+            return False  # no microphone button at all
+
+        async def changed() -> bool:
+            now = (await _ask(ui.microphone, hwnd)).on
+            return now is not False if on else now is False
+
+        if await _ask(ui.press_microphone, hwnd, on) and await _until(changed, MIC_S):
+            return True
+        # Keys go to the window in front. To turn it off, Claude is brought there: a microphone
+        # that stays on is worse than a window that comes up.
+        in_front = await asyncio.to_thread(win.foreground_window) == hwnd
+        if not in_front and (on or not await asyncio.to_thread(win.focus_window, hwnd)):
+            return False
+        await asyncio.to_thread(_press_keys, before.keys or "shift+f10")
+        return await _until(changed, MIC_S)
+    except ToolError:
+        return False
+
+
+def _press_keys(keys: str) -> None:
+    from jarvis.platform import sendinput
+    from jarvis.tools.ui.keys import parse_keys
+
+    for combo in parse_keys(keys):
+        sendinput.press_combo(combo.modifier_vks, combo.vk)
+
+
+# One of the chats
+
+
+def _title(window_title: str) -> str:
+    return ui.TITLE_END.sub("", window_title).strip()
+
+
+def _plain(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]|_", " ", text.casefold()).split())
+
+
+def _count(many: int, pinned: bool) -> str:
+    kind = "pinned " if pinned else ""
+    if not many:
+        return f"I see no {kind}chats in Claude's list."
+    return f"There {'is' if many == 1 else 'are'} only {many} {kind}chat{'s' * (many > 1)}."
+
+
+def choose(chats: Sequence[ui.Chat], which: str, *, pinned: bool, now: str) -> ui.Chat:
+    """The chat that is meant: by its place in the list, next to the open one (`now`), or by its
+    name. "The second chat" counts the ones that are not pinned, from the top, unless you say
+    pinned. ToolError when that is not clear."""
+    mine = [c for c in chats if c.pinned] if pinned else [c for c in chats if not c.pinned]
+    mine = mine or ([] if pinned else list(chats))
+    if which in ("next", "previous"):
+        at = next((i for i, c in enumerate(chats) if c.title == now), None)
+        if at is None:
+            raise ToolError("I can't tell which chat is open now. Say its number or its name.")
+        at += 1 if which == "next" else -1
+        if not 0 <= at < len(chats):
+            raise ToolError(f"There is no {which} chat in the list.")
+        return chats[at]
+    if which == "last" or which.isdigit():
+        number = len(mine) if which == "last" else int(which)
+        if not 1 <= number <= len(mine):
+            raise ToolError(_count(len(mine), pinned))
+        return mine[number - 1]
+    pool = mine if pinned else list(chats)
+    if not pool:
+        raise ToolError(_count(0, pinned))
+    wanted = re.sub(r"^(?:the|my|a|an) (?=.)", "", _plain(which))
+    same = [c for c in pool if _plain(c.title) == wanted]
+    if same:
+        return same[0]
+    names = {i: _plain(c.title) for i, c in enumerate(pool)}
+    ranked = process.extract(wanted, names, scorer=fuzz.WRatio, limit=2)
+    if not ranked or ranked[0][1] < MATCH:
+        raise ToolError(f"No chat in Claude's list is called '{which}'. Search in Claude for it.")
+    if len(ranked) > 1 and ranked[0][1] - ranked[1][1] < 3:
+        first, second = pool[ranked[0][2]].title, pool[ranked[1][2]].title
+        raise ToolError(f"That could be '{first}' or '{second}'. Ask the user which one.")
+    return pool[ranked[0][2]]
+
+
+@tool(risk=Risk.SAFE, sensitivity=Sensitivity.PRIVATE, timeout_s=60)
+async def claude_chat(ctx: ToolContext, which: str, pinned: bool = False) -> ToolResult:
+    """Open one of the chats or sessions in the Claude desktop app's list: "open the second
+    chat", "open the second pinned chat", "open the chat about the trip in Claude".
+
+    Args:
+        which: Its number from the top ("2"), "last", "next", "previous", or words of its title.
+        pinned: True only when the user said pinned.
+    """
+    hwnd, look = await ready(ctx)
+    if look.sidebar_hidden and not look.chats:
+        await _ask(ui.press, hwnd, "show_sidebar")
+        look = await _listed(hwnd, lambda now: bool(now.chats)) or look
+    if not any(c.pinned is pinned for c in look.chats):
+        closed = [name for name in look.folded if ui.is_pinned(name) is pinned]
+        # Only what is meant: "Pinned", or "Recents". The projects of code mode stay as they are.
+        for name in closed if pinned else [n for n in closed if n.casefold() == "recents"]:
+            await _ask(ui.unfold, hwnd, name)
+        if closed:
+            now = await _listed(hwnd, lambda now: any(c.pinned is pinned for c in now.chats))
+            look = now or look
+    title = await asyncio.to_thread(win.window_title, hwnd)
+    chat = choose(look.chats, which, pinned=pinned, now=_title(title))
+    if not await _ask(ui.open_chat, hwnd, chat):
+        raise ToolError("Claude's list changed while I was looking. Please say it again.")
+
+    async def opened() -> bool:
+        return _title(await asyncio.to_thread(win.window_title, hwnd)) == chat.title
+
+    data = {"chat": chat.title, "pinned": chat.pinned}
+    if not await _until(opened, CHANGE_S):
+        return ToolResult.success(data, speech=f"I pressed {chat.title}. Claude is still loading.")
+    return ToolResult.success(data, speech=f"{chat.title}.")
+
+
+async def _listed(hwnd: int, enough: Callable[[ui.Look], bool]) -> ui.Look | None:
+    """The list, once it shows what was asked for."""
+    seen: list[ui.Look] = []
+
+    async def there() -> bool:
+        seen.append(await _ask(ui.shown, hwnd))
+        return enough(seen[-1])
+
+    await _until(there, 2.0)
+    return seen[-1] if seen else None
+
+
+@claude_chat.preparer
+async def _prepare_chat(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
+    if not ctx.settings.claude.enabled:
+        raise ToolError("Claude control is off ([claude] enabled).")
+    which = " ".join(str(args.get("which") or "").split()).strip(" .,'\"")
+    if not which:
+        raise ToolError("Which chat? Ask the user for its number or its name.")
+    which = which.casefold() if which.casefold() in ("next", "previous", "last") else which
+    pinned = bool(args.get("pinned"))
+    kind = "pinned chat" if pinned else "chat"
+    return Prepared({"which": which, "pinned": pinned}, f"Open Claude's {kind} {which}")

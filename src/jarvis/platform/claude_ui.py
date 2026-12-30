@@ -1,0 +1,399 @@
+"""What the Claude desktop app shows, through UI Automation (ADR-167).
+
+One switch at the top says which mode is on: "Code", and "Claude" for chat. Below it are the chats
+under headings ("Pinned", "Recents", or a project), and at the bottom the box you write in, with
+Claude's own microphone, "Dictate". Every chat has a button "More options for <its title>", which
+is how a chat is told from every other link, in both modes.
+
+Nothing here depends on ids or styles, which change with every version. Every function runs on the
+COM thread (platform/com.py), none sends anything, and none logs a title or what you wrote.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import re
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from jarvis.platform import uia
+
+BUTTON, EDIT, LINK, ITEM, RADIO = 50000, 50004, 50005, 50007, 50013
+KINDS = (BUTTON, EDIT, LINK, ITEM, RADIO)
+
+CHAT, CODE, COWORK = "chat", "code", "cowork"
+# What the switch calls each mode. The chat mode was "Chat" before it was "Claude".
+MODES = {"claude": CHAT, "chat": CHAT, "home": CHAT, "code": CODE, "cowork": COWORK}
+
+READ_S = 2.0  # a page that opens has settled by then
+
+_OF_A_CHAT = re.compile(r"^More options for (?P<title>.+)$", re.S)
+_PINNED = re.compile(r"^(?:pinned|starred)\b", re.I)
+_SHOW_SIDEBAR = re.compile(r"^(?:show|open|expand) sidebar$", re.I)
+_MIC_IS_OFF = re.compile(r"^(?:dictate|(?:start|use) dictat(?:ion|ing))$", re.I)
+_MIC_IS_ON = re.compile(r"\b(?:dictat|recording\b|listening\b)", re.I)
+_LOSES_IT = re.compile(r"\b(?:cancel|discard|delete)\b", re.I)
+
+# What the other buttons are called. The first one from the top counts, except for "stop": that is
+# at the bottom, and a chat above it may show a button with the same name.
+BUTTONS = {
+    "new": re.compile(r"^new(?: chat| session)?$", re.I),
+    "search": re.compile(r"^search(?: chats| sessions)?$", re.I),
+    "projects": re.compile(r"^projects\b", re.I),
+    "library": re.compile(r"^(?:your )?library\b", re.I),
+    "scheduled": re.compile(r"^scheduled\b", re.I),
+    "plugins": re.compile(r"^plugins\b", re.I),
+    "back": re.compile(r"^back$", re.I),
+    "forward": re.compile(r"^forward$", re.I),
+    "hide_sidebar": re.compile(r"^(?:hide|close|collapse) sidebar$", re.I),
+    "show_sidebar": _SHOW_SIDEBAR,
+    "models": re.compile(r"^model: ", re.I),
+    "incognito": re.compile(r"^use incognito$", re.I),
+    "call": re.compile(r"^(?:talk to claude|use voice mode)$", re.I),
+    "hang_up": re.compile(r"^(?:end call|(?:stop|exit|end|leave) voice(?: mode)?)$", re.I),
+    "stop": re.compile(r"^stop(?: response| generating)?$", re.I),
+}
+_FROM_THE_BOTTOM = {"stop", "hang_up", "call", "models"}
+REMOTE, PANEL, CARD = "Remote Control", "Activity panel", "Environment"
+
+HEADING_SHAPE = 3  # a heading is a wide line; a button that opens a menu is about square
+TITLE_END = re.compile(r"\s+\W\s+Claude(?: Code)?$")  # with whichever dash it uses
+
+_steady = uia.steady("Claude changed while I was looking at it.")
+
+
+@dataclass(frozen=True)
+class Part:
+    """One thing in the window. `at` is its place among them all."""
+
+    kind: int
+    name: str
+    state: str
+    area: tuple[int, int, int, int]  # left, top, right, bottom
+    at: int = 0
+
+
+@dataclass(frozen=True)
+class Chat:
+    title: str
+    section: str  # the heading it is under
+    at: int = 0
+
+    @property
+    def pinned(self) -> bool:
+        return is_pinned(self.section)
+
+
+@dataclass(frozen=True)
+class Look:
+    """What the window shows now."""
+
+    mode: str  # "chat", "code", "cowork", or "" when there is no switch
+    modes: tuple[str, ...]
+    chats: tuple[Chat, ...]
+    folded: tuple[str, ...]  # headings that are closed: what is under them is not listed
+    sidebar_hidden: bool
+
+
+def is_pinned(section: str) -> bool:
+    return _PINNED.match(section) is not None
+
+
+# Reading
+
+
+def _elements(hwnd: int) -> list[Any]:
+    """Buttons, links, list items, switches, and boxes, from top to bottom. Without the text of
+    the chat, which is most of the window and nobody's business here."""
+    api = uia._get()
+    prop = api.lib.UIA_ControlTypePropertyId
+    wanted = api.client.CreatePropertyCondition(prop, KINDS[0])
+    for kind in KINDS[1:]:
+        one = api.client.CreatePropertyCondition(prop, kind)
+        wanted = api.client.CreateOrCondition(wanted, one)
+    try:
+        window = api.client.ElementFromHandle(hwnd)
+    except Exception as exc:
+        raise uia.UIAError("Claude's window is no longer there.") from exc
+    found = window.FindAllBuildCache(api.lib.TreeScope_Descendants, wanted, api.cache)
+    return [found.GetElement(i) for i in range(min(found.Length, uia.MAX_ELEMENTS))]
+
+
+def _part(element: Any, at: int) -> Part:
+    rect = element.CachedBoundingRectangle
+    return Part(
+        element.CachedControlType,
+        " ".join(str(element.CachedName or "").split()),
+        uia._state(element),
+        (rect.left, rect.top, rect.right, rect.bottom),
+        at,
+    )
+
+
+def _read(hwnd: int) -> tuple[list[Any], list[Part]]:
+    """What is there now. Right after a chat opened the page still changes, and reading it fails.
+    Nothing is pressed yet at this point, so it is simply read again."""
+    end = time.monotonic() + READ_S
+    while True:
+        try:
+            elements = _elements(hwnd)
+            return elements, [_part(element, at) for at, element in enumerate(elements)]
+        except Exception as exc:
+            if type(exc).__name__ != "COMError" or time.monotonic() >= end:
+                raise
+        time.sleep(0.1)
+
+
+def _switch(parts: list[Part]) -> list[tuple[str, Part]]:
+    """The modes and their buttons, from left to right."""
+    found = [(MODES[p.name.casefold()], p) for p in parts if _is_mode(p)]
+    return found if len(found) > 1 else []
+
+
+def _is_mode(part: Part) -> bool:
+    return part.kind == RADIO and part.name.casefold() in MODES
+
+
+def _is_heading(part: Part) -> bool:
+    left, top, right, bottom = part.area
+    wide = right - left >= HEADING_SHAPE * max(1, bottom - top)
+    return part.kind == BUTTON and part.state in ("open", "closed") and wide
+
+
+def _belongs(row: Part, options: Part, title: str) -> bool:
+    """Whether this button stands on the line of that chat. A session's line can start with what
+    it is doing, so its title is somewhere in the name."""
+    left, top, right, bottom = options.area
+    middle = (top + bottom) // 2
+    same_line = row.area[1] <= middle <= row.area[3] and row.area[0] <= left <= row.area[2] + right
+    return row.kind in (LINK, ITEM) and same_line and title in row.name
+
+
+def look(parts: list[Part]) -> Look:
+    """What is open, which modes there are, and the chats under their headings."""
+    switch = _switch(parts)
+    section, chats, folded = "", [], []
+    for at, part in enumerate(parts):
+        options = _OF_A_CHAT.match(part.name) if part.kind == BUTTON else None
+        if options is not None:
+            title = options["title"]
+            near = parts[max(0, at - 6) : at]
+            rows = [p for p in near if _belongs(p, part, title)]
+            if rows:  # the link is what opens it; a list item around it is only a line
+                row = next((p for p in rows if p.kind == LINK), rows[-1])
+                chats.append(Chat(title, section, row.at))
+        elif _is_heading(part):
+            section = part.name
+            if part.state == "closed":
+                folded.append(part.name)
+    # What stands above the first heading, such as a project kept there, is no chat of the list.
+    chats = [chat for chat in chats if chat.section] or chats
+    return Look(
+        next((mode for mode, part in switch if part.state == "selected"), ""),
+        tuple(mode for mode, _ in switch),
+        tuple(chats),
+        tuple(folded),
+        any(p.kind == BUTTON and _SHOW_SIDEBAR.match(p.name) for p in parts),
+    )
+
+
+@_steady
+def shown(hwnd: int) -> Look:
+    return look(_read(hwnd)[1])
+
+
+def named(parts: list[Part], what: str) -> Part | None:
+    """The button with this job, or None."""
+    fits = [p for p in parts if p.kind in (BUTTON, LINK) and BUTTONS[what].match(p.name)]
+    if not fits:
+        return None
+    return fits[-1] if what in _FROM_THE_BOTTOM else fits[0]
+
+
+# Pressing
+
+
+def _do(element: Any, number: int, interface: str) -> Any:
+    found = element.GetCurrentPattern(number)
+    return found.QueryInterface(getattr(uia._get().lib, interface)) if found else None
+
+
+def _press(element: Any) -> None:
+    """Press it without the mouse, the way its kind is pressed."""
+    if (switch := _do(element, uia.TOGGLE, "IUIAutomationTogglePattern")) is not None:
+        switch.Toggle()
+    elif (button := _do(element, uia.INVOKE, "IUIAutomationInvokePattern")) is not None:
+        button.Invoke()
+    elif (menu := _do(element, uia.EXPAND_COLLAPSE, "IUIAutomationExpandCollapsePattern")) is None:
+        raise uia.UIAError("That can't be pressed.")
+    else:
+        menu.Expand()
+
+
+@_steady
+def select_mode(hwnd: int, mode: str) -> bool:
+    """Press a mode in the switch. False when this Claude has no such mode."""
+    elements, parts = _read(hwnd)
+    part = next((part for name, part in _switch(parts) if name == mode), None)
+    if part is None:
+        return False
+    choice = _do(elements[part.at], uia.SELECTION_ITEM, "IUIAutomationSelectionItemPattern")
+    if choice is None:
+        _press(elements[part.at])
+    else:
+        choice.Select()
+    return True
+
+
+@_steady
+def press(hwnd: int, what: str) -> bool:
+    """Press one of BUTTONS. False when it is not there."""
+    elements, parts = _read(hwnd)
+    part = named(parts, what)
+    if part is None:
+        return False
+    _press(elements[part.at])
+    return True
+
+
+@_steady
+def unfold(hwnd: int, section: str) -> bool:
+    """Open a heading that is closed, so that what is under it is listed."""
+    elements, parts = _read(hwnd)
+    for part in parts:
+        if _is_heading(part) and part.name == section and part.state == "closed":
+            menu = _do(elements[part.at], uia.EXPAND_COLLAPSE, "IUIAutomationExpandCollapsePattern")
+            if menu is None:
+                _press(elements[part.at])
+            else:
+                menu.Expand()
+            return True
+    return False
+
+
+@_steady
+def open_chat(hwnd: int, chat: Chat) -> bool:
+    """Open a chat from the list. False when it is not there any more."""
+    elements, parts = _read(hwnd)
+    listed = [c for c in look(parts).chats if (c.title, c.section) == (chat.title, chat.section)]
+    if not listed:
+        return False
+    # Two chats can have the same title: the one at the place that was meant.
+    _press(elements[min(listed, key=lambda c: abs(c.at - chat.at)).at])
+    return True
+
+
+# Claude's microphone
+
+
+@dataclass(frozen=True)
+class Mic:
+    """Claude's own microphone. `on` is None when its button is gone, which it is in some
+    versions while it listens. `keys` is the shortcut the button names, like "shift+f10"."""
+
+    on: bool | None
+    keys: str = ""
+
+
+def mic(parts: list[Part]) -> tuple[Mic, Part | None]:
+    """Its state, and the button that changes it. A button that would throw away what you said is
+    never that one: then only the shortcut is left."""
+    buttons = [part for part in reversed(parts) if part.kind == BUTTON]  # the box is at the bottom
+    for part in buttons:
+        if _MIC_IS_OFF.match(part.name):
+            return Mic(part.state == "on"), part
+    named_so = [part for part in buttons if _MIC_IS_ON.search(part.name)]
+    if not named_so:
+        return Mic(None), None
+    return Mic(True), next((p for p in named_so if not _LOSES_IT.search(p.name)), None)
+
+
+def _keys(element: Any) -> str:
+    """ "Control+d Shift+F10" as "shift+f10": the last one, which both modes have."""
+    with contextlib.suppress(Exception):
+        spoken = str(element.CurrentAcceleratorKey or "").split()
+        return spoken[-1].casefold().replace("control", "ctrl") if spoken else ""
+    return ""
+
+
+@_steady
+def microphone(hwnd: int) -> Mic:
+    elements, parts = _read(hwnd)
+    found, part = mic(parts)
+    return found if part is None else Mic(found.on, _keys(elements[part.at]))
+
+
+@_steady
+def press_microphone(hwnd: int, on: bool) -> bool:
+    """Press the button of Claude's microphone unless it is as wanted already. False when there
+    is no button to press."""
+    elements, parts = _read(hwnd)
+    found, part = mic(parts)
+    if part is None:
+        return False
+    if found.on is not on:
+        _press(elements[part.at])
+    return True
+
+
+def _box(elements: list[Any]) -> Any:
+    """The box you write in: the last one of the window."""
+    boxes = [e for e in elements if e.CachedControlType == EDIT]
+    if not boxes:
+        raise uia.UIAError("I don't see the box to write in.")
+    return boxes[-1]
+
+
+@_steady
+def written(hwnd: int) -> str:
+    """What stands in the box you write in. For taking "stop typing" back, never logged."""
+    return (uia.box_text(_box(_elements(hwnd))) or "").replace("\ufffc", "").rstrip("\r\n")
+
+
+@_steady
+def focus_box(hwnd: int) -> None:
+    _box(_elements(hwnd)).SetFocus()
+
+
+# Remote Control
+
+
+def _one(parts: list[Part], name: str, *states: str) -> Part | None:
+    fits = (p for p in parts if p.kind == BUTTON and p.name == name and p.state in states)
+    return next(fits, None)
+
+
+@_steady
+def remote_control(hwnd: int) -> bool | None:
+    """Whether Remote Control is on for the open session, or None when its switch is not shown."""
+    part = _one(_read(hwnd)[1], REMOTE, "on", "off")
+    return None if part is None else part.state == "on"
+
+
+@_steady
+def show_remote_control(hwnd: int, wait_s: float = 3.0) -> bool:
+    """Open the panel with the switch. False when this session has none."""
+    end = time.monotonic() + wait_s
+    while True:
+        elements, parts = _read(hwnd)
+        if _one(parts, REMOTE, "on", "off") is not None:
+            return True
+        closed = _one(parts, PANEL, "off") or _one(parts, CARD, "closed")
+        if closed is not None:
+            _press(elements[closed.at])
+        elif time.monotonic() >= end:
+            return False
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.4)
+
+
+@_steady
+def press_remote_control(hwnd: int, on: bool) -> None:
+    elements, parts = _read(hwnd)
+    part = _one(parts, REMOTE, "on", "off")
+    if part is None:
+        raise uia.UIAError("The Remote Control switch is gone.")
+    if (part.state == "on") is not on:
+        _press(elements[part.at])

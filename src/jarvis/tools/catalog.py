@@ -16,6 +16,7 @@ from jarvis.tools.data.crypto import crypto_price
 from jarvis.tools.data.currency import convert_currency
 from jarvis.tools.data.market import market_data
 from jarvis.tools.data.weather import weather
+from jarvis.tools.dev.claude_app import claude_app, claude_chat
 from jarvis.tools.dev.claude_code import claude_ask, claude_open, claude_sessions, claude_stop
 from jarvis.tools.dev.claude_desktop import claude_new
 from jarvis.tools.dev.git import git_changes, git_commit, git_push
@@ -142,6 +143,8 @@ def build_registry() -> Registry:
             git_push,
             ssh_connect,
             claude_new,
+            claude_app,
+            claude_chat,
             claude_open,
             claude_sessions,
             claude_ask,

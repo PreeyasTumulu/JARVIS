@@ -25,7 +25,7 @@ from jarvis.llm.types import LLMError
 from jarvis.voice.addressee import Addressee, Exchange, Why, shape
 from jarvis.voice.dictation import DictationError, Inserter
 from jarvis.voice.phrases import is_named
-from jarvis.voice.session import VoiceSession, VoiceState
+from jarvis.voice.session import STILL_LISTENING, VoiceSession, VoiceState
 from jarvis.voice.stt import Transcript
 from jarvis.voice.typing import starts_typing, until_the_end, words_to_type
 from tests.conftest import FakeDesktop, Hang, Harness, MakeApp, reply
@@ -596,6 +596,76 @@ async def test_typing_ends_by_itself_after_a_while(
         await until(lambda: session.state is VoiceState.LISTENING)
         mic.push(14)
         await until(lambda: session.state is VoiceState.IDLE)
+
+
+class AppMic:
+    """An app that writes down what you say with its own microphone."""
+
+    def __init__(self) -> None:
+        self.on = False
+        self.stays_on = False
+        self.ended: list[str] = []
+
+    async def begin(self, text: str) -> int | None:
+        self.on = starts_typing(text)
+        return 7 if self.on else None
+
+    async def listening(self, window: int) -> bool:
+        return self.on
+
+    async def end(self, window: int, command: str = "") -> bool:
+        self.on = self.stays_on
+        self.ended.append(command)
+        return not self.on
+
+
+async def test_an_app_can_write_with_its_own_microphone(make_app: MakeApp) -> None:
+    """ "Type" in Claude (ADR-168): Jarvis writes nothing, says nothing, and only waits for the
+    end, which it hands on so that the app forgets those words."""
+    h = make_app()
+    typist, app = Typist(), AppMic()
+    said = ("Type.", "Write a poem about rain.", "Make it short. Stop typing.")
+    async with listening(h, *said, dictation=typist, other_mic=app) as (session, mic, events):
+        say(session, mic)
+        await until(lambda: app.on and session.state is VoiceState.LISTENING)
+        say(session, mic)
+        say(session, mic)
+        await until(lambda: session.state is VoiceState.IDLE)
+        assert (app.on, app.ended) == (False, [" Stop typing."])
+        heard = [e.text for e in events if isinstance(e, TranscriptHeard)]
+        assert heard == ["Type."]
+    assert (typist.inserted, h.tts.spoken, h.llm.requests) == ([], [], [])
+
+
+async def test_the_apps_microphone_never_stays_on_behind_something_else(make_app: MakeApp) -> None:
+    h = make_app()
+    app = AppMic()
+    async with listening(h, "type", "type", dictation=Typist(), other_mic=app) as (session, mic, _):
+        say(session, mic)
+        await until(lambda: app.on and session.state is VoiceState.LISTENING)
+        await session.set_muted(True)
+        await until(lambda: not app.on)
+        await session.set_muted(False)
+        await until(lambda: session.state is VoiceState.IDLE and mic.active)
+        say(session, mic)
+        await until(lambda: app.on and session.state is VoiceState.LISTENING)
+        app.stays_on = True
+        await session.stop()
+        await until(lambda: h.tts.spoken == [STILL_LISTENING])
+
+
+async def test_an_app_that_stopped_listening_by_itself(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("jarvis.voice.session.OTHER_MIC_CHECK_S", 0.01)
+    h = make_app()
+    app = AppMic()
+    async with listening(h, "type", dictation=Typist(), other_mic=app) as (session, mic, _):
+        say(session, mic)
+        await until(lambda: app.on and session.state is VoiceState.LISTENING)
+        app.on = False
+        await until(lambda: session.state is VoiceState.IDLE)
+        assert app.ended == [""]
 
 
 async def test_a_place_that_must_not_be_typed_into(make_app: MakeApp) -> None:

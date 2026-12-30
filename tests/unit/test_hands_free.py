@@ -271,7 +271,9 @@ class Typist:
 class NamedSTT(FakeSTT):
     """Whisper with the name already taken off, as voice/stt.py does."""
 
-    def transcribe(self, audio: Any, *, dictation: bool = False, draft: bool = False) -> Transcript:
+    def transcribe(
+        self, audio: Any, *, dictation: bool = False, draft: bool = False, **_: Any
+    ) -> Transcript:
         heard = super().transcribe(audio, dictation=dictation, draft=draft)
         named = heard.text.startswith("Jarvis, ") or heard.text == "Jarvis"
         text = heard.text.removeprefix("Jarvis").lstrip(", ") if named else heard.text

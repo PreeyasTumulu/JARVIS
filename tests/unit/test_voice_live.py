@@ -22,7 +22,9 @@ class GrowingSTT(FakeSTT):
         super().__init__()
         self.words = words
 
-    def transcribe(self, audio: Any, *, dictation: bool = False, draft: bool = False) -> Transcript:
+    def transcribe(
+        self, audio: Any, *, dictation: bool = False, draft: bool = False, **_: Any
+    ) -> Transcript:
         self.calls += 1
         self.dictation.append(dictation)
         text = " ".join(self.words[: self.calls])

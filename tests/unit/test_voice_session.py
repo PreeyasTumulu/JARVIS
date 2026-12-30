@@ -66,7 +66,9 @@ class FakeSTT:
     def load(self) -> None:
         return None
 
-    def transcribe(self, audio: Any, *, dictation: bool = False, draft: bool = False) -> Transcript:
+    def transcribe(
+        self, audio: Any, *, dictation: bool = False, draft: bool = False, **_: Any
+    ) -> Transcript:
         self.calls += 1
         self.dictation.append(dictation)
         text = self.texts.pop(0) if self.texts else ""

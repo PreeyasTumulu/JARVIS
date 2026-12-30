@@ -210,14 +210,21 @@ class Transcriber:
         return model
 
     def transcribe(
-        self, audio: Audio, *, dictation: bool = False, draft: bool = False, urgent: bool = True
+        self,
+        audio: Audio,
+        *,
+        dictation: bool = False,
+        draft: bool = False,
+        urgent: bool = True,
+        stopped: Callable[[], bool] | None = None,
     ) -> Transcript:
         """Blocking. Returns empty text for clips that are too short or silent.
 
         Dictation is hinted with your own vocabulary instead of the command words, which would
         pull ordinary sentences toward app names, and keeps phrases a command would drop ("thank
         you", "Jarvis"). A `draft` is only for showing: one quick pass. It waits its turn, and so
-        does anything that is not `urgent` (meeting notes).
+        does anything that is not `urgent` (meeting notes). `stopped` is asked before the careful
+        second pass, which can take seconds: False means the text is out of date already.
         """
         audio_ms = len(audio) * 1000 // SAMPLE_RATE
         if audio_ms < MIN_AUDIO_MS or rms(audio) < MIN_RMS:
@@ -233,6 +240,7 @@ class Transcriber:
             unsure = UNSURE_DICTATION if dictation else UNSURE_COMMAND
             known = not dictation and sure > FAIRLY_SURE and self._fixed and self._fixed(text)
             again = not draft and sure < unsure and not known and self._window is not None
+            again = again and (stopped is None or stopped())
             if again:
                 text = self._pass(samples, hint, quick=False)[0]
         log.debug(

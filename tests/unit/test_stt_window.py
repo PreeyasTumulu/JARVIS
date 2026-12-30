@@ -99,6 +99,23 @@ def test_an_unsure_answer_is_checked_over_the_whole_window(tmp_path: Path) -> No
     assert model.options[1]["temperature"] == list(CAREFUL_TEMPERATURES)
 
 
+@pytest.mark.parametrize(("stopped", "looks"), [(True, 2), (False, 1)])
+def test_no_careful_pass_over_words_that_are_out_of_date(
+    tmp_path: Path, stopped: bool, looks: int
+) -> None:
+    model = FakeModel(("Thanks.", -0.8, 1.0), ("That's it.", -1.1, 1.0))
+    transcriber(model, tmp_path).transcribe(clip(0.5), stopped=lambda: stopped)
+    assert len(model.options) == looks
+
+
+def test_a_sure_answer_does_not_wait_to_see_whether_you_stopped(tmp_path: Path) -> None:
+    def never() -> bool:
+        raise AssertionError("asked")
+
+    model = FakeModel(("call Ravi", -0.1, 1.0))
+    assert transcriber(model, tmp_path).transcribe(clip(2), stopped=never).text == "call Ravi"
+
+
 def test_whisper_repeating_itself_is_never_the_answer(tmp_path: Path) -> None:
     model = FakeModel(("next song next song next song", -0.05, 3.1), ("next song", -0.2, 1.0))
     assert transcriber(model, tmp_path).transcribe(clip(2)).text == "next song"

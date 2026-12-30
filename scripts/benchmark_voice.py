@@ -6,8 +6,10 @@ recorded, and once with other people talking quietly in the background.
 
     uv run python scripts/benchmark_voice.py <folder with wav or flac files> --speaker <regex>
 
-The first group of the regex is who speaks: "([a-z]+_\\d+)_" for tem_01208_00000123456.wav. The
-recordings come from openslr.org and are fetched on GitHub, never on your PC (voice.yml).
+The first group of the regex is who speaks: "([a-z]+_\\d+)_" for tem_01208_00000123456.wav. With
+--word yes the clips are single words, in a folder for each word, and the question is whether a
+bare "yes" gives a person away after they said other things. The recordings are fetched on GitHub,
+never on your PC (voice.yml).
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ import sys
 import time
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -86,7 +89,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--speaker", required=True, help="regex; its first group is the speaker")
-    parser.add_argument("--same-word", action="store_true", help="clips of one short word each")
+    parser.add_argument("--word", help="only this word is tested; its folder has its name")
     parser.add_argument("--speakers", type=int, default=60)
     parser.add_argument("--files", type=int, default=40, help="at most, of each speaker")
     parser.add_argument("--out", type=Path)
@@ -98,25 +101,34 @@ def main() -> int:
             found[match.group(1)].append(path)
     model = SpeakerModel(ensure_speaker_model(load_settings().models_dir))
     detector = SpeechDetector()
-    need = ENROL + 1 if args.same_word else int(ENROL * ENROL_S + OWN * max(SECONDS)) + 1
-    people: dict[str, np.ndarray | list[np.ndarray]] = {}
+    need = int(ENROL * ENROL_S + OWN * max(SECONDS)) + 1
+    people: dict[str, Any] = {}
     names = sorted(found)
     rnd.shuffle(names)
     for name in names:
         if len(people) >= args.speakers:
             break
-        paths = rnd.sample(found[name], min(len(found[name]), args.files))
-        clips = [speech(load(path), detector) for path in paths]
-        if args.same_word:
-            clips = [clip for clip in clips if len(clip) >= 0.2 * RATE]
-            if len(clips) >= need:
-                people[name] = clips
-        elif sum(map(len, clips)) >= need * RATE:
+        paths = rnd.sample(found[name], len(found[name]))
+        if args.word:
+            tested = [p for p in paths if p.parent.name == args.word][: OWN + 1]
+            others = [p for p in paths if p.parent.name != args.word][: 3 * ENROL]
+            if len(tested) < 3 or len(others) < 3 * ENROL:
+                continue
+            words = [speech(load(path), detector) for path in others]
+            said = [clip for path in tested if len(clip := speech(load(path), detector)) > RATE / 5]
+            if len(said) >= 3:
+                people[name] = [np.concatenate(words[i::ENROL]) for i in range(ENROL)], said
+            continue
+        clips = [speech(load(path), detector) for path in paths[: args.files]]
+        if sum(map(len, clips)) >= need * RATE:
             people[name] = np.concatenate(clips)
     babble = np.concatenate(
-        [p[-1] if isinstance(p, list) else p[-4 * RATE :] for p in people.values()]
+        [p[0][0] if isinstance(p, tuple) else p[-4 * RATE :] for p in people.values()]
     )
-    profiles, tests, took = {}, defaultdict(list), []
+    # Two ways to know a voice: by the five sentences together, or also by the closest of them.
+    profiles: dict[str, np.ndarray] = {}
+    tests: dict[float, list[Any]] = defaultdict(list)
+    took: list[float] = []
 
     def embed(clip: np.ndarray) -> np.ndarray:
         began = time.perf_counter()
@@ -125,8 +137,11 @@ def main() -> int:
         return row
 
     for name, voice in people.items():
-        if isinstance(voice, list):
-            first, rest = voice[:ENROL], {0.5: voice[ENROL : ENROL + OWN]}
+        if isinstance(voice, tuple):  # the last of the five sentences begins with "yes"
+            first, rest = (
+                [*voice[0][:-1], np.concatenate([voice[1][0], voice[0][-1]])],
+                {0.5: voice[1][1:]},
+            )
         else:
             size = int(ENROL_S * RATE)
             first = [voice[i * size : (i + 1) * size] for i in range(ENROL)]
@@ -134,21 +149,26 @@ def main() -> int:
             rest = {
                 s: [left[int(i * 4 * RATE) :][: int(s * RATE)] for i in range(OWN)] for s in SECONDS
             }
-        mean = np.mean([embed(clip) for clip in first], axis=0)
-        profiles[name] = mean / np.linalg.norm(mean)
+        rows = [embed(clip) for clip in first]
+        mean = np.mean(rows, axis=0)
+        profiles[name] = np.vstack([mean / np.linalg.norm(mean), *rows])
         for seconds, clips in rest.items():
             for clip in clips:
                 tests[seconds].append((name, embed(clip), embed(mixed(clip, babble, 10.0))))
     text = [f"{len(profiles)} speakers, {len(took)} clips, {np.mean(took) * 1000:.0f} ms each"]
     for which, title in ((1, "As recorded"), (2, "Others talking in the background, 10 dB")):
-        own: dict[float, list[float]] = {s: [] for s in tests}
-        other: dict[float, list[float]] = {s: [] for s in tests}
-        for seconds, rows in tests.items():
-            for row in rows:
-                for name, profile in profiles.items():
-                    score = float(row[which] @ profile)
-                    (own if name == row[0] else other)[seconds].append(score)
-        text.append(table(title, own, other))
+        for closest in (False, True):
+            own: dict[float, list[float]] = {s: [] for s in tests}
+            other: dict[float, list[float]] = {s: [] for s in tests}
+            for seconds, rows in tests.items():
+                for row in rows:
+                    for name, profile in profiles.items():
+                        scores = profile @ row[which]
+                        score = float(scores[0] + scores[1:].max()) / 2 if closest else scores[0]
+                        (own if name == row[0] else other)[seconds].append(float(score))
+            text.append(
+                table(title + (", with the closest sentence" if closest else ""), own, other)
+            )
     report = "\n\n".join(text)
     print(report)
     if args.out:

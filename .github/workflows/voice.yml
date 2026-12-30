@@ -39,9 +39,9 @@ jobs:
             speaker: "(tef_\\d+)_"
           - who: One word (yes)
             url: https://storage.googleapis.com/download.tensorflow.org/data/speech_commands_v0.02.tar.gz
-            speaker: "yes/([0-9a-f]+)_nohash"
-            only: ./yes
-            more: --same-word --speakers 100
+            speaker: "/([0-9a-f]+)_nohash"
+            only: ./yes ./go ./stop ./right ./seven ./nine ./house ./marvin
+            more: --word yes
     steps:
       - uses: actions/checkout@v4
 
@@ -57,7 +57,7 @@ jobs:
         run: |
           mkdir voices
           case "${{ matrix.url }}" in
-            *.zip) curl -sSL --retry 3 -o voices.zip "${{ matrix.url }}" && unzip -q voices.zip -d voices ;;
+            *.zip) curl -sSL --retry 3 -o voices.zip "${{ matrix.url }}" && 7z x -y -ovoices voices.zip > /dev/null ;;
             *) curl -sSL --retry 3 "${{ matrix.url }}" | tar -xz -C voices ${{ matrix.only }} ;;
           esac
 

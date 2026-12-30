@@ -264,7 +264,8 @@ def undo(done: Done) -> Meant | None:
     if tool in _LEVELS:
         was = done.data.get("was") if isinstance(done.data, dict) else None
         if args.get("mute") is not None:
-            call = tool, {"mute": not args["mute"]}
+            level = {"level": was} if was is not None else {}  # "volume to 30 and mute it"
+            call = tool, {**level, "mute": not args["mute"]}
         elif was is not None:
             call = tool, {"level": was}
         elif args.get("change"):

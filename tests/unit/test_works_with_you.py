@@ -286,6 +286,17 @@ async def test_undo_belongs_to_the_last_request(make_app: MakeApp, desktop: Fake
     assert (desktop.volume, desktop.brightness) == (30, 50)
 
 
+async def test_undo_of_a_level_and_mute_in_one_call(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    call = ("set_volume", {"level": 30, "mute": True})
+    h = make_app([reply("", call), reply("Muted, at 30 percent.")])
+    await h.app.agent.run_turn("set the volume to 30 and mute it")
+    assert (desktop.volume, desktop.muted) == (30, True)
+    await h.app.agent.run_turn("undo that")
+    assert (desktop.volume, desktop.muted) == (40, False)
+
+
 async def test_no_button_when_a_part_cannot_be_taken_back(
     make_app: MakeApp, desktop: FakeDesktop
 ) -> None:

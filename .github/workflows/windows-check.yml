@@ -7,6 +7,7 @@ on:
     branches: ["phase/**"]
     paths:
       - "src/jarvis/voice/**"
+      - "src/jarvis/core/everyday.py"
       - "src/jarvis/notch/**"
       - "src/jarvis/platform/**"
       - "src/jarvis/server/serve.py"

@@ -20,7 +20,7 @@ Run on 2026-12-30 on the laptop. The real windows were on your screen for six se
 | 50.8 | GitHub's Windows check: a click on the held button, half a second, a full second, with the real mouse | pass: the click and the half second did nothing, the second did |
 | 50.9 | GitHub's Windows check: where the text cursor is in a real Notepad, for a short and a long line | failed at first: that Notepad gave no answer at all, so the orb would have stayed in the notch. After the fix: pass, and the place moves along with the text |
 | 50.10 | the same in two text fields made for the test on the laptop, one plain and one with rich text as in the Notepad of Windows 11, where nobody could see them | pass: empty, at the end, in the middle, and on a second line |
-| 50.11 | the thirty tasks and the ten harder ones, with the real model | 30 of 30 and 7 of 10, as in Phase 48 |
+| 50.11 | the thirty tasks and the ten harder ones, with the real model, twice | 30 of 30 both times. Of the ten: 7 as in Phase 48, then 6 |
 | 50.12 | single steps in real windows (`windows_steps.py` on GitHub) | 82 of 82, as in Phase 48. One was marked wrong at first: it was morning there, and the first answer ended with the offer of a briefing, which the check did not expect |
 | 50.13 | the older model check, four tasks in Notepad | 3 of 4, with the same miss as in Phases 47 and 48 |
 

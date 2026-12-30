@@ -6,10 +6,11 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from jarvis.adapters.phone import Phone
 from jarvis.config import Settings
+from jarvis.core.events import Event
 from jarvis.core.meaning import Embedder, MeaningIndex
 from jarvis.core.semantic_routing import SemanticRouter
 from jarvis.platform.pc import KeepAwake
@@ -42,6 +43,23 @@ if TYPE_CHECKING:
     from jarvis.llm.types import ChatModel, ToolCall
     from jarvis.tools.base import ToolContext
     from jarvis.voice.notetaker import NoteTaker
+
+
+class Pointing(Protocol):
+    """The orb out of the notch, at the control Jarvis is working on (notch/presence.py). Only a
+    picture: your own mouse stays put. All places are pixels of the screen."""
+
+    async def point(self, x: int, y: int) -> None:
+        """Send it to a place, and wait until it is there."""
+        ...
+
+    def tap(self) -> None:
+        """Something is being pressed where it stands."""
+        ...
+
+    def ride(self, x: int, seconds: float) -> None:
+        """Text is being typed: go along with it to there."""
+        ...
 
 
 @dataclass
@@ -82,8 +100,10 @@ class Services:
     # A tool that works in steps runs each one through the executor: the same gate, the same
     # questions, the same audit log (operate_app and modes, ADR-111). Set by build_app.
     run_call: Callable[[ToolCall, ToolContext], Awaitable[CallOutcome]] | None = None
-    # Shows where Jarvis is about to press (the notch's pointer). None without the notch.
-    pointer: Callable[[int, int], Awaitable[None]] | None = None
+    # Shows where Jarvis is about to press (the notch's orb). None without the notch.
+    pointer: Pointing | None = None
+    # Tells whoever watches how far a long job is (StepsChanged). Set by build_app.
+    publish: Callable[[Event], Awaitable[None]] | None = None
 
     async def aclose(self) -> None:
         self.awake.stop()

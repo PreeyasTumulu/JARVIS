@@ -34,7 +34,8 @@ class Mark(NamedTuple):
     color: RGB
     alpha: float
     ring: float = 0.0  # 0 is filled; otherwise the thickness of a ring
-    share: float = 1.0  # how much of the ring is drawn, clockwise from the top
+    share: float = 1.0  # how much of the ring is drawn, clockwise from the top; a filled shape
+    # fills from the left, and its edge is a wave
     clip: int = -1  # the blob it may not leave
 
 
@@ -60,6 +61,7 @@ class Scene:
     rim: RGB = (96, 104, 140)
     glow: RGB = (0, 0, 0)
     glow_share: float = 0.0
+    wave: float = 0.0  # moves the edge of a shape that is filling, in seconds
 
 
 class Canvas(Protocol):

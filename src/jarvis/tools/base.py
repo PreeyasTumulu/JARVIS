@@ -47,6 +47,11 @@ class Sensitivity(StrEnum):
         return Sensitivity.PRIVATE if Sensitivity.PRIVATE in levels else Sensitivity.PUBLIC
 
 
+# What a question says about something that is lost or paid for good (`Prepared.final`, ADR-164).
+FINAL = "This cannot be undone"  # Jarvis knows
+MAY_BE_FINAL = "You may not get this back"  # it says so, in an app Jarvis cannot see into
+
+
 class ToolError(Exception):
     """An expected tool failure. The message is shown to the model and the user."""
 
@@ -80,13 +85,15 @@ class Prepared:
     """A validated, resolved tool call that has not run yet.
 
     `args` are canonical (for example a fuzzy app name resolved to its exact name), and they are
-    exactly what runs after approval. `summary` is what the user is asked to confirm.
+    exactly what runs after approval. `summary` is what the user is asked to confirm. `final` is
+    for what is lost or paid for good: words that say so. A button has to be held for it.
     """
 
     args: dict[str, Any]
     summary: str
     risk: Risk = Risk.SAFE
     reason: str | None = None
+    final: str = ""
 
     @property
     def digest(self) -> str:

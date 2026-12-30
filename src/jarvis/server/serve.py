@@ -176,6 +176,7 @@ async def _serve(
         voice_ready = await voice.start() if voice is not None else False
         session = voice.session if voice is not None else None
         if notch is not None:
+            notch.on_undo(_undo_button(runtime))  # the button's thread hands it to this loop
             background.append(asyncio.create_task(_show_notch(app, notch, console), name="notch"))
         await app.start_background(_announcer(runtime, console))
         background.append(asyncio.create_task(_check_model(app, console), name="model-check"))
@@ -361,6 +362,22 @@ async def _check_model(app: App, console: Console) -> None:
         console.print(f"[yellow]{escape(warning)}[/yellow]")
 
 
+def _undo_button(runtime: Runtime) -> Callable[[str], None]:
+    """The notch's Undo button, which is pressed on the window's thread."""
+    loop = asyncio.get_running_loop()
+
+    async def undo(turn_id: str) -> None:
+        try:
+            await runtime.undo(turn_id)
+        except Exception:
+            log.exception("Undo failed")
+
+    def press(turn_id: str) -> None:
+        asyncio.run_coroutine_threadsafe(undo(turn_id), loop)
+
+    return press
+
+
 async def _show_notch(app: App, notch: Notch, console: Console) -> None:
     if not await asyncio.to_thread(notch.start):
         console.print(
@@ -369,7 +386,7 @@ async def _show_notch(app: App, notch: Notch, console: Console) -> None:
         )
         return
     app.bus.subscribe(notch.on_event)
-    app.services.pointer = notch.point
+    app.services.pointer = notch
     await notch.watch_timers(app.services.reminders.pending)
 
 

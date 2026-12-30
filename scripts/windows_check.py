@@ -39,10 +39,15 @@ from rapidfuzz import fuzz
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from jarvis.config import default_data_dir  # noqa: E402
-from jarvis.platform import uia, windows  # noqa: E402
+from jarvis.config import NotchSettings, default_data_dir  # noqa: E402
+from jarvis.core.channel import ConfirmationRequest  # noqa: E402
+from jarvis.core.events import ConfirmationRequested  # noqa: E402
+from jarvis.notch.model import NotchModel  # noqa: E402
+from jarvis.notch.presence import Notch, NotchChannel  # noqa: E402
+from jarvis.platform import layered, uia, windows  # noqa: E402
 from jarvis.platform.browsers import find_program  # noqa: E402
 from jarvis.platform.com import run_com  # noqa: E402
+from jarvis.tools.base import FINAL  # noqa: E402
 from voice_selftest import sapi_speech, silence  # noqa: E402
 
 user32 = ctypes.windll.user32
@@ -120,6 +125,12 @@ def tap(letter: str) -> None:
 
 
 _clips: dict[str, np.ndarray] = {}
+
+
+def tap_plain(code: int) -> None:
+    key(code)
+    time.sleep(0.05)
+    key(code, up=True)
 
 
 def say(text: str, after: float = 0.0) -> None:
@@ -644,6 +655,67 @@ class Checks:
         self.jarvis.configure()
         return most
 
+    def held_button(self) -> str:
+        """What cannot be undone: a click on the notch's button does nothing, holding it does."""
+        layered.make_thread_dpi_aware()
+        model = NotchModel(time.monotonic)
+        channel = NotchChannel(model)
+        notch = Notch(NotchSettings(), model, channel)
+        check(notch.start(), f"the notch did not start: {notch.error}")
+        request = ConfirmationRequest("held", "click", "Delete this", "", None, None, final=FINAL)
+
+        def mouse(flags: int) -> None:
+            user32.mouse_event(flags, 0, 0, 0, 0)
+            time.sleep(0.15)
+
+        async def answered() -> str:
+            asked = asyncio.create_task(channel.confirm(request))
+            await asyncio.sleep(0)
+            notch.on_event(ConfirmationRequested("t", request))
+            await asyncio.sleep(1.5)
+            x0, y0, x1, y1 = notch.buttons["yes"]
+            left = (layered.screen_width() - notch.width) // 2
+            user32.SetCursorPos(left + (x0 + x1) // 2, (y0 + y1) // 2)
+            await asyncio.to_thread(mouse, 2)
+            await asyncio.to_thread(mouse, 4)
+            await asyncio.sleep(1.5)
+            check(not asked.done(), "a click was enough")
+            await asyncio.to_thread(mouse, 2)
+            await asyncio.sleep(0.5)
+            self.picture("held-button")
+            check(not asked.done(), "half a second was enough")
+            try:
+                check(await asyncio.wait_for(asked, 3), "it was taken for a no")
+            finally:
+                await asyncio.to_thread(mouse, 4)
+            return "a click did nothing, holding it for a second did"
+
+        try:
+            return asyncio.run(answered())
+        finally:
+            notch.close()
+
+    def text_cursor(self) -> str:
+        """Where the orb goes when Jarvis types: to the end of the text, and it moves along."""
+        notepad = Notepad()
+        try:
+            notepad.write("Hello")
+            tap_plain(0x23)  # End
+            time.sleep(0.3)
+            first = asyncio.run(run_com(uia.typing_area, notepad.window))
+            notepad.write("Hello there, this is a longer line")
+            tap_plain(0x23)
+            time.sleep(0.3)
+            then = asyncio.run(run_com(uia.typing_area, notepad.window))
+            window = (ctypes.c_long * 4)()
+            user32.GetWindowRect(notepad.window, window)
+            check(first and then, f"Notepad does not say where: {first}, {then}")
+            check(then[0] > first[0] + 60, f"it did not move along: {first}, {then}")
+            check(window[1] < then[1] < window[3], f"{then} is not in {list(window)}")
+            return f"{first} and then {then}"
+        finally:
+            notepad.close()
+
     # Opening
 
     def shortcut(self) -> str:
@@ -694,6 +766,8 @@ class Checks:
         if voice:
             self.run("how late the microphone is", self.microphone_tail)
         self.run("the notch, and screenshots without it", self.notch)
+        self.run("a button that has to be held", self.held_button)
+        self.run("where the text goes", self.text_cursor)
         self.run("what you marked in Notepad", self.marked_in_notepad)
         self.run("what you marked on a page", self.marked_on_a_page)
         try:

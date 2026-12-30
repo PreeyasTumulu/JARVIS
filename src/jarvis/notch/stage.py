@@ -15,11 +15,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from jarvis.notch.draw import DARK, INK, PANEL, QUIET, clock_text, font, mix, wrap
-from jarvis.notch.model import Bubble, View
-from jarvis.notch.motion import Spring, share, towards
+from jarvis.notch.model import Bubble, Button, View
+from jarvis.notch.motion import TURN, Spring, share, towards
 from jarvis.notch.orb import LOOKS, RGB, Orb
 from jarvis.notch.scene import Blob, Mark, Scene, Word
 
@@ -36,6 +36,13 @@ BALL = 64  # the drop with only the orb in it
 LABEL_PX, TEXT_PX, BUTTON_PX = 12, 15, 13
 LINE_H, LABEL_H = 20, 17
 BUTTON_H, BUTTON_GAP, BUTTON_TOP = 30, 8, 10
+HOLD_H, HOLD_W = 40, 160  # a button that is held is a bigger thing, and there is room to fill it
+SLIM_W, SLIM_H = 120, 14  # while the orb is out: its place at the edge of the screen
+WHEEL_W, WHEEL_H = 280, 122  # the steps of a job
+ROW_Y, ROW_GAP = 57, 31  # the middle of the step that is running, and to the next one
+TICK_X, STEP_X = 80, 98  # its circle, and its words
+SPARKS = 34
+RING_S, RING = 0.45, 30.0  # the orb is home again
 BUBBLE_H, BUBBLE_GAP = 40, 10
 BUBBLES_BESIDE, BUBBLES_ALONE = 2, 3  # how many fit while the panel is open, and while it is not
 
@@ -44,6 +51,10 @@ LIP_AWAY = -44.0  # far enough inside the edge that nothing of it shows
 AWAY = -BALL - 44.0
 REST_PULL, FALL_PULL = 12.0, 34.0
 AMBER: RGB = LOOKS["confirm"].color
+GREEN: RGB = LOOKS["done"].color
+TOOL: RGB = LOOKS["tool"].color
+WHITE: RGB = (255, 255, 255)
+FULL_RED: RGB = (212, 60, 68)  # what a held button fills with: its words stay readable on it
 REC: RGB = LOOKS["error"].color
 RIM: RGB = (96, 104, 140)
 
@@ -62,33 +73,54 @@ class Layout:
     width: int
     height: int
     lines: tuple[str, ...]
-    buttons: tuple[tuple[str, str, bool, Box], ...]  # id, label, primary, box
+    buttons: tuple[tuple[Button, Box], ...]
+    steps: tuple[str, ...] = ()  # cut to fit
 
 
 def layout(view: View, measure: Measure = unscaled) -> Layout:
+    if view.steps:
+        room = MAX_W - STEP_X - PAD_X - 6
+        rows = tuple(wrap(step, font(TEXT_PX), room, 1)[0] for step in view.steps)
+        widest = max(measure(row, TEXT_PX, False) for row in rows)
+        width = round(min(MAX_W, max(WHEEL_W, STEP_X + widest + PAD_X + 6)))
+        return Layout(width, WHEEL_H, (), (), rows)
     if not (view.label or view.text or view.buttons):
-        return Layout(BALL, BALL, (), ())
-    room = MAX_W - 2 * PAD_X - ORB_BOX - GAP
+        return Layout(SLIM_W, SLIM_H, (), ()) if view.away else Layout(BALL, BALL, (), ())
+    beside = [button for button in view.buttons if button.beside]
+    aside = sum(_button_w(button, measure) + GAP for button in beside)
+    room = MAX_W - 2 * PAD_X - ORB_BOX - GAP - aside
     lines = tuple(wrap(view.text, font(TEXT_PX), room)) if view.text else ()
     widest = max(
         [measure(line, TEXT_PX, False) for line in lines] + [measure(view.label, LABEL_PX, True)]
     )
-    boxes: list[tuple[str, str, bool, Box]] = []
+    boxes: list[tuple[Button, Box]] = []
     left = PAD_X + ORB_BOX + GAP
     text_h = LABEL_H + LINE_H * len(lines)
     height = PAD_Y * 2 + max(ORB_BOX, text_h)
-    if view.buttons:
+    below = [button for button in view.buttons if not button.beside]
+    if below:
+        tall = HOLD_H if any(button.hold for button in below) else BUTTON_H
         x, y = left, PAD_Y + max(text_h, LABEL_H + LINE_H) + BUTTON_TOP
-        for button in view.buttons:
-            w = max(64, round(measure(button.label, BUTTON_PX, True)) + 28)
+        for button in below:
+            w = _button_w(button, measure)
             if x > left and x + w > MAX_W - PAD_X:  # options that do not fit go below
-                x, y = left, y + BUTTON_H + BUTTON_GAP
-            boxes.append((button.id, button.label, button.primary, (x, y, x + w, y + BUTTON_H)))
+                x, y = left, y + tall + BUTTON_GAP
+            boxes.append((button, (x, y, x + w, y + tall)))
             x += w + BUTTON_GAP
-        widest = max(widest, max(box[2] for *_, box in boxes) - left)
-        height = y + BUTTON_H + PAD_Y + 4
-    width = round(min(MAX_W, max(MIN_W, left + widest + PAD_X + 6)))
+        widest = max(widest, max(box[2] for _, box in boxes) - left)
+        height = y + tall + PAD_Y + 4
+    width = round(min(MAX_W, max(MIN_W, left + widest + aside + PAD_X + 6)))
+    x, y = width - PAD_X, (height - BUTTON_H) // 2
+    for button in reversed(beside):
+        w = _button_w(button, measure)
+        boxes.append((button, (x - w, y, x, y + BUTTON_H)))
+        x -= w + BUTTON_GAP
     return Layout(width, height, lines, tuple(boxes))
+
+
+def _button_w(button: Button, measure: Measure) -> int:
+    wide = round(measure(button.label, BUTTON_PX, True))
+    return max(HOLD_W, wide + 44) if button.hold else max(64, wide + 28)
 
 
 class _Drop:
@@ -156,8 +188,9 @@ class _Text:
 
 
 class _Button:
-    def __init__(self, label: str, primary: bool, box: Box) -> None:
-        self.label, self.primary, self.box = label, primary, box
+    def __init__(self, button: Button, box: Box) -> None:
+        self.label, self.primary, self.hold = button.label, button.primary, button.hold
+        self.box = box
         self.shown, self.hover, self.armed = 0.0, 0.0, 0.0
         self.wait = 0.06  # the panel makes room first
         self.size = Spring(1.0, 0.2, 0.7)
@@ -170,6 +203,77 @@ class _Hanging:
         self.bubble, self.drop = bubble, drop
         self.leaving = False
         self.named = False
+
+
+class _Spark:
+    """Thrown off by a button that is full."""
+
+    def __init__(self, x: float, y: float, index: int) -> None:
+        turn = index / SPARKS * TURN
+        fast = 110 + 130 * (index * 0.618 % 1)
+        self.x, self.y = x, y
+        self.dx, self.dy = math.cos(turn) * fast * 1.5, math.sin(turn) * fast
+        self.left = 1.0
+
+    def step(self, dt: float) -> None:
+        self.left -= dt * 1.9
+        self.x += self.dx * dt
+        self.y += self.dy * dt
+        slower = 0.96 ** (dt * 60)
+        self.dx, self.dy = self.dx * slower, self.dy * slower + 260 * dt
+
+
+class _Wheel:
+    """The steps of a job rolling past: the one that is running in the middle, what is done above
+    it, what comes next below."""
+
+    def __init__(self) -> None:
+        self.rows: tuple[str, ...] = ()
+        self.seen = 0.0  # all of it
+        self.at = Spring(0.0, 0.42, 0.78)
+        self.bar = Spring(0.0, 0.5, 1.0)
+        self.now = 0
+        self.ticks: list[float] = []
+        self.fresh: list[float] = []  # a step whose words changed fades in
+
+    def show(self, rows: tuple[str, ...], at: int, calm: bool) -> None:
+        middle = min(at, len(rows) - 1)
+        if self.seen == 0:  # it was not there: begin with things as they are
+            self.at.jump(middle)
+            self.bar.jump(at / len(rows))
+            self.ticks = [float(i < at) for i in range(len(rows))]
+            self.fresh = [1.0] * len(rows)
+        self.fresh = [
+            self.fresh[i] if self.seen == 0 or self.rows[i : i + 1] == (row,) else 0.0
+            for i, row in enumerate(rows)
+        ]
+        self.ticks = [*self.ticks, *[0.0] * len(rows)][: len(rows)]
+        self.rows, self.now = rows, at
+        part = at + 0.6 if at < len(rows) else at  # some of the step that is running
+        if calm:
+            self.at.jump(middle)
+            self.bar.jump(part / len(rows))
+        else:
+            self.at.go(middle)
+            self.bar.go(part / len(rows))
+
+    def step(self, dt: float, shown: bool, calm: bool) -> None:
+        self.seen = towards(self.seen, float(shown), dt, 14 if shown else 30)
+        if calm:
+            self.seen = float(shown)
+        self.at.step(dt)
+        self.bar.step(dt)
+        for i, tick in enumerate(self.ticks):
+            goal = float(i < self.now)
+            self.ticks[i] = goal if calm else towards(tick, goal, dt, 12)
+        self.fresh = [1.0 if calm else towards(f, 1.0, dt, 16) for f in self.fresh]
+
+
+# A check mark as dots, like everything the orb draws: down to its foot, then up.
+CHECK = tuple(
+    (-5 + 4 * p / 5, 4 * p / 5) if p <= 5 else (-1 + 7 * (p - 5) / 10, 4 - 9 * (p - 5) / 10)
+    for p in range(16)
+)
 
 
 class Stage:
@@ -197,8 +301,23 @@ class Stage:
         self._hanging: dict[str, _Hanging] = {}
         self._light = 0.0
         self._flash = 0.0
+        self._wheel = _Wheel()
+        self._sparks: list[_Spark] = []
+        self._full = 0.0
+        self._landed = RING_S  # how long ago the orb came home
+        self._orb_y = Spring(PAD_Y + ORB_BOX / 2, 0.3, 0.82)  # its middle, from the panel's top
+        self._dock = 0.0  # its empty place, while it is out
 
     # What the window asks
+
+    def orb_at(self) -> tuple[float, float]:
+        """The middle of the orb's place, in window pixels, also while the orb is out."""
+        x, y, _ = self._orb_place()
+        return x * self.scale, y * self.scale
+
+    def welcome(self) -> None:
+        """The orb is home again."""
+        self._landed = 0.0
 
     @property
     def gone(self) -> bool:
@@ -215,6 +334,7 @@ class Stage:
             and not self._old
             and self._light == 0
             and self._flash == 0
+            and not self._sparks
             and self._lip_w.still
             and self._lip_h.still
             and self._main.still
@@ -246,6 +366,8 @@ class Stage:
         self._later = [item for item in self._later if item[0] > self._now]
         for action in due:
             action()
+        if view.away and view.state in ("tool", "thinking") and not view.steps:
+            view = replace(view, label="", text="", buttons=())  # what it does is to be seen there
         if view.visible:
             self._view = view
         self._move_main(view)
@@ -254,8 +376,12 @@ class Stage:
         for part in (self._lip_w, self._lip_h):
             part.step(dt)
         self._main.step(dt)
+        self._orb_y.step(dt)
         self._fade(view, dt, mouse, held)
-        self.orb.step(dt, self._view.state, view.level, self._view.icon, self.calm)
+        self._fill(view, dt)
+        self.orb.blush = self._full
+        level = max(view.level, self._full * 0.8)
+        self.orb.step(dt, self._view.state, level, self._view.icon, self.calm)
         return self._compose()
 
     def _after(self, seconds: float, action: Callable[[], None]) -> None:
@@ -286,13 +412,21 @@ class Stage:
             self._rise()
         if not self._open:
             return
-        key = (view.label, view.text, view.buttons)
+        slim = view.away and not (view.label or view.text or view.steps)
+        key = (view.label, view.text, view.buttons, view.steps, slim)
+        if view.steps:
+            self._wheel.show(self._wheel_rows(view), view.at, self.calm)
         if key == self._planned:
             return
         before, self._planned = self._plan, key
         self._plan = layout(view, self._measure)
         if self._spread:
             self._resize(before)
+
+    def _wheel_rows(self, view: View) -> tuple[str, ...]:
+        if self._planned[3:4] != (view.steps,):
+            return layout(view, self._measure).steps
+        return self._plan.steps
 
     def _fall(self) -> None:
         """A drop lets go of the lip, and opens on the way down."""
@@ -321,6 +455,7 @@ class Stage:
         w = 2 * round(plan.width * self.scale / 2) / self.scale
         self._go(main.w, w, 0.3 if small else 0.34, 0.9 if small else 0.76)
         self._go(main.h, self._snap(plan.height), 0.3, 0.82)
+        self._go(self._orb_y, ROW_Y if plan.steps else PAD_Y + ORB_BOX / 2)
         self._write()
 
     def _rise(self) -> None:
@@ -399,23 +534,40 @@ class Stage:
             text.step(dt)
         self._old = [text for text in self._old if text.alpha > 0]
         self._press(view, dt, mouse, held)
+        self._wheel.step(dt, bool(view.steps) and self._spread, self.calm)
+        self._dock = towards(self._dock, float(view.away), dt, 14)
+        self._landed = min(RING_S, self._landed + dt)
         loud = self.orb.level
         goal = 0.18 + loud * 0.5 if self._open else 0.0
         self._light = towards(self._light, goal, dt, 12)
         self._flash = towards(self._flash, 0.0, dt, 4)
 
+    def _fill(self, view: View, dt: float) -> None:
+        """The button that is held, and what flies off when it is full."""
+        before, self._full = self._full, view.full
+        if view.full >= 1 > before and not self.calm:
+            for button, box in self._plan.buttons:
+                if button.hold:
+                    x = self._main.left + (box[0] + box[2]) / 2
+                    y = self._main.top.value + (box[1] + box[3]) / 2
+                    self._sparks = [_Spark(x, y, i) for i in range(SPARKS)]
+        for spark in self._sparks:
+            spark.step(dt)
+        self._sparks = [spark for spark in self._sparks if spark.left > 0]
+
     # Buttons
 
     def _press(self, view: View, dt: float, mouse: tuple[int, int] | None, held: str) -> None:
         plan = self._plan.buttons if self._spread else ()
-        wanted = {button_id for button_id, *_ in plan}
+        wanted = {button.id for button, _ in plan}
         self._buttons = {key: item for key, item in self._buttons.items() if key in wanted}
         self.boxes = {}
         main = self._main
-        for button_id, label, primary, box in plan:
+        for asked, box in plan:
+            button_id = asked.id
             button = self._buttons.get(button_id)
-            if button is None or (button.label, button.box) != (label, box):
-                button = self._buttons[button_id] = _Button(label, primary, box)
+            if button is None or (button.label, button.box) != (asked.label, box):
+                button = self._buttons[button_id] = _Button(asked, box)
             place = self._place(box)
             over = mouse is not None and place[0] <= mouse[0] < place[2]
             over = over and mouse is not None and place[1] <= mouse[1] < place[3]
@@ -424,7 +576,7 @@ class Stage:
                 button.shown = towards(button.shown, 1.0, dt, 16)
             button.armed = towards(button.armed, float(view.armed), dt, 12)
             button.hover = towards(button.hover, float(over and view.armed), dt, 22)
-            self._go(button.size, 0.95 if held == button_id else 1.0)
+            self._go(button.size, (0.97 if button.hold else 0.95) if held == button_id else 1.0)
             button.size.step(dt)
             near = abs(main.top.value - main.top.goal) < 3 and abs(main.h.value - main.h.goal) < 3
             if view.visible and view.armed and near and button.shown > 0.9:
@@ -535,7 +687,8 @@ class Stage:
         scene = Scene(
             rim=mix(RIM, orb.color, 0.5 * share(self._light, 0, 0.18)),
             glow=mix(orb.color, AMBER, flash),
-            glow_share=self._light + flash * 0.5,
+            glow_share=self._light + flash * 0.5 + self._full * 0.45,
+            wave=self._now % 60 if 0 < self._full < 1 and not self.calm else 0.0,
         )
         lip = self._lip_h.value
         if lip > LIP_AWAY + 1:
@@ -549,18 +702,36 @@ class Stage:
         for item in self._hanging.values():
             scene.blobs.append(item.drop.blob(BUBBLE_H / 2))
             self._draw_bubble(scene, item, len(scene.blobs) - 1)
+        for spark in self._sparks:  # over everything, and out of the panel
+            r = 3.4 * spark.left + 0.4
+            burnt = mix(GREEN, REC, spark.left)
+            scene.marks.append(Mark(spark.x, spark.y, r, r, r, burnt, spark.left))
         return scene
+
+    def _orb_place(self) -> tuple[float, float, float]:
+        """The orb's middle and its half size, in unscaled pixels of the window. It waits in the
+        middle of the closed drop and makes room when that opens."""
+        main = self._main
+        w, h = main.w.value, main.h.value
+        aside = share(w, BALL + 4, BALL + 90)
+        x = main.x.value + (main.left + PAD_X + ORB_BOX / 2 - main.x.value) * aside
+        y = main.top.value + min(h / 2, self._orb_y.value)
+        return x, y, ORB_BOX / 2 * share(h, 0, BALL - 6)
 
     def _draw_panel(self, scene: Scene, view: View, clip: int) -> None:
         orb, main = self.orb, self._main
         left, top, w, h = main.left, main.top.value, main.w.value, main.h.value
-        # The orb waits in the middle of the closed drop and makes room when it opens.
-        aside = share(w, BALL + 4, BALL + 90)
-        x = main.x.value + (left + PAD_X + ORB_BOX / 2 - main.x.value) * aside
-        y = top + min(h / 2, PAD_Y + ORB_BOX / 2)
-        half = ORB_BOX / 2 * share(h, 0, BALL - 6)
+        x, y, half = self._orb_place()
+        half *= 1 + 0.12 * self._full
         color = orb.color
-        for dot in orb.dots():
+        if self._dock > 0.02 and view.away:
+            seen = 0.35 * self._dock * share(h, SLIM_H + 6, BALL - 6)
+            scene.marks.append(Mark(x, y, 13, 13, 13, QUIET, seen, 1.6, clip=clip))
+        if self._landed < RING_S and not self.calm:
+            part = self._landed / RING_S
+            reach = 12 + (RING - 12) * (1 - (1 - part) ** 3)
+            scene.marks.append(Mark(x, y, reach, reach, reach, GREEN, 0.8 * (1 - part), 2.0))
+        for dot in orb.dots() if not view.away else ():
             if dot.alpha >= 0.02:
                 r = dot.size * half * 2
                 scene.marks.append(
@@ -584,6 +755,7 @@ class Stage:
                 scene.marks.append(
                     Mark(middle, top + h - 6, length / 2, 1.5, 1.5, color, seen, clip=clip)
                 )
+        self._draw_wheel(scene, left, top, w, h, clip)
         for text in (*self._old, *self._texts.values()):
             ink = mix(QUIET, color, 0.7) if text.label else INK
             rise = 0.0 if self.calm or text.leaving else (1 - text.alpha) * 6
@@ -602,20 +774,69 @@ class Stage:
         for button in self._buttons.values():
             self._draw_button(scene, button, left, top, clip)
 
+    def _draw_wheel(
+        self, scene: Scene, left: float, top: float, w: float, h: float, clip: int
+    ) -> None:
+        wheel = self._wheel
+        if wheel.seen < 0.02:
+            return
+        x = left + TICK_X
+        for i, row in enumerate(wheel.rows):
+            off = i - wheel.at.value
+            seen = share(1 - abs(off) * 0.62) * wheel.seen
+            if seen < 0.02:
+                continue
+            y = top + ROW_Y + off * ROW_GAP
+            zoom = 1 - min(1.0, abs(off)) * 0.10
+            shift = self._measure(row, TEXT_PX, False) * (1 - zoom) / 2  # smaller from the left
+            spot = left + STEP_X - shift, y - 11
+            if off == 0:
+                spot = self._snap(spot[0]), self._snap(spot[1])
+            ink = seen * wheel.fresh[i]
+            scene.words.append(Word(row, TEXT_PX, False, *spot, INK, ink, zoom, clip))
+            tick, running = wheel.ticks[i], i == wheel.now
+            dim = seen * (1 - tick) * (0.35 if running else 0.5)
+            if dim > 0.01:
+                scene.marks.append(Mark(x, y, 6, 6, 6, QUIET, dim, 2.0, clip=clip))
+            if running and tick < 0.5:
+                for n in range(7):
+                    turn = (0.0 if self.calm else self._now * 7) - n * 0.27
+                    at = x + 5 * math.cos(turn), y + 5 * math.sin(turn)
+                    scene.marks.append(
+                        Mark(*at, 1.1, 1.1, 1.1, TOOL, seen * (1 - n / 7), clip=clip)
+                    )
+            for n in range(round(tick * len(CHECK))):
+                dx, dy = CHECK[n]
+                scene.marks.append(Mark(x + dx, y + dy, 1.1, 1.1, 1.1, GREEN, seen, clip=clip))
+        seen = wheel.seen * share(h, WHEEL_H - 30, WHEEL_H - 8)
+        room = w - 48
+        if seen > 0.02 and room > 3:
+            y, long = top + h - 8, max(3.0, room * share(wheel.bar.value))
+            middle = left + 24 + room / 2
+            scene.marks.append(Mark(middle, y, room / 2, 1.5, 1.5, WHITE, 0.1 * seen, clip=clip))
+            middle = left + 24 + long / 2
+            scene.marks.append(Mark(middle, y, long / 2, 1.5, 1.5, TOOL, seen, clip=clip))
+
     def _draw_button(
         self, scene: Scene, button: _Button, left: float, top: float, clip: int
     ) -> None:
         x0, y0, x1, y1 = button.box
         color = self.orb.color if button.primary else mix(PANEL, QUIET, 0.18)
-        ink = DARK if button.primary else INK
+        ink = DARK if button.primary and not button.hold else INK
+        if button.hold:
+            color = mix(PANEL, FULL_RED, 0.3)
         color = mix(color, (255, 255, 255), (0.25 if button.primary else 0.12) * button.hover)
         # Not taking clicks yet, and it looks it.
         color = mix(PANEL, color, 0.45 + 0.55 * button.armed)
-        ink = mix(PANEL, ink, 0.6 + 0.4 * button.armed) if not button.primary else ink
+        if button.hold or not button.primary:
+            ink = mix(PANEL, ink, 0.6 + 0.4 * button.armed)
         size, rise = button.size.value, 0.0 if self.calm else (1 - button.shown) * 8
         x, y = left + (x0 + x1) / 2, top + (y0 + y1) / 2 + rise
         half_w, half_h = (x1 - x0) / 2 * size, (y1 - y0) / 2 * size
         scene.marks.append(Mark(x, y, half_w, half_h, half_h, color, button.shown, clip=clip))
+        if button.hold and self._full > 0:
+            full = Mark(x, y, half_w, half_h, half_h, FULL_RED, button.shown, 0, self._full, clip)
+            scene.marks.append(full)
         wide = math.ceil(self._measure(button.label, BUTTON_PX, True) * self.scale) / self.scale
         spot = self._snap((x0 + x1 - wide) / 2), self._snap((y0 + y1) / 2 - 9)
         scene.words.append(

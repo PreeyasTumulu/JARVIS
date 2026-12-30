@@ -10,7 +10,7 @@ proposal: it passes the guard and the policy gate like every other call.
 from __future__ import annotations
 
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
 
@@ -212,6 +212,11 @@ _LOOKED = {  # nothing changed, so "undo that" is about the app in front
 }  # fmt: skip
 _BY_CTRL_Z = {"type_text", "press_keys", "click", "rewrite_selection", "improve_prompt"}
 CANNOT_UNDO = "I can't take that back."
+# One of these is worth an Undo button by itself: hard to take back by hand. "Volume to 30" is not.
+_WORTH_A_BUTTON = {
+    "move_files", "rename_file", "sort_files", "start_mode", "sheet_sort", "sheet_highlight",
+    "sheet_chart",
+}  # fmt: skip
 
 
 def step(done: Done, size: float) -> Call | None:
@@ -293,6 +298,45 @@ def undo(done: Done) -> Meant | None:
     return do(call, whole=True) if call else Meant(reply=CANNOT_UNDO)
 
 
+def _changes(moment: Moment) -> list[Done]:
+    """What the last request changed. Looking something up on the way changed nothing."""
+    last = moment.last
+    did = moment.request(last) if last is not None else []
+    return [done for done in did if done.tool not in ONLY_READ and done.tool not in _LOOKED]
+
+
+def undo_all(moment: Moment) -> Meant | None:
+    """ "Undo that" is about the whole request: everything it did, the last thing first. When one
+    of them cannot be taken back, it is about the last thing only."""
+    last = moment.last
+    if last is None:
+        return None
+    did = _changes(moment)
+    ways = [undo(done) for done in reversed(did)]
+    calls = [way.calls for way in ways if way is not None and way.calls]
+    if len(did) > 1 and len(calls) == len(did):
+        return do(*(call for some in calls for call in some), whole=True)
+    return undo(last)
+
+
+def only_looked(tools: Iterable[str]) -> bool:
+    return all(tool in ONLY_READ or tool in _LOOKED for tool in tools)
+
+
+def can_undo(moment: Moment, steps: int) -> bool:
+    """Whether to offer Undo for the request that is just over, which took `steps` tools: only
+    when all of it can be taken back, and when that is more work than saying it."""
+    did = _changes(moment)
+    if not did or any(done.error is not None for done in did):
+        return False
+    if len(moment.request(did[-1])) != steps:
+        return False  # a rule's calls: only the last of them is kept (Moment.over)
+    if len(did) == 1 and did[0].tool not in _WORTH_A_BUTTON:
+        return False
+    ways = [undo(done) for done in did]
+    return all(way is not None and way.calls for way in ways)
+
+
 def things_done(done: Done) -> Item | None:
     moment = Moment(lambda: done.at)
     moment.add(done.said, done.tool, done.args, done.data, done.error)
@@ -339,7 +383,7 @@ async def _back_or_more(rest: str, known: Known, corrected: bool) -> Meant | Non
     if _OTHER_WAY.match(rest):
         call = other_way(last)
         return do(call, whole=True) if call else None
-    return undo(last) if _UNDO.match(rest) or (corrected and rest == "undo") else None
+    return undo_all(moment) if _UNDO.match(rest) or (corrected and rest == "undo") else None
 
 
 # The second one

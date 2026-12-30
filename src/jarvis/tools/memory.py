@@ -16,7 +16,15 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from jarvis.core.standing import OWN_MEANING, STANDING, Standing, rule
 from jarvis.storage.db import Database
-from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
+from jarvis.tools.base import (
+    FINAL,
+    Prepared,
+    Risk,
+    Sensitivity,
+    ToolContext,
+    ToolError,
+    ToolResult,
+)
 from jarvis.tools.naming import pick
 from jarvis.tools.registry import tool
 
@@ -204,4 +212,5 @@ async def _prepare_forget(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
         summary=f"Forget {texts}{more}",
         risk=Risk.CONFIRM,
         reason="forgetting deletes it",
+        final=FINAL,
     )

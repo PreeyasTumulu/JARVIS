@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from jarvis.config import SafetySettings
-from jarvis.tools.base import Risk
+from jarvis.tools.base import FINAL, MAY_BE_FINAL, Risk
 from jarvis.tools.ui.keys import KeyCombo
 
 # Executable names (without .exe, compared case-insensitively).
@@ -64,6 +64,13 @@ DESTRUCTIVE = re.compile(
     r"\b(send|delete|remove|erase|discard|don'?t save|uninstall|format|reset|buy|pay|purchase|"
     r"order|checkout|check out|submit|transfer|empty|clear|close|exit|quit|sign out|log ?out|"
     r"restart|shut ?down|overwrite|replace|post|publish|unsubscribe|deactivate)\b",
+    re.IGNORECASE,
+)
+# Of those, what takes something away or costs money. Sending and closing are not in it: a message
+# is read back before you say yes, and an app asks about unsaved work itself.
+GONE_FOR_GOOD = re.compile(
+    r"\b(delete|erase|discard|don'?t save|uninstall|reset|empty|overwrite|deactivate|buy|pay|"
+    r"purchase|checkout|check out|transfer|(?:place|complete|confirm) (?:\w+ )?order|order now)\b",
     re.IGNORECASE,
 )
 DESTRUCTIVE_KEYS = {
@@ -123,12 +130,24 @@ def target_risk(label: str, *, kind: str = "", exe: str = "") -> tuple[Risk, str
     return Risk.SAFE, None
 
 
+def final_words(label: str, rating: tuple[Risk, str | None]) -> str:
+    """What the question says about a control that deletes or pays, or nothing (ADR-164). `rating`
+    is what target_risk said of it: a box called "Delete after" is only a box."""
+    risky = rating[0] is not Risk.SAFE and GONE_FOR_GOOD.search(label)
+    return MAY_BE_FINAL if risky else ""
+
+
 # These change only what you see, or how large.
 VIEW_KEYS = {"PageUp", "PageDown", "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0", "F11"}
 
 
 def only_looks(combos: list[KeyCombo]) -> bool:
     return bool(combos) and all(combo.label in VIEW_KEYS for combo in combos)
+
+
+def keys_final(combos: list[KeyCombo]) -> str:
+    """Shift+Delete skips the recycle bin."""
+    return FINAL if any(combo.label == "Shift+Delete" for combo in combos) else ""
 
 
 def keys_risk(combos: list[KeyCombo]) -> tuple[Risk, str | None]:

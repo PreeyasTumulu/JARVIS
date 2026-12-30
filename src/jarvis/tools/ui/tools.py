@@ -362,16 +362,12 @@ async def type_text(ctx: ToolContext, app: str, text: str, field: str | None = N
         wanted = match_box(await read_controls(ctx, window), field, app, window.exe, ctx.said)
     elif ctx.grant is not None:
         await _one_place(ctx, window)
-    try:
-        target = await run_com(uia.focus_field, window.hwnd, wanted)
-    except uia.UIAError as exc:
-        raise ToolError(str(exc)) from exc
-    if target.password:
-        raise ToolError(f"Blocked: {PASSWORD_REASON}.")
+    target, area = await _cursor_in(ctx, window, wanted)
     front = await front_after_focus(window, app)
     before = await seen.look(ctx, window, read=False)
     had = await text_in_focus(window)
     flat = text.replace("\r\n", "\n").replace("\r", "\n")
+    _along(ctx, area, flat)
     for start in range(0, len(flat), CHUNK_CHARS):
         done = f" after {start} characters" if start else ""
         await still_in_front(front, app, done)
@@ -396,6 +392,62 @@ async def type_text(ctx: ToolContext, app: str, text: str, field: str | None = N
             "dropped some characters. Please check it.",
         )
     return ToolResult.success(data=data, speech=f"Typed it in {app}.")
+
+
+async def _show_at(ctx: ToolContext, area: tuple[int, int, int, int] | None) -> None:
+    """Send the orb to what is about to be pressed. Only a picture: your own mouse stays put."""
+    if ctx.services.pointer is not None and area is not None:
+        await ctx.services.pointer.point(*middle(area))
+
+
+def _tap(ctx: ToolContext) -> None:
+    if ctx.services.pointer is not None:
+        ctx.services.pointer.tap()
+
+
+LEAD = 22  # the orb goes ahead of the text, not on top of it
+LETTER = 0.4  # how wide a letter is, as a share of its line's height
+
+
+async def _cursor_in(
+    ctx: ToolContext, window: win.WindowInfo, field: uia.Control | None
+) -> tuple[uia.Control, tuple[int, int, int, int] | None]:
+    """Put the cursor in a box, never one for a password, and send the orb there. The flight takes
+    up to half a second, long enough for you to click somewhere else, so it is made sure again."""
+
+    async def put() -> uia.Control:
+        try:
+            target = await run_com(uia.focus_field, window.hwnd, field)
+        except uia.UIAError as exc:
+            raise ToolError(str(exc)) from exc
+        if target.password:
+            raise ToolError(f"Blocked: {PASSWORD_REASON}.")
+        return target
+
+    target = await put()
+    area = await _to_the_text(ctx, window)
+    return (target if area is None else await put()), area
+
+
+async def _to_the_text(
+    ctx: ToolContext, window: win.WindowInfo
+) -> tuple[int, int, int, int] | None:
+    """Send the orb to where the text will appear, when the app says where that is."""
+    if ctx.services.pointer is None:
+        return None
+    area = await run_com(uia.typing_area, window.hwnd)
+    if area is not None:
+        await ctx.services.pointer.point(area[0] + LEAD, middle(area)[1])
+    return area
+
+
+def _along(ctx: ToolContext, area: tuple[int, int, int, int] | None, text: str) -> None:
+    """The orb rides along with the first line of what is typed."""
+    if ctx.services.pointer is None or area is None:
+        return
+    letters = len(text.split("\n", 1)[0])
+    end = min(area[2], area[0] + round(letters * (area[3] - area[1]) * LETTER))
+    ctx.services.pointer.ride(end + LEAD, letters * sendinput.CHAR_PAUSE_S)
 
 
 async def _one_place(ctx: ToolContext, window: win.WindowInfo) -> None:
@@ -486,7 +538,9 @@ async def click(
         await still_in_front(window, app, "")
         before = await seen.look(ctx, window)
         x, y = spot.center
+        await _show_at(ctx, (x, y, x, y))
         await not_covered(window, spot.text, (x, y))
+        _tap(ctx)
         await asyncio.to_thread(sendinput.click_at, x, y, how)
         moved = await seen.changed(ctx, before, own=(x - 40, y - 12, x + 40, y + 12))
         data = {"app": app, "clicked": spot.text, "how": "by its place on screen (OCR)"}
@@ -495,10 +549,9 @@ async def click(
     control = match_control(content.controls, target, app)
     await bring_forward(window, app)
     area = await run_com(uia.control_area, window.hwnd, control)
-    if ctx.services.pointer is not None and area is not None:
-        # Show where Jarvis is about to press. Only a picture: your own mouse stays put.
-        await ctx.services.pointer(*middle(area))
+    await _show_at(ctx, area)
     before = await seen.look(ctx, window, content)
+    _tap(ctx)
     if how == "left":
         try:
             pressed = await run_com(uia.press, window.hwnd, control)
@@ -580,6 +633,7 @@ async def _prepare_click(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
         summary=f"{_PRESSES[how]} the {control.full} in {found.app}",
         risk=risk,
         reason=reason,
+        final=guard.final_words(control.name, rating),
     )
 
 
@@ -593,13 +647,15 @@ async def _prepare_ocr_click(
     less certain than pressing a control, so it always asks (ADR-067)."""
     assert found.window is not None
     spot = ocr_spot(await ocr_window(found.window, found.app), wanted, found.app)
-    rating = guard.combine(ui_rating(ctx, found), guard.target_risk(spot.text))
+    target = guard.target_risk(spot.text)
+    rating = guard.combine(ui_rating(ctx, found), target)
     risk, reason = guard.combine(rating, (Risk.CONFIRM, "a click found by reading the screen"))
     return Prepared(
         args={"app": found.app, "target": f"{OCR_PREFIX}{spot.text}", "how": how},
         summary=f'{_PRESSES[how]} "{spot.text}" in {found.app} (found by reading the screen)',
         risk=risk,
         reason=reason,
+        final=guard.final_words(spot.text, target) if how != "right" else "",
     )
 
 
@@ -686,11 +742,11 @@ async def set_control(ctx: ToolContext, app: str, target: str, value: str) -> To
         return ToolResult.success(data={**data, "changed": False, "already": True}, speech=speech)
     await bring_forward(window, app)
     area = await run_com(uia.control_area, window.hwnd, control)
-    if ctx.services.pointer is not None and area is not None:
-        await ctx.services.pointer(*middle(area))
     if setting.fill:
         speech = await _fill(ctx, window, control, wanted, app)
         return ToolResult.success(data=data, speech=speech)
+    await _show_at(ctx, area)
+    _tap(ctx)
     try:
         if setting.press or wanted in SWITCHES:
             await run_com(uia.press, window.hwnd, control)
@@ -730,12 +786,7 @@ async def _fill(
     ctx: ToolContext, window: win.WindowInfo, control: uia.Control, value: str, app: str
 ) -> str:
     """Write in a box in place of what is there, read it back, and say how it went."""
-    try:
-        target = await run_com(uia.focus_field, window.hwnd, control)
-    except uia.UIAError as exc:
-        raise ToolError(str(exc)) from exc
-    if target.password:
-        raise ToolError(f"Blocked: {PASSWORD_REASON}.")
+    _, area = await _cursor_in(ctx, window, control)
     front = await front_after_focus(window, app)
     before = await seen.look(ctx, window, read=False)
     had = (await text_in_focus(window) or "").strip()
@@ -743,8 +794,10 @@ async def _fill(
         # The whole page of an old Notepad is a "field" too. Nobody asked to lose that.
         raise ToolError(f"{control.name} holds a longer text, so I did not replace it.")
     (everything,) = parse_keys("ctrl+a")
+    await still_in_front(front, app, "")
     await asyncio.to_thread(sendinput.press_combo, everything.modifier_vks, everything.vk)
     await still_in_front(front, app, "")
+    _along(ctx, area, value)
     await asyncio.to_thread(sendinput.type_unicode, value)
     await asyncio.sleep(READBACK_DELAY_S)
     now = await text_in_focus(window)
@@ -837,14 +890,15 @@ async def drag(ctx: ToolContext, app: str, source: str, target: str) -> ToolResu
     areas = [await run_com(uia.control_area, window.hwnd, end) for end in ends]
     if areas[0] is None or areas[1] is None:
         raise ToolError(f"I can't see where both of them are in {app}.")
-    if ctx.services.pointer is not None:
-        await ctx.services.pointer(*middle(areas[1]))
+    await _show_at(ctx, areas[0])
     before = await seen.look(ctx, window, content)
     await still_in_front(window, app, "")
     start, end = middle(areas[0]), middle(areas[1])
     await not_covered(window, ends[0].name, start)
     await not_covered(window, ends[1].name, end)
-    await asyncio.to_thread(sendinput.drag_to, start, end)
+    # The orb goes along while it is dragged, so there is no wait between the look and the drag.
+    dragging = asyncio.to_thread(sendinput.drag_to, start, end)
+    await asyncio.gather(dragging, _show_at(ctx, areas[1]))
     moved = await seen.changed(ctx, before)
     data = {"app": app, "dragged": ends[0].label, "to": ends[1].label, "changed": moved}
     if moved:
@@ -891,6 +945,7 @@ async def press_keys(ctx: ToolContext, app: str, keys: str) -> ToolResult:
     before = await seen.look(ctx, window) if checks else None
     for index, combo in enumerate(combos):
         await still_in_front(window, app, f" after {index} key presses" if index else "")
+        _tap(ctx)
         await asyncio.to_thread(sendinput.press_combo, combo.modifier_vks, combo.vk)
     data: dict[str, Any] = {"app": app, "pressed": describe(combos)}
     if before is not None:
@@ -919,6 +974,7 @@ async def _prepare_press_keys(ctx: ToolContext, args: dict[str, Any]) -> Prepare
         summary=f"Press {describe(combos)} in {found.app}",
         risk=risk,
         reason=reason,
+        final=guard.keys_final(combos),
     )
 
 

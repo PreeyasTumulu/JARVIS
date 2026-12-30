@@ -156,6 +156,7 @@ def build_app(
         bus=bus,
     )
     services.run_call = executor.run
+    services.publish = bus.publish
     agent = Agent(
         settings=settings,
         llm=llm,

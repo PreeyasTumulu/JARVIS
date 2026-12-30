@@ -21,6 +21,9 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
+# Compiling takes a sixth of a second, and the notch and its flying orb use the same programs.
+_compiled: dict[tuple[bytes, str, str], bytes] = {}
+
 HARDWARE, WARP = 1, 5  # D3D_DRIVER_TYPE
 BGRA_SUPPORT = 0x20
 SDK_VERSION = 7
@@ -258,6 +261,11 @@ class Direct3D:
         )
 
     def _compile(self, entry: str, profile: str, create: Callable[..., Any]) -> Any:
+        key = self._source, entry, profile
+        code = _compiled.get(key) or _compiled.setdefault(key, self._translate(entry, profile))
+        return self._make(create, code, ctypes.c_size_t(len(code)), None)
+
+    def _translate(self, entry: str, profile: str) -> bytes:
         code, errors = PTR(), PTR()
         answer = self._compiler.D3DCompile(
             self._source,
@@ -279,8 +287,7 @@ class Direct3D:
                     f"the shader {entry} did not compile: {said.decode(errors='replace')}"
                 )
             start = _method(code, 3, result=PTR)()
-            size = _method(code, 4, result=ctypes.c_size_t)()
-            return self._make(create, start, size, None)
+            return ctypes.string_at(start, _method(code, 4, result=ctypes.c_size_t)())
         finally:
             for blob in (code, errors):
                 if blob:

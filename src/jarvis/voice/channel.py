@@ -32,7 +32,9 @@ class VoiceChannel:
 
     async def confirm(self, request: ConfirmationRequest) -> bool:
         self.said_instead = ""
-        question = f"Should I {_lower_first(request.summary)}? Say yes or no."
+        # Nothing can be held by voice, so what cannot be undone is said before you answer.
+        final = f" {request.final}." if request.final else ""
+        question = f"Should I {_lower_first(request.summary)}?{final} Say yes or no."
         answer = await self._require().ask_and_listen(question)
         if corrects(answer):  # "no, to mom" is a no, and says what you want instead (ADR-149)
             self.said_instead = answer

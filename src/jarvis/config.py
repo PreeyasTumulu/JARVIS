@@ -130,6 +130,9 @@ class SafetySettings(_Section):
     # Apps where click, type_text, and press_keys run without asking (destructive targets still
     # ask). Messaging apps and terminals always ask, whatever this says (tools/ui/guard.py).
     trusted_ui_apps: list[str] = []
+    # Tools whose yes has to be held on a button, on top of those that delete or pay for good
+    # (ADR-164): ["send_email", "send_whatsapp"]. They must be tools that ask.
+    hold_to_confirm: list[str] = []
 
 
 class AppsSettings(_Section):

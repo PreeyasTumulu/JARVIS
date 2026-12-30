@@ -175,6 +175,13 @@
   }
   .card button:active { transform: scale(0.97); }
   .card button.yes { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  /* What cannot be undone is held, not clicked (ADR-164). The red fills it, and empties it again. */
+  .card button.hold { position: relative; overflow: hidden; padding: 10px 26px; border-color: #C2313A; touch-action: none; user-select: none; }
+  .card button.hold::after {
+    content: attr(data-label); position: absolute; inset: -1px; display: grid; place-items: center;
+    background: #C2313A; color: #fff; clip-path: inset(0 100% 0 0); transition: clip-path 400ms linear;
+  }
+  .card button.hold.held::after { clip-path: inset(0); transition-duration: 1050ms; }
   .card.answered { padding: 0 2px; background: transparent; box-shadow: none; }
   .card.answered p { margin: 0; font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", sans-serif; color: var(--muted); }
   .card.answered .buttons { display: none; }
@@ -736,6 +743,24 @@ const Kit = (() => {
     }
     return add(el);
   }
+  // A button that has to be held for a second, with the mouse, a finger, or the space bar.
+  const HOLD_MS = 1050;
+  function held(button, onFull) {
+    let timer = 0;
+    button.classList.replace("yes", "hold");
+    button.dataset.label = button.textContent;  // once more in white, where the red has come to
+    const down = () => {
+      if (timer) return;
+      button.classList.add("held");
+      timer = setTimeout(() => { up(); onFull(); }, HOLD_MS);
+    };
+    const up = () => { clearTimeout(timer); timer = 0; button.classList.remove("held"); };
+    button.addEventListener("pointerdown", (e) => { if (e.button === 0) down(); });
+    for (const kind of ["pointerup", "pointerleave", "pointercancel", "blur"]) button.addEventListener(kind, up);
+    button.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); down(); } });
+    button.addEventListener("keyup", up);
+    button.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
   function card(question, onAnswer = (yes) => Kit.answer(yes), labels = [["Yes", true], ["No", false]]) {
     const el = document.createElement("div");
     el.className = "msg card";
@@ -743,12 +768,13 @@ const Kit = (() => {
     p.textContent = question;
     const buttons = document.createElement("div");
     buttons.className = "buttons";
-    for (const [label, yes] of labels) {
+    for (const [label, yes, hold] of labels) {
       const b = document.createElement("button");
       b.type = "button";
       b.className = yes === true ? "yes" : "no";
       b.textContent = label;
-      b.addEventListener("click", () => onAnswer(yes));
+      if (hold) held(b, () => onAnswer(yes));
+      else b.addEventListener("click", () => onAnswer(yes));
       buttons.append(b);
     }
     el.append(p, buttons);
@@ -1097,8 +1123,12 @@ const Kit = (() => {
 
     function confirmCard(request) {
       if (cards.has(request.request_id)) return;
-      const ask = request.reason ? `${request.summary}? (${request.reason})` : `${request.summary}?`;
-      const el = card(ask, (yes) => send({ type: "confirm", request_id: request.request_id, approved: yes }));
+      const why = request.reason ? ` (${request.reason})` : "";
+      const ask = request.final ? `${request.summary}? ${request.final}.` : `${request.summary}?${why}`;
+      const verb = /^[a-z]{1,10}(?= )/i.exec(request.summary);
+      const hold = `Hold to ${verb && !request.summary.includes("wants to:") ? verb[0].toLowerCase() : "say yes"}`;
+      const labels = [request.final ? [hold, true, true] : ["Yes", true], ["No", false]];
+      const el = card(ask, (yes) => send({ type: "confirm", request_id: request.request_id, approved: yes }), labels);
       cards.set(request.request_id, { el, done: false });
       stopThinking();
     }

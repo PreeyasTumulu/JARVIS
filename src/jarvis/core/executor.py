@@ -287,6 +287,7 @@ class ToolExecutor:
             digest=gated.prepared.digest,
             reason=gated.verdict.reason,
             timeout_s=self._settings.safety.confirm_timeout_s,
+            final=gated.verdict.final,
         )
         await self._bus.publish(ConfirmationRequested(turn_id=ctx.turn_id, request=request))
         decision = Decision.CANCELLED

@@ -25,7 +25,7 @@ from jarvis.config import Settings
 from jarvis.core.channel import UserChannel
 from jarvis.core.events import AssistantMessage, EventBus, TurnFinished, TurnStarted
 from jarvis.core.executor import CallOutcome, ToolExecutor
-from jarvis.core.follow_up import Meant, correction, corrects
+from jarvis.core.follow_up import Meant, can_undo, correction, corrects, only_looked
 from jarvis.core.graph import AgentGraph, TurnRuntime
 from jarvis.core.guard import Guard
 from jarvis.core.hands_on import has_more_to_come
@@ -41,6 +41,7 @@ from jarvis.core.pipeline import (
 )
 from jarvis.core.prompts import system_prompt
 from jarvis.core.speech import SpeechStream
+from jarvis.core.steps import tell
 from jarvis.core.tool_routing import (
     ALWAYS,
     GROUPS,
@@ -133,6 +134,7 @@ class Agent:
         self.moment = Moment()  # what was done last, and what you stopped (ADR-147)
         self._read_as = Meant()  # what the model should read the current request as
         self._offer_pending = False  # the last reply offered the briefing (ADR-066)
+        self._undoable = ""  # the last turn, when all of it can be taken back (ADR-165)
         self._mcp_ready = False
         self._background: set[asyncio.Task[None]] = set()
 
@@ -301,6 +303,14 @@ class Agent:
             )
             return await self.executor.run(call, ctx)
 
+    async def undo_turn(self, turn_id: str) -> TurnResult | None:
+        """The Undo button of that turn: the same as saying "undo that", with the same questions.
+        Nothing happens when you have gone on to something else since."""
+        if self.busy or self._undoable != turn_id:
+            return None
+        self._undoable = ""
+        return await self.run_turn("undo that", source="notch")
+
     async def run_turn(
         self,
         text: str,
@@ -437,7 +447,11 @@ class Agent:
         )
         if not forgot:  # "forget what I asked about my doctor" would keep the word "doctor"
             self._record_history(result, text, source)
-        await self.bus.publish(AssistantMessage(turn_id=turn_id, text=reply))
+        if rt.missed or only_looked(outcome.call.name for outcome in rt.outcomes):
+            await tell(rt.ctx, [], 0)  # "All three done" is for things that were all done
+        undoable = status is TurnStatus.OK and can_undo(self.moment, len(rt.did))
+        self._undoable = turn_id if undoable else ""
+        await self.bus.publish(AssistantMessage(turn_id=turn_id, text=reply, can_undo=undoable))
         await self.bus.publish(
             TurnFinished(turn_id=turn_id, status=status, latency_ms=latency_ms, timings=rt.times)
         )

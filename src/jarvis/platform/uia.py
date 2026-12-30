@@ -737,6 +737,52 @@ def focused_text(hwnd: int) -> str | None:
     return ""
 
 
+LINE_BOX = 90  # pixels: a box this high holds one line, so its left end is where text goes
+
+
+def typing_area(hwnd: int) -> tuple[int, int, int, int] | None:
+    """Where the next letter will stand in this window, and from there to the right end of its box.
+    None when the app does not say. Only for showing it: nothing is typed by this."""
+    uia = _get()
+    try:
+        element = uia.client.GetFocusedElement().BuildUpdatedCache(uia.cache)
+        if hwnd not in _windows_around(element):
+            return None
+        if element.CachedControlType not in TYPABLE_KINDS:
+            element = _focused_field_inside(hwnd) or element
+        box = element.CachedBoundingRectangle
+        spot = _cursor_in(element)
+        if spot is not None and box.left <= spot[0] <= box.right:
+            return spot[0], spot[1], int(box.right), spot[2]
+        if 0 < box.bottom - box.top <= LINE_BOX:
+            return int(box.left) + 4, int(box.top), int(box.right), int(box.bottom)
+    except Exception as exc:
+        log.debug("Nobody says where the text goes: %r", exc)
+    return None
+
+
+def _cursor_in(element: Any) -> tuple[int, int, int] | None:
+    """The text cursor's left, top, and bottom, from the letter it stands at."""
+    pattern = element.GetCurrentPattern(TEXT)
+    if not pattern:
+        return None
+    lib = _get().lib
+    chosen = pattern.QueryInterface(lib.IUIAutomationTextPattern).GetSelection()
+    if not chosen.Length:
+        return None
+    here = chosen.GetElement(0)
+    after, before = here.Clone(), here.Clone()
+    after.ExpandToEnclosingUnit(lib.TextUnit_Character)
+    before.MoveEndpointByUnit(lib.TextPatternRangeEndpoint_Start, lib.TextUnit_Character, -1)
+    # What is marked, the letter after the cursor, or at the end of the text the one before it.
+    for letters, past_it in ((here, False), (after, False), (before, True)):
+        places = letters.GetBoundingRectangles()
+        if places and len(places) >= 4 and places[3] > 0:
+            left, top, width, height = places[:4]
+            return round(left + width * past_it), round(top), round(top + height)
+    return None
+
+
 def selected_text(hwnd: int, limit: int) -> str:
     """The text selected in this window, or "" when there is none or the app does not tell."""
     uia = _get()

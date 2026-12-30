@@ -11,6 +11,7 @@ import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
+from jarvis.core.channel import ConfirmationRequest
 from jarvis.core.events import (
     AgentStateChanged,
     Announcement,
@@ -23,6 +24,7 @@ from jarvis.core.events import (
     NotesChanged,
     NotificationsArrived,
     ReminderDue,
+    StepsChanged,
     ToolCallFinished,
     ToolCallStarted,
     TranscriptHeard,
@@ -37,6 +39,11 @@ from jarvis.notch.icons import TOOL_ICONS
 ARM_S = 0.6  # a card's buttons ignore clicks this long, so a click meant for the app below
 # (the notch covers the top of whatever you are using) cannot approve something you never read
 HOLD_MIN_S, HOLD_MAX_S, HOLD_PER_CHAR_S = 2.5, 12.0, 0.055  # long enough to read the reply
+HOLD_YES_S = 1.05  # how long the button of something final is held (ADR-164)
+DRAIN_S = 0.4  # let go early and it empties, this fast from full
+HOLD_FRAME_S = 0.1  # a picture that came late must not count as a second of holding
+WHEEL_AFTER_S = 0.35  # a job that is over sooner only says how it went
+UNDO_S = 6.0  # the Undo button stays at least this long
 NOTICE_S = 7.0
 TIMER_SHOWN_S = 3600.0  # timers ending within this long get a bubble
 MAX_BUBBLES = 3
@@ -46,6 +53,7 @@ NEWS_ICON_S = 2.0
 GATHER_S = 1.6  # what you said stays readable this long and a little more for each letter; then
 # the panel closes around the orb until there is something to say
 MAX_TEXT = 220
+MAX_STEP = 60
 LATEST_TEXT = 120
 LOCKED_TEXT = "Unlock to see it."
 
@@ -84,6 +92,11 @@ class Button:
     id: str
     label: str
     primary: bool = False
+    hold: bool = False  # a tap does nothing: it has to be held until it is full
+    beside: bool = False  # at the end of the text, not below it
+
+
+UNDO = Button("undo", "Undo", beside=True)
 
 
 @dataclass(frozen=True)
@@ -109,6 +122,10 @@ class View:
     share: float | None = None  # time left to answer, 1 to 0
     level: float = 0.0
     icon: str = ""  # what the orb's dots form (icons.py); empty is the state's own shape
+    steps: tuple[str, ...] = ()  # a job on its way: shown instead of the text
+    at: int = 0  # which of them is running; as many as there are when all are done
+    full: float = 0.0  # how far the button that is held has filled, 0 to 1
+    away: bool = False  # the orb is out, working in an app (pointer.py)
     bubbles: tuple[Bubble, ...] = ()
     visible: bool = False
 
@@ -124,6 +141,8 @@ class _Card:
     asked_at: float
     seen_at: float  # when it came to the front: only then could you begin to read it
     timeout_s: float | None
+    full: float = 0.0  # its hold button
+    held_at: float = 0.0  # when that was last looked at
 
 
 @dataclass(frozen=True)
@@ -146,6 +165,35 @@ def latest(text: str, limit: int = LATEST_TEXT) -> str:
     """The end of a text that keeps growing: what you are saying now, not how you began."""
     flat = " ".join(text.split())
     return flat if len(flat) <= limit else "..." + flat[-limit:].split(" ", 1)[-1]
+
+
+_COUNTED = (
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve",
+)  # fmt: skip
+
+
+def counted(number: int) -> str:
+    return _COUNTED[number] if number < len(_COUNTED) else str(number)
+
+
+def all_done(steps: int, seconds: float) -> str:
+    """ "All five done in nine seconds"."""
+    whole = max(1, round(seconds))
+    if whole < 100:
+        took = f"{counted(whole)} second{'' if whole == 1 else 's'}"
+    else:
+        took = f"{counted(round(whole / 60))} minutes"
+    return f"{'Both' if steps == 2 else f'All {counted(steps)}'} done in {took}"
+
+
+def yes_button(request: ConfirmationRequest) -> Button:
+    """Something final is held, and the button says what for: "Hold to delete"."""
+    if not request.final:
+        return Button("yes", "Yes", primary=True)
+    verb = request.summary.split(" ", 1)[0]  # a question's summary begins with what it does
+    known = verb.isalpha() and len(verb) <= 10 and "wants to:" not in request.summary
+    return Button("yes", f"Hold to {verb.lower() if known else 'say yes'}", True, hold=True)
 
 
 def hold_s(text: str) -> float:
@@ -176,6 +224,13 @@ class NotchModel:
         self._notes_since: float | None = None  # the notetaker is listening
         self._icons: list[tuple[str, float]] = []  # pictures to come, and until when each stays
         self._thinking_since = 0.0
+        self._calls: list[str] = []  # running now; the first may be a job with calls of its own
+        self._steps: tuple[str, ...] = ()
+        self._at = 0
+        self._steps_since = 0.0
+        self._job_since: float | None = None  # when this request's first tool started
+        self._undo = ""  # the turn that the Undo button on screen takes back
+        self._shown_at = 0.0
 
     # In: events
 
@@ -189,6 +244,10 @@ class NotchModel:
             self._thinking_since = self._clock()
         if state in ("listening", "error"):
             self._icons = []
+        if state not in ("tool", "thinking"):
+            self._steps = ()
+        self._undo = ""
+        self._shown_at = self._clock()
         self._state = state
         self._label = label or LABELS.get(state, "Jarvis")
         self._text = clip(text)
@@ -196,7 +255,7 @@ class NotchModel:
 
     def _hide(self) -> None:
         self._state, self._label, self._text, self._until = "idle", "", "", 0.0
-        self._icons = []
+        self._icons, self._steps, self._undo = [], (), ""
 
     def _apply(self, event: Event, now: float) -> None:
         match event:
@@ -213,18 +272,33 @@ class NotchModel:
                     self._text = clip(text)
             case TurnStarted(turn_id=turn, text=text):
                 self._turn = turn
+                self._steps, self._calls, self._job_since = (), [], None
                 self._show("thinking", text)
             case AgentStateChanged(state=state):
                 if state == "thinking" and self._state != "thinking":
                     self._show("thinking", self._text)
-            case ToolCallStarted(tool=tool):
+            case ToolCallStarted(tool=tool, call_id=call_id):
+                self._calls.append(call_id)
+                self._job_since = now if self._job_since is None else self._job_since
                 self._show("tool", self._text, tool_words(tool))
                 icon = TOOL_ICONS.get(tool, "")
                 self._icons = [(icon, now + ICON_S)] if icon else []
-            case ToolCallFinished(ok=ok, summary=summary, decision=decision):
+            case StepsChanged(steps=steps, at=at):
+                if not self._steps:
+                    self._steps_since = now
+                self._steps, self._at = tuple(clip(step, MAX_STEP) for step in steps), at
+            case ToolCallFinished(ok=ok, summary=summary, decision=decision, call_id=call_id):
+                self._calls = [call for call in self._calls if call != call_id]
                 if not ok:
                     self._icons = []
-                    if decision not in ("denied", "timeout", "cancelled", "duplicate"):
+                    # A step of a job that did not work is not the end of it: the job goes on
+                    # another way, or says so itself.
+                    if not self._calls and decision not in (
+                        "denied",
+                        "timeout",
+                        "cancelled",
+                        "duplicate",
+                    ):
                         self._show("error", summary, hold=hold_s(summary))
                 elif self._icons:
                     icon, until = self._icons[0]
@@ -235,8 +309,8 @@ class NotchModel:
                     _Card(
                         id=request.request_id,
                         text=clip(request.summary),
-                        reason=clip(request.reason or "", 90),
-                        buttons=(Button("yes", "Yes", primary=True), Button("no", "No")),
+                        reason=clip(request.final or request.reason or "", 90),
+                        buttons=(yes_button(request), Button("no", "No")),
                         asked_at=now,
                         seen_at=now,
                         timeout_s=request.timeout_s,
@@ -244,11 +318,16 @@ class NotchModel:
                 )
             case ConfirmationResolved(request_id=request_id):
                 self._drop(request_id)
-            case AssistantMessage(text=text):
+            case AssistantMessage(turn_id=turn, text=text, can_undo=can_undo):
                 state = "speaking" if self._voice == "speaking" else "done"
-                self._show(state, text, "Jarvis", hold=hold_s(text))
+                label = "Jarvis"
+                if len(self._steps) > 1 and self._at >= len(self._steps):
+                    label = all_done(len(self._steps), now - (self._job_since or now))
+                stay = max(hold_s(text), UNDO_S) if can_undo else hold_s(text)
+                self._show(state, text, label, hold=stay)
+                self._undo = turn if can_undo else ""
             case TurnFinished(status=status):
-                self._turn = None
+                self._turn, self._calls = None, []
                 if status == "cancelled":
                     self._show("done", "", "Stopped", hold=1.5)
                 elif self._until is None:  # the turn ended without a reply on screen
@@ -285,7 +364,8 @@ class NotchModel:
         elif state in ("idle", "muted"):
             self._level = 0.0
             if self._state in ("speaking", "done", "error"):
-                self._until = self._clock() + 2.0  # said aloud already: leave soon after
+                # Said aloud already: leave soon after.
+                self._until = self._clock() + (UNDO_S if self._undo else 2.0)
                 if self._state == "speaking":
                     self._state = "done"
             elif self._turn is None:
@@ -328,16 +408,48 @@ class NotchModel:
 
     def pressed(self, button_id: str) -> tuple[str, str] | None:
         """A click on a button: (card id, button id), or None when it does not count (nothing is
-        asked, the PC is locked, or the card has only just appeared)."""
+        asked, the PC is locked, the card has only just appeared, or the button wants to be held).
+        For Undo it is the turn's id."""
         with self._lock:
-            if not self._cards or self._locked():
+            now = self._clock()
+            if self._locked():
                 return None
+            if not self._cards:
+                turn = self._undo
+                if button_id != UNDO.id or not turn or now - self._shown_at < ARM_S:
+                    return None
+                self._undo = ""  # once
+                return turn, button_id
             card = self._cards[0]
-            if self._clock() - card.seen_at < ARM_S:
+            if now - card.seen_at < ARM_S:
                 return None
-            if button_id not in {button.id for button in card.buttons}:
+            if button_id not in {button.id for button in card.buttons if not button.hold}:
                 return None
             return card.id, button_id
+
+    def hold(self, button_id: str) -> tuple[str, str] | None:
+        """Called for every picture with the button that the mouse is holding down now, or "". A
+        button that wants to be held fills up meanwhile, and empties when it is let go. The answer
+        comes once, when it is full."""
+        with self._lock:
+            if not self._cards:
+                return None
+            card, now = self._cards[0], self._clock()
+            passed, card.held_at = min(HOLD_FRAME_S, now - card.held_at), now
+            if card.full >= 1:
+                return None  # answered already
+            holds = any(button.hold and button.id == button_id for button in card.buttons)
+            if not holds or self._locked() or now - card.seen_at < ARM_S:
+                card.full = max(0.0, card.full - passed / DRAIN_S)
+                return None
+            card.full = min(1.0, card.full + passed / HOLD_YES_S)
+            return (card.id, button_id) if card.full >= 1 else None
+
+    def stay(self) -> None:
+        """The mouse is on the notch: it does not leave under your hand."""
+        with self._lock:
+            if self._undo and self._until is not None:
+                self._until = max(self._until, self._clock() + 1.5)
 
     def view(self, wall: float) -> View:
         """What to draw now. `wall` is the time of day in seconds, which timers are due by."""
@@ -357,6 +469,7 @@ class NotchModel:
                     buttons=card.buttons,
                     armed=now - card.seen_at >= ARM_S,
                     share=share,
+                    full=card.full,
                     bubbles=bubbles,
                     visible=True,
                 )
@@ -367,10 +480,17 @@ class NotchModel:
             waited = now - self._thinking_since
             if self._state == "thinking" and waited > GATHER_S + len(text) * HOLD_PER_CHAR_S:
                 label = text = ""
+            wheel = len(self._steps) > 1 and now - self._steps_since >= WHEEL_AFTER_S
+            wheel = wheel and showing and not locked and self._state in ("tool", "thinking")
+            undo = bool(self._undo) and showing and not locked
             view = View(
                 state=self._state if showing else "idle",
-                label=label if showing else "",
-                text=text if showing else "",
+                label=label if showing and not wheel else "",
+                text=text if showing and not wheel else "",
+                buttons=(UNDO,) if undo else (),
+                armed=undo and now - self._shown_at >= ARM_S,
+                steps=self._steps if wheel else (),
+                at=self._at if wheel else 0,
                 level=self._level if self._state in ("listening", "speaking") else 0.0,
                 icon=self._icon(now) if showing else "",
                 bubbles=bubbles,

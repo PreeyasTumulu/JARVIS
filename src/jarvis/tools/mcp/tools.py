@@ -15,7 +15,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from jarvis.config import McpServerSettings
-from jarvis.tools.base import Prepared, Risk, ToolContext, ToolError, ToolResult
+from jarvis.tools.base import MAY_BE_FINAL, Prepared, Risk, ToolContext, ToolError, ToolResult
 from jarvis.tools.mcp.hub import McpError, McpHub, RemoteTool
 from jarvis.tools.registry import Tool
 
@@ -133,6 +133,7 @@ def build_tool(hub: McpHub, remote: RemoteTool, server: McpServerSettings) -> To
             summary=summary,
             risk=risk,
             reason=None if risk is Risk.SAFE else f"{label} tools ask first unless read-only",
+            final=MAY_BE_FINAL if remote.deletes else "",
         )
 
     description = remote.description

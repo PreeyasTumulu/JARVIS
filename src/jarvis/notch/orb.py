@@ -123,12 +123,15 @@ class Orb:
         self._spin = look.spin
         self._size = look.size
         self.icon = ""
+        self.blush = 0.0  # how far its colour is on its way to the red of an error
         self._formed = [0.0] * DOTS  # how much of its place in the picture each dot has taken
         self._spots: list[tuple[float, float]] = [(0.0, 0.0)] * DOTS
 
     @property
     def color(self) -> RGB:
-        r, g, b = (round(part) for part in self._color)
+        red = LOOKS["error"].color
+        parts = zip(self._color, red, strict=True)
+        r, g, b = (round(part + (to - part) * self.blush) for part, to in parts)
         return r, g, b
 
     @property

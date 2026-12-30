@@ -370,6 +370,31 @@ def test_words_and_dots_stay_inside_their_drop(direct3d: Canvas) -> None:
     assert 95 < bright[2] <= 106
 
 
+@pytest.mark.parametrize("share", [0.0, 0.25, 0.5, 0.75, 1.0])
+def test_a_held_button_fills_from_the_left(direct3d: Canvas, share: float) -> None:
+    """Both painters, and the wave at the edge never says much more or less than it should."""
+    red = Mark(128, 64, 80, 20, 20, (255, 0, 0), 1.0, 0.0, share)
+    for canvas in (direct3d, PillowCanvas((256, 128), 1.0)):
+        for wave in (0.0, 0.4, 1.1):
+            image = picture(canvas.paint(Scene(marks=[red], wave=wave)), (256, 128))
+            row = [image.getpixel((x, 64)) for x in range(48, 208)]
+            filled = sum(isinstance(pixel, tuple) and pixel[3] > 127 for pixel in row)
+            assert abs(filled - 160 * share) <= 14
+            if share == 0.5:
+                assert filled
+                assert image.getpixel((52, 64)) != (0, 0, 0, 0)
+                assert image.getpixel((200, 64)) == (0, 0, 0, 0)
+
+
+def test_the_flying_orb_has_no_shadow_of_a_panel(direct3d: Canvas) -> None:
+    dot = Scene(marks=[Mark(128, 64, 6, 6, 6, (255, 255, 255), 1.0)])
+    image = picture(direct3d.paint(dot), (256, 128))
+    assert image.getchannel("A").getbbox() is not None
+    left, _, right, _ = image.getchannel("A").getbbox() or (0, 0, 0, 0)
+    assert left >= 120
+    assert right <= 136
+
+
 def test_more_than_it_can_draw_is_left_out(direct3d: Canvas) -> None:
     dot = Mark(128, 64, 3, 3, 3, (255, 255, 255), 1.0)
     crowd = Scene(

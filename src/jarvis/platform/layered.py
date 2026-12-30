@@ -40,13 +40,15 @@ SW_HIDE, SW_SHOWNOACTIVATE = 0, 4
 WM_MOUSEACTIVATE = 0x0021
 WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK = 0x0201, 0x0202, 0x0203
 WM_CAPTURECHANGED = 0x0215
+WM_TABLET_QUERYSYSTEMGESTURESTATUS = 0x02CC
+TABLET_DISABLE_PRESSANDHOLD = 0x00000001
 MA_NOACTIVATE = 3
 PM_REMOVE = 1
 ULW_ALPHA = 2
 AC_SRC_OVER, AC_SRC_ALPHA = 0, 1
 WDA_NONE, WDA_EXCLUDEFROMCAPTURE = 0x00, 0x11
 IDC_ARROW = 32512
-SM_CXSCREEN = 0
+SM_CXSCREEN, SM_CYSCREEN = 0, 1
 MONITOR_DEFAULTTOPRIMARY = 1
 DPI_PER_MONITOR_V2 = -4
 # SHQueryUserNotificationState: something fills the screen (a film in a browser, for example),
@@ -214,6 +216,10 @@ def screen_width() -> int:
     return int(user32.GetSystemMetrics(SM_CXSCREEN))
 
 
+def screen_height() -> int:
+    return int(user32.GetSystemMetrics(SM_CYSCREEN))
+
+
 def screen_use() -> str:
     """ "game" for a full-screen game or a presentation, which only questions may cover; "film"
     when anything else fills the screen; "" for an ordinary desktop."""
@@ -319,6 +325,9 @@ class LayeredWindow:
     def _message(self, hwnd: int, message: int, wparam: int, lparam: int) -> int:
         if message == WM_MOUSEACTIVATE:
             return MA_NOACTIVATE  # a click must not take the focus from the app you are using
+        if message == WM_TABLET_QUERYSYSTEMGESTURESTATUS:
+            # A finger that stays down is holding a button, not asking for a right click.
+            return TABLET_DISABLE_PRESSANDHOLD
         kinds = {
             WM_LBUTTONDOWN: "down",
             WM_LBUTTONDBLCLK: "down",

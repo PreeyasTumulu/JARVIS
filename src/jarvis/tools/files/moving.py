@@ -28,6 +28,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
+from jarvis.core.steps import tell
 from jarvis.platform.known_folders import known_folder
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.files.guard import FileGuard
@@ -420,9 +421,12 @@ def _why(path: Path, exc: OSError) -> str:
 
 
 async def carry_out(
-    ctx: ToolContext, moves: list[tuple[Path, Path]]
+    ctx: ToolContext,
+    moves: list[tuple[Path, Path]],
+    next_up: Callable[[Path], None] = lambda target: None,
 ) -> tuple[list[tuple[Path, Path]], list[str]]:
-    """Move everything that can be moved. What went, and why the rest did not."""
+    """Move everything that can be moved. What went, and why the rest did not. `next_up` hears of
+    each file before it moves, on another thread."""
 
     def work() -> tuple[list[tuple[Path, Path]], list[str], list[Path]]:
         made: list[Path] = []
@@ -434,6 +438,7 @@ async def carry_out(
         move_log(ctx).add(Moved(planned, [str(folder) for folder in made]))
         done, failed = [], []
         for source, target in moves:
+            next_up(target)
             try:
                 _move(source, target)
                 done.append((source, target))
@@ -648,7 +653,21 @@ async def sort_files(
             taken.append(free_name(root / _sorted_into(path, by) / path.name, taken))
         return list(zip(files, taken, strict=True))
 
-    done, failed = await carry_out(ctx, await asyncio.to_thread(plan))
+    moves = sorted(await asyncio.to_thread(plan), key=lambda move: move[1].parent)
+    into = Counter(target.parent.name for _, target in moves)
+    names, loop = list(into), asyncio.get_running_loop()
+    steps = [f"{into[name]} into {name}" for name in names]
+    told = -1
+
+    def next_up(target: Path) -> None:
+        nonlocal told
+        at = names.index(target.parent.name)
+        if at != told:
+            told = at
+            asyncio.run_coroutine_threadsafe(tell(ctx, steps, at), loop)
+
+    done, failed = await carry_out(ctx, moves, next_up)
+    await tell(ctx, [] if failed else steps, len(steps))
     groups = Counter(target.parent.name for _, target in done)
     said = ", ".join(f"{count} in {name}" for name, count in groups.most_common(5))
     files = "1 file" if len(done) == 1 else f"{len(done)} files"

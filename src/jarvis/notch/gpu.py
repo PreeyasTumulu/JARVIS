@@ -19,7 +19,7 @@ from jarvis.platform.direct3d import Direct3D
 
 log = logging.getLogger(__name__)
 
-MAX_BLOBS, MAX_MARKS, MAX_WORDS = 8, 160, 96
+MAX_BLOBS, MAX_MARKS, MAX_WORDS = 8, 256, 96
 FILL: RGB = (13, 15, 24)
 RIM_SHARE, SHADE = 0.55, 0.30
 HALO = 40.0  # how far the light and the shadow reach: the window must have room for it
@@ -31,11 +31,11 @@ cbuffer Frame : register(b0) {
   float4 Fill;
   float4 Rim;     // colour, strength
   float4 Glow;    // colour, strength
-  float4 Look;    // shadow, reach of the halo
+  float4 Look;    // shadow, reach of the halo, seconds for the waves
   float4 B[8];    // middle, half size
   float4 Q[8];    // corner radius, pull
 };
-cbuffer Marks : register(b1) { float4 M[480]; };   // box; colour; radius, ring, share, clip
+cbuffer Marks : register(b1) { float4 M[768]; };   // box; colour; radius, ring, share, clip
 cbuffer Words : register(b2) { float4 T[384]; };   // box; place on the sheet; colour; clip
 Texture2D Sheet : register(t0);
 SamplerState Smooth : register(s0);
@@ -103,6 +103,10 @@ float4 marked(Piece o) : SV_Target {
     float turn = frac(atan2(q.x, -q.y) / 6.2831853 + 1);
     float along = (m.z - turn) * 6.2831853 * b.z;
     on = m.z >= 1 ? 1 : smoothstep(-soft, soft, along);
+  } else if (m.z < 1) {   // filling up from the left, and it sloshes
+    float y = p.y - b.y, sway = 5 * sin(y * 0.17 + Look.z * 9) + 2.5 * sin(y * 0.31 - Look.z * 13);
+    float edge = b.x - b.z + m.z * (2 * b.z + 14) - 7 + sway * min(1, m.z * 8);
+    on = m.z <= 0 ? 0 : 1 - smoothstep(-soft, soft, p.x - edge);
   }
   float a = (1 - smoothstep(-soft, soft, d)) * on * c.a * inside(p, m.w);
   return float4(c.rgb * a, a);
@@ -220,7 +224,7 @@ class GpuCanvas:
             *(*_light(FILL), 1.0),
             *(*_light(scene.rim), RIM_SHARE),
             *(*_light(scene.glow), scene.glow_share),
-            *(SHADE, HALO, 0.0, 0.0),
+            *(SHADE if blobs else 0.0, HALO, scene.wave, 0.0),
             *boxes,
             *spare,
             *rest,

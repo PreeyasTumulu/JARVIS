@@ -39,6 +39,7 @@ from typing import Any, Literal, TypeVar
 from pydantic import BaseModel, ValidationError, field_validator
 
 from jarvis.core.prompts import wrap_untrusted
+from jarvis.core.steps import tell
 from jarvis.llm.types import LLMError, ToolCall
 from jarvis.platform import takeover, uia
 from jarvis.platform.windows import WindowInfo
@@ -174,6 +175,7 @@ _ORDER = re.compile(
 )
 
 CLICKS = {"click": "left", "right_click": "right", "double_click": "double"}
+TALK = {"ask", "done", "stuck"}  # not steps in the window, so they are not shown as such
 
 
 class Step(BaseModel):
@@ -331,6 +333,8 @@ class Session:
     idle: str = ""  # the last step, when it changed nothing: what to tell the user
     idle_steps: set[tuple[str, str]] = field(default_factory=set)
     unsure: list[str] = field(default_factory=list)  # what to tell about steps before the last
+    shown: list[str] = field(default_factory=list)  # the steps that ran, as you see them
+    finished: bool = False  # all of it worked, as far as Jarvis can see
 
 
 class Interrupted(Exception):
@@ -435,12 +439,13 @@ def finish(session: Session, say: str, *, ok: bool = True) -> ToolResult:
     return ToolResult.failure(say)
 
 
-def ending(session: Session, say: str = "") -> ToolResult:
+def ending(session: Session, say: str = "", *, sure: bool = True) -> ToolResult:
     """The last word on a task whose steps are over. "Done" is for a window that changed."""
     app = session.app
     if session.idle:
         return finish(session, f"I'm not sure that worked. {session.idle}", ok=False)
     if session.changed:
+        session.finished = sure and not session.unsure
         say = say or f"Done in {app}."
         if session.unsure:
             say = f"{say} One thing to check: {' '.join(session.unsure)}"
@@ -482,12 +487,20 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
         app: The app, as the user said it, for example "settings".
         task: Everything the user wants done in it, in their words.
     """
+    window = await live_window(ctx, app)
+    session = Session(app=app, task=task, exe=window.exe)
+    result = await _work(ctx, session, window)
+    # "All four done" only when nothing was left open; otherwise what Jarvis says tells you.
+    await tell(ctx, session.shown if session.finished else [], len(session.shown))
+    return result
+
+
+async def _work(ctx: ToolContext, session: Session, window: WindowInfo) -> ToolResult:
     run = ctx.services.run_call
     if run is None:
         raise ToolError("Working in an app is not available here.")
     cfg = ctx.settings.operate
-    window = await live_window(ctx, app)
-    session = Session(app=app, task=task, exe=window.exe)
+    app, task = session.app, session.task
     ends = time.monotonic() + cfg.max_seconds
     # The yes you just gave, written down: this app, this task, until the time is up.
     await bring_forward(window, app)  # you watch it, and an administrator's window says no now
@@ -535,6 +548,7 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
                         continue
                     step = step.model_copy(update={"target": there})
             else:
+                await tell(ctx, [*session.shown, "Work out what comes next"], len(session.shown))
                 screen = await look(ctx, app)
                 step = await watched(next_step(ctx, session, screen), watch)
                 step = await in_menu(ctx, app, step, plan) if step else None
@@ -553,7 +567,7 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
             if not planned and step.key in session.worked and not _AGAIN.match(step.key[1]):
                 # The model wants to do again what already worked. It would have said so if
                 # something else were missing.
-                return ending(session, f"I think that's done in {app}. Have a look.")
+                return ending(session, f"I think that's done in {app}. Have a look.", sure=False)
             if not planned and step.key in session.idle_steps:
                 return ending(session)  # it changed nothing before, and would not now
             if not planned and stuck_in_place(session, step, screen):
@@ -586,12 +600,16 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
                 session.unsure.append(f"I left {step.name} alone, because you didn't mention it.")
                 continue
             name, args = step.call(app)
+            coming = [say_step(later) for later in plan.steps if later.do not in TALK]
+            await tell(ctx, [*session.shown, say_step(step), *coming], len(session.shown))
             outcome = await run(
                 ToolCall(f"op_{uuid.uuid4().hex[:8]}", name, json.dumps(args)), inner
             )
             session.steps += 1
             session.done.append(f"{describe(step)}: {outcome.summary()}")
             session.typed_into = ""
+            if outcome.result.ok:
+                session.shown.append(say_step(step))
             if outcome.result.ok and note_effect(session, step, outcome.result):
                 if step.do == "type" and isinstance(outcome.result.data, dict):
                     session.typed_into = str(outcome.result.data.get("into", ""))
@@ -768,6 +786,21 @@ def describe(step: Step) -> str:
     if step.do == "type":
         return f"typed '{step.text[:60]}'" + (f" in '{step.field}'" if step.field else "")
     return f"pressed {step.keys}"
+
+
+def say_step(step: Step) -> str:
+    """The step as an order, for you to read while it happens."""
+    if step.do in CLICKS:
+        return f"{step.do.replace('_', '-').capitalize()} {step.name}"
+    if step.do == "set":
+        if step.value.casefold() in SWITCHES:
+            return f"Turn {step.value.casefold()} {step.name}"
+        return f"Set {step.name} to {step.value}"
+    if step.do == "drag":
+        return f"Drag {step.name} to {step.to}"
+    if step.do == "type":
+        return f'Type "{step.text}"' + (f" in {step.field}" if step.field else "")
+    return f"Press {step.keys}" if step.do == "keys" else "Wait a moment"
 
 
 @operate_app.preparer

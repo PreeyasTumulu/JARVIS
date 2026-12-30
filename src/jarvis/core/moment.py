@@ -178,7 +178,11 @@ class Moment:
 
     def together(self, done: Done) -> int:
         """How many things that one request took."""
-        return sum(d.turn == done.turn for d in self._done)
+        return len(self.request(done))
+
+    def request(self, done: Done) -> list[Done]:
+        """All of what that one request did, in order."""
+        return [d for d in self._done if d.turn == done.turn]
 
     def choices(self) -> list[Item]:
         """The last list that was shown or read out, when nothing but choosing from it followed."""

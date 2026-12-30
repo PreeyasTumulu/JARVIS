@@ -37,6 +37,7 @@ from jarvis.core.moment import Call, arguments
 from jarvis.core.pipeline import AGENT, CLOUD, FAST_STAGES, Routed, route
 from jarvis.core.prompts import system_prompt
 from jarvis.core.speech import SpeechStream
+from jarvis.core.steps import NO_STEPS, in_short, tell
 from jarvis.llm.router import CLOUD_TOOLS, PrivacyViolation
 from jarvis.llm.types import LLMError, LLMReply, ToolCall
 from jarvis.tools.base import ContextFlags, ToolContext, ToolResult
@@ -174,6 +175,8 @@ class TurnRuntime:
     instead: str = ""  # what you said after your no: "no, to mom"
     running: ToolCall | None = None  # at the gate, waiting for your yes, or being done
     unstoppable: bool = False  # it is being done, and finishes even when the turn is stopped
+    did: list[str] = field(default_factory=list)  # the steps that worked, in words (ADR-165)
+    missed: bool = False  # one of them did not, so nobody says "all done"
 
     def since_start_ms(self) -> int:
         return int((time.perf_counter() - self.started) * 1000)
@@ -398,6 +401,7 @@ class AgentGraph:
             await self._settle(rt, gated, checked)
             return {"queue": queue, "current": call_id, "verdict": "done"}
         rt.gated[call_id] = gated
+        await self._tell(rt, queue, gated)
         verdict = "confirm" if gated.needs_confirmation else "run"
         return {"queue": queue, "current": call_id, "verdict": verdict}
 
@@ -440,6 +444,9 @@ class AgentGraph:
             raise
         rt.add_time("tool_ms", outcome.duration_ms)
         await self._settle(rt, outcome, rt.checked[call_id])
+        if outcome.result.ok and gated.tool.name not in NO_STEPS:
+            rt.did.append(_in_words(gated))
+            await self._tell(rt, state.get("queue", []))
         after = self._what_follows(outcome)
         if after is not None:
             self._propose(rt, (after,))
@@ -668,6 +675,7 @@ class AgentGraph:
         agent = self._agent
         rt.outcomes.append(outcome)
         rt.last, rt.running = outcome, None
+        rt.missed = rt.missed or not outcome.result.ok
         if checked is not None:
             rt.guard.settled(checked, outcome)
         await agent.executor.finish(outcome, rt.ctx)
@@ -686,6 +694,18 @@ class AgentGraph:
             agent.conversation.append(message)
             agent.call_flags[outcome.call.id] = outcome.flags
 
+    async def _tell(self, rt: TurnRuntime, queue: list[str], now: Gated | None = None) -> None:
+        """The steps of a request that takes several tools: done, running, and still to come. A
+        tool that has steps of its own (operate_app) tells those while it runs."""
+        coming = [rt.checked[call_id] for call_id in queue]
+        steps = [
+            *rt.did,
+            *([_in_words(now)] if now is not None and now.tool.name not in NO_STEPS else []),
+            *(in_short(c.tool.name, c.args) for c in coming if c.tool.name not in NO_STEPS),
+        ]
+        if len(steps) > 1:
+            await tell(rt.ctx, steps, len(rt.did))
+
     def _flags(self, rt: TurnRuntime) -> ContextFlags:
         return rt.cloud.flags if rt.cloud is not None else self._agent.context_flags()
 
@@ -698,6 +718,12 @@ class AgentGraph:
 def arguments_of(routed: Routed) -> dict[str, Any]:
     found = json.loads(routed.arguments or "{}")
     return found if isinstance(found, dict) else {}
+
+
+def _in_words(gated: Gated) -> str:
+    if gated.tool.prepare_fn is None:  # its summary is only the call, written out
+        return in_short(gated.tool.name, gated.prepared.args)
+    return gated.prepared.summary
 
 
 def _go(state: TurnState) -> str:

@@ -11,6 +11,7 @@
 
 # safe_to_close = ["Calculator", "Settings", "File Explorer", "Spotify"]
 # trusted_ui_apps = ["Notepad", "Calculator"]  # type, click, and press keys without asking
+# hold_to_confirm = ["send_email"]  # hold the button for these too, not only for what is deleted
 
 # [apps.aliases]
 # "music" = "Spotify"

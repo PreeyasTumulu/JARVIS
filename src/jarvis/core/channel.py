@@ -21,6 +21,7 @@ class ConfirmationRequest:
     digest: str  # hash of the prepared arguments this approval is bound to
     reason: str | None
     timeout_s: float
+    final: str = ""  # it is lost or paid for good, in words: a button must be held for the yes
 
 
 class UserChannel(Protocol):

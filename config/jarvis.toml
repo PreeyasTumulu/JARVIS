@@ -72,6 +72,10 @@ safe_to_close = ["Calculator", "Settings", "File Explorer"]
 # Apps where click, type_text, and press_keys run without asking. Targets that look destructive
 # (Send, Delete, Buy, Alt+F4, ...) still ask. WhatsApp and terminals always ask, whatever this says.
 trusted_ui_apps = ["Notepad"]
+# What cannot be undone (delete, forget, buy, uninstall) is confirmed by holding the button in the
+# notch or the chat window for a second. A spoken yes still counts. Name more tools here to hold
+# them too, for example ["send_email", "send_whatsapp"]. This can only add.
+hold_to_confirm = []
 
 [safety.tool_risk_overrides]
 # Raise a tool's risk level, for example: open_app = "confirm"

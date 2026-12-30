@@ -21,12 +21,14 @@ EXFILTRATION_REASON = (
     "private data and outside content are both in this conversation, and this sends a "
     "request to the internet"
 )
+HOLD = "You asked to be sure about this one"  # a tool named in safety.hold_to_confirm
 
 
 @dataclass(frozen=True)
 class PolicyDecision:
     risk: Risk
     reason: str | None = None
+    final: str = ""  # it is lost or paid for good, in words: a button must be held for the yes
 
 
 class PolicyGate:
@@ -48,9 +50,11 @@ class PolicyGate:
         ):
             built_in, reason = Risk.CONFIRM, EXFILTRATION_REASON
         risk = Risk.highest(built_in, override)
+        # Config can ask for a hold where the tool does not. It has no way to take one away.
+        final = prepared.final or (HOLD if tool.name in self._safety.hold_to_confirm else "")
         if override.rank > built_in.rank:
-            return PolicyDecision(risk, f"{tool.name} is set to '{override}' in config")
-        return PolicyDecision(risk, reason)
+            return PolicyDecision(risk, f"{tool.name} is set to '{override}' in config", final)
+        return PolicyDecision(risk, reason, final)
 
     def clear(
         self, tool: Tool, prepared: Prepared, flags: ContextFlags | None, *, confirmed: bool

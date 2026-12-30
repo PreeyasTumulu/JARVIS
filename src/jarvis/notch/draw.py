@@ -216,6 +216,8 @@ class PillowCanvas:
             mask = big.resize((w, w), Image.Resampling.LANCZOS)
         else:
             mask = rounded((w, h), round(mark.radius * s))
+            if mark.share < 1:  # filling up from the left
+                mask.paste(0, (round(w * max(0.0, mark.share)), 0, w, h))
         if mark.alpha < 1:
             mask = mask.point([round(v * mark.alpha) for v in range(256)])
         x, y = (mark.x - mark.half_w) * s, (mark.y - mark.half_h) * s

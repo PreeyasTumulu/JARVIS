@@ -206,6 +206,12 @@ class Runtime:
             return
         self.voice.on_hotkey("ptt", "down" if on else "up")
 
+    async def undo(self, turn_id: str) -> None:
+        """The notch's Undo button (ADR-165). A press gets its answer in the notch, not aloud."""
+        if not self.busy:
+            await self.app.services.tts.stop()  # it may still be saying what it did
+            await self.app.agent.undo_turn(turn_id)
+
     async def stop(self) -> None:
         """The Stop button: cancel the command, speech, listening, and open questions."""
         if self.voice is not None:

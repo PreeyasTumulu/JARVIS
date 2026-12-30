@@ -75,6 +75,8 @@ class ConsoleChannel:
         body = f"[bold]{escape(request.summary)}[/bold]"
         if request.reason:
             body += f"\n[dim]{escape(request.reason)}[/dim]"
+        if request.final:
+            body += f"\n[red]{escape(request.final)}[/red]"
         self._console.print(Panel(body, title="Confirm", border_style="yellow", expand=False))
         self._console.print(
             f"[yellow]Allow? y/N ({request.timeout_s:.0f}s to answer)[/yellow] ", end=""

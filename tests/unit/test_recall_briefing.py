@@ -310,7 +310,7 @@ def test_questions_about_past_requests_get_only_recall(make_app: MakeApp, text: 
     from jarvis.core.tool_routing import select_tools
 
     offered = {tool.name for tool in select_tools(text, make_app().app.registry)}
-    assert offered == {"recall", "list_memories", "ask_user", "speak"}
+    assert offered == {"recall", "list_memories", "ask_user"}
 
 
 def test_what_did_i_copy_is_still_the_clipboard(make_app: MakeApp) -> None:

@@ -555,7 +555,7 @@ class Agent:
             turn_id=turn_id,
             text=text,
             ctx=ctx,
-            guard=Guard(self.executor, self.settings.agent.max_tool_calls_per_turn),
+            guard=Guard(self.executor, self.settings.agent.max_tool_calls_per_turn, request=text),
             started=started,
             times=dict(timings or {}),
             speech=speech,
@@ -785,9 +785,9 @@ class Agent:
                 untrusted = untrusted or flags.untrusted
         return ContextFlags(private=private, untrusted=untrusted)
 
-    def model_messages(self) -> list[dict[str, Any]]:
+    def model_messages(self, *, talk: bool = False) -> list[dict[str, Any]]:
         memories = self.services.memory.prompt_texts(self.settings.memory)
-        messages = [{"role": "system", "content": system_prompt(self.now(), memories)}]
+        messages = [{"role": "system", "content": system_prompt(self.now(), memories, talk=talk)}]
         messages += self.conversation
         # An 8B model overlooks facts at the end of a long system prompt, so the ones that share
         # words with the request are repeated inside it (only in what the model sees).

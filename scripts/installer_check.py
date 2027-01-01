@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -161,6 +162,14 @@ def why_no_model() -> str:
     return "\n".join(found)
 
 
+# What is asked, and what a right answer has in it. The first one once got "the user didn't answer
+# the question" after two minutes, and passed, because nobody looked at what it said.
+ANSWERS = (
+    ("why is the sky blue, in one sentence", r"scatter|sunlight|atmosphere"),
+    ("tell me a joke", r"^(?!.*(?:tool|call)).{20,}"),
+)
+
+
 def first_start(model: str) -> None:
     at = wait_until(address, 180, "the installed Jarvis")
     tell(f"pass: Jarvis {at['version']} runs, started by the installer")
@@ -186,10 +195,11 @@ def first_start(model: str) -> None:
     steps = {step["id"]: step["state"] for step in state["steps"]}
     check(set(steps.values()) == {"done"}, f"not everything arrived: {state['steps']}")
     tell(f"pass: everything is there: {steps}")
-    reply, status, took = Page.say("why is the sky blue, in one sentence", 600)
-    if status != "ok" or len(reply.split()) < 5:
-        check(False, f"no answer: {status} {reply!r}\n{why_no_model()}")
-    tell(f"pass: the language model answers after {took:.0f} s: {reply}")
+    for question, right in ANSWERS:
+        reply, status, took = Page.say(question, 600)
+        if status != "ok" or not re.search(right, reply, re.I):
+            check(False, f"no answer: {status} {reply!r}\n{why_no_model()}")
+        tell(f"pass: the language model answers after {took:.0f} s: {reply}")
 
 
 def own_files() -> None:

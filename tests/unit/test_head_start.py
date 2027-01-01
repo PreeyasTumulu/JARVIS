@@ -37,7 +37,7 @@ async def somebody() -> bool:
     ],
 )
 def test_the_first_app_of_a_longer_request(words: str, app: str) -> None:
-    assert first_app(words) == app
+    assert first_app(words)[0] == app
 
 
 async def test_it_opens_once_two_looks_agree(make_app: MakeApp, launched: list) -> None:
@@ -50,6 +50,16 @@ async def test_it_opens_once_two_looks_agree(make_app: MakeApp, launched: list) 
     assert [entry.name for entry in launched] == ["Notepad"]
     early.begin()
     assert not await early._opened("open notepad and wr", you)  # a new request, one look
+
+
+async def test_one_look_is_enough_when_the_sentence_has_moved_on(
+    make_app: MakeApp, launched: list
+) -> None:
+    """A slow PC gets only one or two looks at a whole sentence."""
+    h = make_app()
+    early = HeadStart(h.app.agent)
+    assert await early._opened("open notepad and write that the meeting", you)
+    assert [entry.name for entry in launched] == ["Notepad"]
 
 
 async def test_words_that_change_open_nothing(make_app: MakeApp, launched: list) -> None:

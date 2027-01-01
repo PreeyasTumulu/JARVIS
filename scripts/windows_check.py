@@ -818,7 +818,11 @@ class Checks:
             with held("J"):
                 time.sleep(0.3)
                 say("What time is it?")
-            wait_until(lambda: printed("Try this, 2 of 3"), 30, "the second thing to try")
+            try:
+                wait_until(lambda: printed("Try this, 2 of 3"), 30, "the second thing to try")
+            except Failed as exc:
+                shown = new.output.read_text("utf-8", "replace").splitlines()[-25:]
+                raise Failed("\n".join([str(exc), *shown, *new.text().splitlines()[-25:]])) from exc
             minute = time.perf_counter() - began
             check(np.median(middle) < 60, f"the screen was not dark: {np.median(middle):.0f}")
             check(minute < 60, f"the first thing worked after {minute:.0f} s")

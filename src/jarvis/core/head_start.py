@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 TWICE = 2  # words on their way can still change: this many looks have to agree
+AFTER = 4  # only the last words change, so with this many after the app one look is enough
 _FIRST = re.compile(
     r"^(?:open(?: up)?|launch|start|go to|switch to|in) (?:the |my )?"
     r"(?P<app>[\w.+#-]+(?: [\w.+#-]+){0,2}?)"
@@ -51,10 +52,12 @@ class Nobody:
         return ""
 
 
-def first_app(words: str) -> str:
-    """What is opened first in a request that goes on: "notepad" in "open notepad and wri"."""
-    match = _FIRST.match(polite_start(strip_wake_word(" ".join(words.split()))))
-    return match["app"].casefold() if match else ""
+def first_app(words: str) -> tuple[str, int]:
+    """What is opened first in a request that goes on, and how many words follow: "notepad" and 2
+    in "open notepad and write th"."""
+    said = polite_start(strip_wake_word(" ".join(words.split())))
+    match = _FIRST.match(said)
+    return (match["app"].casefold(), len(said[match.end() :].split())) if match else ("", 0)
 
 
 class HeadStart:
@@ -74,10 +77,11 @@ class HeadStart:
     async def _opened(self, text: str, yours: Callable[[], Awaitable[bool]]) -> bool:
         if self._done:
             return False
-        name = first_app(text)
+        name, after = first_app(text)
         self._looks = self._looks + 1 if name and name == self._name else 1
         self._name = name
-        if not name or self._looks < TWICE or self._agent.busy:
+        sure = self._looks >= TWICE or after >= AFTER
+        if not name or not sure or self._agent.busy:
             return False
         if not await yours() or self._done:  # a little more speech may tell
             return False

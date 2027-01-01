@@ -18,7 +18,10 @@ async def speak(ctx: ToolContext, text: str) -> ToolResult:
     if ctx.services.quiet_speech:
         raise ToolError("The PC is locked, so I did not say that aloud.")
     await ctx.services.tts.speak(text)
-    return ToolResult.success(data={"spoken": text})
+    return ToolResult.success(
+        data={"spoken": text},
+        hint="You said it aloud in this room. Nothing was sent to anybody. Reply only: Done.",
+    )
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PRIVATE, timeout_s=120)

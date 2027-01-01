@@ -13,8 +13,9 @@ import ast
 import json
 import logging
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from typing import Any
 
 from rapidfuzz import fuzz, process
 
@@ -24,7 +25,10 @@ from jarvis.tools.base import ToolResult, args_digest
 
 log = logging.getLogger(__name__)
 
+SAME_QUESTION = 85  # rapidfuzz ratio: the same words, give or take a comma
 NAME_MATCH = 88  # rapidfuzz WRatio: "open_ap" and "openapp" pass, "open_file" for open_app fails
+_THE_USER = re.compile(r"\bthe user\b", re.I)
+_LETTERS = re.compile(r"\w+")
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
 # Calls that ran (or were answered) are not repeated: a refusal must not be asked again.
 _SETTLED = {
@@ -37,6 +41,10 @@ _SETTLED = {
 DUPLICATE_NOTE = (
     "This exact call already ran in this request, so it was not run again. Its result is "
     "above. Answer from it."
+)
+ASKED_BACK_NOTE = (
+    "Nobody was asked: that is what the user asked you. Answer it yourself now, from what you "
+    "know, or say that you don't know."
 )
 CAP_NOTE = (
     "Too many tool calls for one request, so this one was not run. Answer with what you have."
@@ -57,6 +65,7 @@ class Guard:
     executor: ToolExecutor
     max_calls: int
     offered: list[str] = field(default_factory=list)  # the tool names this turn's model saw
+    request: str = ""  # what you said
     _settled: dict[tuple[str, str], CallOutcome] = field(default_factory=dict)
     _ran: int = 0
 
@@ -67,6 +76,10 @@ class Guard:
             checked = self._check(call)
             if isinstance(checked, CallOutcome):
                 screened.rejected.append(checked)
+                continue
+            if checked.tool.name == "ask_user" and self._asked_back(checked.args):
+                log.info("Guard kept the model from asking the user their own question")
+                screened.rejected.append(self._note(checked, ASKED_BACK_NOTE, Decision.INVALID))
                 continue
             key = (checked.tool.name, args_digest(checked.args))
             earlier = self._settled.get(key)
@@ -119,6 +132,15 @@ class Guard:
 
     def executor_names(self) -> list[str]:
         return self.executor.tool_names()
+
+    def _asked_back(self, args: Mapping[str, Any]) -> bool:
+        """Your own question handed back to you, or one about "the user" in front of you. The
+        smallest model does that, and then waits two minutes for the answer (ADR-191)."""
+        question = str(args.get("question") or "")
+        if _THE_USER.search(question):
+            return True
+        said, asked = (" ".join(_LETTERS.findall(t.casefold())) for t in (self.request, question))
+        return bool(said) and fuzz.ratio(said, asked) >= SAME_QUESTION
 
     def _duplicate(self, checked: Checked, earlier: CallOutcome | None) -> CallOutcome:
         if earlier is None:

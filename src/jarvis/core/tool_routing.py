@@ -18,7 +18,9 @@ from dataclasses import dataclass
 
 from jarvis.tools.registry import Registry, Tool
 
-ALWAYS = ("ask_user", "speak")
+# Every reply is spoken anyway, so `speak` is offered only to somebody who asks for it. A small
+# model given it for a joke told the joke twice, the second time in its own words (ADR-191).
+ALWAYS = ("ask_user",)
 # When neither keywords nor meaning point anywhere. One or two tools of each everyday kind, and
 # not everything: a hundred schemas are about 11,000 tokens, more than the model can read at all
 # (8,192), so Ollama cut the list and the model chose from what was left (ADR-123).
@@ -562,7 +564,7 @@ GROUPS: dict[str, Group] = {
     ),
     "speech": Group(
         ("speak",),
-        re.compile(r"\b(say|announce|aloud|out loud|read out|pronounce)\b"),
+        re.compile(r"\b(say|announce|aloud|out loud|read out|pronounce|repeat after me)\b"),
     ),
     "questions": Group(
         ("web_search", "fetch_page"),
@@ -607,7 +609,7 @@ def _general(text: str, registry: Registry, recent: Sequence[str]) -> list[Tool]
     """For a request nothing recognized: no tools for small talk, else the everyday ones, those of
     the request before, and the few whose description is about the same thing."""
     if SMALL_TALK.match(text.strip()):
-        return [tool for tool in registry if tool.name in ALWAYS]
+        return []
     built_in = [tool for tool in registry if tool.route is None]
     said = _stems(text)
     shared = {

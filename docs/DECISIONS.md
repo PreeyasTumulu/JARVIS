@@ -1381,7 +1381,7 @@ Yours, asked 2026-11-01, all as recommended.
 ### ADR-179: The first app opens while you are still talking
 
 - **Context:** "open Notepad and write that ..." is clear after three words, and starting a program is the slowest part.
-- **Decision:** when two looks at the words so far agree on "open X and ...", the app is started.
+- **Decision:** when two looks at the words so far agree on "open X and ...", the app is started. One look is enough when four more words follow, because only the last words of a look still change. A PC without a graphics card gets only one or two looks at a whole sentence.
 - **Only opening, and only what opens without a question.** It changes nothing of yours and is undone by closing a window. It goes through the policy gate; if that would ask, nothing happens until you have finished.
 - **Only for you.** After "Hey Jarvis" it also has to be your voice (ADR-170). Holding the key counts as you.
 - **The request itself runs as always** and finds the app open. So nothing changes except the wait. `[voice] head_start = false` switches it off.
@@ -1483,6 +1483,15 @@ Yours, asked 2026-11-01, all as recommended.
 - **Context:** since Phase 58 a linked Jarvis listens on the network. Before strangers use it, that code was read again by somebody trying to break it.
 - **Found and closed:** who sent a request without ever finishing it held a place for as long as they liked (now 20 seconds); a linked phone could ask for an answer that never ends, by asking for a negative length; and after a code that nobody scanned the door stayed open until Jarvis was restarted.
 - **Left as it is:** somebody in the same Wi-Fi can take all 20 places for those seconds and go on doing so. Then the phone gets no answer. Nothing can be read or done that way.
+
+### ADR-191: What the smallest model must not do
+
+- **Context:** a PC without a good graphics card gets Llama 3.2 3B. On GitHub's Windows machine its first answer took 142 seconds and was "It looks like the user didn't answer the question": it had asked the question back, and waited. The installer's check had called that a pass.
+- **Your own question never goes back to you.** The guard refuses `ask_user` when it has the same words as your request, or speaks of "the user", and tells the model to answer. Questions about what is missing still reach you.
+- **Speaking aloud is offered only when you ask for it.** Every reply is spoken anyway. Given the tool, the model told a joke twice, the second time in its own words, and after "say hello to my sister" it claimed to have sent a message.
+- **Small talk has no tools, and instructions that mention none.** Otherwise it wrote their names into its answer ("I'll call the joke generator"). The rule about text from outside is in both.
+- **All three hold for every model.** They are code, and cost the large one nothing.
+- **The check wants the right answer now,** and not any five words.
 
 ## Open decisions
 

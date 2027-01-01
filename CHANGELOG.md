@@ -24,6 +24,8 @@ Ready for people who do not know it yet.
 
 ### Fixed
 - **The link to the phone, looked at again** (ADR-190): nobody can hold a connection open without sending anything, a linked phone cannot ask for an answer without an end, and a code that nobody scanned closes the door behind it.
+- **The small language model, which PCs without a good graphics card get, asked you your own question** and waited two minutes for the answer. It also told jokes twice and talked about its tools. None of that can happen any more (ADR-191).
+- **On a slow PC the app of a longer request did not open early,** because it waited for two looks at the words. One is enough once a few more words follow.
 
 ## [1.46.0] - 2027-01-02: Phase 59
 
@@ -37,6 +39,10 @@ The notch, complete, and a phone that helps itself when nothing else can be reac
 - **The phone without a network** (ADR-187): a small model of its own, Gemma 4 E2B, fetched once and only when you press the button. It answers questions and does tasks when neither your PC nor another model can be reached. What only your PC knows it does not guess.
 - "What time is it" and "what day is it" are answered by the phone itself, and its speech pack can be fetched from the app, so that it hears you with no network.
 - GitHub tries all of it: a file dragged from Explorer, a real copy and download, music in a browser, and an Android 14 phone in airplane mode with the real model.
+
+### Fixed
+- **A file let go on the notch got lost** when Windows hid the picture of the file while it was carried: the notch took that for the end and closed. It stays open now until the file is there.
+- **A download showed no progress** while the browser was still writing it, because the folder's listing gives the old size of such a file.
 
 ## [1.45.0] - 2027-01-02: Phase 58
 
@@ -68,6 +74,7 @@ An installer for everybody: one file, no terminal, no administrator.
 
 ### Fixed
 - **Without a key for a cloud model, public questions failed** with "Something went wrong on my side" instead of being answered by the local model. The installer's check on GitHub found it: it is the first Jarvis that ever ran without a key.
+- **On a PC without a microphone** Jarvis tried to start its voice again and again, which also stopped the first question you typed. Now it says once that it works without voice.
 
 ## [1.43.0] - 2027-01-02: Phase 56
 
@@ -83,6 +90,10 @@ Several things at once: you do not wait for Jarvis any more, and it does not wai
 
 ### Changed
 - What needs the mouse, the keyboard, or the window in front still goes one after the other, so two tasks never type into each other.
+
+### Fixed
+- **A question you typed survives a microphone that is unplugged.** Before, the voice took the answer down with it.
+- **Jarvis's own words, heard back by the microphone, no longer cost a slow second look,** during which it missed "Hey Jarvis".
 
 ## [1.42.0] - 2027-01-02: Phase 55
 

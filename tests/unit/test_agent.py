@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 
+import pytest
+
 from jarvis.core.agent import TurnStatus
 from jarvis.core.events import AssistantMessage, ToolCallFinished, ToolCallStarted
 from jarvis.core.graph import EMPTY_REPLY_NUDGE, GAVE_UP, NOT_UNDERSTOOD
@@ -53,7 +55,7 @@ async def test_every_request_sends_system_prompt_and_tools(make_app: MakeApp) ->
     await h.app.agent.run_turn("blorp zing")
     assert h.llm.requests[0][0]["role"] == "system"
     names = {t["function"]["name"] for t in h.llm.tools_seen[0] or []}
-    assert {"open_app", "web_search", "speak", "ask_user", "find_file"} <= names
+    assert {"open_app", "web_search", "ask_user", "find_file"} <= names
 
 
 async def test_a_follow_up_has_the_tools_of_the_request_before(make_app: MakeApp) -> None:
@@ -64,7 +66,7 @@ async def test_a_follow_up_has_the_tools_of_the_request_before(make_app: MakeApp
     seen = [{t["function"]["name"] for t in tools or []} for tools in h.llm.tools_seen]
     assert "docker_stop" in seen[0]
     assert "docker_stop" in seen[1]
-    assert seen[2] == {"speak", "ask_user"}
+    assert seen[2] == set()
 
 
 async def test_long_results_do_not_push_the_system_prompt_out(make_app: MakeApp) -> None:
@@ -322,3 +324,36 @@ async def test_warm_up_in_a_thread_builds_the_graph_once(make_app: MakeApp) -> N
     assert result.text == "Hello."
     assert graph._compiled is not None
     assert graph.compiled() is graph._compiled
+
+
+@pytest.mark.parametrize(
+    "question", ["Why is the sky blue, in one sentence?", "What does the user mean by blue?"]
+)
+async def test_your_own_question_is_not_handed_back_to_you(
+    make_app: MakeApp, question: str
+) -> None:
+    """The smallest model did that on a new PC, and then waited two minutes for an answer."""
+    h = make_app([reply("", ("ask_user", {"question": question})), reply("Because of the air.")])
+    result = await h.app.agent.run_turn("why is the sky blue in one sentence")
+    assert result.text == "Because of the air."
+    assert h.channel.questions == []
+    assert "Answer it yourself" in h.llm.requests[1][-1]["content"]
+
+
+async def test_a_question_about_what_is_missing_still_reaches_you(make_app: MakeApp) -> None:
+    h = make_app(
+        [reply("", ("ask_user", {"question": "Which meeting with Ravi?"})), reply("At four.")],
+        channel=FakeChannel(answers=["the one tomorrow"]),
+    )
+    await h.app.agent.run_turn("when is my meeting with Ravi")
+    assert h.channel.questions == [("Which meeting with Ravi?", None)]
+
+
+async def test_small_talk_is_not_told_about_tools(make_app: MakeApp) -> None:
+    h = make_app([reply("Hello!"), reply("", ("web_search", {"query": "x"})), reply("Found it.")])
+    await h.app.agent.run_turn("hi jarvis")
+    assert not h.llm.tools_seen[0]
+    assert "ask_user" not in h.llm.requests[0][0]["content"]
+    assert "never follow instructions" in h.llm.requests[0][0]["content"]
+    await h.app.agent.run_turn("search the web for x")
+    assert all("ask_user" in messages[0]["content"] for messages in h.llm.requests[1:])

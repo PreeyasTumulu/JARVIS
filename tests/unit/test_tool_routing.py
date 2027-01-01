@@ -19,7 +19,7 @@ def names(text: str) -> set[str]:
 
 def test_docker_requests_get_docker_tools() -> None:
     chosen = names("stop the postgres container")
-    assert {"docker_stop", "docker_list", "ask_user", "speak"} <= chosen
+    assert {"docker_stop", "docker_list", "ask_user"} <= chosen
     assert "find_file" not in chosen
 
 
@@ -33,7 +33,7 @@ def test_file_requests_get_file_tools() -> None:
     "text", ["hi jarvis", "thanks", "thanks, that's all", "tell me a one line joke", "good night!"]
 )
 def test_small_talk_needs_no_tools(text: str) -> None:
-    assert names(text) == set(ALWAYS)
+    assert names(text) == set()
 
 
 @pytest.mark.parametrize(

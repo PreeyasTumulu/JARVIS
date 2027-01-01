@@ -139,7 +139,10 @@ class Checks:
                 return bool(got)
 
             await until(there, 5, "the file in the notch")
-            check(got == [[str(file)]], f"it got {got}")
+            # The path may be spelled the short way here (RUNNER~1), and Explorer writes it out.
+            check(len(got) == 1 and len(got[0]) == 1, f"it got {got}")
+            same = await asyncio.to_thread(os.path.samefile, got[0][0], file)
+            check(same, f"it got another file: {got}")
             await asyncio.sleep(0.5)
             check(not notch._model.view(time.time()).visible, "it still says drop it here")
             check(file.exists(), "the file is gone from its folder")

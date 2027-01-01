@@ -300,14 +300,17 @@ class AgentGraph:
             rt.opening = not rt.outcomes and rt.second_part is not None
             rt.schemas = await agent.tool_schemas(opening=rt.opening)
             rt.guard.offered = [s["function"]["name"] for s in rt.schemas]
-        reply = await self._complete(agent.model_messages(), rt.schemas, rt)
+        talk = not rt.schemas and not rt.outcomes  # small talk, and not "it has read enough"
+        reply = await self._complete(agent.model_messages(talk=talk), rt.schemas, rt)
         if rt.second_part and rt.outcomes:
             # It read what it had to and told you about it, but you asked for more than that.
             if not reply.tool_calls and rt.outcomes[-1].result.ok:
                 nudge = {"role": "user", "content": SECOND_PART_NUDGE.format(rest=rt.second_part)}
                 if rt.speech is not None:
                     rt.speech.discard_pending()
-                again = await self._complete([*agent.model_messages(), nudge], rt.schemas, rt)
+                again = await self._complete(
+                    [*agent.model_messages(talk=talk), nudge], rt.schemas, rt
+                )
                 if again.tool_calls or again.text.strip():
                     reply = again
             rt.second_part = None
@@ -316,7 +319,7 @@ class AgentGraph:
             # not parse). One nudge recovers it; the nudge never enters the history.
             log.info("Empty model reply in turn %s; asking once more", rt.turn_id)
             nudge = {"role": "user", "content": EMPTY_REPLY_NUDGE}
-            reply = await self._complete([*agent.model_messages(), nudge], rt.schemas, rt)
+            reply = await self._complete([*agent.model_messages(talk=talk), nudge], rt.schemas, rt)
         if not reply.tool_calls and tool_named_in_text(reply.text, rt.guard.offered):
             # Tool syntax written as speech (ADR-086's reason to keep small models off): one
             # nudge to call it properly; the nudge never enters the history.
@@ -327,7 +330,7 @@ class AgentGraph:
             nudge = {"role": "user", "content": TOOL_AS_TEXT_NUDGE.format(name=name)}
             if rt.speech is not None:
                 rt.speech.discard_pending()
-            reply = await self._complete([*agent.model_messages(), nudge], rt.schemas, rt)
+            reply = await self._complete([*agent.model_messages(talk=talk), nudge], rt.schemas, rt)
             if not reply.tool_calls and tool_named_in_text(reply.text, rt.guard.offered):
                 agent.conversation.append({"role": "assistant", "content": GAVE_UP})
                 return {"reply": GAVE_UP, "status": "limit", "step": step, "go": "respond"}

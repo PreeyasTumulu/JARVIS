@@ -15,7 +15,6 @@ Line breaks are Shift+Enter, never Enter, so a "new line" in a chat box cannot s
 from __future__ import annotations
 
 import logging
-import os
 import re
 import time
 from collections.abc import Mapping, Sequence
@@ -245,7 +244,7 @@ class Inserter:
         if not hwnd:
             raise DictationError("No window has the focus, so there is nowhere to type.")
         pid = windows.window_pid(hwnd)
-        if pid and sendinput.is_elevated(pid) and not sendinput.is_elevated(os.getpid()):
+        if pid and sendinput.out_of_reach(pid):
             raise DictationError(
                 "That window runs as administrator, so Windows blocks typing into it."
             )

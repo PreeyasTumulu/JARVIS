@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import pytest
 
 from jarvis.config import SafetySettings
@@ -198,6 +200,17 @@ async def test_type_text_refuses_windows_running_as_administrator(
     await h.app.agent.run_turn("type hi")
     assert desktop.typed == []
     assert "administrator" in (h.audit()[0]["error"] or "")
+
+
+async def test_jarvis_as_administrator_may_type_there(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    window = desktop.add("Untitled - Notepad", "Notepad", pid=42)
+    desktop.controls[window.hwnd] = [DOC]
+    desktop.elevated.update({42, os.getpid()})
+    h = make_app([reply("", ("type_text", {"app": "notepad", "text": "hi"})), reply("Done.")])
+    await h.app.agent.run_turn("type hi")
+    assert desktop.typed == ["hi"]
 
 
 async def test_type_text_in_an_untrusted_app_asks_and_respects_no(

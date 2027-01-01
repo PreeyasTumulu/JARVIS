@@ -559,6 +559,7 @@ class Checks:
         """The app that comes first is there before the sentence is over (ADR-179)."""
         wait_for_silence()
         before, opened = len(self.jarvis.ran()), []
+        asked = len(self.jarvis.commands())
         began = time.perf_counter()
 
         def watch() -> None:
@@ -578,6 +579,9 @@ class Checks:
         watcher.join()
         check(bool(opened), "Calculator did not open while the sentence was said")
         check(opened[0] < said, f"opened after {opened[0]:.1f} s, and the sentence took {said:.1f}")
+        # There is no language model here, so the answer to the rest takes a while to fail, and the
+        # next check would talk over it.
+        wait_until(lambda: len(self.jarvis.commands()) > asked, 60, "the end of that request")
         return f"Calculator opened after {opened[0]:.1f} s of a sentence of {said:.1f} s"
 
     def command_tapped(self) -> str:

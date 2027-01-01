@@ -121,7 +121,7 @@ async def live_window(ctx: ToolContext, app: str, *, start: bool = False) -> win
 
 
 async def bring_forward(window: win.WindowInfo, app: str) -> None:
-    if await asyncio.to_thread(sendinput.is_elevated, window.pid):
+    if await asyncio.to_thread(sendinput.out_of_reach, window.pid):
         raise ToolError(
             f"{app} is running as administrator, so Windows does not let Jarvis control it."
         )

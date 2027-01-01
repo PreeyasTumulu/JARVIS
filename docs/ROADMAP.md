@@ -53,6 +53,7 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 44 to 51 | Your apps, your browser, what you mean, seeing what it did, everyday work, the living notch, the notch works with you, Claude by voice | On `main`; the user's short test passed ([TESTLIST.md](TESTLIST.md)) | v1.31.0 to v1.38.0 |
 | 52 | Your names: Indian names understood, asked about when unsure, and remembered | On `phase/52-your-names`; measured with two computer voices, needs your own names in your voice | v1.39.0 |
 | 53 | Your voice: five sentences, then hands-free and a spoken yes only for you | On `phase/53-your-voice`; measured with recordings of real people, needs you and a second person | v1.40.0 |
+| 54 | Hindi and Hinglish: typed and spoken commands, a second small ear | On `phase/54-hindi-hinglish`; measured with computer voices and recordings of people, needs your voice | v1.41.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
@@ -1555,6 +1556,30 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 **Measured:** see HANDTESTS.md, Phase 53, and [benchmarks/voice-check.md](benchmarks/voice-check.md).
 
 **Exit criteria:** a second person's "open Notepad" does nothing, and you are not turned away more than once in twenty.
+
+## Phase 54: Hindi and Hinglish
+
+**Goal:** you say a command in Hindi, or in Hindi and English mixed, and Jarvis does it (ADR-173). Asked for on 2026-12-30, as the last of three.
+
+**Scope:** everyday commands by rules, in both alphabets; any other request translated on this PC; a second small ear next to Whisper, fetched only after your yes; English as before.
+
+**Not in it:** answers in Hindi, dictation in Hindi, and Telugu. See R110.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git fetch`, `git checkout phase/54-hindi-hinglish`, start Ollama, and `uv run jarvis serve --tray --wake`.
+2. In the chat, type "notepad kholo" and then "notepad band karo". It works without any download.
+3. Say "understand Hindi". It names the download, 32 MB from Hugging Face. Say yes.
+4. Say ten everyday commands your own way, for example "volume thoda kam karo", "chrome kholo", "gaana chalao", "agla gaana", "paanch minute ka timer lagao", "aaj mausam kaisa hai", "battery kitni hai", "screenshot lo", "wifi ki settings kholo", "kal subah saat baje yaad dilana ki bank jaana hai". Count how many do what you said, and write down what the notch showed for the others.
+5. "Ravi ko message bhejo ki main late hoon", with a name from your WhatsApp. It asks. Say no, or hold the button if you mean it.
+6. Ask something free: "mujhe batao ki photosynthesis kya hota hai". The answer is in English.
+7. Say ten of your usual English commands. All have to work as before.
+8. Talk to somebody in Hindi for a minute with hands-free on. Nothing may happen.
+9. "Stop understanding Hindi".
+
+**Measured:** see HANDTESTS.md, Phase 54, and [benchmarks/hindi.md](benchmarks/hindi.md).
+
+**Exit criteria:** at least eight of your ten commands in step 4 do what you said, and none of step 7 is taken for Hindi.
 
 ## Beyond 1.0
 

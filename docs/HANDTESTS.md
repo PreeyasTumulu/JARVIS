@@ -18,6 +18,21 @@ Run by the user on 2026-12-30 with version 1.38.0, by voice, in their own apps a
 
 What this list left out is named at the end of each phase below, under "Still open".
 
+## Phase 54: Hindi and Hinglish
+
+Run on 2027-01-02 on GitHub, with three Hindi computer voices and with recordings of people. The numbers are in [benchmarks/hindi.md](benchmarks/hindi.md).
+
+| # | What | Result |
+|---|---|---|
+| 54.1 | 99 everyday commands, three voices | 240 of 297 done as said, 13 taken for something else, 44 not understood |
+| 54.2 | 45 sentences that nothing was tuned to, three voices | 97 of 135 on the first try; 124 after the misses were looked at |
+| 54.3 | English commands read by Hindi voices | **failed** at first: 86 of 150 were taken for Hindi, because the model's own certainty decided. Now 3 of 150 |
+| 54.4 | people reading English, and Indian English from lectures | 14 of 366 pieces are taken for Hindi, and one of them became a command, which asks first |
+| 54.5 | "laptop band karo" | **failed** at first: it muted the sound. Now it asks whether to shut down |
+| 54.6 | time | about 340 ms on a processor, next to Whisper |
+
+**Still open:** a real person. Nobody has said one of these commands to a real microphone, and the download has not been made on your laptop.
+
 ## Phase 53: your voice
 
 Run on 2026-12-30: with recordings of real people on GitHub, and on the laptop with Windows' two Indian English voices in a scratch data folder. The numbers are in [benchmarks/voice-check.md](benchmarks/voice-check.md).

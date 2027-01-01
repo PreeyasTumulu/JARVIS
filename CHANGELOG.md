@@ -8,6 +8,21 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [1.41.0] - 2027-01-02: Phase 54
+
+Hindi and Hinglish: say it the way you would say it to a friend.
+
+### Added
+- **"Notepad kholo", "volume thoda kam karo", "paanch minute ka timer lagao", "Ravi ko message bhejo ki main late hoon":** typed or spoken, in Latin or Hindi letters. The everyday ones need no model (ADR-173).
+- **Everything else in Hindi** is put into English by the model on this PC first. Such a request never goes to a cloud model.
+- **A second, small ear for the microphone.** "Understand Hindi" asks, fetches 32 MB once, and from then on Hindi is heard next to Whisper. "Stop understanding Hindi" deletes it.
+- **English stays English,** also with an Indian accent: the second ear counts only for a whole Hindi command, or for real Hindi that Whisper could make nothing of.
+- **Heard a little wrong is still right:** "brideness badhao" is matched by its sound with "brightness badhao".
+- `scripts/benchmark_hindi.py` measures it on GitHub with computer voices and recordings of people.
+
+### Changed
+- The notch shows Hindi letters as they sound, for example in a song title. Its font has none, and they were boxes before.
+
 ## [1.40.0] - 2026-12-30: Phase 53
 
 Your voice: five sentences, and without a key Jarvis listens only to you.

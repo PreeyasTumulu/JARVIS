@@ -253,7 +253,7 @@ OCR reads what is visible, so a window must be in front (Jarvis brings it forwar
 - It covers the primary monitor only.
 - Exclusive fullscreen games are not meant to be drawn over, and a topmost window could knock one out of fullscreen. Jarvis asks Windows (`SHQueryUserNotificationState`) and stays hidden during a game or presentation mode, but that answer depends on how the app presents itself, so a borderless game can still get the effect.
 - Excluding it from capture depends on Windows' compositor and is a courtesy, not a security boundary. A phone pointed at the screen sees it.
-- Its text is drawn with one font. Letters that font lacks, such as Telugu or Hindi in a contact's name, can show as boxes; the page and the voice are still right.
+- Its text is drawn with one font. Letters that font lacks, such as Telugu in a contact's name, can show as boxes; the page and the voice are still right. Hindi is shown as it sounds since Phase 54.
 - If it ever stays on screen, it hides itself after `max_visible_s` without a message, and it exits when Jarvis does. Clicks always reach your apps either way.
 
 ### R54. Live transcripts add work to every recording
@@ -535,6 +535,17 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **About 50 MB more memory** while Jarvis runs.
 - **A few apps have buttons at the very top in the middle of the screen,** where the lip and the panel are. Clicks go through both, except while Jarvis asks something.
 - **On a touch screen** the light around a question takes a tap that lands on it, because Windows says where a finger is only when it touches.
+
+### R110. Hindi
+
+- **About one command in five is not understood,** and of sentences it was never tuned to, more than one in four ([benchmark](benchmarks/hindi.md)). Those were computer voices. Nobody has said one of them to a real microphone yet.
+- **It can do something else than you said.** In the benchmark that happened in 4 to 8 of 100 commands, mostly opening something whose name was heard wrong, which then is not found. What is risky asks first, as always, and says what it is about to do in English.
+- **An English sentence can be taken for Hindi.** That was 1 to 7 of 100 pieces of real English speech. Then the local model gets a sentence that makes no sense.
+- **Short commands are the hardest.** "Ruko" and "wapas jao" have too little sound in them. "Stop" works in every language setting, and so do the keys.
+- **Words that mean two things:** "band karo" closes an app and switches off a sound, and "laptop band karo" shuts the laptop down after a question. "Kal" is yesterday and tomorrow; Jarvis always takes tomorrow.
+- **Everything beyond the rules depends on the local model's Hindi,** which is fair and not good. Long sentences come out wrong more often than short ones.
+- **Hindi letters on the notch are shown as they sound.** The font it draws with has none, and shaping them properly needs a library that is not there.
+- **Telugu is not in it.** Nothing was found that is small, free, and hears it well.
 
 ### R109. Whose voice it is
 

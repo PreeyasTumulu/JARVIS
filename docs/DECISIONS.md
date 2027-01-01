@@ -1319,6 +1319,19 @@ Yours, asked 2026-11-01, all as recommended.
 - **The recordings are kept,** so that a better network can use them without asking you again. They are in your data folder and go nowhere.
 - **Not chosen:** training Whisper on your voice. Five sentences are far too few for that, and Siri does not do it either.
 
+### ADR-173: Hindi by rules and a second small ear
+
+- **Context (2026-12-30):** you want to talk to Jarvis in Hindi and Hinglish too. Whisper `small.en` knows only English: "volume kam karo" came out as an English sentence that nobody said. `small` in all languages is slower, hears English worse, and writes Hinglish in two alphabets at random.
+- **Decision:** `core/hinglish.py` turns a Hindi command into the English one, and everything after that stays as it is: the router, the tools, and the policy gate. It knows verbs in the forms people use ("kholo", "khol do", "kholna", "khol dijiye") and about eighty kinds of sentences. A request that no shape fits is translated by the local model in one short call.
+- **It works without the microphone part,** for typed requests, from the phone, and in the chat, in either alphabet. An English sentence with a Hindi title in it ("play tum hi ho") is not touched.
+- **The second ear:** Shruti by Udgam Labs, 32 MB, Apache-2.0, on the processor while Whisper runs on the graphics card. Neither waits for the other, and an English command that Jarvis knows by heart does not wait for Hindi at all. About 340 ms.
+- **Which ear is believed** (`voice/hindi.py`, `hindi_said`): a whole command in Hindi, or a sentence with real Hindi words when Whisper was lost. The model's own certainty is not enough: it took 57 of 100 English commands in a Hindi voice for Hindi ([benchmark](benchmarks/hindi.md)).
+- **By sound, once more:** what a small model hears is often nearly right. `core/hinglish_heard.py` compares it with 160 usual sentences and with the English words that Hindi commands use, by the same rules for sounds as names (ADR-169). It does so only when the nearest ones all mean the same.
+- **Private:** a Hindi sentence has to be translated before the rules can tell whether it is private. So every turn that needed the model for that stays on this PC, also with a cloud model switched on.
+- **Off until you ask for it.** "Understand Hindi" says what it downloads and from where, and waits for your yes. The files are pinned to one revision, and their checksums are compared.
+- **Jarvis answers in English.** A Hindi voice would be another 60 MB, and the answers of the local model in Hindi are poor.
+- **Not chosen:** IndicConformer (138 MB; hears more, but cannot tell Hindi from English), a multilingual Whisper, and Google's or Microsoft's speech service, which would send your voice away.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

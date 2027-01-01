@@ -635,6 +635,22 @@ Say **"start listening"**, or tick **Hands-free** in the tray menu. From then on
 
 - **Try it without speaking:** `uv run python scripts/hands_free_selftest.py`. Nothing is opened or typed.
 
+**Hindi and Hinglish (Phase 54).** Typed requests work at once: "notepad kholo", "volume kam karo", in Latin or Hindi letters. For the microphone say **"understand Hindi"** once. It asks, and fetches 32 MB from Hugging Face.
+
+| Say | For |
+|---|---|
+| "chrome kholo", "notepad band karo" | apps and sites |
+| "gaana roko", "agla gaana", "arijit singh ke gaane chalao" | music and videos |
+| "volume thoda kam karo", "brightness badhao" | the laptop |
+| "paanch minute ka timer lagao", "kal subah saat baje yaad dilana ki bank jaana hai" | timers and reminders |
+| "priya ko message bhejo ki main pahunch gaya", "mummy ko phone lagao" | people; asks before it sends or calls |
+| "aaj mausam kaisa hai", "kal meri kitni meeting hain" | questions |
+
+- **English goes on as before.** You can mix the two from one sentence to the next.
+- **Anything else in Hindi** is translated by the model on your PC first and takes a second or two longer.
+- **Answers are in English.**
+- **"Stop understanding Hindi"** deletes the files again.
+
 **Only your voice (Phase 53).** Say **"learn my voice"**, or choose it in the tray menu, and read the five sentences on the notch, one after each beep. Jarvis also offers it at the first start. The first time it fetches one file of 26.5 MB.
 
 | Who talks | Without a key | With the talk key held | "Yes" to something risky | "No" and "stop" |

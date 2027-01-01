@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 config/local.toml
+config/machine.toml
 
 # Personal runtime data (normally in %LOCALAPPDATA%\Jarvis, ignored here in case of local overrides)
 /data/

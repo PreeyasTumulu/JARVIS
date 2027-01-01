@@ -12,7 +12,9 @@ import asyncio
 import contextlib
 import faulthandler
 import logging
+import shutil
 import socket
+import subprocess
 import sys
 import time
 from collections.abc import Awaitable, Callable
@@ -34,17 +36,21 @@ from jarvis.bridge.service import (
     spoken_question,
     withdraw_address,
 )
-from jarvis.config import Settings
+from jarvis.config import PACKAGES, REPO_ROOT, Settings, config_folder
 from jarvis.console import ConsoleChannel, ConsoleRenderer
 from jarvis.core.channel import FirstAnswerChannel, UserChannel
+from jarvis.first_start import FirstStart
 from jarvis.hello import FirstHello, how_to_talk
+from jarvis.llm.client import LLMClient
 from jarvis.notch.model import NotchModel
 from jarvis.notch.presence import Notch, NotchChannel
+from jarvis.platform.machine import measure
 from jarvis.server import ui
 from jarvis.server.app import create_server
 from jarvis.server.hub import WebChannel, WebHub
 from jarvis.server.mcp_server import McpGateway
 from jarvis.server.runtime import Runtime
+from jarvis.updates import UpdateError, Updates
 from jarvis.voice.channel import SAY_YES, hear_you
 from jarvis.voice.phrases import parse_yes
 
@@ -183,11 +189,14 @@ async def _serve(
     voice = _Voice(runtime, console, voice_channel, wake=wake) if voice_channel else None
     icon: Tray | None = None
     background: list[asyncio.Task[Any]] = []
+    first = runtime.first = _first_start(runtime) if PACKAGES.exists() else None
+    speaks = first is None or first.speech.is_set()
     try:
         # What you can press comes first, and everything slow happens behind it (ADR-120).
         if voice is not None:
             voice.hello = _first_hello(runtime, notch)
-        voice_ready = await voice.start() if voice is not None else False
+            voice.first = first
+        voice_ready = await voice.start() if voice is not None and speaks else False
         session = voice.session if voice is not None else None
         if notch is not None:
             notch.on_undo(_undo_button(runtime))  # the button's thread hands it to this loop
@@ -223,6 +232,14 @@ async def _serve(
             lifespan="on",  # runs the MCP session manager for /mcp/
         )
         server = uvicorn.Server(config)
+
+        def leave() -> None:
+            server.should_exit = True
+
+        runtime.leave = leave
+        if first is not None:
+            first.go_on()
+            background.append(_look_for_updates(runtime, lambda: icon))
         if tray:
             icon = _start_tray(runtime, server, session)
         if voice is not None:
@@ -239,6 +256,8 @@ async def _serve(
         for task in background:
             task.cancel()
         await asyncio.gather(*background, return_exceptions=True)
+        if first is not None:
+            await first.close()
         if voice is not None:
             if voice.hello is not None:
                 voice.hello.stop()
@@ -271,6 +290,7 @@ class _Voice:
         self._ending: asyncio.Task[None] | None = None
         self._offer: asyncio.Task[None] | None = None
         self.hello: FirstHello | None = None
+        self.first: FirstStart | None = None  # fetches the speech models, when there are none
         self._closing = False
 
     async def start(self) -> bool:
@@ -332,6 +352,10 @@ class _Voice:
     async def keep_trying(self) -> None:
         from jarvis.voice.audio import refresh_devices
 
+        if self.first is not None and not self.first.speech.is_set():
+            await self.first.speech.wait()
+            if await self.start():
+                return
         for attempt in range(1, 10_000):
             if self.tray is not None:
                 self.tray.show("voice_retry")
@@ -455,7 +479,15 @@ async def _start_voice(
     app: App, console: Console, channel: VoiceChannel, *, wake: bool
 ) -> tuple[VoiceSession | None, HotkeyListener | None]:
     from jarvis.voice import runner
+    from jarvis.voice.audio import has_microphone
 
+    if not await asyncio.to_thread(has_microphone):
+        # Not worth loading Whisper for. `keep_trying` looks again, and finds one you plug in.
+        log.info("There is no microphone, so Jarvis works without voice for now")
+        console.print(
+            "[yellow]There is no microphone; Jarvis works without voice for now.[/yellow]"
+        )
+        return None, None
     session = runner.create_session(app.settings, app, wake_enabled=wake)
     try:
         await runner.prepare(session, app.settings)
@@ -470,6 +502,76 @@ async def _start_voice(
     return session, hotkeys
 
 
+def _first_start(runtime: Runtime) -> FirstStart | None:
+    """An installed Jarvis has no models yet, and it asks before it fetches them (ADR-182)."""
+    app = runtime.app
+    assert app.services.prefs is not None  # set by build_app
+
+    def model_ready() -> None:
+        app.agent.warm_up_in_background()
+        if app.services.semantic is not None:
+            asyncio.get_running_loop().create_task(app.services.semantic.warm())
+
+    def talk() -> str:
+        cfg = app.settings.voice
+        return how_to_talk(cfg.ptt_hotkey, wake=True, hands_free=False)
+
+    first = FirstStart(
+        app.settings,
+        app.services.prefs,
+        measure(app.settings.data_dir),
+        runtime.hub.broadcast,
+        model_ready=model_ready,
+        talk=talk,
+    )
+    if isinstance(app.llm, LLMClient):
+        app.llm.excuse = first.excuse
+    return first
+
+
+def _look_for_updates(runtime: Runtime, icon: Callable[[], Tray | None]) -> asyncio.Task[None]:
+    app = runtime.app
+
+    def found() -> None:
+        shown = icon()
+        if shown is not None:
+            shown.show(shown.state)  # the menu item appears
+
+    updates = app.services.updates = Updates(app.settings.data_dir / "updates", found=found)
+
+    async def watch() -> None:
+        try:
+            if app.settings.updates.check:
+                await updates.watch()
+            await asyncio.Event().wait()
+        finally:
+            await updates.close()
+
+    return asyncio.create_task(watch(), name="updates")
+
+
+async def _update(runtime: Runtime) -> None:
+    """The tray's "Install Jarvis 2.1.0": choosing it is the yes."""
+    updates = runtime.app.services.updates
+    if updates is None:
+        return
+    say = runtime.voice.announce if runtime.voice is not None else None
+    try:
+        text = f"I'll be back in a minute, as version {await updates.install()}."
+    except UpdateError as exc:
+        text = str(exc)
+    if say is not None:
+        await say(text)
+
+
+def _edit_settings() -> None:
+    """Your own settings in Notepad, made from the example the first time."""
+    file = config_folder() / "local.toml"
+    if not file.exists():
+        shutil.copyfile(REPO_ROOT / "config" / "local.example.toml", file)
+    subprocess.Popen(["notepad.exe", str(file)], close_fds=True)
+
+
 def _start_tray(
     runtime: Runtime, server: uvicorn.Server, session: VoiceSession | None
 ) -> Tray | None:
@@ -481,6 +583,7 @@ def _start_tray(
     def quit_jarvis() -> None:
         server.should_exit = True
 
+    updates = runtime.app.services.updates
     icon = Tray(
         loop=asyncio.get_running_loop(),
         stop=runtime.stop,
@@ -494,6 +597,9 @@ def _start_tray(
         hands_free=session is not None and session.hands_free,
         learn_voice=lambda: _learn_voice(runtime),
         has_voice=lambda: runtime.voice is not None and runtime.app.services.my_voice is not None,
+        install_update=lambda: _update(runtime),
+        new_version=lambda: updates.newest.version if updates and updates.newest else "",
+        edit_settings=_edit_settings,
     )
     try:
         icon.start()
@@ -594,6 +700,8 @@ async def _when_ready(server: uvicorn.Server, console: Console, runtime: Runtime
     faulthandler.cancel_dump_traceback_later()
     # Heavy imports and the language model. Any earlier, they would hold up everything above.
     runtime.app.agent.warm_up_in_background()
+    if runtime.first is not None and runtime.first.needed:
+        ui.open_window(server.config.port)  # the first start, where you say yes
     log.info("Jarvis %s is ready on port %s", __version__, server.config.port)
     lines = [
         f"[bold]Jarvis {__version__}[/bold] is running. Open the chat window with `jarvis ui`, "

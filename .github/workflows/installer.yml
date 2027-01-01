@@ -1,0 +1,103 @@
+name: Installer
+
+# Builds the one file a stranger downloads, and installs it on a Windows that has never seen
+# Jarvis: first start, speech, language model, an update while it runs, and the removal.
+on:
+  push:
+    branches: ["phase/**", main]
+    paths:
+      - "packaging/**"
+      - "scripts/build_installer.py"
+      - "scripts/installer_check.py"
+      - "src/jarvis/first_start.py"
+      - "src/jarvis/updates.py"
+      - "src/jarvis/server/ui/setup.html"
+      - "src/jarvis/platform/machine.py"
+      - "src/jarvis/platform/signature.py"
+      - "uv.lock"
+      - ".github/workflows/installer.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Build it, and one that calls itself newer
+        run: |
+          uv sync --locked
+          uv run --no-sync python scripts/build_installer.py --out build
+          uv run --no-sync python scripts/build_installer.py --out build --version 99.0.0
+          Remove-Item -Recurse build/payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: build/
+
+  use:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: build
+      - name: Install it, use it, update it, remove it
+        shell: pwsh
+        run: |
+          $new = Get-ChildItem build/JarvisSetup-99*.exe
+          $file = Get-ChildItem build/JarvisSetup-*.exe | Where-Object Name -ne $new.Name
+          python scripts/installer_check.py $file.FullName --newer $new.FullName
+      # Reading the log or the files needs a sign-in, a notice does not.
+      - name: Results
+        if: always()
+        shell: bash
+        run: |
+          text=$(head -c 3500 install-results.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Installer::$text"
+          if [ "${{ job.status }}" != "success" ]; then
+            log=$(tail -n 40 install.log | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::notice title=The installer's log::$log"
+            log=$(tail -n 30 "$LOCALAPPDATA/Jarvis/logs/jarvis.log" | cut -c1-220 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::notice title=Jarvis's log::$log"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs
+          path: "*.log"
+
+  # Only what was installed, used, updated, and removed above goes to a release.
+  attach:
+    needs: use
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: build
+      - name: Put it on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" "build/JarvisSetup-${TAG#v}.exe" --repo "$GITHUB_REPOSITORY"

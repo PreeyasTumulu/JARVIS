@@ -1,11 +1,13 @@
 """Configuration: committed defaults, local overrides, and secrets from .env.
 
-Load order (later wins): config/jarvis.toml, config/local.toml, explicit overrides.
+Load order (later wins): config/jarvis.toml, config/machine.toml (what the first start picked for
+this PC), config/local.toml, explicit overrides.
 Tables merge key by key, lists replace. Unknown keys are rejected so typos fail loudly.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import tomllib
@@ -18,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from jarvis.tools.base import Risk, Sensitivity
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+PACKAGES = REPO_ROOT / "packages.cmd"  # only an installed Jarvis has it (ADR-181)
+MACHINE = "machine.toml"
 log = logging.getLogger(__name__)
 
 
@@ -585,6 +589,12 @@ class BriefingSettings(_Section):
     offer_until_hour: int = Field(default=12, ge=1, le=24)
 
 
+class UpdateSettings(_Section):
+    """An installed Jarvis asks GitHub once a day for the newest version (ADR-183)."""
+
+    check: bool = True
+
+
 class DictationSettings(_Section):
     """Hold a hotkey, speak, and the text is inserted at the cursor (ADR-054)."""
 
@@ -647,6 +657,7 @@ class Settings(_Section):
     tts: TTSSettings = TTSSettings()
     voice: VoiceSettings = VoiceSettings()
     dictation: DictationSettings = DictationSettings()
+    updates: UpdateSettings = UpdateSettings()
     data_dir: Path = Field(default_factory=default_data_dir)
 
     @property
@@ -707,6 +718,19 @@ def _drop_retired(data: dict[str, Any]) -> None:
                 log.info("Ignoring the retired setting %s.%s in the config", section, key)
 
 
+def config_folder() -> Path:
+    return Path(os.environ.get("JARVIS_CONFIG_DIR", REPO_ROOT / "config"))
+
+
+def save_model(provider: str, model: str) -> None:
+    """Keep the language model that the first start picked for this PC."""
+    (config_folder() / MACHINE).write_text(
+        "# Written by the first start of Jarvis. Your own settings go in local.toml, which wins.\n"
+        f"[llm.providers.{provider}]\nmodel = {json.dumps(model)}\n",
+        encoding="utf-8",
+    )
+
+
 def load_settings(
     config_dir: Path | None = None,
     *,
@@ -715,12 +739,13 @@ def load_settings(
     overrides: dict[str, Any] | None = None,
 ) -> Settings:
     """Load and validate settings. Raises ConfigError with a readable message."""
-    config_dir = config_dir or Path(os.environ.get("JARVIS_CONFIG_DIR", REPO_ROOT / "config"))
+    config_dir = config_dir or config_folder()
     load_dotenv(env_file or REPO_ROOT / ".env", override=False)
 
     data = _read_toml(config_dir / "jarvis.toml", required=True)
     if include_local:
-        data = deep_merge(data, _read_toml(config_dir / "local.toml", required=False))
+        for name in (MACHINE, "local.toml"):
+            data = deep_merge(data, _read_toml(config_dir / name, required=False))
     if overrides:
         data = deep_merge(data, overrides)
     _drop_retired(data)

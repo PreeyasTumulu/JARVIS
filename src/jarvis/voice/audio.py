@@ -271,6 +271,17 @@ def list_input_devices() -> list[tuple[int, str, bool]]:
     ]
 
 
+def has_microphone() -> bool:
+    """Whether Windows has any at the moment. Not being able to tell counts as yes: then opening it
+    says what is wrong."""
+    import sounddevice as sd
+
+    try:
+        return any(device["max_input_channels"] > 0 for device in sd.query_devices())
+    except Exception:
+        return True
+
+
 def resolve_input_device(spec: str | int | None) -> int | None:
     """Turn a config value (index, part of a name, or None for the default) into a device index.
 

@@ -178,6 +178,18 @@ STOP_ONE = re.compile(
     r"(?:the )?(.+?) (?:task|in the background)|"
     r"working on (?:the )?(.+))"
 )
+UPDATE_NOW = {"update yourself", "update jarvis", "install the update", "install your update"}
+UPDATE_THERE = {
+    "are you up to date",
+    "is there an update for you",
+    "is there a new version of you",
+    "is there a new version of jarvis",
+    "is there a jarvis update",
+    "check for a jarvis update",
+    "check for jarvis updates",
+    "which version are you",
+    "what version are you",
+}
 WHAT_YOU_CAN = {
     "help",
     "help me",
@@ -290,6 +302,8 @@ def exact_call(text: str) -> tuple[str, str] | None:
         return "forget_my_voice", "{}"
     if phrase in HINDI_ON or phrase in HINDI_OFF:
         return "understand_hindi", json.dumps({"on": phrase in HINDI_ON})
+    if phrase in UPDATE_NOW or phrase in UPDATE_THERE:
+        return "update_jarvis" if phrase in UPDATE_NOW else "check_for_update", "{}"
     if phrase in SHOW_AROUND or phrase in WHAT_YOU_CAN:
         return "show_around", json.dumps({"hello": phrase in SHOW_AROUND})
     if phrase in TASKS:

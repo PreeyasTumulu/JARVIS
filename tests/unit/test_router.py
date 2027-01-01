@@ -177,6 +177,17 @@ async def test_when_every_cloud_fails_the_local_model_answers(make_app: MakeApp)
     assert (result.text, result.model) == ("Local answer.", "fake-model")
 
 
+async def test_without_a_key_the_local_model_answers(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h = make_app([reply("A local answer.")])
+    assert h.app.router is not None
+    h.app.settings.router.cloud = ["groq"]
+    monkeypatch.delenv(h.app.settings.llm.providers["groq"].api_key_env, raising=False)
+    assert h.app.router.available() == []
+    assert (await h.app.agent.run_turn(HEAVY)).text == "A local answer."
+
+
 async def test_the_daily_cap_keeps_inside_the_free_tier(make_app: MakeApp) -> None:
     groq = FakeCloud([reply("one"), reply("two")])
     h = make_app(

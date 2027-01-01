@@ -163,6 +163,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("ui", help="open the chat window (needs jarvis serve running)")
     sub.add_parser("open", help="start Jarvis if it is not running, and open the chat window")
+    sub.add_parser("quit", help="ask the running Jarvis to leave, and wait until it has")
     shortcut = sub.add_parser(
         "shortcut", help="a key that starts Jarvis from anywhere, also when it is not running"
     )
@@ -224,6 +225,8 @@ def main(argv: list[str] | None = None) -> int:
         return demo.run_demo(settings.notch, console)
     if args.command == "open":
         return open_jarvis(settings, console)
+    if args.command == "quit":
+        return quit_jarvis(settings, console)
     if args.command == "mcp" and args.action == "serve":
         from jarvis.server.mcp_stdio import run_mcp_stdio
 
@@ -704,6 +707,7 @@ def file_only_logging(data_dir: Path) -> None:
     root.setLevel(logging.INFO)
 
 
+QUIT_WAIT_S = 30.0
 START_WAIT_S = 60.0  # the first start after an update also installs what changed
 
 
@@ -725,6 +729,33 @@ def open_jarvis(settings: Settings, console: Console, wait_s: float = START_WAIT
         return 1
     console.print(f"Opened the chat window in {open_window(port)}.")
     return 0
+
+
+def quit_jarvis(settings: Settings, console: Console, wait_s: float = QUIT_WAIT_S) -> int:
+    """Before an update or an uninstall: nothing can replace files that are in use (ADR-183)."""
+    import httpx
+
+    from jarvis.bridge.service import bridge_file
+    from jarvis.platform.windows import wait_for_exit
+    from jarvis.server.ui import running_port
+
+    if running_port(settings.data_dir) is None:
+        console.print("Jarvis is not running.")
+        return 0
+    try:
+        address = json.loads(bridge_file(settings.data_dir).read_text("utf-8"))
+        answer = httpx.post(
+            f"http://127.0.0.1:{int(address['port'])}/quit",
+            headers={"Authorization": f"Bearer {address['token']}"},
+            timeout=10,
+        )
+        answer.raise_for_status()
+        gone = wait_for_exit(int(address["pid"]), wait_s)
+    except (OSError, ValueError, KeyError, httpx.HTTPError) as exc:
+        console.print(f"[red]Jarvis did not answer ({escape(str(exc))}).[/red]")
+        return 1
+    console.print("Jarvis has left." if gone else "[red]Jarvis is still running.[/red]")
+    return 0 if gone else 1
 
 
 def manage_shortcut(

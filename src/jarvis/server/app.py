@@ -100,11 +100,23 @@ def create_server(
             """The chat window. Only a navigation from nowhere or this page itself gets it."""
             if request.headers.get("sec-fetch-site", "none") not in ("none", "same-origin"):
                 return _not_allowed()  # another site, even another port on this computer
-            html, policy = ui.page(page_port, page_token)
+            first = runtime.first
+            setting_up = first is not None and first.needed and "chat" not in request.query_params
+            file = ui.SETUP_PAGE if setting_up else ui.PAGE
+            html, policy = ui.page(page_port, page_token, file)
             return HTMLResponse(
                 html,
                 headers={"Content-Security-Policy": policy, "X-Frame-Options": "DENY"},
             )
+
+    @app.post("/quit", include_in_schema=False)
+    async def leave(request: Request) -> JSONResponse:
+        """`jarvis quit`: an update puts new files in place of the running ones (ADR-183)."""
+        sent = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+        if not _token_ok(sent, token) or runtime.leave is None:
+            return _not_allowed()
+        runtime.leave()
+        return JSONResponse({"leaving": True})
 
     @app.post("/bridge", include_in_schema=False)
     async def bridge(request: Request) -> JSONResponse:

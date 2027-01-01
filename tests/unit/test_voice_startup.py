@@ -102,6 +102,7 @@ async def test_a_voice_failure_is_logged(
 
     monkeypatch.setattr(runner, "create_session", create_session)
     monkeypatch.setattr(runner, "prepare", prepare)
+    monkeypatch.setattr("jarvis.voice.audio.has_microphone", lambda: True)
     h = make_app()
     with caplog.at_level(logging.WARNING):
         result = await serve._start_voice(
@@ -112,6 +113,28 @@ async def test_a_voice_failure_is_logged(
         )
     assert result == (None, None)
     assert "Voice could not start: No microphone matches" in caplog.text
+
+
+async def test_without_a_microphone_nothing_is_loaded(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from jarvis.voice import runner
+
+    def create_session(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("loaded Whisper for nobody")
+
+    monkeypatch.setattr(runner, "create_session", create_session)
+    monkeypatch.setattr("jarvis.voice.audio.has_microphone", lambda: False)
+    h = make_app()
+    with caplog.at_level(logging.INFO):
+        result = await serve._start_voice(
+            h.app,
+            Console(quiet=True),
+            object(),  # type: ignore[arg-type]
+            wake=True,
+        )
+    assert result == (None, None)
+    assert "There is no microphone" in caplog.text
 
 
 def test_whisper_loads_the_downloaded_copy_without_the_network(

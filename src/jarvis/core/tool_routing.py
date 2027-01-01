@@ -356,6 +356,10 @@ GROUPS: dict[str, Group] = {
             r"\b(?:understand|understanding|learn|speak|listen to) (?:hindi|hinglish)\b"
         ),
     ),
+    "version": Group(
+        ("check_for_update", "update_jarvis"),
+        re.compile(r"\b(?:update (?:yourself|jarvis)|up to date|which version)\b"),
+    ),
     "teach": Group(
         ("show_me_how",),
         re.compile(r"\b(?:show|teach|walk) me (?:how|through)\b|\bpoint (?:at|to)\b"),

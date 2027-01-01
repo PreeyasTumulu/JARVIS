@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from jarvis import __version__
@@ -18,6 +19,7 @@ from jarvis.tools.messaging.contacts import ContactError
 
 if TYPE_CHECKING:
     from jarvis.bridge.service import BridgeService
+    from jarvis.first_start import FirstStart
     from jarvis.voice.session import VoiceSession
 
 log = logging.getLogger(__name__)
@@ -36,6 +38,8 @@ class Runtime:
         self.hub = hub
         self.voice = voice
         self.bridge: BridgeService | None = None
+        self.first: FirstStart | None = None  # until an installed Jarvis has its models
+        self.leave: Callable[[], None] | None = None  # as "Quit Jarvis" in the tray
         self._web_turns: set[asyncio.Task[Any]] = set()
         app.bus.subscribe(hub.on_event)
 
@@ -98,8 +102,22 @@ class Runtime:
             client.send(await self.apps_message())
         elif kind in ("app_allow", "apps_allow_all"):
             await self._change_apps(client, kind, message)
+        elif kind == "setup" and self.first is not None:
+            self._setup(client, self.first, message.get("start"))
         else:
             client.send({"type": "error", "message": f"Unknown request type {kind!r}."})
+
+    def _setup(self, client: Client, first: FirstStart, start: object) -> None:
+        """The page of the first start: how far it is, and your yes (ADR-182)."""
+        from jarvis.first_start import SetupError
+
+        if start is not None:
+            try:
+                first.begin(str(start))
+            except SetupError as exc:
+                client.send({"type": "setup_error", "message": str(exc)})
+                return
+        client.send(first.state())
 
     def _command(self, client: Client, raw: str) -> None:
         text = raw.strip()

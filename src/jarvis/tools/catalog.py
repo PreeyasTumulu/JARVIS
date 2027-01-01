@@ -88,6 +88,7 @@ from jarvis.tools.system.reminders import (
     set_timer,
 )
 from jarvis.tools.system.tasks import list_tasks, stop_task
+from jarvis.tools.system.update import check_for_update, update_jarvis
 from jarvis.tools.system.voice import forget_my_voice, learn_my_voice, understand_hindi
 from jarvis.tools.ui.across import work_across_apps
 from jarvis.tools.ui.operate import operate_app
@@ -165,6 +166,8 @@ def build_registry() -> Registry:
             improve_prompt,
             hands_free,
             show_around,
+            check_for_update,
+            update_jarvis,
             list_tasks,
             stop_task,
             learn_my_voice,

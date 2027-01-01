@@ -8,6 +8,8 @@ from pathlib import Path
 
 import httpx
 
+from jarvis.config import Settings
+
 log = logging.getLogger(__name__)
 
 SPEAKER_FILE = "wespeaker_en_voxceleb_resnet34_LM.onnx"
@@ -41,6 +43,10 @@ HINDI_FILES = {  # bytes, SHA-256
         "82aa655fef9ace280b626f5cfbbbe9a9e417c5c997a2708480e65d33ec3bdc45",
     ),
 }
+
+
+# What the first start fetches: Whisper small.en, a Piper voice, and the wake word (ADR-182)
+SPEECH_BYTES = 556_000_000
 
 
 def whisper_dir(models_dir: Path) -> Path:
@@ -84,6 +90,31 @@ def ensure_wake_models(models_dir: Path, wake_word: str) -> dict[str, Path]:
         "embedding": folder / "embedding_model.onnx",
         "vad": folder / "silero_vad.onnx",
     }
+
+
+def speech_ready(settings: Settings) -> bool:
+    """Whether Jarvis can hear and speak without fetching anything."""
+    models, wake = settings.models_dir, settings.voice.wake_word
+    voice = piper_voice_path(models, settings.tts.piper_voice)
+    return bool(
+        list(whisper_dir(models).glob(f"*{settings.voice.stt_model}/snapshots/*/model.bin"))
+        and voice.exists()
+        and voice.with_suffix(".onnx.json").exists()
+        and list(wake_dir(models).glob(f"{wake}*.onnx"))
+        and (wake_dir(models) / "silero_vad.onnx").exists()
+    )
+
+
+def ensure_speech(settings: Settings) -> None:
+    """Fetch what is missing of it. Blocking; what was cut off goes on where it stopped."""
+    from faster_whisper import download_model
+
+    ensure_wake_models(settings.models_dir, settings.voice.wake_word)
+    try:
+        ensure_piper_voice(settings.models_dir, settings.tts.piper_voice)
+    except ImportError:
+        log.info("Piper is not installed; the voice of Windows is used")
+    download_model(settings.voice.stt_model, cache_dir=str(whisper_dir(settings.models_dir)))
 
 
 def speaker_model_path(models_dir: Path) -> Path:

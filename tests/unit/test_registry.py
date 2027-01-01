@@ -125,6 +125,7 @@ ALL_TOOLS = {
     "focus_start", "focus_end", "focus_status", "calculate",
     "speak", "ask_user", "hands_free", "learn_my_voice", "forget_my_voice", "improve_prompt",
     "understand_hindi", "show_around", "list_tasks", "stop_task",
+    "check_for_update", "update_jarvis",
 }  # fmt: skip
 
 

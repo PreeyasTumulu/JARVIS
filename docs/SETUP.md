@@ -521,7 +521,23 @@ enabled = true   # false: nobody can link a phone
 port = 8766
 ```
 
+**With no network at all:** in the app under **With no network**, press **Get the model (2.5 GB)** while the phone is on Wi-Fi. It needs Android on a 64-bit phone with 6 GB of memory and 3 GB of free space. **Get the speech pack** lets Android hear you offline. The phone uses its own model only when your PC cannot be reached.
+
 If the phone cannot reach the PC, see R114 in [RISKS.md](RISKS.md): most often the Wi-Fi counts as a public network in Windows.
+
+### Around the notch (Phase 59)
+
+Nothing to set up. Each part can be switched off in `config/local.toml`:
+
+```toml
+[notch]
+music = false        # the song that plays
+progress = false     # downloads, copies, installers
+calendar = false     # an appointment within ten minutes
+drop_files = false   # files dropped on the notch
+```
+
+"Show the lyrics" asks once, because the title and the artist then go to [LRCLIB](https://lrclib.net). "Hide the lyrics" ends it.
 
 ## 5t. Claude Code by voice, and running code in Docker (Phase 34)
 

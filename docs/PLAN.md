@@ -29,6 +29,7 @@ Cloud assistants can operate a computer faster than Jarvis can. Jarvis's reasons
 | Your voice (Phase 53) | on its branch; measured with recordings of real people on GitHub and with two computer voices on your laptop ([benchmark](benchmarks/voice-check.md)); needs you and a second person |
 | Several things at once (Phase 56) | on its branch; tested with programs that stand in for the apps and the microphone, and pointed at a menu on GitHub's Windows machines; never tried with a real voice |
 | An installer, a first start, updates (Phase 57) | on its branch; installed, used, updated, and removed on GitHub's Windows machines; never on a PC with a graphics card or by a stranger |
+| Music, downloads, files, and switches in the notch; the phone offline (Phase 59) | on its branch; a file dragged, a copy, a download, and music tried on GitHub's Windows machines, the phone in an emulator in airplane mode; never on your PC or a real phone |
 | Your phone linked to the PC (Phase 58) | on its branch; linked, asked, and used in an Android 14 emulator; never on a real phone |
 | The first hello and the light around the screen (Phase 55) | on its branch; looked at picture by picture, and started as a new user on GitHub's Windows machines; you have not seen it yet |
 | Hindi and Hinglish (Phase 54) | on its branch; measured with three computer voices and recordings of people on GitHub ([benchmark](benchmarks/hindi.md)); needs your voice |
@@ -73,11 +74,11 @@ Compared with Gizmo 1.2.2. Gizmo is GPL-3.0 and builds on Nectar and Bloom, and 
 | Screen questions, OCR, click by name | had it | Phases 15, 28 |
 | Notifications in the notch | shows how many and from which app | Phase 36 |
 | Offline, balanced, and online engines | local by default, cloud for public questions only | Phase 8 |
-| Music in the notch, with lyrics | planned | Phase 59 |
-| Download, copy, and install progress | planned | Phase 59 |
-| Drop files on the notch | planned | Phase 59 |
-| Calendar in the notch | planned | Phase 59 |
-| Bluetooth, Wi-Fi, microphone switch, camera photo | planned | Phase 59 |
+| Music in the notch, with lyrics | done; lyrics when you ask | Phase 59 |
+| Download, copy, and install progress | done where a window shows a percentage, and for every download | Phase 59 |
+| Drop files on the notch | done | Phase 59 |
+| Calendar in the notch | done, with a click to join the call | Phase 59 |
+| Bluetooth, Wi-Fi, microphone switch, camera photo | done | Phase 59 |
 | Browser tabs, YouTube "play the second one" | done | Phases 43, 45 |
 | Styles, seven languages | later, if people ask | |
 | A dock that replaces the taskbar | not planned: it is a different product, and Gizmo does it well | |
@@ -138,7 +139,7 @@ Each one ends with your test, as before. Sizes: S is a day or two of building, M
 | 56 | **Several things at once:** you can talk over Jarvis, safe steps start before you finish, longer tasks run in the background with a list you can ask about, tasks across apps, and "show me how" (built, waits for your test) | L | three tasks given in a row all finish while you type in another window |
 | 57 | **An installer for everybody:** one file, a first start that picks models for the PC it is on, updates (built, waits for your test) | M | a stranger has it working in 15 minutes without a terminal |
 | 58 | **Phone and PC, linked:** pair with a QR code, the phone uses the PC's model and memory (built, waits for your test) | L | the phone works away from home over your own encrypted link |
-| 59 | The notch, complete, and the phone offline | M | the open rows in section 4, and "open YouTube" in airplane mode |
+| 59 | **The notch, complete, and the phone offline:** music, downloads, appointments, dropped files, switches, and a model on the phone (built, waits for your test) | M | the open rows in section 4, and "open YouTube" in airplane mode |
 | 60 | Release 2.0: signed builds, demo video, site, first contributors | M | ten people you do not know use it for a week |
 
 **Your test of Phases 44 to 51 passed on 2026-12-30:** all 26 steps in [TESTLIST.md](TESTLIST.md). What it left out is in HANDTESTS.md, under "Still open". 52 and 53 come first because you asked for them on 2026-12-30: names it does not understand are the thing that irritates most, and an open microphone obeys anyone in the room. 55 finishes the look you chose, and 57 follows because nobody but you can install it today.

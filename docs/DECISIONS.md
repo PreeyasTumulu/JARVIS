@@ -1433,6 +1433,36 @@ Yours, asked 2026-11-01, all as recommended.
 - **Away from home: Tailscale,** which is free for one person and encrypts from end to end. Opening a port in your router is never suggested. Jarvis runs no server of its own on the internet.
 - **Each phone is removed by itself,** on the PC or on the phone. The PC keeps only a hash of its key.
 
+### ADR-185: What goes on around you, in the notch
+
+- **Context:** music, downloads, the next appointment, and dropped files were the rows still open in the comparison with Gizmo.
+- **Decision:** each is a bubble like the timers, three at a time at most. What needs you comes first: the notetaker, a microphone that is off, an appointment, timers, tasks, then downloads, and music last.
+- **Jarvis only looks at what Windows shows anyway:** the title and the place in the song from Windows' media controls, a percentage from the titles of copy and installer windows, unfinished files in Downloads, and the calendar it knows already. Nothing is put into another program, and none of it reaches a model.
+- **No title with a percentage, no bubble.** An installer that shows its progress only as a bar stays invisible. Reading every window's controls all the time would cost more than it gives.
+- **Over a film or a game** only what was there before appears: timers, and questions.
+- **A dropped file is only a path,** kept for ten minutes. It is opened when you choose what to do, by the same tools and rules as any other file, and it stays where it was.
+- **The Join button opens only links of known video call services** (Meet, Zoom, Teams, Webex and a few more), checked again at the click. An invitation is written by somebody else.
+- **Lyrics are off until you ask.** LRCLIB is free and needs no account, but it learns the title and the artist of what you hear. That is said once, before the first time.
+- **Each of the four can be switched off** in `[notch]`.
+
+### ADR-186: Bluetooth, Wi-Fi, the microphone, and the camera
+
+- **Decision:** the switches use Windows' own interfaces, not the Settings window, so they take a moment and nothing moves on the screen.
+- **Wi-Fi off asks first,** because your phone, the cloud model, and whatever else runs may depend on it. Bluetooth does not ask: it is back with one sentence, or with the keyboard if that is where your headset was.
+- **The microphone is switched off for every app, and that includes Jarvis.** So it says how to get it back before it goes silent: the bubble, the key with typing, or the tray.
+- **A photo asks, counts down aloud, and is saved in Pictures.** Nothing else is done with it, and no model sees it. Jarvis never uses the camera for anything you did not ask for in that moment.
+
+### ADR-187: A model on the phone, for when nothing else can be reached
+
+- **Context:** most quick commands on the phone never needed a model. Questions and tasks stopped as soon as the PC was out of reach.
+- **Decision:** the phone app can fetch Gemma 4 E2B (2.5 GB, Apache-2.0) and run it with Google's LiteRT-LM. It is the last one asked: the linked PC first, then another model you set up, then this one.
+- **Why this one:** it is made for phones, free to pass on, not behind a sign-up, and the library is a normal Android dependency. Gemini Nano is built into some phones only and cannot be chosen; llama.cpp would be our own native build to look after.
+- **Nothing is fetched before you press the button,** which names the size. Android's own download manager does it, over Wi-Fi only, goes on after a break, and can be stopped from the notifications. One exact version is fetched, and it is used only when its checksum is right.
+- **It does not guess what it cannot know.** Questions about you ("where do I live", "what's on my calendar") and about now ("the weather", "who won") are refused by code, before the model sees them.
+- **The rules for tasks are the same as with any model** (`core/Policy.kt`): a smaller model makes worse plans, not more dangerous ones.
+- **It runs on the processor, not the graphics chip.** That is slower on some phones and works on all of them.
+- **It leaves the memory after three idle minutes,** about 2 GB. Phones with less than 6 GB are told so and cannot fetch it.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

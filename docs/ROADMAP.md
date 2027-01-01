@@ -58,6 +58,7 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 56 | Several things at once: the background, talking over, several apps, show me how | On `phase/56-several-things`; needs your voice and your apps | v1.43.0 |
 | 57 | An installer, a first start that picks the models, updates | On `phase/57-installer`; needs a PC that is not yours | v1.44.0 |
 | 58 | The phone linked to the PC with a code | On `phase/58-phone-and-pc`; needs your phone | v1.45.0 |
+| 59 | Music, downloads, files, and switches in the notch; the phone with no network | On `phase/59-notch-complete`; needs your test | v1.46.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
@@ -1697,3 +1698,23 @@ On your own PC: **Settings file** in the tray menu opens `local.toml`, and "whic
 7. On the PC: "which phones are linked", then "unlink my phone". The phone has to say that it is no longer linked.
 
 **Exit criteria:** step 6 works with the phone on mobile data.
+
+## Phase 59: The notch, complete, and the phone offline
+
+**Goal:** the rows that were still open in the comparison with Gizmo (PLAN.md, section 4), and a phone that is useful in airplane mode.
+
+**Scope:** music, downloads, appointments, and dropped files in the notch; switches for Bluetooth, Wi-Fi, and the microphone; a photo; lyrics; a model on the phone itself (ADR-185 to 187).
+
+**Not in it:** controls for other programs' downloads, several languages, a dock.
+
+**Test it**
+
+1. Play a song in Spotify or YouTube. Its name appears beside the notch. Click it: the music pauses. Say "show the lyrics", answer yes, and play on.
+2. Download something large, or copy a folder of a few GB. The bubble shows how far it is, and says when it is done.
+3. Carry a PDF from the desktop to the middle of the top edge. "Drop it here" appears. Let go and press **Sum it up**.
+4. Say "mute my microphone". A bubble with a struck microphone appears. Click it, and say "Hey Jarvis" to see that it hears you again.
+5. Say "turn off Bluetooth", "turn on Bluetooth", and "take a photo". The photo counts down and is in Pictures.
+6. An appointment with a Meet or Zoom link within ten minutes: the bubble counts down, and a click opens the call.
+7. On the phone, in the Jarvis app under **With no network**: **Get the model (2.5 GB)** on Wi-Fi, and **Get the speech pack**. Turn on airplane mode. Say "open YouTube", then ask "what is the capital of France", then "where do I live". The last one it must not answer.
+
+**Exit criteria:** step 7 works on your own phone, and nothing in the notch disturbs you during a day.

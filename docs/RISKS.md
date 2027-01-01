@@ -536,6 +536,23 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **A few apps have buttons at the very top in the middle of the screen,** where the lip and the panel are. Clicks go through both, except while Jarvis asks something.
 - **On a touch screen** the light around a question takes a tap that lands on it, because Windows says where a finger is only when it touches.
 
+### R115. What goes on around the notch
+
+- **Progress is as good as a window's title.** Explorer, many installers, and some archivers put a percentage there. Others show only a bar, and those copies and installations stay invisible. A percentage that belongs to something else ("50% off") is left out where it can be told apart.
+- **The place in a song is what the player says.** Some players tell it seldom or never. Then the lyrics are off by a few seconds, or there are none.
+- **An Explorer that is not an administrator cannot drop files on a Jarvis that is.** Windows forbids it and says nothing. Start Jarvis normally, as the installer does.
+- **Airplane mode is above the switches.** Windows may refuse to turn Bluetooth or Wi-Fi on while it is active, and Jarvis says so.
+- **Some laptops have a key or a slider for the microphone or the camera.** Jarvis cannot see it and may say that the microphone is on.
+- **Two screens:** the notch takes files only at the top of the main one.
+
+### R116. The phone's own model
+
+- **It is small, and it can be wrong** with full confidence. It is there so that the phone helps at all, not to replace the PC.
+- **It needs about 2 GB of memory while it thinks.** On a phone with 6 GB Android may close other apps meanwhile.
+- **How fast it is on a real phone is not known.** It was tried in an emulator, where it is slower than on a new phone.
+- **Hearing with no network is Android's part.** The speech pack exists on Android 12 and later, not for every language, and some makers leave it out. Typing always works.
+- **The app grew** because the library that runs the model is in it, and it now needs a 64-bit phone.
+
 ### R114. The link to the phone
 
 - **Windows asks about the firewall the first time.** "Allow on private networks" is the right answer. If the window was closed, or the Wi-Fi counts as public in Windows, the phone cannot reach the PC. Settings, Network, your Wi-Fi, "Private network" solves it.

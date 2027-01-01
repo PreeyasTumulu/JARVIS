@@ -8,6 +8,19 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [1.46.0] - 2027-01-02: Phase 59
+
+The notch, complete, and a phone that helps itself when nothing else can be reached.
+
+### Added
+- **What goes on around you, in bubbles beside the notch** (ADR-185): the song that plays, downloads and copies with how far they are, an appointment that begins within ten minutes, and a microphone that is off. A click on the music pauses it, a click on an appointment opens its video call, a click on the microphone turns it on again.
+- **Drop a file on the notch.** It opens when you carry a file to the top of the screen, and then offers to sum the file up or send it to your phone. Within ten minutes "this file" means that one.
+- **"Show the lyrics"** puts the line that is being sung beside the notch. Off until you ask, because the song's name then goes to LRCLIB.
+- **"Turn off Bluetooth", "turn off Wi-Fi", "mute my microphone", "take a photo"** (ADR-186). Wi-Fi off and a photo ask first.
+- **The phone without a network** (ADR-187): a small model of its own, Gemma 4 E2B, fetched once and only when you press the button. It answers questions and does tasks when neither your PC nor another model can be reached. What only your PC knows it does not guess.
+- "What time is it" and "what day is it" are answered by the phone itself, and its speech pack can be fetched from the app, so that it hears you with no network.
+- GitHub tries all of it: a file dragged from Explorer, a real copy and download, music in a browser, and an Android 14 phone in airplane mode with the real model.
+
 ## [1.45.0] - 2027-01-02: Phase 58
 
 Your phone and your PC, linked.

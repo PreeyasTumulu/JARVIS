@@ -29,6 +29,10 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
+## v1.46.0 (on `phase/59-notch-complete`, on top of 1.45.0, waits for the user's test)
+
+The seven steps in ROADMAP.md, Phase 59. Attach the APK from the Android workflow to the release.
+
 ## v1.45.0 (on `phase/58-phone-and-pc`, on top of 1.44.0, waits for the user's test)
 
 The seven steps in ROADMAP.md, Phase 58, with your own phone. Attach the APK from the Android workflow to the release.

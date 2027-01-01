@@ -24,10 +24,10 @@ Run on 2027-01-02, on the laptop and on GitHub.
 
 | # | What | Result |
 |---|---|---|
-| 60.1 | Llama 3.2 3B, which a PC without a good graphics card gets, on ten ordinary questions | **failed** at first: it asked you your own question and waited two minutes, told a joke twice, and said "I sent a message to your sister" after it had only spoken. Now each question is answered, in 0.4 to 4 s on the laptop's graphics card |
+| 60.1 | Llama 3.2 3B, which a PC without a good graphics card gets, on ten ordinary questions | **failed** at first: it asked you your own question and waited two minutes, told a joke twice, said "I sent a message to your sister" after it had only spoken, and answered "There are four results" after a search. Now each question is answered, in 0.4 to 4 s on the laptop's graphics card. "Give me three ideas for dinner" still gets a question back, which is allowed |
 | 60.2 | the first app of a longer request, on a slow PC | **failed** at first on GitHub's machine: Calculator opened after the sentence. One look at the words is enough now once four more follow |
 | 60.3 | the link to the phone, read again as somebody who wants in | three weak places closed (ADR-190) |
-| 60.4 | the phone's own tap, heard of late | **failed** at first: "You touched the screen. I stopped.", on a phone that nobody touched. A touch counts by when it was made now |
+| 60.4 | the phone's own taps | **failed** at first: "You touched the screen. I stopped.", on a phone that nobody touched. Android reports every tap of a helper app as a touch, so each task would have ended at its first tap, and no test had one. A touch counts now when it comes from a touchscreen; the emulator is tapped by Jarvis, which goes on, and by a finger, which stops it |
 | 60.5 | the website, at the widths of a phone, a tablet, and a PC | works. It is not published |
 
 **Still open:** everything in [TESTLIST.md](TESTLIST.md), a signed installer and a signed app, and somebody other than you installing it.
@@ -111,9 +111,9 @@ Run on 2027-01-02 on GitHub, with three Hindi computer voices and with recording
 
 | # | What | Result |
 |---|---|---|
-| 54.1 | 99 everyday commands, three voices | 240 of 297 done as said, 13 taken for something else, 44 not understood |
-| 54.2 | 45 sentences that nothing was tuned to, three voices | 97 of 135 on the first try; 124 after the misses were looked at |
-| 54.3 | English commands read by Hindi voices | **failed** at first: 86 of 150 were taken for Hindi, because the model's own certainty decided. Now 3 of 150 |
+| 54.1 | 99 everyday commands, three voices | 251 of 297 done as said, 6 taken for something else, 40 not understood |
+| 54.2 | 45 sentences that nothing was tuned to, three voices | 97 of 135 on the first try; 119 of 135 in new recordings after the misses were looked at |
+| 54.3 | English commands read by Hindi voices | **failed** at first: 86 of 150 were taken for Hindi, because the model's own certainty decided. Now 3 to 6 of 150 |
 | 54.4 | people reading English, and Indian English from lectures | 14 of 366 pieces are taken for Hindi, and one of them became a command, which asks first |
 | 54.5 | "laptop band karo" | **failed** at first: it muted the sound. Now it asks whether to shut down |
 | 54.6 | time | about 340 ms on a processor, next to Whisper |

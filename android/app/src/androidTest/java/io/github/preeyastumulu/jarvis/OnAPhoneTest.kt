@@ -122,10 +122,11 @@ class OnAPhoneTest {
                 Thread.sleep(300)
             }
             Thread.sleep(500)
-            notes += "a task: $seen; on the screen at the end: ${words().take(12)}"
+            val last = words()
+            notes += "a task: $seen; on the screen at the end: ${last.take(12)}"
             picture("4-task")
-            // Nobody touches this phone. Its own tap, heard of late, once counted as yours.
-            assertTrue(words().toString(), words().none { it.startsWith("You touched") })
+            // Nobody touches this phone. Its own taps once counted as yours.
+            assertTrue(last.toString(), last.none { it.startsWith("You touched") })
         } finally {
             shell("cmd connectivity airplane-mode disable")
             File(app.getExternalFilesDir(null), "alone.txt").writeText(notes.joinToString("\n"))
@@ -164,6 +165,12 @@ class OnAPhoneTest {
         wait("the end of the task", 60) { words().firstOrNull { it.contains("Here is your storage") } }
         picture("6-task")
         assertTrue(ui.windows.any { it.root?.packageName == "com.android.settings" })
+
+        // That task had a tap in it, which must not count as yours. A real finger has to: the
+        // script on the PC touches the glass of the emulator once it sees this task.
+        say("wait for my finger")
+        wait("the stop at your touch", 60) { words().firstOrNull { it.startsWith("You touched the screen") } }
+        picture("7-touched")
 
         say("volume 30")
         say("go home")

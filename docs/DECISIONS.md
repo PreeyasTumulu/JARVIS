@@ -1490,7 +1490,8 @@ Yours, asked 2026-11-01, all as recommended.
 - **Your own question never goes back to you.** The guard refuses `ask_user` when it has the same words as your request, or speaks of "the user", and tells the model to answer. Questions about what is missing still reach you.
 - **Speaking aloud is offered only when you ask for it.** Every reply is spoken anyway. Given the tool, the model told a joke twice, the second time in its own words, and after "say hello to my sister" it claimed to have sent a message.
 - **Small talk has no tools, and instructions that mention none.** Otherwise it wrote their names into its answer ("I'll call the joke generator"). The rule about text from outside is in both.
-- **All three hold for every model.** They are code, and cost the large one nothing.
+- **After a web search it is told to answer,** and not to count the results: "There are four results. The names are Wikipedia, NASA ..." was its answer to why the sky is blue, because the general rule for lists says so. 12 of 16 answers were right before, 16 of 16 after.
+- **All of it holds for every model.** It costs the large one nothing.
 - **The check wants the right answer now,** and not any five words.
 
 ## Open decisions

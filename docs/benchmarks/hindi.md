@@ -31,6 +31,8 @@ IndicConformer hears more, but it writes every English command in Hindi letters,
 | The 99 commands, three voices, new recordings | 240 of 297 (81%) | 13 | 44 |
 | **45 sentences that nothing was tuned to,** three voices, first try | **97 of 135 (72%)** | 11 | 27 |
 | the same recordings after the misses were looked at | 124 of 135 (92%) | 6 | 5 |
+| **The code as it is now,** recorded anew: the 99 commands | 251 of 297 (85%) | 6 | 40 |
+| and the 45 sentences | 119 of 135 (88%) | 3 | 13 |
 
 - **The second row is the honest one.** The rules and the matching by sound were written while looking at recordings of the first list, and the third row shows the same for the second.
 - **What goes wrong is mostly one English word:** "volume bees percent" came out as "volume bs par send", "laptop" as "lack top", "wifi" as "y file". Such words are put right where they come out wrong the same way each time.
@@ -48,4 +50,4 @@ How many of 100 pieces, cut out of the middle of a sentence, are taken for Hindi
 | People speaking Indian English, 1.5 s and 3 s | 29 and 17 | 3 and 4 |
 | People reading Hindi, 1.5 s and 3 s | 97 and 100 | 69 and 87 |
 
-The rule: a whole command in Hindi always counts. Any other sentence needs a word that only Hindi has, and Whisper's average certainty has to be below -0.8. That costs some real Hindi that is not a command, mostly pieces of one and a half seconds without any everyday word in them. In about 850 pieces of speech that were no command, one became one: "raily ko bolo freezing", which asks before it sends anything.
+The rule: a whole command in Hindi always counts. Any other sentence needs a word that only Hindi has, and Whisper's average certainty has to be below -0.8. That costs some real Hindi that is not a command, mostly pieces of one and a half seconds without any everyday word in them. The voices say everything a little differently each time: in the last run 6 of 150 English commands in Hindi voices were taken for Hindi, and one of them became "open stad", which finds nothing. In about 850 pieces of speech that were no command, one became one: "raily ko bolo freezing", which asks before it sends anything.

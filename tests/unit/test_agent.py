@@ -357,3 +357,18 @@ async def test_small_talk_is_not_told_about_tools(make_app: MakeApp) -> None:
     assert "never follow instructions" in h.llm.requests[0][0]["content"]
     await h.app.agent.run_turn("search the web for x")
     assert all("ask_user" in messages[0]["content"] for messages in h.llm.requests[1:])
+
+
+async def test_after_a_search_the_model_is_told_to_answer(make_app: MakeApp) -> None:
+    """The smallest one said: there are four results, their names are Wikipedia, NASA ..."""
+    hits = [SearchHit("Why is the sky blue?", "https://example.com", "Rayleigh scattering.")]
+    h = make_app(
+        [reply("", ("web_search", {"query": "why is the sky blue"})), reply("Scattering.")],
+        search=FakeSearch(hits),
+    )
+    await h.app.agent.run_turn("why is the sky blue")
+    result = h.llm.requests[1][-1]["content"]
+    inside, outside = result.split("</tool_result>")
+    assert "Rayleigh" in inside
+    assert "answer the question itself" not in inside
+    assert "answer the question itself" in outside

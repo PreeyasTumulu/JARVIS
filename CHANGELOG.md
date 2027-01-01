@@ -24,8 +24,8 @@ Ready for people who do not know it yet.
 
 ### Fixed
 - **The link to the phone, looked at again** (ADR-190): nobody can hold a connection open without sending anything, a linked phone cannot ask for an answer without an end, and a code that nobody scanned closes the door behind it.
-- **The small language model, which PCs without a good graphics card get, asked you your own question** and waited two minutes for the answer. It also told jokes twice and talked about its tools. None of that can happen any more (ADR-191).
-- **The phone took its own tap for yours and stopped,** when it was busy and heard of the tap late.
+- **The small language model, which PCs without a good graphics card get, asked you your own question** and waited two minutes for the answer. It also told jokes twice, talked about its tools, and counted search results instead of answering (ADR-191).
+- **The phone took its own taps for yours and stopped** at the first one. Android reports them as touches. Only a touch that comes from the touchscreen counts now.
 - **On a slow PC the app of a longer request did not open early,** because it waited for two looks at the words. One is enough once a few more words follow.
 
 ## [1.46.0] - 2027-01-02: Phase 59

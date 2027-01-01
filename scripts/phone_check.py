@@ -8,8 +8,10 @@ steps. Needs adb with one phone on it, and both APKs installed (.github/workflow
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -63,9 +65,19 @@ class MadeUpPc:
     async def complete(self, request: dict[str, Any]) -> dict[str, Any]:
         prompt = request["messages"][-1]["content"]
         self.asked.append(("step", prompt))
-        step = {"do": "open", "app": "Settings"}
-        if "App: Settings" in prompt or "open Settings" in prompt:
+        done = prompt.split("Steps so far:")[-1].split("<screen")[0]
+        row = re.search(r'\[(\d+)\] \S+ "(?:Network|Connected|Apps|Notifications|Battery)', prompt)
+        step: dict[str, Any] = {"do": "wait"}
+        if "my finger" in prompt:
+            threading.Thread(target=finger, args=(self.asked,), daemon=True).start()
+        elif "tap" in done.casefold():
             step = {"do": "done", "say": "Here is your storage."}
+        elif "open Settings" not in done:
+            step = {"do": "open", "app": "Settings"}
+        elif row:
+            step = {"do": "tap", "id": int(row[1])}
+        else:
+            await asyncio.sleep(3)  # the emulator is slow to draw Settings
         return {"choices": [{"message": {"content": json.dumps(step)}}]}
 
 
@@ -74,6 +86,15 @@ def adb(*args: str, timeout_s: float = 300) -> str:
         ["adb", *args], capture_output=True, text=True, timeout=timeout_s, check=False
     )
     return done.stdout + done.stderr
+
+
+def finger(told: list[tuple[str, Any]]) -> None:
+    """A touch on the glass: through the emulator's own touchscreen, not through Android."""
+    size = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1]
+    x, y = (str(int(side) * 3 // 10) for side in size)  # beside the orb, above the card
+    for pressed in ("1", "0"):
+        told.append((f"finger at {x}, {y}", adb("emu", "event", "mouse", x, y, "0", pressed)))
+        time.sleep(0.1)
 
 
 def serve(pc: MadeUpPc, own: Certificate) -> None:

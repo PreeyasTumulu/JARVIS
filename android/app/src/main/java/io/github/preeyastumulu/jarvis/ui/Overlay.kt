@@ -135,9 +135,12 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
 
     /** Android tells the orb about every touch outside it. Jarvis's own gestures and touches on
      *  its card arrive the same way, so those are sorted out first. */
-    private fun outside(made: Long) {
+    private fun outside(event: MotionEvent) {
+        // Android reports every tap that Jarvis makes as a touch outside, too. Those come from no
+        // device. A finger comes from the touchscreen, whose number is above zero.
+        if (event.deviceId <= 0) return
         // When it was made and not when it is heard of: a busy phone tells it a second later.
-        if (made < ownGestureUntil) return
+        if (event.eventTime < ownGestureUntil) return
         main.postDelayed({ if (SystemClock.uptimeMillis() - ownTouch > 250) events.touchedOutside() }, 80)
     }
 
@@ -176,7 +179,7 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
 
         override fun onTouch(view: View, event: MotionEvent): Boolean {
             when (event.actionMasked) {
-                MotionEvent.ACTION_OUTSIDE -> outside(event.eventTime)
+                MotionEvent.ACTION_OUTSIDE -> outside(event)
                 MotionEvent.ACTION_DOWN -> {
                     ownTouch = SystemClock.uptimeMillis()
                     startX = event.rawX

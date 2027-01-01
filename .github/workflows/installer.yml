@@ -31,6 +31,8 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 20
+    outputs:
+      release: ${{ steps.release.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -46,6 +48,14 @@ jobs:
         with:
           name: installer
           path: build/
+      # The one for people, by itself: this is what gets signed (docs/SIGNING.md).
+      - uses: actions/upload-artifact@v4
+        id: release
+        with:
+          name: release
+          path: |
+            build/JarvisSetup-*.exe
+            !build/JarvisSetup-99.0.0.exe
 
   use:
     needs: build
@@ -84,17 +94,45 @@ jobs:
           name: logs
           path: "*.log"
 
-  # Only what was installed, used, updated, and removed above goes to a release.
+  # Waits for the owner's yes at SignPath. Skipped until the project has a place there.
+  sign:
+    needs: [build, use]
+    if: github.event_name == 'release' && vars.SIGNPATH_ORGANIZATION_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: jarvis
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ needs.build.outputs.release }}
+          wait-for-completion-timeout-in-seconds: 18000
+          output-artifact-directory: signed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed
+          path: signed/
+          if-no-files-found: error
+
+  # Only what was installed, used, updated, and removed above goes to a release. If signing was asked
+  # for and did not work, nothing goes there.
   attach:
-    needs: use
-    if: github.event_name == 'release'
+    needs: [use, sign]
+    if: >-
+      !cancelled() && github.event_name == 'release' && needs.use.result == 'success'
+      && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: installer
+          name: ${{ needs.sign.result == 'success' && 'signed' || 'release' }}
           path: build
       - name: Put it on the release
         env:

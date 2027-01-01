@@ -16,6 +16,8 @@ import httpx
 import pytest
 
 from jarvis.core.fast_path import fast_call
+from jarvis.link import keys
+from jarvis.link import server as door
 from jarvis.link import service as module
 from jarvis.link.keys import CODE_S, Invitation, Phones, certificate
 from jarvis.link.server import MAX_BODY, MAX_TOKENS, only_words
@@ -147,6 +149,21 @@ async def test_a_code_works_once(make_app: MakeApp, pcs: Callable[[Harness], Pc]
     assert first.status_code == 200
     assert (await pc.send("POST", "/link", json={"code": code, "name": "y"})).status_code == 403
     assert len(pc.link.phones.all()) == 1
+
+
+async def test_a_code_nobody_used_closes_the_door(
+    make_app: MakeApp, pcs: Callable[[Harness], Pc], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(keys, "CODE_S", 0.2)
+    pc = pcs(make_app())
+    await pc.link.invite()
+    assert pc.link.listening
+    for _ in range(100):
+        if not pc.link.listening:
+            break
+        await asyncio.sleep(0.05)
+    assert not pc.link.listening
+    assert pc.link.invitation is None
 
 
 def test_a_code_grows_old() -> None:
@@ -386,3 +403,27 @@ def test_the_phrases(said: str, tool: str) -> None:
     found = fast_call(said)
     assert found is not None
     assert found[0] == tool
+
+
+async def test_a_stranger_cannot_hold_the_door(
+    make_app: MakeApp, pcs: Callable[[Harness], Pc], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(door, "BODY_S", 0.1)
+
+    async def slowly() -> AsyncIterator[bytes]:
+        yield b'{"code": "'
+        await asyncio.sleep(1)
+        yield b'x"}'
+
+    pc = pcs(make_app())
+    await pc.link.invite()
+    assert (await pc.send("POST", "/link", content=slowly())).status_code == 403
+    odd = await pc.send("POST", "/link", content=b'{"code": "\\ud800"}')
+    assert odd.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("asked", "given"), [(-1, MAX_TOKENS), (0, MAX_TOKENS), (50, 50), (10**9, MAX_TOKENS)]
+)
+def test_an_answer_always_ends(asked: int, given: int) -> None:
+    assert only_words({"max_tokens": asked})["max_tokens"] == given

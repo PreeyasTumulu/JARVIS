@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis, a free voice assistant that runs on your own PC</title>
+<meta name="description" content="Jarvis is a free, open source voice assistant for Windows 11 and Android. It runs on your own PC, works in your apps, and asks before it sends or deletes anything.">
+<meta property="og:title" content="Jarvis, the assistant that stays home">
+<meta property="og:description" content="A free voice assistant for Windows 11 and Android. It runs on your own PC and asks before it acts.">
+<meta property="og:type" content="website">
+<link rel="icon" href="pictures/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="jarvis.js" defer></script>
+</head>
+<body>
+
+<div class="notch" data-ui>
+  <div class="nub" aria-hidden="true"></div>
+  <div class="card" id="card">
+    <canvas id="orb" width="144" height="144" aria-hidden="true"></canvas>
+    <div class="said" role="status" aria-live="polite">
+      <strong id="label">Jarvis</strong>
+      <span id="text">Pick a sentence and watch.</span>
+    </div>
+    <div class="answers" id="answers"></div>
+    <i class="left" id="left" aria-hidden="true"></i>
+  </div>
+</div>
+
+<header>
+  <a class="name" href="#top">Jarvis</a>
+  <nav aria-label="Main">
+    <a href="#log">The log</a>
+    <a href="#settings">What it does</a>
+    <a href="#home">What stays home</a>
+  </nav>
+  <a class="code" href="#questions">Questions</a>
+  <a href="https://github.com/PreeyasTumulu/JARVIS">Source code</a>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <h1><span><b>The assistant</b></span> <span><b>that stays home</b></span></h1>
+  <p class="lead">Jarvis is a free voice assistant for Windows 11 and Android. It runs on your own PC, works in your apps, and asks before it sends or deletes anything.</p>
+  <a class="button" href="https://github.com/PreeyasTumulu/JARVIS/releases/latest">Get Jarvis for Windows</a>
+  <div class="chips" data-ui role="group" aria-label="Say this to Jarvis on this page">
+    <button type="button" data-say="dark">&ldquo;Switch to <span data-theme-word>dark</span> mode&rdquo;</button>
+    <button type="button" data-say="message">&ldquo;Tell Ravi I am late&rdquo;</button>
+    <button type="button" data-say="timer">&ldquo;Ten second timer&rdquo;</button>
+  </div>
+</section>
+
+<section class="log" id="log">
+  <div class="top rise">
+    <h2>It writes it all down</h2>
+    <p>Each request goes into a log that only you can read, also the ones you said no to. This one is about your visit, and it is kept nowhere.</p>
+  </div>
+  <div class="panel rise" data-ui>
+    <div class="table" tabindex="0" role="region" aria-label="The log of this visit">
+      <table>
+        <thead><tr><th>Time</th><th>You said</th><th>What happened</th><th>Left this PC</th></tr></thead>
+        <tbody id="rows">
+          <tr><td>9:41</td><td>Tell Ravi I am late</td><td>Asked you, you said no</td><td>Nothing</td></tr>
+          <tr><td>9:42</td><td>What is the weather in Pune</td><td>Looked it up</td><td>&ldquo;Pune&rdquo;, to Open-Meteo</td></tr>
+          <tr><td>9:44</td><td>Switch to dark mode</td><td>Done</td><td>Nothing</td></tr>
+          <tr><td>9:51</td><td>Open Notepad and write milk and eggs</td><td>Opened Notepad, typed it</td><td>Nothing</td></tr>
+          <tr><td>9:58</td><td>Any new mail</td><td>Read you three subjects</td><td>Nothing</td></tr>
+          <tr><td>10:03</td><td>Delete the folder old notes</td><td>Asked you, you held the button</td><td>Nothing</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="says" role="group" aria-label="More to say">
+      <button type="button" data-say="dark">Switch to <span data-theme-word>dark</span> mode</button>
+      <button type="button" data-say="undo">Undo that</button>
+      <button type="button" data-say="sum">What is 18 percent of 2,400</button>
+      <button type="button" data-say="message">Tell Ravi I am late</button>
+      <button type="button" data-say="delete">Delete the folder old notes</button>
+      <button type="button" data-say="timer">Ten second timer</button>
+      <button type="button" data-say="down">Scroll down</button>
+    </div>
+  </div>
+</section>
+
+<section class="bands" id="settings" aria-label="What it does">
+  <div class="band cyan">
+    <h2 id="b1">It hears &ldquo;Hey Jarvis&rdquo;</h2>
+    <p>And only on this PC. The sound is thrown away once it is text, and the microphone closes when you lock the screen.</p>
+    <button type="button" role="switch" aria-checked="true" aria-labelledby="b1" data-ui><i></i></button>
+  </div>
+  <div class="band green">
+    <h2 id="b2">It understands Hinglish</h2>
+    <p>&ldquo;Chrome kholo.&rdquo; &ldquo;Paanch minute ka timer lagao.&rdquo; Hindi takes one more download of 32 MB.</p>
+    <button type="button" role="switch" aria-checked="true" aria-labelledby="b2" data-ui><i></i></button>
+  </div>
+  <div class="band amber">
+    <h2 id="b3">It answers only to you</h2>
+    <p>Read five sentences once. From then on it ignores the others in the room, and a spoken yes has to be yours.</p>
+    <button type="button" role="switch" aria-checked="false" aria-labelledby="b3" data-ui><i></i></button>
+  </div>
+  <div class="band teal">
+    <h2 id="b4">It comes along on your phone</h2>
+    <p>Scan a code, and the phone asks your PC, also away from home. In airplane mode it uses a 2.5 GB model of its own.</p>
+    <button type="button" role="switch" aria-checked="false" aria-labelledby="b4" data-ui><i></i></button>
+  </div>
+  <div class="band red">
+    <h2 id="b5">It may ask a cloud model</h2>
+    <p>Off until you add your own free key. Then it gets hard public questions, and never your messages, mail, files, or screen.</p>
+    <button type="button" role="switch" aria-checked="false" aria-labelledby="b5" data-ui><i></i></button>
+  </div>
+</section>
+
+<section class="ways">
+  <h2 class="rise">From words to done</h2>
+  <ol>
+    <li class="rise">
+      <p>First, say it the way you think it.</p>
+      <p class="call">Put Sunday lunch in my calendar and remind me ten minutes before</p>
+      <img src="pictures/notch-steps.webp" width="480" height="208" loading="lazy" data-ui alt="Jarvis's panel with the steps of the task: Type Sunday lunch in Title, done. Set Reminder to 10 minutes, going on. Click Save, still to come.">
+    </li>
+    <li class="rise">
+      <p>Then decide, when it matters.</p>
+      <p class="call">Delete the folder old notes</p>
+      <img src="pictures/notch-hold.webp" width="520" height="208" loading="lazy" data-ui alt="Jarvis's panel: This cannot be undone. Delete the folder old notes. A red button, Hold to delete, and a button No.">
+    </li>
+    <li class="rise wide">
+      <p>Or type, if the room is quiet.</p>
+      <p class="call">Send the clipboard to my phone</p>
+      <picture data-ui>
+        <source srcset="pictures/chat-still.webp" media="(prefers-reduced-motion: reduce)">
+        <img class="chat" src="pictures/chat.webp" width="648" height="403" loading="lazy" alt="Jarvis's chat window: a request is typed, Jarvis asks for a yes, and says that it is sent.">
+      </picture>
+    </li>
+  </ol>
+</section>
+
+<section class="home" id="home">
+  <h2 class="rise">What stays home</h2>
+  <div class="split">
+    <div class="stays rise">
+      <p class="big">Your voice, messages, mail, calendar, files, clipboard, screen, and everything it remembers about you.</p>
+      <p>The language model, the speech recognition, and the voice run on your PC. There is no Jarvis server, no account, and nobody counts what you do. If a private text is about to go to a cloud model, the program stops with an error, and a test checks that on every change.</p>
+    </div>
+    <div class="goes rise">
+      <h3>Goes out when you ask</h3>
+      <dl>
+        <div><dt>&ldquo;Will it rain in Pune&rdquo;</dt><dd>the name of the place</dd></div>
+        <div><dt>&ldquo;Search the web for&rdquo;</dt><dd>those words</dd></div>
+        <div><dt>&ldquo;Bitcoin in rupees&rdquo;</dt><dd>the two currencies</dd></div>
+        <div><dt>&ldquo;Show the lyrics&rdquo;</dt><dd>the song and the singer</dd></div>
+      </dl>
+      <p><a href="https://github.com/PreeyasTumulu/JARVIS/blob/main/docs/PRIVACY.md">All of it, service by service</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="faq" id="questions">
+  <h2 class="rise">Good to know first</h2>
+  <div class="tiles">
+    <details name="faq" open class="rise"><summary>Which PC does it need?</summary><p>Windows 11 and 8 GB of memory. With 16 GB and a graphics card with 4 GB it runs the better of its two models. After the installation it looks at your PC and tells you which one fits.</p></details>
+    <details name="faq" class="rise"><summary>How big is it?</summary><p>The installer is 14 MB and fetches about 320 MB. The models are a second step that waits for your click: 2 to 5 GB for the language, half a GB for speech.</p></details>
+    <details name="faq" class="rise"><summary>Why does Windows warn me about it?</summary><p>The installer is not signed yet, and Windows warns about every new file like that. Choose More info, then Run anyway. GitHub shows the checksum of each file, and the whole source code.</p></details>
+    <details name="faq" class="rise"><summary>How often is it wrong?</summary><p>In a test of 131 commands its model picked the right first step for 92 in 100. The common ones, like opening an app or setting a timer, use no model at all. Before anything that is hard to take back it asks.</p></details>
+    <details name="faq" class="rise"><summary>Can a web page or a message trick it?</summary><p>What it reads is treated as text and never as a command. It cannot say yes for you, and passwords, payments, and banking apps on the phone are closed to it in the code.</p></details>
+    <details name="faq" class="rise"><summary>What does it cost?</summary><p>Nothing. It is open source under the MIT licence. There is no paid version.</p></details>
+    <details name="faq" class="rise"><summary>How do I get rid of it?</summary><p>In Windows Settings, like any app. It asks whether to delete what it remembers too.</p></details>
+  </div>
+</section>
+
+<section class="get">
+  <div class="side picture"><img src="pictures/notch-around.webp" width="620" height="122" loading="lazy" data-ui alt="Jarvis's panel between two small ones: a call being noted, and a timer with 12 minutes left."></div>
+  <div class="tile rise">
+    <div>
+      <h2>Let it move in</h2>
+      <p>One file, no administrator, no account. The Android app is on the same page.</p>
+      <a class="button" href="https://github.com/PreeyasTumulu/JARVIS/releases/latest">Get Jarvis for Windows</a>
+    </div>
+    <dl>
+      <div><dt>On the PC</dt><dd>Windows 11 and 8 GB of memory</dd></div>
+      <div><dt>On the phone</dt><dd>Android 8 or newer</dd></div>
+      <div><dt>Price</dt><dd>Nothing</dd></div>
+    </dl>
+  </div>
+  <div class="side plain"><img src="pictures/phone.webp" width="288" height="640" loading="lazy" data-ui alt="Jarvis on a phone. Over the home screen it says: Twelve times twelve is 144."></div>
+</section>
+
+</main>
+
+<footer>
+  <p>A free assistant for your own PC</p>
+  <p class="links">
+    <a href="https://github.com/PreeyasTumulu/JARVIS">Source code</a>
+    <a href="https://github.com/PreeyasTumulu/JARVIS/blob/main/docs/SIGNING.md">Code signing policy</a>
+    <a href="https://github.com/PreeyasTumulu/JARVIS/issues">Report a problem</a>
+  </p>
+  <p class="end"><a href="https://github.com/PreeyasTumulu/JARVIS/blob/main/docs/PRIVACY.md">Privacy</a> 2027</p>
+</footer>
+
+</body>
+</html>

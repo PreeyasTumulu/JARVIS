@@ -13,14 +13,27 @@ android {
         applicationId = "io.github.preeyastumulu.jarvis"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // The project's own key, from the release workflow. Nobody else has it, and nothing else needs it.
+    val keyFile = System.getenv("ANDROID_KEY_FILE")
+    if (keyFile != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keyFile)
+            storeType = "pkcs12"
+            storePassword = System.getenv("ANDROID_KEY_PASSWORD")
+            keyAlias = "jarvis"
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
     }
 
     lint {

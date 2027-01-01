@@ -121,6 +121,7 @@ class PhoneLink:
         self._server: uvicorn.Server | None = None
         self._task: asyncio.Task[None] | None = None
         self._leaving: asyncio.Task[None] | None = None
+        self._waiting: asyncio.Task[None] | None = None
         self._one_at_a_time = asyncio.Semaphore(1)  # the PC has one graphics card
 
     # Listening
@@ -160,6 +161,8 @@ class PhoneLink:
             await asyncio.sleep(0.02)
 
     async def close(self) -> None:
+        if self._waiting is not None:
+            self._waiting.cancel()
         await self._hang_up()
         await self._http.aclose()
 
@@ -178,7 +181,19 @@ class PhoneLink:
             raise LinkError("The phone link is off in the settings ([link] enabled).")
         await self._listen()
         self.invitation = Invitation()
+        if self._waiting is not None:
+            self._waiting.cancel()
+        self._waiting = asyncio.create_task(self._nobody_came(self.invitation), name="phone-code")
         self._changed()
+
+    async def _nobody_came(self, invitation: Invitation) -> None:
+        """A code nobody used closes the door again, unless a linked phone may still come."""
+        await asyncio.sleep(invitation.seconds + 1)
+        if self.invitation is invitation:
+            self.invitation = None
+            if not self.phones.all():
+                await self._hang_up()
+            self._changed()
 
     async def show(self) -> None:
         """The page with a fresh QR code."""

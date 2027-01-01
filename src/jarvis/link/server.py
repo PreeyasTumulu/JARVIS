@@ -14,6 +14,7 @@ never listens to the network. Everything here runs inside TLS. Without a token, 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable
@@ -28,6 +29,7 @@ from jarvis.link.keys import Phone
 log = logging.getLogger(__name__)
 
 MAX_BODY = 256 * 1024
+BODY_S = 20.0  # a stranger cannot keep a request open by sending it slowly
 MAX_WORDS = 2000  # characters of a question
 MAX_TOKENS = 1000
 Json = dict[str, Any]
@@ -62,13 +64,14 @@ def _no(status: int = 403, why: str = "not allowed") -> JSONResponse:
 async def _body(request: Request) -> Json | None:
     """At most 256 KB of JSON, whatever the phone says about its length."""
     data = b""
-    async for part in request.stream():
-        data += part
-        if len(data) > MAX_BODY:
-            return None
     try:
+        async with asyncio.timeout(BODY_S):
+            async for part in request.stream():
+                data += part
+                if len(data) > MAX_BODY:
+                    return None
         found = json.loads(data)
-    except ValueError:
+    except (TimeoutError, ValueError):
         return None
     return found if isinstance(found, dict) else None
 
@@ -163,7 +166,8 @@ def only_words(body: Json) -> Json:
     wanted, warmth = body.get("max_tokens"), body.get("temperature")
     return {
         "messages": messages,
-        "max_tokens": min(wanted, MAX_TOKENS) if isinstance(wanted, int) else MAX_TOKENS,
+        # Ollama takes a number below zero as "never stop".
+        "max_tokens": wanted if isinstance(wanted, int) and 0 < wanted < MAX_TOKENS else MAX_TOKENS,
         "temperature": warmth if isinstance(warmth, int | float) else 0.1,
         "stream": False,
     }

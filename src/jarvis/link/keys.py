@@ -132,7 +132,9 @@ class Invitation:
         return 0 if not self._code else max(0, round(self._until - self._clock()))
 
     def accept(self, code: str) -> bool:
-        if not self.seconds or not hmac.compare_digest(self._code.encode(), code.encode()):
+        if not self.seconds or not hmac.compare_digest(
+            self._code.encode(), code.encode(errors="replace")
+        ):
             return False
         self._code = ""
         return True

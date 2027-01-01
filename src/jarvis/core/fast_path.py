@@ -178,6 +178,18 @@ STOP_ONE = re.compile(
     r"(?:the )?(.+?) (?:task|in the background)|"
     r"working on (?:the )?(.+))"
 )
+LINK_PHONE = {
+    "link my phone",
+    "link your phone",
+    "link a phone",
+    "pair my phone",
+    "pair a phone",
+    "link my phone to this pc",
+    "link my phone to the pc",
+    "link my phone with you",
+}
+PHONES_LINKED = {"which phones are linked", "is my phone linked", "which phone is linked"}
+UNLINK_PHONE = {"unlink my phone", "unpair my phone", "unlink the phone", "remove my phone"}
 UPDATE_NOW = {"update yourself", "update jarvis", "install the update", "install your update"}
 UPDATE_THERE = {
     "are you up to date",
@@ -302,6 +314,10 @@ def exact_call(text: str) -> tuple[str, str] | None:
         return "forget_my_voice", "{}"
     if phrase in HINDI_ON or phrase in HINDI_OFF:
         return "understand_hindi", json.dumps({"on": phrase in HINDI_ON})
+    if phrase in LINK_PHONE or phrase in PHONES_LINKED:
+        return "link_phone" if phrase in LINK_PHONE else "linked_phones", "{}"
+    if phrase in UNLINK_PHONE:
+        return "unlink_phone", "{}"
     if phrase in UPDATE_NOW or phrase in UPDATE_THERE:
         return "update_jarvis" if phrase in UPDATE_NOW else "check_for_update", "{}"
     if phrase in SHOW_AROUND or phrase in WHAT_YOU_CAN:

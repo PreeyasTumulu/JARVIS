@@ -39,26 +39,28 @@ class Session(
     private val talk: Talk,
     private val ownPackage: String = "",
     private val limits: Limits = Limits(),
+    private val about: () -> List<String> = { emptyList() },
     private val now: () -> Long = System::currentTimeMillis,
-) {
+) : Job {
     @Volatile
     private var stopped: String? = null
     private val log = ArrayList<String>()
     private var steps = 0
     private var lastTyped = ""
+    private var known = ""
 
-    /** Ends the task before its next step. Safe to call from any thread. */
-    fun stop(why: String) {
+    /** Ends the task before its next step. */
+    override fun stop(why: String) {
         if (stopped == null) stopped = why
     }
 
-    val isStopped: Boolean get() = stopped != null
+    override val isStopped: Boolean get() = stopped != null
 
     private fun checkStopped() {
         stopped?.let { throw Stopped(it) }
     }
 
-    fun run(): Outcome = try {
+    override fun run(): Outcome = try {
         work()
     } catch (e: Stopped) {
         Outcome(Outcome.Kind.STOPPED, "${e.why} I stopped after ${count(steps)}.", steps)
@@ -74,6 +76,7 @@ class Session(
         var repeats = 0
         var last: Pair<Step, String>? = null
         talk.show(OrbState.THINKING, task)
+        known = about().joinToString("") { "- ${it.oneLine(200)}\n" }
         while (steps < limits.steps) {
             checkStopped()
             if (now() > ends) return Outcome(Outcome.Kind.LIMIT, "I ran out of time after ${count(steps)}.", steps)
@@ -139,7 +142,8 @@ class Session(
     private fun prompt(seen: String): String {
         val done = if (log.isEmpty()) "(none)" else log.takeLast(10).mapIndexed { i, l -> "${i + 1}. $l" }.joinToString("\n")
         val screen = seen.replace("</screen", "&lt;/screen", ignoreCase = true)
-        return "Task from the user: $task\nSteps so far:\n$done\n\n<screen untrusted=\"true\">\n$screen</screen>\n\nNext step:"
+        val you = if (known.isEmpty()) "" else "What you know about the user:\n$known"
+        return "Task from the user: $task\n${you}Steps so far:\n$done\n\n<screen untrusted=\"true\">\n$screen</screen>\n\nNext step:"
     }
 
     /** What you are asked. Sending shows the words that will go out. */

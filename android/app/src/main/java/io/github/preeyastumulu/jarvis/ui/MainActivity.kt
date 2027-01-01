@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
@@ -19,6 +20,8 @@ import android.widget.TextView
 import io.github.preeyastumulu.jarvis.core.BrainError
 import io.github.preeyastumulu.jarvis.core.ChatBrain
 import io.github.preeyastumulu.jarvis.core.Endpoint
+import io.github.preeyastumulu.jarvis.core.Invitation
+import io.github.preeyastumulu.jarvis.core.Pc
 import io.github.preeyastumulu.jarvis.phone.JarvisService
 import io.github.preeyastumulu.jarvis.phone.Store
 
@@ -33,6 +36,10 @@ class MainActivity : Activity() {
     private lateinit var key: EditText
     private lateinit var cloud: Switch
     private lateinit var status: TextView
+    private lateinit var pc: TextView
+    private lateinit var linkButton: TextView
+    private lateinit var endButton: TextView
+    private lateinit var elsewhere: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,11 +71,21 @@ class MainActivity : Activity() {
         microphone = page.row { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) }
         contacts = page.row { requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 2) }
 
-        page.add(heading("Where it thinks"), 28f)
-        page.add(note("Commands like \"set a timer for 10 minutes\" need no model. For anything longer, Jarvis sends your request and the text on your screen to the model you choose here."))
-        url = page.field("Address, for example http://192.168.1.20:11434/v1", store.endpoint.url, InputType.TYPE_TEXT_VARIATION_URI)
-        model = page.field("Model, for example qwen3:4b", store.endpoint.model, InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
-        key = page.field(if (store.apiKey.isEmpty()) "API key, if the server needs one" else "API key is saved. Type to replace it.", "", InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        page.add(heading("Your PC"), 28f)
+        pc = note("")
+        page.add(pc)
+        linkButton = Look.button(this, "Link with your PC", true) { startActivityForResult(Intent(this, ScanActivity::class.java), SCAN) }
+        page.add(linkButton, 14f)
+        endButton = Look.button(this, "End the link", false) { end() }
+        page.add(endButton, 14f)
+
+        elsewhere = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.add(elsewhere, 28f)
+        elsewhere.add(heading("Or another model"), 0f)
+        elsewhere.add(note("Without a linked PC, Jarvis sends your request and the text on your screen to the model you choose here."))
+        url = elsewhere.field("Address, for example http://192.168.1.20:11434/v1", store.endpoint.url, InputType.TYPE_TEXT_VARIATION_URI)
+        model = elsewhere.field("Model, for example qwen3:4b", store.endpoint.model, InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        key = elsewhere.field(if (store.apiKey.isEmpty()) "API key, if the server needs one" else "API key is saved. Type to replace it.", "", InputType.TYPE_TEXT_VARIATION_PASSWORD)
         cloud = Switch(this).apply {
             text = "Let this cloud service see the text on my screen"
             setTextColor(Look.INK)
@@ -76,11 +93,11 @@ class MainActivity : Activity() {
             minHeight = dp(48f)
             isChecked = store.endpoint.cloudAllowed.isNotEmpty()
         }
-        page.add(cloud, 8f)
-        page.add(note("Off is the safe choice. A model on your own Wi-Fi never needs it. Turned on, it counts for that one server only."))
-        page.add(Look.button(this, "Save and test", true) { save() }, 14f)
+        elsewhere.add(cloud, 8f)
+        elsewhere.add(note("Off is the safe choice. A model on your own Wi-Fi never needs it. Turned on, it counts for that one server only."))
+        elsewhere.add(Look.button(this, "Save and test", true) { save() }, 14f)
         status = note("")
-        page.add(status, 8f)
+        elsewhere.add(status, 8f)
 
         page.add(heading("Type instead"), 28f)
         val command = page.field("What should I do?", "", InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
@@ -118,7 +135,71 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        showLink()
     }
+
+    // The PC
+
+    private fun showLink(words: String? = null) {
+        val link = store.link
+        linkButton.visibility = if (link == null) View.VISIBLE else View.GONE
+        endButton.visibility = if (link == null) View.GONE else View.VISIBLE
+        elsewhere.visibility = linkButton.visibility
+        pc.text = words ?: when (link) {
+            null -> "Say \"link my phone\" to Jarvis on the PC, and scan the code it shows. This phone then uses the PC's model and " +
+                "what Jarvis remembers about you, and your screen goes nowhere else."
+            else -> "Linked with ${link.pc}. Questions are answered there, and tasks on this phone use its model."
+        }
+        if (link == null || words != null) return
+        off("${link.pc} answers. Questions go there, and tasks on this phone use its model.") {
+            Pc(link) { moved -> if (store.link != null) store.link = moved }.hello()
+        }
+    }
+
+    @Deprecated("The way with androidx needs androidx")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == SCAN && resultCode == RESULT_OK) data?.getStringExtra(ScanActivity.CODE)?.let(::invited)
+    }
+
+    /** The code was read. Nothing is sent before your yes. */
+    internal fun invited(text: String) {
+        val invitation = Invitation.parse(text) ?: return
+        AlertDialog.Builder(this)
+            .setTitle("Link with ${invitation.pc}?")
+            .setMessage("What you ask, and the text on this phone's screen while a task runs, then go to that PC. Only say yes to a code on your own PC.")
+            .setPositiveButton("Link") { _, _ ->
+                showLink("Linking with ${invitation.pc}...")
+                off(null) { store.link = Pc.link(invitation, "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}") }
+            }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun end() {
+        val link = store.link ?: return
+        store.link = null
+        showLink()
+        Thread {
+            try {
+                Pc(link).leave()
+            } catch (_: BrainError) {
+                // It is not there now. On its page with the code you can end the link too.
+            }
+        }.start()
+    }
+
+    /** Something with the network, and then what to say about it. */
+    private fun off(good: String?, what: () -> Unit) = Thread {
+        val said = try {
+            what()
+            good
+        } catch (e: BrainError) {
+            e.message
+        }
+        runOnUiThread { if (!isDestroyed) showLink(said) }
+    }.start()
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
@@ -148,8 +229,8 @@ class MainActivity : Activity() {
             .setTitle("What this allows")
             .setMessage(
                 "Jarvis uses Android's Accessibility access to read what is on the screen and to tap and type for you. " +
-                    "It does so only while a task you started is running. The text on the screen goes to the model you " +
-                    "set up in this app and nowhere else.\n\n" +
+                    "It does so only while a task you started is running. The text on the screen goes to your PC, or to the " +
+                    "model you set up in this app, and nowhere else.\n\n" +
                     "If Android says the setting is restricted: open App info, tap the three dots, choose Allow restricted " +
                     "settings, and come back here.",
             )
@@ -192,6 +273,10 @@ class MainActivity : Activity() {
     private fun say(text: String) {
         status.text = text
         status.setTextColor(Look.INK)
+    }
+
+    private companion object {
+        const val SCAN = 7
     }
 
     // Small helpers for the page

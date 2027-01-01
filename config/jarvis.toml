@@ -261,6 +261,12 @@ audit_keep_days = 365        # the audit log; 0 keeps it forever
 port = 8765                  # the local API on 127.0.0.1 (never reachable from the network)
 speak_replies = false        # also say the answers to commands sent through the local API
 
+[link]
+# Your phone uses this PC's model and memory, at home and away (docs/SETUP.md, "Link your phone").
+# Nothing listens until you say "link my phone" and a phone uses the code on the screen.
+enabled = true
+port = 8766                  # encrypted, and only for phones you linked
+
 [updates]
 # An installed Jarvis asks GitHub once a day for the newest version. It sends nothing about you or
 # this PC, and it installs nothing without your yes.

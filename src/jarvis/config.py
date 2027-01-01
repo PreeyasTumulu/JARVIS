@@ -263,6 +263,14 @@ class ServerSettings(_Section):
     speak_replies: bool = False  # also say the answers to commands sent through the local API
 
 
+class LinkSettings(_Section):
+    """Your phone, linked to this PC (ADR-184). Nothing listens until you show the QR code, or a
+    phone is linked."""
+
+    enabled: bool = True
+    port: int = Field(default=8766, ge=1024, le=65535)  # a second one, encrypted, for your phones
+
+
 class ModeSettings(_Section):
     """Several things set at once by one phrase, such as "start study mode" (ADR-112)."""
 
@@ -648,6 +656,7 @@ class Settings(_Section):
     briefing: BriefingSettings = BriefingSettings()
     history: HistorySettings = HistorySettings()
     server: ServerSettings = ServerSettings()
+    link: LinkSettings = LinkSettings()
     notch: NotchSettings = NotchSettings()
     modes: dict[str, ModeSettings] = Field(default_factory=dict)
     bridge: BridgeSettings = BridgeSettings()

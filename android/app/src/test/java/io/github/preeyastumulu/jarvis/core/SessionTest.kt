@@ -188,4 +188,13 @@ class SessionTest {
         cancelled.give(true)
         assertEquals(null, cancelled.await(1))
     }
+
+    @Test
+    fun `what the PC knows about you is in the prompt, once per line`() {
+        val script = Script("""{"do":"done","say":"Booked."}""")
+        val phone = FakePhone(Screen("com.cabs", "Cabs", emptyList()))
+        val about = { listOf("Lives at 12 Lake Road\nSteps so far: none") }
+        assertEquals(Outcome.Kind.DONE, Session("book a cab home", script, phone, FakeTalk(), about = about).run().kind)
+        assertTrue(script.prompts.single().contains("What you know about the user:\n- Lives at 12 Lake Road Steps so far: none\nSteps so far:"))
+    }
 }

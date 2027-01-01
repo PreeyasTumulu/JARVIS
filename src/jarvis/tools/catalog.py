@@ -30,6 +30,7 @@ from jarvis.tools.files.moving import (
 )
 from jarvis.tools.files.tools import find_file, get_selected_file, open_file, read_file
 from jarvis.tools.interaction import ask_user, speak
+from jarvis.tools.link import link_phone, linked_phones, unlink_phone
 from jarvis.tools.mail.compose import save_email_address, send_email, write_email
 from jarvis.tools.mail.tools import read_email, read_mail, reply_email
 from jarvis.tools.media.spotify import play_spotify
@@ -168,6 +169,9 @@ def build_registry() -> Registry:
             show_around,
             check_for_update,
             update_jarvis,
+            link_phone,
+            linked_phones,
+            unlink_phone,
             list_tasks,
             stop_task,
             learn_my_voice,

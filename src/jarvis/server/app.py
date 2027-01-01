@@ -24,6 +24,7 @@ import json
 import logging
 import secrets
 from collections.abc import AsyncIterator, Sequence
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
@@ -97,12 +98,20 @@ def create_server(
 
         @app.get("/", include_in_schema=False)
         async def chat(request: Request) -> Response:
-            """The chat window. Only a navigation from nowhere or this page itself gets it."""
-            if request.headers.get("sec-fetch-site", "none") not in ("none", "same-origin"):
-                return _not_allowed()  # another site, even another port on this computer
+            """The chat window."""
             first = runtime.first
             setting_up = first is not None and first.needed and "chat" not in request.query_params
-            file = ui.SETUP_PAGE if setting_up else ui.PAGE
+            return shown(request, ui.SETUP_PAGE if setting_up else ui.PAGE)
+
+        @app.get("/phone", include_in_schema=False)
+        async def phone(request: Request) -> Response:
+            """The QR code that links a phone (ADR-184)."""
+            return shown(request, ui.PHONE_PAGE)
+
+        def shown(request: Request, file: Path) -> Response:
+            """Only a navigation from nowhere or from Jarvis's own pages gets one."""
+            if request.headers.get("sec-fetch-site", "none") not in ("none", "same-origin"):
+                return _not_allowed()  # another site, even another port on this computer
             html, policy = ui.page(page_port, page_token, file)
             return HTMLResponse(
                 html,

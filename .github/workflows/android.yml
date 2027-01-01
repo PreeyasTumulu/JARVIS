@@ -3,9 +3,9 @@ name: Android
 on:
   push:
     branches: [main, "phase/**"]
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "src/jarvis/link/**", "scripts/phone_check.py", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "src/jarvis/link/**", "scripts/phone_check.py", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
@@ -28,10 +28,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee build.txt
+          test "${PIPESTATUS[0]}" = 0 || { echo "::error title=Unit tests::$(grep -E '^e: |FAILED|Error|at .*Test.kt' build.txt | head -60 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"; exit 1; }
 
       - name: Build the APK
-        run: ./gradlew --no-daemon assembleDebug
+        run: |
+          ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest 2>&1 | tee build.txt
+          test "${PIPESTATUS[0]}" = 0 || { echo "::error title=Build::$(grep -E '^e: |error:|wrong' -A2 build.txt | head -60 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"; exit 1; }
 
       - name: Lint
         run: ./gradlew --no-daemon lintDebug
@@ -42,9 +46,87 @@ jobs:
           name: jarvis-android
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
+      - name: Upload the test that goes with it
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-android-test
+          path: android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+
       - name: Upload the reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: android-reports
           path: android/app/build/reports
+
+  phone:
+    name: On an Android 14 phone, linked to a PC
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: What the PC's side needs
+        run: pip install --quiet fastapi uvicorn cryptography pillow
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: jarvis-android*
+          merge-multiple: true
+          path: apk
+
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Link, ask, and do a task
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb install apk/app-debug.apk
+            adb install apk/app-debug-androidTest.apk
+            PYTHONPATH=src python scripts/phone_check.py
+
+      - name: Tell
+        if: always()
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          def told(title, text):
+              text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+              print(f"::notice title={title}::{text}")
+
+          out = Path("phone-check")
+          if (out / "results.txt").exists():
+              told("Phone", (out / "results.txt").read_text())
+          PY
+
+      - name: Show the first pictures
+        if: always()
+        run: python scripts/ci_pictures.py first $(ls phone-check/[123f]*.jpg)
+
+      - name: Show the others
+        if: always()
+        run: python scripts/ci_pictures.py then $(ls phone-check/[4-9]*.jpg)
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-check
+          path: phone-check

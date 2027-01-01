@@ -74,10 +74,12 @@ class Tray:
         install_update: Callable[[], Coroutine[Any, Any, None]] | None = None,
         new_version: Callable[[], str] = lambda: "",
         edit_settings: Callable[[], object] | None = None,
+        link_phone: Callable[[], Coroutine[Any, Any, None]] | None = None,
     ) -> None:
         self._install_update = install_update
         self._new_version = new_version
         self._edit_settings = edit_settings
+        self._link_phone = link_phone
         self._learn_voice = learn_voice
         self._has_voice = has_voice
         self._toggle_hands_free = toggle_hands_free
@@ -144,6 +146,11 @@ class Tray:
                 visible=lambda _item: (
                     self._install_update is not None and bool(self._new_version())
                 ),
+            ),
+            pystray.MenuItem(
+                "Link your phone",
+                self._on_link_phone,
+                visible=lambda _item: self._link_phone is not None,
             ),
             pystray.MenuItem(
                 "Settings file",
@@ -213,6 +220,10 @@ class Tray:
 
     def _on_open(self, _icon: Any = None, _item: Any = None) -> None:
         self._open(self._open_chat, "the chat window")
+
+    def _on_link_phone(self, _icon: Any = None, _item: Any = None) -> None:
+        if self._link_phone is not None:
+            asyncio.run_coroutine_threadsafe(self._link_phone(), self._loop)
 
     def _on_settings(self, _icon: Any = None, _item: Any = None) -> None:
         self._open(self._edit_settings, "the settings file")

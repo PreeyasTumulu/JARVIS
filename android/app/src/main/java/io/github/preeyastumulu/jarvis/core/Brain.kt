@@ -39,19 +39,21 @@ class ChatBrain(private val endpoint: Endpoint, private val apiKey: String = "")
         }
     }
 
-    internal fun request(system: String, user: String): String = JSONObject()
-        .put("model", endpoint.model)
-        .put("temperature", 0.1)
-        .put("max_tokens", 300)
-        .put("stream", false)
-        .put(
-            "messages",
-            JSONArray()
-                .put(JSONObject().put("role", "system").put("content", system))
-                .put(JSONObject().put("role", "user").put("content", user)),
-        ).toString()
+    internal fun request(system: String, user: String): String = request(endpoint.model, system, user).toString()
 
     companion object {
+        internal fun request(model: String, system: String, user: String): JSONObject = JSONObject()
+            .put("model", model)
+            .put("temperature", 0.1)
+            .put("max_tokens", 300)
+            .put("stream", false)
+            .put(
+                "messages",
+                JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", system))
+                    .put(JSONObject().put("role", "user").put("content", user)),
+            )
+
         internal fun content(body: String): String = try {
             JSONObject(body).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content")
         } catch (_: JSONException) {

@@ -39,6 +39,7 @@ from jarvis.bridge.service import (
 from jarvis.config import PACKAGES, REPO_ROOT, Settings, config_folder
 from jarvis.console import ConsoleChannel, ConsoleRenderer
 from jarvis.core.channel import FirstAnswerChannel, UserChannel
+from jarvis.core.events import Announcement
 from jarvis.first_start import FirstStart
 from jarvis.hello import FirstHello, how_to_talk
 from jarvis.llm.client import LLMClient
@@ -55,6 +56,7 @@ from jarvis.voice.channel import SAY_YES, hear_you
 from jarvis.voice.phrases import parse_yes
 
 if TYPE_CHECKING:
+    from jarvis.link.service import PhoneLink
     from jarvis.platform.hotkeys import HotkeyListener
     from jarvis.tray import Tray
     from jarvis.voice.channel import VoiceChannel
@@ -247,6 +249,8 @@ async def _serve(
             if not voice_ready:
                 background.append(asyncio.create_task(voice.keep_trying(), name="voice-retry"))
         background.append(asyncio.create_task(_when_ready(server, console, runtime)))
+        link = app.services.link = _link_phones(runtime, console, port)
+        background.append(asyncio.create_task(link.start(), name="phone-link-start"))
         await server.serve(sockets=[claimed])
     finally:
         if icon is not None:
@@ -258,6 +262,8 @@ async def _serve(
         await asyncio.gather(*background, return_exceptions=True)
         if first is not None:
             await first.close()
+        if app.services.link is not None:
+            await app.services.link.close()
         if voice is not None:
             if voice.hello is not None:
                 voice.hello.stop()
@@ -529,6 +535,34 @@ def _first_start(runtime: Runtime) -> FirstStart | None:
     return first
 
 
+def _link_phones(runtime: Runtime, console: Console, port: int) -> PhoneLink:
+    """This PC for your phone (ADR-184)."""
+    from jarvis.link.service import PhoneLink
+
+    app = runtime.app
+    assert app.services.prefs is not None  # set by build_app
+    say = _announcer(runtime, console)
+    talking: set[asyncio.Task[None]] = set()
+
+    def linked(name: str) -> None:
+        task = asyncio.get_running_loop().create_task(_say_linked(name))
+        talking.add(task)
+        task.add_done_callback(talking.discard)
+
+    async def _say_linked(name: str) -> None:
+        text = f"{name} is linked."
+        await app.bus.publish(Announcement(source="phone", text=text))
+        await say(text)
+
+    return PhoneLink(
+        app,
+        app.services.prefs,
+        changed=lambda: runtime.hub.broadcast({"type": "phones_changed"}),
+        linked=linked,
+        show=lambda: ui.open_window(port, "phone"),
+    )
+
+
 def _look_for_updates(runtime: Runtime, icon: Callable[[], Tray | None]) -> asyncio.Task[None]:
     app = runtime.app
 
@@ -562,6 +596,16 @@ async def _update(runtime: Runtime) -> None:
         text = str(exc)
     if say is not None:
         await say(text)
+
+
+async def _show_code(runtime: Runtime) -> None:
+    """The tray's "Link your phone": choosing it is the yes."""
+    link = runtime.app.services.link
+    if link is not None:
+        try:
+            await link.show()
+        except Exception as exc:
+            log.warning("The phone link could not start: %s", exc)
 
 
 def _edit_settings() -> None:
@@ -600,6 +644,7 @@ def _start_tray(
         install_update=lambda: _update(runtime),
         new_version=lambda: updates.newest.version if updates and updates.newest else "",
         edit_settings=_edit_settings,
+        link_phone=lambda: _show_code(runtime),
     )
     try:
         icon.start()

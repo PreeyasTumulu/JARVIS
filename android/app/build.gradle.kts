@@ -13,8 +13,9 @@ android {
         applicationId = "io.github.preeyastumulu.jarvis"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
@@ -33,8 +34,11 @@ kotlin {
     }
 }
 
-// The app itself needs nothing but Android and Kotlin's standard library.
+// The app itself needs nothing but Android, Kotlin's standard library, and a reader for QR codes.
 dependencies {
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303") // Android's own copy is only a stub in unit tests
+    androidTestImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2") // on a phone: see .github/workflows/android.yml
 }

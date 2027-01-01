@@ -53,6 +53,9 @@ Desktop.ini
 # scripts/windows_check.py
 /check-results/
 
+# scripts/phone_check.py
+/phone-check/
+
 # coverage reports
 .coverage
 coverage.xml

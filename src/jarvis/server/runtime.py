@@ -102,10 +102,29 @@ class Runtime:
             client.send(await self.apps_message())
         elif kind in ("app_allow", "apps_allow_all"):
             await self._change_apps(client, kind, message)
+        elif kind in ("phones", "phone_code", "phone_remove"):
+            await self._phones(client, kind, str(message.get("id") or ""))
         elif kind == "setup" and self.first is not None:
             self._setup(client, self.first, message.get("start"))
         else:
             client.send({"type": "error", "message": f"Unknown request type {kind!r}."})
+
+    async def _phones(self, client: Client, kind: str, phone_id: str) -> None:
+        """The page with the QR code (ADR-184). A press on it is your yes."""
+        from jarvis.link.service import LinkError
+
+        link = self.app.services.link
+        if link is None:
+            client.send({"type": "error", "message": "The phone link is not running."})
+            return
+        try:
+            if kind == "phone_code":
+                await link.invite()
+            elif kind == "phone_remove":
+                await link.remove(phone_id)
+        except LinkError as exc:
+            client.send({"type": "error", "message": str(exc)})
+        client.send(link.state())
 
     def _setup(self, client: Client, first: FirstStart, start: object) -> None:
         """The page of the first start: how far it is, and your yes (ADR-182)."""

@@ -16,6 +16,8 @@ class Apps(private val context: Context) {
         }
     }
 
+    fun names(): List<String> = installed().map { it.name }
+
     fun find(said: String): Entry? {
         val apps = installed()
         val name = AppNames.best(said, apps.map { it.name }) ?: return null

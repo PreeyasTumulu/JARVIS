@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from jarvis.core.executor import CallOutcome
     from jarvis.core.lanes import Lane
     from jarvis.hello import FirstHello
+    from jarvis.link.service import PhoneLink
     from jarvis.llm.router import Router
     from jarvis.llm.types import ChatModel, ToolCall
     from jarvis.tools.base import ToolContext
@@ -97,6 +98,7 @@ class Services:
     cloud: Router | None = None  # cloud models for public work, such as the news digest
     local_model: ChatModel | None = None  # the local model, for tools that write text
     phone: Phone | None = None  # your phone through KDE Connect or ntfy (ADR-098)
+    link: PhoneLink | None = None  # your phones with this PC's model, while it serves (ADR-184)
     claude: ClaudeRuns | None = None  # Claude Code runs started by voice (ADR-105)
     notetaker: NoteTaker | None = None  # while voice runs (ADR-118)
     # Turns hands-free listening on or off, while voice runs (ADR-127).

@@ -142,6 +142,7 @@ class Agent:
         session_id: str | None = None,
         clock: Callable[[], datetime] | None = None,
         router: Router | None = None,
+        second: bool = False,  # beside the PC's own, for a phone: what both share stays as it is
     ) -> None:
         self.settings = settings
         self.llm = llm
@@ -161,11 +162,12 @@ class Agent:
         self._turn_lock = asyncio.Lock()
         self._asking = asyncio.Lock()  # one question at a time, whoever asks
         self._coming = asyncio.Lock()  # what you say is taken in the order you said it
-        services.background = lambda: list(self._aside)
+        if not second:
+            services.background = lambda: list(self._aside)
         # Set by the voice session: whether you or Jarvis are speaking, or are about to.
         self.speaking: Callable[[], bool] | None = None
         self._undoable = ""  # the last turn, when all of it can be taken back (ADR-165)
-        self._mcp_ready = False
+        self._mcp_ready = second
         self._background: set[asyncio.Task[None]] = set()
 
     # The lane of the turn that is asking, or else the one in front

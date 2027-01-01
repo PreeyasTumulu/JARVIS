@@ -14,10 +14,14 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import io.github.preeyastumulu.jarvis.core.Answer
 import io.github.preeyastumulu.jarvis.core.ChatBrain
+import io.github.preeyastumulu.jarvis.core.ForPc
 import io.github.preeyastumulu.jarvis.core.Hands
+import io.github.preeyastumulu.jarvis.core.Job
 import io.github.preeyastumulu.jarvis.core.OrbState
 import io.github.preeyastumulu.jarvis.core.Outcome
+import io.github.preeyastumulu.jarvis.core.Pc
 import io.github.preeyastumulu.jarvis.core.Policy
+import io.github.preeyastumulu.jarvis.core.Question
 import io.github.preeyastumulu.jarvis.core.Quick
 import io.github.preeyastumulu.jarvis.core.Screen
 import io.github.preeyastumulu.jarvis.core.Session
@@ -42,7 +46,7 @@ class JarvisService : AccessibilityService(), Overlay.Events {
     private lateinit var actions: Actions
     private lateinit var eyes: Eyes
 
-    private var session: Session? = null
+    private var session: Job? = null
     private var worker: Thread? = null
     private var listening = false
 
@@ -108,7 +112,7 @@ class JarvisService : AccessibilityService(), Overlay.Events {
     override fun stopTapped() = halt("You pressed stop.")
 
     override fun touchedOutside() {
-        if (session != null) halt("You touched the screen.")
+        if (session is Session) halt("You touched the screen.") // a question leaves the screen to you
     }
 
     // Commands
@@ -152,13 +156,24 @@ class JarvisService : AccessibilityService(), Overlay.Events {
             if (say.isEmpty()) overlay.show(OrbState.IDLE, "", null) else reply(OrbState.SPEAKING, say)
             return
         }
+        val pc = store.link?.let { link -> Pc(link) { moved -> if (store.link != null) store.link = moved } }
+        val question = if (pc == null) null else ForPc.parse(text, apps.names())
+        if (pc != null && question != null) {
+            overlay.show(OrbState.THINKING, "Asking ${pc.name}", question, stop = true)
+            return begin(Question(question, pc))
+        }
         val endpoint = store.endpoint
-        endpoint.problem()?.let { return reply(OrbState.ERROR, "Set up the model in the Jarvis app first. $it") }
+        if (pc == null) endpoint.problem()?.let { return reply(OrbState.ERROR, "Link your PC in the Jarvis app first. $it") }
         val phone = Phone()
         val card = Card()
-        val made = Session(text, ChatBrain(endpoint, store.apiKey), phone, card, packageName)
+        val brain = pc ?: ChatBrain(endpoint, store.apiKey)
+        val made = Session(text, brain, phone, card, packageName, about = { pc?.about(text).orEmpty() })
         phone.mine = made
         card.mine = made
+        begin(made)
+    }
+
+    private fun begin(made: Job) {
         session = made
         worker = Thread({
             val out = made.run()
@@ -166,7 +181,7 @@ class JarvisService : AccessibilityService(), Overlay.Events {
         }, "jarvis-session").apply { start() }
     }
 
-    private fun finished(ended: Session, out: Outcome) {
+    private fun finished(ended: Job, out: Outcome) {
         if (session !== ended) return
         session = null
         worker = null

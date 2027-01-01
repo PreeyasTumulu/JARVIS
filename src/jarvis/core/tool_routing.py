@@ -235,6 +235,12 @@ GROUPS: dict[str, Group] = {
             r"\b(give|call) .*\b(file|folder|document|resume|cv)\b.* (the|a) (new )?name\b"
         ),
     ),
+    "link": Group(
+        ("link_phone", "linked_phones", "unlink_phone"),
+        re.compile(
+            r"\b(?:link|pair|unlink|unpair|linked|paired)\b.*\bphones?\b|\bphones?\b.*\blinked\b"
+        ),
+    ),
     "phone": Group(
         ("ring_phone", "notify_phone", "send_to_phone"),
         re.compile(

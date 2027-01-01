@@ -1,6 +1,6 @@
 [project]
 name = "jarvis"
-version = "1.44.0"
+version = "1.45.0"
 description = "Local-first voice-controlled desktop assistant for Windows 11"
 readme = "README.md"
 license = "MIT"
@@ -43,6 +43,8 @@ dependencies = [
     "langgraph>=1.2",
     "chromadb>=1.5",
     "openpyxl>=3.1",
+    "segno>=1.6",
+    "cryptography>=45",
 ]
 
 [project.scripts]

@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 
 PAGE = Path(__file__).with_name("ui") / "chat.html"
 SETUP_PAGE = PAGE.with_name("setup.html")  # instead of it, at the first start (ADR-182)
+PHONE_PAGE = PAGE.with_name("phone.html")  # the QR code that links a phone (ADR-184)
 LIVE_MARKER = "<!-- jarvis:live -->"
 WINDOW_SIZE = "480,800"
 EDGE = Path("Microsoft") / "Edge" / "Application" / "msedge.exe"
@@ -124,9 +125,9 @@ def running_port(data_dir: Path) -> int | None:
         return None
 
 
-def open_window(port: int) -> str:
-    """Open the chat window; which browser showed it."""
-    target = url(port)
+def open_window(port: int, path: str = "") -> str:
+    """Open the chat window, or another page of Jarvis; which browser showed it."""
+    target = url(port) + path
     command = browser_command(target)
     if command is None:
         webbrowser.open(target)

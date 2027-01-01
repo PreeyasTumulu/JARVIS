@@ -1393,6 +1393,34 @@ Yours, asked 2026-11-01, all as recommended.
 - **Only real apps.** "Show me how to tie a tie" is a question and goes to the model.
 - **After 90 seconds on one step it ends,** and it is not offered for apps that Jarvis does not work in.
 
+### ADR-181: A small installer that fetches the rest
+
+- **Context:** until now Jarvis needed git, uv, and a terminal. Nobody but you could install it.
+- **Decision:** one file, `JarvisSetup-<version>.exe`, made with Inno Setup on GitHub. It carries Jarvis's source and uv, and uv fetches Python and the packages (about 320 MB) into Jarvis's own folder, exactly the versions in `uv.lock`. Everything is in `%LOCALAPPDATA%\Programs\Jarvis`, for your account only, so it never asks for an administrator.
+- **Not one big program (PyInstaller).** That would be more than 500 MB, every update would fetch all of it again, and it would contain Piper, whose licence (GPL) Jarvis would then pass on. Fetched from PyPI on your PC, it is not ours to pass on.
+- **Nothing of the PC's own Python is used or changed.** The C++ runtime that the speech models need comes with the installer, because a new PC may not have it.
+- **Ollama, the models, and the graphics libraries are not in the installer.** They belong to the first start (ADR-182), where you can choose.
+- **Removing it** takes the program away and leaves your settings and what Jarvis remembers, and asks about those.
+- **The file is not signed yet** (R113). That comes with Phase 60.
+
+### ADR-182: The first start looks at the PC and asks once
+
+- **Decision:** an installed Jarvis opens a page instead of the chat. It says what the PC has, offers the models that fit, with the best one chosen, and one button starts all of it. Nothing is downloaded before that button.
+- **Which model:** Hermes 3 8B with a graphics card of 5.5 GB or more, or with 3.5 GB and 14 GB of memory (your laptop). Llama 3.2 3B from 7 GB of memory. Below that, and for anybody who wants it, no model: apps, timers, and music need none.
+- **Speech comes first,** because it is small and most commands need nothing else. Jarvis listens and works while the rest is still on its way, and says so when you ask something that needs the model.
+- **Each part goes on where it stopped,** after a broken connection, a restart, or "Try again".
+- **Ollama is fetched from ollama.com and started only when Windows says that the file is signed by Ollama Inc.** One that is already there is used as it is.
+- **The graphics card comes last and may fail.** It makes hearing faster, and nothing depends on it.
+- **The choice is kept in `config/machine.toml`.** Your own `local.toml` still wins. Who runs Jarvis from the source never sees any of this.
+
+### ADR-183: Updates, once a day, after your yes
+
+- **Decision:** an installed Jarvis asks GitHub once a day for the latest release and says it once when there is one. "Update yourself" or the tray entry installs it. It never installs by itself.
+- **What leaves the PC** is the question for the latest release. No name, no number, no version. `[updates] check = false` ends it.
+- **Only a file from this project's releases** whose checksum is the one GitHub shows for it. Anything else is deleted and not started.
+- **The installer closes Jarvis itself** with `jarvis quit`, which asks the running Jarvis to leave and waits for it. It never ends a program by force. If Jarvis does not leave, nothing is changed.
+- **Settings, models, and memory stay.** uv fetches only the packages that changed.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

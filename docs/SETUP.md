@@ -25,6 +25,16 @@ Checked on 2026-10-14 on the development laptop.
 | Node.js | Installed | Not required |
 | Everything CLI (`es.exe`) | Not installed | Optional, decided in Phase 3 |
 
+## 1a. With the installer (Phase 57)
+
+Open `JarvisSetup-<version>.exe` from the [releases](https://github.com/PreeyasTumulu/JARVIS/releases). Nothing below is needed then, up to section 4. What is different from running the source:
+
+- Jarvis is in `%LOCALAPPDATA%\Programs\Jarvis`. Your settings are `config\local.toml` there; **Settings file** in the tray menu opens them. An update never touches them.
+- The model that the first start picked is in `config\machine.toml`. To take another one, write it into `local.toml` as in section 3.
+- Where this guide says `uv run jarvis ...`, open a terminal in that folder and write `.venv\Scripts\python -m jarvis ...`.
+- Updates: "update yourself", or **Install Jarvis ...** in the tray menu when there is one. `[updates] check = false` ends the daily look.
+- It went wrong? Run the same file again. It repairs what is there and keeps your settings.
+
 ## 2. Get the code
 
 ```powershell

@@ -8,6 +8,23 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [1.44.0] - 2027-01-02: Phase 57
+
+An installer for everybody: one file, no terminal, no administrator.
+
+### Added
+- **`JarvisSetup-<version>.exe`.** It fetches Python and the packages into Jarvis's own folder, puts Jarvis into the Start menu, and starts it with Windows if you leave that ticked (ADR-181). Removing it in Windows Settings takes all of it away and asks about what Jarvis remembers.
+- **A first start that looks at the PC,** offers the models that fit it, and fetches everything after one button (ADR-182). Jarvis listens and works before the large model is there, and says so when a question has to wait.
+- **Updates:** once a day Jarvis looks for a new version, says so once, and installs it after "update yourself" or a click in the tray (ADR-183). "Which version are you" and "are you up to date" work too.
+- `jarvis quit` asks the running Jarvis to leave and waits for it. "Settings file" in the tray opens your own settings.
+- GitHub builds the installer, installs it on a Windows that has never seen Jarvis, uses it, updates it while it runs, and removes it again. With every release it puts the file there by itself.
+
+### Changed
+- When Ollama cannot be reached, an installed Jarvis says why: the model is on its way, did not arrive, or was not wanted.
+
+### Fixed
+- **Without a key for a cloud model, public questions failed** with "Something went wrong on my side" instead of being answered by the local model. The installer's check on GitHub found it: it is the first Jarvis that ever ran without a key.
+
 ## [1.43.0] - 2027-01-02: Phase 56
 
 Several things at once: you do not wait for Jarvis any more, and it does not wait for you.

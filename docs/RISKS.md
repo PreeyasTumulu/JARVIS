@@ -536,6 +536,15 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **A few apps have buttons at the very top in the middle of the screen,** where the lip and the panel are. Clicks go through both, except while Jarvis asks something.
 - **On a touch screen** the light around a question takes a tap that lands on it, because Windows says where a finger is only when it touches.
 
+### R113. The installer
+
+- **It is not signed, so Windows warns.** SmartScreen says "Windows protected your PC"; **More info**, then **Run anyway** goes on. Where Smart App Control is on, which some new Windows 11 PCs have, the file does not start at all and there is no button for it. Only a signed file helps (Phase 60). Nobody should be told to switch Smart App Control off for it.
+- **An update is as trustworthy as the GitHub account it comes from.** The checksum shows that the file arrived whole and is the one on the release. It does not show who put it there.
+- **On a slow line it takes longer than 15 minutes.** The large model and everything around it are close to 9 GB. Jarvis works before all of it is there.
+- **Programs that use Jarvis keep its files open,** for example the Claude app with `jarvis mcp serve`. The installer then cannot replace them, says so, and can try again.
+- **An update that loses the internet in the middle** leaves the new source with the old packages. Jarvis may not start until the installer has run again.
+- **Only tried on GitHub's Windows machines,** which have no microphone of their own, no graphics card, and a Windows made for servers.
+
 ### R112. Several things at once
 
 - **Talking over Jarvis has never heard a real person.** What is known: on your laptop Windows says that it takes the speakers out of the microphone for speech. How well it does, with your speakers at your volume, only a try can show. If Jarvis pauses by itself or does not notice you, `[voice] talk_over = false` brings the old behaviour back.

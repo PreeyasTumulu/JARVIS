@@ -25,9 +25,13 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
    git push origin v<version>
    ```
 
-4. On GitHub, create a release from the tag with that version's CHANGELOG.md section as its notes.
+4. On GitHub, create a release from the tag with that version's CHANGELOG.md section as its notes. The Installer workflow attaches `JarvisSetup-<version>.exe`; look whether it did.
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
+
+## v1.44.0 (on `phase/57-installer`, on top of 1.43.0, waits for the user's test)
+
+The six steps in ROADMAP.md, Phase 57. Nobody can get the installer before there is a release: publishing one makes GitHub build the file, try it, and attach it, which takes about half an hour. Until it is attached, no installed Jarvis sees the release.
 
 ## v1.43.0 (on `phase/56-several-things`, on top of 1.42.0, waits for the user's test)
 

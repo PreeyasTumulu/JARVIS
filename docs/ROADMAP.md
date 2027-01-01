@@ -56,6 +56,7 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 54 | Hindi and Hinglish: typed and spoken commands, a second small ear | On `phase/54-hindi-hinglish`; measured with computer voices and recordings of people, needs your voice | v1.41.0 |
 | 55 | The first hello, and light around the screen while Jarvis listens | On `phase/55-first-hello`; needs your eyes | v1.42.0 |
 | 56 | Several things at once: the background, talking over, several apps, show me how | On `phase/56-several-things`; needs your voice and your apps | v1.43.0 |
+| 57 | An installer, a first start that picks the models, updates | On `phase/57-installer`; needs a PC that is not yours | v1.44.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
@@ -1652,3 +1653,26 @@ Planned on 2026-11-05 from your brief, in this order. Research comes before the 
 | 29 | Phone calls (done: your phone for free) | Researched cost, Indian numbers, and legal limits; you chose free alerts and file sending by KDE Connect and ntfy over paid calls (ADR-098, ADR-099) |
 | 30 | UI demos (done) | Six standalone concepts in `ui-demos/` with seven states each, screenshots in the README (ADR-100) |
 | 31 | Open-source readiness (done) | Demo GIF, quickstart, `.env.example` checked, and a CI check that no personal paths, addresses, numbers, emails, or keys are committed (ADR-102) |
+
+## Phase 57: An installer for everybody
+
+**Goal:** somebody who has never seen a terminal has Jarvis working in 15 minutes (ADR-181 to ADR-183).
+
+**Scope:** one file to open; a first start that looks at the PC, offers the models that fit, and fetches them; updates after a yes; a clean removal.
+
+**Not in it:** a signature for the file (Phase 60), and Windows on ARM.
+
+**Test it**
+
+Your own Jarvis runs from the source and is not touched by any of this, except that only one Jarvis can run at a time. So the best test is another PC: a friend's, with Windows 11.
+
+1. Get the file: on GitHub under Actions, Installer, the newest run of `phase/57-installer`, **Artifacts**, `installer`. Take the one without 99 in its name.
+2. Open it on the other PC. Windows warns, because it is not signed: **More info**, **Run anyway**. Look at the clock.
+3. Leave everything as it is and go on. When the page opens, read what it says about that PC, and press **Set up**.
+4. As soon as it says "Jarvis can hear you already", say "Hey Jarvis, what time is it". Look at the clock again.
+5. When the model is there, ask "why is the sky blue". Restart the PC: Jarvis has to be there by itself.
+6. Remove it in Windows Settings, Apps. Say no to the question about what it remembers, and look whether the Start menu entry is gone.
+
+On your own PC: **Settings file** in the tray menu opens `local.toml`, and "which version are you" says 1.44.0.
+
+**Exit criteria:** step 4 works within 15 minutes of step 2, on a PC that is not yours, without anybody helping.

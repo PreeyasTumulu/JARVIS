@@ -400,6 +400,8 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `learn_my_voice()`, `forget_my_voice()` | 53 | the first voice is safe; a voice in place of a known one, and forgetting it, confirm and have to be held (ADR-172) | private |
 | `work_across_apps(task)` | 56 | confirm | private, untrusted |
 | `show_me_how(app, task, only_point)` | 56 | safe | private, untrusted |
+| `check_for_update()` | 57 | safe | private |
+| `update_jarvis()` | 57 | confirm | private |
 | `list_tasks()`, `stop_task(which)` | 56 | safe | private |
 | `show_around(hello)` | 55 | safe | private |
 | `understand_hindi(on)` | 54 | confirm for the download of 32 MB, otherwise safe | private |
@@ -600,6 +602,9 @@ stateDiagram-v2
 - **Talking over (Phase 56):** `platform/speech_mic.py` opens the microphone Windows makes for speech and says no where the echo would stay in; `voice/talk_over.py` pauses, listens, and decides (ADR-177).
 - **Head start (Phase 56):** `core/head_start.py` reads the live words and opens the first app through the policy gate (ADR-179).
 - **Across apps and show me how (Phase 56):** `core/across.py` cuts a request into parts, `tools/ui/across.py` carries them out with `operate_app`'s own code, and `tools/ui/show_how.py` points at the steps of the same plan (ADR-178, ADR-180).
+- **Installer (Phase 57):** `scripts/build_installer.py` packs the tracked files, uv, and four runtime files; `packaging/jarvis.iss` installs them and `packaging/packages.cmd` lets uv fetch Python and the packages. That file next to the program is how Jarvis knows that it was installed (`PACKAGES` in `config.py`) (ADR-181).
+- **First start (Phase 57):** `platform/machine.py` measures the PC, `first_start.py` chooses, fetches, and goes on after a restart, and `server/ui/setup.html` shows it in place of the chat (ADR-182). The choice is in `config/machine.toml`, which is read after `jarvis.toml` and before `local.toml`.
+- **Updates (Phase 57):** `updates.py` asks GitHub, checks the file, and starts the installer, which calls `jarvis quit` (ADR-183).
 - **The first minute (Phase 55):** `FirstHello` (`hello.py`) asks the notch to play the hello (`notch/hello.py`), says it, and publishes `GuideChanged` for each thing to try. It listens to `ToolCallFinished` to tick them off. `serve.py` starts it once, and then the offer to learn your voice (ADR-175).
 - **Light around the screen (Phase 55):** `notch/edge.py` draws four strips on the graphics chip from the same states as the orb; `notch/presence.py` owns their windows (ADR-174).
 - **Hindi (Phase 54):** `HindiEar` (`voice/hindi.py`) hears a command on the processor while Whisper hears it on the graphics card, and `hindi_said` decides which of the two counts. `core/hinglish_heard.py` puts right what was heard a little wrong. `Agent.in_english` (`core/hinglish.py`) turns the sentence into the English command before the router sees it, and `translated` asks the local model when no shape fits (ADR-173).

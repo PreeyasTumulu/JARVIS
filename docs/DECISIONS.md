@@ -1332,6 +1332,27 @@ Yours, asked 2026-11-01, all as recommended.
 - **Jarvis answers in English.** A Hindi voice would be another 60 MB, and the answers of the local model in Hindi are poor.
 - **Not chosen:** IndicConformer (138 MB; hears more, but cannot tell Hindi from English), a multilingual Whisper, and Google's or Microsoft's speech service, which would send your voice away.
 
+### ADR-174: Light around the screen, in four narrow windows
+
+- **Context:** demo 10 of the twenty you looked at on 2026-12-29. You chose it for the end, with the first start.
+- **What it says:** Jarvis hears you, now. Far away from the screen the notch is too small to see that, and it is the one thing you want to know while you talk. So only listening brings the light out. Thinking and speaking keep it in their own colours, and neither starts it.
+- **Four windows along the edges, 60 pixels wide, and not one as big as the screen:** that would be eight million bytes for every picture. They are drawn in one go on the graphics chip, with the code that draws the notch (ADR-162).
+- **It is only light.** Clicks go through it, it takes no focus, and screen captures do not have it.
+- **It rests.** All the way round it only breathes, at 30 pictures a second. When nobody talks the windows are gone.
+- **Not around a film or a game,** and with Windows' animations switched off it fades in and out without moving.
+- **Without a graphics chip there is none.** Drawn on the processor it would cost more than it is worth. `[notch] edge_light = false` switches it off everywhere.
+
+### ADR-175: The first minute
+
+- **Context:** the first start was a small orb at the edge of the screen and silence. Somebody who has not read the setup page does not know that it is there or what to say.
+- **Decision:** a hello of five and a half seconds, and then three things to say, one at a time, with the key or the words that work on this PC above them.
+- **It is ticked off by what happened,** not by what was understood: the tool has to have run. Any order counts, and so do your own words.
+- **Which three:** one that answers, one that opens something, and one that stays on the screen and comes back by itself. None needs a language model, which may still be loading, and none needs an account.
+- **Once, and only when it can be seen.** It waits for another day when a film or a game fills the screen, when Windows is locked, or when you are already talking. After that, "show me around" brings it back.
+- **You come first.** Skip ends all of it, also the offer to learn your voice. After three minutes without a word it goes away by itself. A key or "Hey Jarvis" in the middle of the hello works.
+- **If drawing breaks, the dark window goes first.** A dark screen that stays is the worst thing this could do.
+- **Not chosen:** a window with pages to click through, a video, and questions about you. What Jarvis should know it learns when it needs it.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

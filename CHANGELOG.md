@@ -8,6 +8,20 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [1.42.0] - 2027-01-02: Phase 55
+
+The first hello: who starts Jarvis for the first time sees what it is and what to say.
+
+### Added
+- **The hello:** the screen goes dark for five seconds, a dot wakes up in the middle, becomes the orb, says hello, and flies up to its home (ADR-175). Once, and never over a film or a game.
+- **Three things to try,** one after the other, in the notch: "What time is it?", "Open YouTube", "Set a timer for one minute". Each is ticked off when it has really happened. None needs the language model, and Skip ends it.
+- **"Show me around"** plays it again. "What can you do" and "help" say it in two sentences and show the three things.
+- **Light around the screen while Jarvis listens:** it pours out of the notch, runs along both sides until it meets at the bottom, breathes with your voice, and drains back (ADR-174). `[notch] edge_light = false` switches it off.
+- The Windows check starts Jarvis as somebody who has never seen it.
+
+### Changed
+- "Learn my voice" is offered after the three things, and not in the first second.
+
 ## [1.41.0] - 2027-01-02: Phase 54
 
 Hindi and Hinglish: say it the way you would say it to a friend.

@@ -635,6 +635,18 @@ Say **"start listening"**, or tick **Hands-free** in the tray menu. From then on
 
 - **Try it without speaking:** `uv run python scripts/hands_free_selftest.py`. Nothing is opened or typed.
 
+**The first start (Phase 55).** Jarvis says hello and shows three things to say, one after the other. Each is ticked off when it has happened. **Skip** ends it. "Show me around" plays it again, and "what can you do" says it in two sentences.
+
+**Light around the screen** means that Jarvis is listening to you. In `local.toml`:
+
+```toml
+[notch]
+edge_light = false     # no light around the screen
+
+[voice]
+first_minute = false   # no hello and no offer to learn your voice
+```
+
 **Hindi and Hinglish (Phase 54).** Typed requests work at once: "notepad kholo", "volume kam karo", in Latin or Hindi letters. For the microphone say **"understand Hindi"** once. It asks, and fetches 32 MB from Hugging Face.
 
 | Say | For |

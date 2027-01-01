@@ -536,6 +536,13 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **A few apps have buttons at the very top in the middle of the screen,** where the lip and the panel are. Clicks go through both, except while Jarvis asks something.
 - **On a touch screen** the light around a question takes a tap that lands on it, because Windows says where a finger is only when it touches.
 
+### R111. The hello and the light
+
+- **For five seconds the screen is dark.** When the program is killed in that time, Windows removes the window with it. When drawing fails, Jarvis takes it away. Neither was seen to go wrong; only the second is tested.
+- **One screen only.** The hello and the light are on the main one.
+- **The light is drawn by the graphics chip** and was measured on one laptop. On battery it costs something for as long as Jarvis listens; with hands-free on that is only while somebody talks.
+- **A screen recording does not show it,** which also means that a demo video needs a camera or `jarvis notch demo`.
+
 ### R110. Hindi
 
 - **About one command in five is not understood,** and of sentences it was never tuned to, more than one in four ([benchmark](benchmarks/hindi.md)). Those were computer voices. Nobody has said one of them to a real microphone yet.

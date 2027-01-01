@@ -2,7 +2,7 @@
 
 **Run on 2026-12-30 by the user, with their own voice, apps, and accounts: all 26 fine.** The words "never tried" below are from before that.
 
-Phase 52 has its own nine steps, Phase 53 its own ten, and Phase 54 its own nine: [ROADMAP.md](ROADMAP.md).
+Phase 52 has its own nine steps, Phase 53 its own ten, Phase 54 its own nine, and Phase 55 its own six: [ROADMAP.md](ROADMAP.md).
 
 One list instead of eight, about 15 minutes. It has only what a machine cannot check: your voice, your own apps and accounts, and whether you like what you see. The full lists stay in [ROADMAP.md](ROADMAP.md).
 

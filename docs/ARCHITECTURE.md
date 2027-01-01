@@ -398,6 +398,7 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `start_mode(name)`, `end_mode()` | 38 | safe; each step inside is rated on its own | private |
 | `hands_free(on)` | 43 | safe; always shown while it listens | private |
 | `learn_my_voice()`, `forget_my_voice()` | 53 | the first voice is safe; a voice in place of a known one, and forgetting it, confirm and have to be held (ADR-172) | private |
+| `show_around(hello)` | 55 | safe | private |
 | `understand_hindi(on)` | 54 | confirm for the download of 32 MB, otherwise safe | private |
 | `improve_prompt()` | 43 | safe, blocked where typing is; the local model writes it | private |
 | `start_notes(title?)`, `stop_notes()` | 40 | safe; always shown while it listens | private |
@@ -592,6 +593,8 @@ stateDiagram-v2
   | "no", "stop" | works |
 
   Without a known voice nothing of this runs. When the check fails, only the keys work. It only ever refuses: a voice that matches skips no question of the policy gate.
+- **The first minute (Phase 55):** `FirstHello` (`hello.py`) asks the notch to play the hello (`notch/hello.py`), says it, and publishes `GuideChanged` for each thing to try. It listens to `ToolCallFinished` to tick them off. `serve.py` starts it once, and then the offer to learn your voice (ADR-175).
+- **Light around the screen (Phase 55):** `notch/edge.py` draws four strips on the graphics chip from the same states as the orb; `notch/presence.py` owns their windows (ADR-174).
 - **Hindi (Phase 54):** `HindiEar` (`voice/hindi.py`) hears a command on the processor while Whisper hears it on the graphics card, and `hindi_said` decides which of the two counts. `core/hinglish_heard.py` puts right what was heard a little wrong. `Agent.in_english` (`core/hinglish.py`) turns the sentence into the English command before the router sees it, and `translated` asks the local model when no shape fits (ADR-173).
 - **Learning it (Phase 53):** `MyVoice` (`voice/my_voice.py`) publishes `ReadAloud` for the notch and listens with `VoiceSession.listen(now=True)`. The wake word is trained on the same clips afterwards (`wake_training.train_or_keep`, ADR-172).
 - **Typing by voice (Phase 43):** "type" keeps listening as `Capture.TYPING`; each piece goes to `Inserter.insert` at its pause, only while the same window is in front (ADR-128). The phrases are in `voice/typing.py`.

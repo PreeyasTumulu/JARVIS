@@ -54,6 +54,7 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 52 | Your names: Indian names understood, asked about when unsure, and remembered | On `phase/52-your-names`; measured with two computer voices, needs your own names in your voice | v1.39.0 |
 | 53 | Your voice: five sentences, then hands-free and a spoken yes only for you | On `phase/53-your-voice`; measured with recordings of real people, needs you and a second person | v1.40.0 |
 | 54 | Hindi and Hinglish: typed and spoken commands, a second small ear | On `phase/54-hindi-hinglish`; measured with computer voices and recordings of people, needs your voice | v1.41.0 |
+| 55 | The first hello, and light around the screen while Jarvis listens | On `phase/55-first-hello`; needs your eyes | v1.42.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
@@ -1580,6 +1581,25 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 **Measured:** see HANDTESTS.md, Phase 54, and [benchmarks/hindi.md](benchmarks/hindi.md).
 
 **Exit criteria:** at least eight of your ten commands in step 4 do what you said, and none of step 7 is taken for Hindi.
+
+## Phase 55: The first hello
+
+**Goal:** somebody who has never seen Jarvis says something useful within a minute (ADR-174, ADR-175). Demos 10 and 19 of the twenty you looked at.
+
+**Scope:** the hello on the first start; three things to try that tick themselves off; "show me around" and "what can you do"; light around the screen while Jarvis listens.
+
+**Not in it:** choosing and loading the models at the first start. That is Phase 57.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git fetch`, `git checkout phase/55-first-hello`, start Ollama, and `uv run jarvis serve --tray --wake`.
+2. The hello comes by itself the first time. Watch it, and do what the notch says: the three things, one after the other. Each has to be ticked off when it has happened.
+3. Say "show me around". It plays again. This time press **Skip** at the second thing.
+4. Hold the talk key and talk for ten seconds. The light runs around the screen, moves with your voice, and goes away after the answer. Click on something at the edge of the screen meanwhile: the click has to go through.
+5. Play a video in full screen and say something. No light may be around it.
+6. If you can, let somebody who does not know Jarvis start it, with `uv run jarvis serve --wake` and `LOCALAPPDATA` set to an empty folder, and say nothing. Look at the clock until the first thing has worked.
+
+**Exit criteria:** the person in step 6 has done something useful within a minute, and you like looking at it.
 
 ## Beyond 1.0
 

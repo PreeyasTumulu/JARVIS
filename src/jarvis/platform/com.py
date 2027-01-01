@@ -7,8 +7,9 @@ thread instead of asyncio's general thread pool.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from typing import Any, TypeVar
 
 T = TypeVar("T")
@@ -20,6 +21,18 @@ def _initialize() -> None:
     import comtypes
 
     comtypes.CoInitialize()
+
+
+@contextmanager
+def com_thread() -> Iterator[None]:
+    """For a thread of its own that uses COM until its end."""
+    import comtypes
+
+    comtypes.CoInitialize()
+    try:
+        yield
+    finally:
+        comtypes.CoUninitialize()
 
 
 async def run_com(fn: Callable[..., T], *args: Any) -> T:

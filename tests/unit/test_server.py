@@ -17,7 +17,7 @@ from jarvis.core.channel import FirstAnswerChannel
 from jarvis.core.events import ToolCallStarted
 from jarvis.server.app import create_server
 from jarvis.server.hub import WebChannel, WebHub, event_message
-from jarvis.server.runtime import BUSY, Runtime
+from jarvis.server.runtime import Runtime
 from tests.conftest import Hang, Harness, MakeApp, reply
 
 TOKEN = "per-launch-token"
@@ -154,17 +154,24 @@ def test_a_new_tab_sees_the_open_card_and_can_answer(make_app: MakeApp, launched
     assert [entry.name for entry in launched] == ["Spotify"]
 
 
-def test_stop_button_cancels_and_busy_is_refused(make_app: MakeApp) -> None:
+def test_the_next_command_runs_beside_a_slow_one_and_stop_cancels(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("jarvis.core.agent.PATIENCE_S", 0.05)
     with served(make_app, [Hang()]) as (client, h), tab(client) as ws:
         ws.receive_json()
         ws.send_json({"type": "command", "text": "think hard"})
         until(ws, "turn_started")
-        ws.send_json({"type": "command", "text": "and another thing"})
-        assert until(ws, "error")[-1]["message"] == BUSY
+        ws.send_json({"type": "command", "text": "tell me a joke"})
+        assert [task["name"] for task in until(ws, "tasks_changed")[-1]["tasks"]] == ["think hard"]
+        assert until(ws, "turn_finished")[-1]["status"] == "ok"
+        with tab(client) as other:
+            assert other.receive_json()["tasks"] == ["think hard"]
         ws.send_json({"type": "stop"})
         finished = until(ws, "turn_finished")[-1]
+        assert until(ws, "tasks_changed")[-1]["tasks"] == []
     assert finished["status"] == "cancelled"
-    assert len(h.app.history.recent()) == 1
+    assert len(h.app.history.recent()) == 2
 
 
 def test_questions_are_answered_from_the_page(make_app: MakeApp) -> None:

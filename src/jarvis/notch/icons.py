@@ -134,7 +134,7 @@ _TOOLS: dict[str, str] = {
     "search": "web_search search_here search_site",
     "globe": "open_url browser_open browser_read browser_tab browser_click fetch_page ai_news",
     "calendar": "calendar_events add_event save_event move_event briefing",
-    "pointer": "click operate_app drag scroll press_keys set_control",
+    "pointer": "click operate_app work_across_apps drag scroll press_keys set_control",
     "pen": "type_text browser_type take_note rewrite_selection improve_prompt",
     "speaker": "set_volume speak",
     "chart": "crypto_price market_data convert_currency pc_status",

@@ -26,7 +26,7 @@ from jarvis.core.everyday import (
     person_request,
     search_call,
 )
-from jarvis.core.fast_path import exact_call
+from jarvis.core.fast_path import exact_call, teach_call
 from jarvis.core.filing import IT, filing_call
 from jarvis.core.follow_up import Front, Known, Meant, follow_up, standing
 from jarvis.core.hands_on import (
@@ -53,6 +53,7 @@ from jarvis.tools.apps.index import AppEntry
 from jarvis.tools.office.calculator import calculator_in_front, can_show
 from jarvis.tools.registry import Registry
 from jarvis.tools.system.arithmetic import spoken_math
+from jarvis.tools.ui.across import read_parts
 from jarvis.tools.ui.guard import BROWSERS, SENDS_WITH_ENTER
 from jarvis.tools.web.addresses import installed_site, site_address, site_shown
 from jarvis.voice.phrases import (
@@ -84,6 +85,7 @@ OPEN_ENDED = frozenset(
         "whatsapp_reply",
         "whatsapp_open",  # "open the chat with Ravi ... and say I'm late"
         "claude_new",
+        "work_across_apps",
         "click",  # "click reply ... all"
         "set_reminder",
         "set_timer",  # "an hour ... and ten minutes"
@@ -386,6 +388,10 @@ async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
     raw = polite_start(strip_wake_word(" ".join(request.text.split())))
     if _for_another_server(request):
         return None
+    if await read_parts(request.services, raw) is not None:
+        return "work_across_apps", {"task": raw}
+    if (taught := await _taught(request, raw)) is not None:
+        return taught
     if steps_in_app(raw):  # "in notepad, clear everything and write a list"
         return await _work_in_app(request, raw)
     names = _people(request)
@@ -453,6 +459,17 @@ async def _work_in_a_window(request: RouteRequest) -> Call | None:
     ]
     found = work_in(said, shown)
     return ("operate_app", {"app": found[0], "task": found[1]}) if found else None
+
+
+async def _taught(request: RouteRequest, said: str) -> Call | None:
+    """ "Show me how to ... in Word", when Word is an app and not a place."""
+    call = teach_call(plain(said))
+    if call is None or call[1]["app"] == "front":
+        return call
+    app = str(call[1]["app"])
+    entry = await request.services.apps.named(app)
+    name = entry.name if entry else await _open_window(request, app, None)
+    return (call[0], {**call[1], "app": name}) if name else None
 
 
 async def _work_in_app(request: RouteRequest, said: str) -> Call | None:

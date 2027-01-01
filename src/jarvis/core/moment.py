@@ -15,6 +15,7 @@ import json
 import time
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
+from copy import copy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -89,6 +90,12 @@ class Moment:
         self._talked_at = float("-inf")
         self._latest = float("-inf")
         self.answer = ""  # the last thing Jarvis said, for "say that again"
+
+    def copy(self) -> Moment:
+        """The same past, and from here on its own future."""
+        other = copy(self)
+        other._done = self._done.copy()
+        return other
 
     def _stamp(self) -> float:
         """The time, and always later than the one before: Windows' clock moves every 16 ms, and

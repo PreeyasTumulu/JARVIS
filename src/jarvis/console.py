@@ -21,6 +21,7 @@ from jarvis.core.events import (
     ModelReplied,
     ReadAloud,
     ReminderDue,
+    TasksChanged,
     ToolCallFinished,
     ToolCallStarted,
     TranscriptHeard,
@@ -127,8 +128,12 @@ class ConsoleRenderer:
             case ToolCallFinished(ok=ok, summary=summary, decision=decision, duration_ms=ms):
                 mark = "[green]ok[/green]" if ok else "[red]x[/red]"
                 console.print(f"    {mark} {escape(summary)} [dim]{decision}, {ms} ms[/dim]")
-            case AssistantMessage(text=text):
-                console.print(f"[bold green]jarvis[/bold green] > {escape(text)}")
+            case AssistantMessage(text=text, about=about):
+                which = f"[dim]about {escape(about)}:[/dim] " if about else ""
+                console.print(f"[bold green]jarvis[/bold green] > {which}{escape(text)}")
+            case TasksChanged(tasks=tasks) if tasks:
+                names = "; ".join(task.name for task in tasks)
+                console.print(f"  [dim]in the background: {escape(names)}[/dim]")
             case ReminderDue(text=text):
                 console.print(f"\n[bold magenta]reminder[/bold magenta] > {escape(text)}")
             case Announcement(text=text):

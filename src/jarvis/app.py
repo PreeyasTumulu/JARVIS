@@ -170,4 +170,5 @@ def build_app(
         services=services,
         router=router,
     )
+    services.understand = agent.understand
     return App(settings, db, audit, history, bus, registry, llm, services, agent, router)

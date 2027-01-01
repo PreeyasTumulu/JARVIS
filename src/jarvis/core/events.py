@@ -93,6 +93,7 @@ class AssistantMessage:
     turn_id: str
     text: str
     can_undo: bool = False  # "undo that" would take back everything this turn did
+    about: str = ""  # it was done in the background: which request that was (ADR-176)
 
 
 @dataclass(frozen=True)
@@ -192,8 +193,23 @@ class GuideChanged:
     how: str
 
 
+@dataclass(frozen=True)
+class Task:
+    turn_id: str
+    name: str  # the first words of the request
+    seconds: float  # how long it has been running
+
+
+@dataclass(frozen=True)
+class TasksChanged:
+    """What goes on in the background now, the oldest first (ADR-176)."""
+
+    tasks: tuple[Task, ...]
+
+
 Event = (
     TurnStarted
+    | TasksChanged
     | GuideChanged
     | ModelReplied
     | ToolCallStarted

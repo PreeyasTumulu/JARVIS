@@ -17,6 +17,7 @@ from jarvis.config import Settings
 from jarvis.console import ConsoleChannel, ConsoleRenderer
 from jarvis.core.channel import FirstAnswerChannel
 from jarvis.core.everyday import fixed_phrase
+from jarvis.core.head_start import HeadStart
 from jarvis.core.meeting_notes import Line, Notes, write_notes
 from jarvis.platform import volume
 from jarvis.platform.com import run_com
@@ -52,6 +53,7 @@ from jarvis.voice.my_voice import MyVoice
 from jarvis.voice.notetaker import NoteTaker
 from jarvis.voice.session import VoiceSession, VoiceState
 from jarvis.voice.stt import Transcriber
+from jarvis.voice.talk_over import SpeechMic, TalkOver
 from jarvis.voice.vad import SpeechDetector
 from jarvis.voice.wake import WakeWordDetector
 
@@ -174,6 +176,10 @@ def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> Voice
         hands_free=cfg.hands_free,
         pc_plays=pc_plays,
         voice=voice,
+        talk_over=(
+            TalkOver(SpeechMic(cfg.input_device), SpeechDetector()) if cfg.talk_over else None
+        ),
+        head_start=HeadStart(app.agent) if cfg.head_start else None,
     )
     app.services.set_hands_free = session.set_hands_free
     app.services.my_voice = MyVoice(

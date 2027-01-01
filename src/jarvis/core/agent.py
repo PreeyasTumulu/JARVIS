@@ -9,6 +9,7 @@ briefing offer); the graph decides what happens within one.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -23,7 +24,14 @@ from typing import Any
 
 from jarvis.config import Settings
 from jarvis.core.channel import UserChannel
-from jarvis.core.events import AssistantMessage, EventBus, TurnFinished, TurnStarted
+from jarvis.core.events import (
+    AssistantMessage,
+    EventBus,
+    Task,
+    TasksChanged,
+    TurnFinished,
+    TurnStarted,
+)
 from jarvis.core.executor import CallOutcome, ToolExecutor
 from jarvis.core.follow_up import (
     PEOPLE,
@@ -38,6 +46,8 @@ from jarvis.core.graph import AgentGraph, TurnRuntime
 from jarvis.core.guard import Guard
 from jarvis.core.hands_on import has_more_to_come
 from jarvis.core.hinglish import english, has_hindi, is_hindi, translated
+from jarvis.core.lanes import Lane, TurnChannel
+from jarvis.core.lanes import current as current_lane
 from jarvis.core.moment import Call, Done, Moment, arguments
 from jarvis.core.pipeline import (
     AGENT,
@@ -77,8 +87,17 @@ FAST_PATH = "fast path"  # the model name recorded for a turn no model answered
 BRIEFING_OFFER = "By the way, would you like your morning briefing?"
 _POINTS_BACK = re.compile(r"\b(he|she|they|him|her|them|his|their)\b")
 OFFERED_KEY = "briefing.offered_on"  # the day the briefing was last offered
+PATIENCE_S = 2.5  # a task that is over this soon is waited for, and does not step aside
+STOPS_WITHIN_S = 3.0
+MAX_ASIDE = 3
 JUST_NOW_S = 20.0  # hands-free, "again" and "the second one" are for Jarvis only this soon
 STANDS_ALONE = tuple(stage for stage in FAST_STAGES if stage != "follow_up")  # needs no context
+
+
+async def _over(lane: Lane, seconds: float) -> None:
+    with contextlib.suppress(TimeoutError):
+        async with asyncio.timeout(max(0.0, seconds)):
+            await lane.over.wait()
 
 
 class TurnStatus(StrEnum):
@@ -101,6 +120,7 @@ class TurnResult:
     model: str = ""  # the model that wrote the final answer
     handled_by: str = AGENT  # the router stage that answered (ADR-083)
     spoken: bool = False  # the reply was already spoken sentence by sentence as it was written
+    about: str = ""  # it finished in the background: which task that was (ADR-176)
 
     @property
     def sensitivity(self) -> Sensitivity:
@@ -134,19 +154,45 @@ class Agent:
         self._channel = channel
         self._clock = clock
         self.session_id = session_id or uuid.uuid4().hex[:12]
-        self.conversation: list[dict[str, Any]] = []  # what the local model sees, minus prompt
-        self.call_flags: dict[str, ContextFlags] = {}  # tool_call_id to what its result added
+        self._front = Lane()  # what you say goes here
+        self._aside: list[Lane] = []  # tasks that go on in the background (ADR-176)
         self._graph = AgentGraph(self)
-        self._task: asyncio.Task[Any] | None = None
-        self._task_loop: asyncio.AbstractEventLoop | None = None
-        self._turn_lock = asyncio.Lock()  # one turn at a time, whichever channel started it
-        self._relevant: list[str] = []  # memories that fit the current request (ADR-065)
-        self.moment = Moment()  # what was done last, and what you stopped (ADR-147)
-        self._read_as = Meant()  # what the model should read the current request as
-        self._offer_pending = False  # the last reply offered the briefing (ADR-066)
+        # One turn at a time in front, whichever channel started it.
+        self._turn_lock = asyncio.Lock()
+        self._asking = asyncio.Lock()  # one question at a time, whoever asks
+        self._coming = asyncio.Lock()  # what you say is taken in the order you said it
+        services.background = lambda: list(self._aside)
+        # Set by the voice session: whether you or Jarvis are speaking, or are about to.
+        self.speaking: Callable[[], bool] | None = None
         self._undoable = ""  # the last turn, when all of it can be taken back (ADR-165)
         self._mcp_ready = False
         self._background: set[asyncio.Task[None]] = set()
+
+    # The lane of the turn that is asking, or else the one in front
+
+    @property
+    def _lane(self) -> Lane:
+        lane, turn_id = current_lane.get() or (self._front, self._front.turn_id)
+        return lane if lane.turn_id == turn_id else self._front
+
+    @property
+    def conversation(self) -> list[dict[str, Any]]:
+        """What the local model sees, minus the prompt."""
+        return self._lane.conversation
+
+    @property
+    def call_flags(self) -> dict[str, ContextFlags]:
+        """tool_call_id to what its result added."""
+        return self._lane.call_flags
+
+    @property
+    def moment(self) -> Moment:
+        """What was done last, and what you stopped (ADR-147)."""
+        return self._lane.moment
+
+    @moment.setter
+    def moment(self, moment: Moment) -> None:
+        self._lane.moment = moment
 
     @property
     def messages(self) -> list[dict[str, Any]]:
@@ -163,18 +209,93 @@ class Agent:
 
     @property
     def busy(self) -> bool:
-        return self._task is not None and not self._task.done()
+        """Something runs in front. What runs in the background does not count."""
+        return self._front.running
+
+    @property
+    def in_background(self) -> bool:
+        """Whether the code that asks belongs to a task in the background."""
+        return self._lane.aside
+
+    @property
+    def tasks(self) -> list[Lane]:
+        """What goes on in the background, the oldest first."""
+        return list(self._aside)
 
     def now(self) -> datetime | None:
         return self._clock() if self._clock else None
 
     def cancel(self) -> bool:
-        """Stop the current turn. Safe to call from any thread. Returns False if idle."""
-        task, loop = self._task, self._task_loop
-        if task is None or loop is None or task.done():
+        """Stop the turn in front. Safe to call from any thread. Returns False if idle."""
+        return self._front.cancel()
+
+    def stop(self, *, everything: bool = False) -> bool:
+        """ "Stop": the turn in front, and whatever is clicking and typing now. With nothing of that
+        going on, or when `everything` is meant, all tasks. False when nothing ran."""
+        lanes = [self._front, *self._aside]
+        hands = self.services.hands.whose
+        now = [one for one in lanes if one.running and (one is lanes[0] or one.turn_id == hands)]
+        return any([one.cancel() for one in (lanes if everything or not now else now)])
+
+    # Several things at once (ADR-176)
+
+    def hush(self) -> None:
+        """You are about to speak: the answer of what runs comes later. One that is being read out
+        already ends here."""
+        if self._front.running and not self._front.hush():
+            self._front.cancel()
+
+    async def make_room(self, text: str, *, in_line: bool = False) -> bool:
+        """You said something new while a task runs. A correction or the same words again end it.
+        Otherwise it may finish, for a moment, and then goes on in the background: True. `in_line`:
+        an answer that is being read out already may go on to its end."""
+        async with self._coming:
+            return await self._make_room(text, in_line)
+
+    async def _make_room(self, text: str, in_line: bool) -> bool:
+        lane = self._front
+        if not lane.running:
             return False
-        loop.call_soon_threadsafe(task.cancel)
+        if corrects(text) or plain(text) == plain(lane.words):
+            lane.cancel()
+            await _over(lane, STOPS_WITHIN_S)
+            return False
+        if in_line and lane.answers():
+            return False
+        self.hush()
+        await _over(lane, PATIENCE_S - lane.seconds)
+        while lane.running and lane is self._front and len(self._aside) >= MAX_ASIDE:
+            waits = [asyncio.create_task(one.over.wait()) for one in (lane, *self._aside)]
+            await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
+            for wait in waits:
+                wait.cancel()
+        return await self.set_aside() if lane is self._front else lane.aside
+
+    async def set_aside(self) -> bool:
+        """What runs in front goes on in the background, and the front is free."""
+        lane = self._front
+        if not lane.running or lane.first is None:
+            return False
+        lane.hush()
+        self._front = lane.next()
+        self._aside.append(lane)
+        self._undoable = ""
+        self._turn_lock.release()  # which its turn held; it no longer gives it back itself
+        await self._tell_tasks()
         return True
+
+    async def _tell_tasks(self) -> None:
+        now = tuple(Task(lane.turn_id, lane.name, lane.seconds) for lane in self._aside)
+        await self.bus.publish(TasksChanged(now))
+
+    async def _until_quiet(self) -> None:
+        """Until nothing runs in front, and nobody is speaking. What waits in front for the hands of
+        the task that asks does not count: they would wait for each other."""
+        while True:
+            busy = self.busy and not self.services.hands.waits(self._front.turn_id)
+            if not busy and not (self.speaking is not None and self.speaking()):
+                return
+            await asyncio.sleep(0.1)
 
     async def prepare_tools(self) -> list[str]:
         """Connect the MCP servers once and register their listed tools (ADR-059).
@@ -258,8 +379,15 @@ class Agent:
         thing = self.moment.thing()
         return thing is not None and "cancel" in thing.calls
 
+    async def understand(self, text: str) -> tuple[str, dict[str, Any]] | None:
+        """The one call that a rule reads in these words, whatever was said before them."""
+        routed = await self._routed(text, STANDS_ALONE)
+        if routed is None or routed.meant is not None:
+            return None
+        return routed.name, json.loads(routed.arguments or "{}")
+
     async def _routed(self, text: str, stages: tuple[str, ...] = FAST_STAGES) -> Routed | None:
-        request = self.route_request(text, self._offer_pending)
+        request = self.route_request(text, self._lane.offer_pending)
         routed, _ = await route(request, stages, self.settings.router.stage_timeout_ms)
         return routed
 
@@ -269,7 +397,7 @@ class Agent:
     def read_as(self, ctx: ToolContext, meant: Meant) -> None:
         """A follow-up belongs to the request before it. The model reads both, and a tool that
         checks an argument against your words may find it in either, or in what a rule looked up."""
-        self._read_as = meant
+        self._lane.read_as = meant
         subject = self.moment.subject
         for tool, args in meant.calls:
             slot = PEOPLE.get(tool, "")
@@ -336,7 +464,8 @@ class Agent:
                 handled_by=handled_by,
                 requester=requester,
             )
-            return await self.executor.run(call, ctx)
+            with self.services.hands.turn(ctx.turn_id):
+                return await self.executor.run(call, ctx)
 
     async def undo_turn(self, turn_id: str) -> TurnResult | None:
         """The Undo button of that turn: the same as saying "undo that", with the same questions.
@@ -365,19 +494,36 @@ class Agent:
         anything went out). Voice, the API, and the CLI share one agent, so turns are
         serialized: a turn that arrives while another runs waits for it.
         """
-        async with self._turn_lock:
+        await self._turn_lock.acquire()
+        lane = self._front
+        lane.turn_id = uuid.uuid4().hex[:12]
+        lane.words, lane.began = text, time.perf_counter()
+        lane.first = {"role": "user", "content": text}
+        lane.over.clear()
+        lane.running, lane.stopped = True, False
+        in_lane = current_lane.set((lane, lane.turn_id))
+        try:
             await self.prepare_tools()
             meant, stays_here = await self._from_hindi(text)
             private = private or stays_here
-            self._relevant = await relevant_memories(self.services, meant)
-            try:
-                return await self._run_turn(text, meant, source, timings, speech, private)
-            finally:
-                if speech is not None:
-                    speech.abandon()  # closes it if the turn did not
+            lane.relevant = await relevant_memories(self.services, meant)
+            with self.services.hands.turn(lane.turn_id):
+                return await self._run_turn(lane, text, meant, source, timings, speech, private)
+        finally:
+            current_lane.reset(in_lane)
+            if speech is not None:
+                speech.abandon()  # closes it if the turn did not
+            lane.running = False
+            lane.over.set()
+            if lane.aside:
+                self._aside.remove(lane)
+                await self._tell_tasks()
+            else:
+                self._turn_lock.release()
 
     async def _run_turn(
         self,
+        lane: Lane,
         spoken_as: str,
         text: str,
         source: str,
@@ -385,19 +531,19 @@ class Agent:
         speech: SpeechStream | None,
         private: bool,
     ) -> TurnResult:
-        turn_id = uuid.uuid4().hex[:12]
+        turn_id = lane.turn_id
         started = time.perf_counter()
-        self._task = asyncio.current_task()
-        self._task_loop = asyncio.get_running_loop()
+        assert lane.first is not None
+        lane.first["content"] = text
+        lane.task, lane.loop = asyncio.current_task(), asyncio.get_running_loop()
         await self.bus.publish(TurnStarted(turn_id=turn_id, text=spoken_as, source=source))
 
-        mark = len(self.conversation)
-        self.conversation.append({"role": "user", "content": text})
-        offer_pending, self._offer_pending = self._offer_pending, False
-        self._read_as = Meant()
+        self.conversation.append(lane.first)
+        offer_pending, lane.offer_pending = lane.offer_pending, False
+        lane.read_as = Meant()
         ctx = ToolContext(
             settings=self.settings,
-            channel=self._channel,
+            channel=TurnChannel(self._channel, lane, self._asking, self._until_quiet),
             services=self.services,
             session_id=self.session_id,
             turn_id=turn_id,
@@ -415,6 +561,17 @@ class Agent:
             private=private,
             model=self.llm.model,
         )
+
+        def hush() -> bool:
+            if rt.speech is not None and rt.speech.started:
+                return False
+            if rt.speech is not None:
+                rt.speech.abandon()
+                rt.speech = None
+            return True
+
+        lane.hush = hush
+        lane.answers = lambda: rt.speech is not None and rt.speech.started
         iterations = 0
         handled_by = AGENT
         try:
@@ -438,8 +595,9 @@ class Agent:
             reply = "Something went wrong on my side. The details are in the log file."
             status = TurnStatus.ERROR
         finally:
-            self._task = None
+            lane.running, lane.task = False, None
 
+        mark = lane.start()
         fast = handled_by in FAST_STAGES
         said = self._meaning_of(text)
         self.moment.over(said, rt.outcomes, by_rule=fast)
@@ -448,14 +606,14 @@ class Agent:
             # stays: "continue" must not do it a second time (ADR-149).
             finished = _finished(self.conversation[mark + 1 :])
             del self.conversation[mark + 1 :]
-            self.conversation += [*finished, {"role": "assistant", "content": reply}]
+            self.conversation.extend([*finished, {"role": "assistant", "content": reply}])
             if status in (TurnStatus.CANCELLED, TurnStatus.TIMEOUT):
                 self._note_stop(said, rt, by_rule=handled_by_rule(rt))
         elif not (fast and rt.last is not None and rt.last.call.name == "ask_user"):
             self.moment.answer = reply
-        if status is TurnStatus.OK and self._should_offer(rt.outcomes):
+        if status is TurnStatus.OK and not lane.aside and self._should_offer(rt.outcomes):
             reply = f"{reply} {BRIEFING_OFFER}"
-            self._offer_pending = True
+            lane.offer_pending = True
             if speech is not None and speech.started and not speech.closed:
                 speech.add(BRIEFING_OFFER)
         spoken = False
@@ -468,6 +626,9 @@ class Agent:
             del self.conversation[:mark]  # what was deleted must not stay in the conversation
             self.moment.clear()
         self._trim_history()
+        if lane.aside:
+            lane.back_to(self._front, forget=forgot)
+            self._front.moment.over(said, rt.outcomes, by_rule=fast)
 
         latency_ms = int((time.perf_counter() - started) * 1000)
         rt.times["turn_ms"] = latency_ms
@@ -482,14 +643,17 @@ class Agent:
             model=FAST_PATH if fast else rt.model or self.llm.model,
             handled_by=handled_by,
             spoken=spoken,
+            about=lane.name if lane.aside else "",
         )
         if not forgot:  # "forget what I asked about my doctor" would keep the word "doctor"
             self._record_history(result, spoken_as, source)
         if rt.missed or only_looked(outcome.call.name for outcome in rt.outcomes):
             await tell(rt.ctx, [], 0)  # "All three done" is for things that were all done
         undoable = status is TurnStatus.OK and can_undo(self.moment, len(rt.did))
-        self._undoable = turn_id if undoable else ""
-        await self.bus.publish(AssistantMessage(turn_id=turn_id, text=reply, can_undo=undoable))
+        undoable = undoable and not lane.aside
+        if not lane.aside:
+            self._undoable = turn_id if undoable else ""
+        await self.bus.publish(AssistantMessage(turn_id, reply, undoable, result.about))
         await self.bus.publish(
             TurnFinished(turn_id=turn_id, status=status, latency_ms=latency_ms, timings=rt.times)
         )
@@ -499,7 +663,7 @@ class Agent:
 
     def _meaning_of(self, text: str) -> str:
         """The request in full, for a later "again" or "no, ...": "again" alone says nothing."""
-        meant = self._read_as
+        meant = self._lane.read_as
         if meant.request:
             return meant.request
         before = self.moment.subject
@@ -568,7 +732,7 @@ class Agent:
     def _request(self) -> str:
         """What the tools are chosen by. A follow-up is read together with what it follows."""
         said = next(str(m["content"]) for m in reversed(self.conversation) if m["role"] == "user")
-        return self._read_as.request or said
+        return self._lane.read_as.request or said
 
     async def tool_schemas(self, *, opening: bool = False) -> list[dict[str, Any]]:
         """Tools for this turn, chosen from the request text (see core/tool_routing.py).
@@ -578,7 +742,7 @@ class Agent:
         request = self._request()
         if opening and (parts := look_first(request)):
             request = parts[0]
-        if self._relevant and set(matched_groups(request)) <= {"questions"}:
+        if self._lane.relevant and set(matched_groups(request)) <= {"questions"}:
             # "Who is my manager" when Jarvis remembers it: offer memory, not web search, which
             # an 8B model otherwise picks over the answer it already has. Only reading: given
             # remember, the model saved the fact a second time instead of answering.
@@ -627,9 +791,9 @@ class Agent:
         # words with the request are repeated inside it (only in what the model sees).
         last_user = max(i for i, m in enumerate(messages) if m["role"] == "user")
         question = messages[last_user]["content"]
-        notes = [self._read_as.note] if self._read_as.note else []
-        if self._relevant:
-            facts = "; ".join(self._relevant)
+        notes = [self._lane.read_as.note] if self._lane.read_as.note else []
+        if self._lane.relevant:
+            facts = "; ".join(self._lane.relevant)
             notes.append(f"(Remembered, answer from this if it fits: {facts}.)")
         if notes:
             messages[last_user] = {"role": "user", "content": "\n\n".join([question, *notes])}
@@ -648,7 +812,8 @@ class Agent:
         fits = (start for start in starts[-keep:] if sum(sizes[start:]) <= limit)
         del self.conversation[: next(fits, starts[-1])]
         live = {m["tool_call_id"] for m in self.conversation if m["role"] == "tool"}
-        self.call_flags = {k: v for k, v in self.call_flags.items() if k in live}
+        for gone in self.call_flags.keys() - live:
+            del self.call_flags[gone]
 
     def _record_history(self, result: TurnResult, text: str, source: str) -> None:
         try:

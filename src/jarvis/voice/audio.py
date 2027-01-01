@@ -130,11 +130,16 @@ class MicStream:
         self._queue.put_nowait(frame)
 
 
+REPEATS = 6  # blocks of 50 ms said again after a pause
+
+
 class AudioPlayer:
     """Plays int16 audio in small blocks so it can be stopped almost instantly."""
 
     def __init__(self) -> None:
         self._stop = threading.Event()
+        self._go = threading.Event()  # not set while it is paused
+        self._go.set()
         self._lock = threading.Lock()
 
     def play(self, samples: Audio, sample_rate: int) -> bool:
@@ -144,17 +149,30 @@ class AudioPlayer:
             self._stop.clear()
             out = _open_stream("OutputStream", samplerate=sample_rate, channels=1, dtype="int16")
             try:
-                for start in range(0, len(samples), block):
+                start = 0
+                while start < len(samples):
+                    if not self._go.is_set() and not self._stop.is_set():
+                        self._go.wait()
+                        start = max(0, start - REPEATS * block)  # in the middle of a word
                     if self._stop.is_set():
                         out.abort()
                         return False
                     out.write(samples[start : start + block])
+                    start += block
             finally:
                 _close_stream(out)
         return True
 
     def stop(self) -> None:
         self._stop.set()
+        self._go.set()
+
+    def pause(self) -> None:
+        """Quiet within about 50 ms, and it stays where it is until `resume` or `stop`."""
+        self._go.clear()
+
+    def resume(self) -> None:
+        self._go.set()
 
 
 def tone(freq_hz: float, ms: int, *, volume: float = 0.2, rate: int = 22_050) -> Audio:

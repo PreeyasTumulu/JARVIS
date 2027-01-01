@@ -25,6 +25,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from collections.abc import Callable, Iterator
@@ -237,6 +238,11 @@ class Jarvis:
         """Every tool that ran, and why it could, from Jarvis's own audit log."""
         with contextlib.closing(sqlite3.connect(self.data / "jarvis.db", timeout=5)) as db:
             return list(db.execute("SELECT tool, decision FROM audit_log ORDER BY id"))
+
+    def worked(self, tool: str) -> bool:
+        with contextlib.closing(sqlite3.connect(self.data / "jarvis.db", timeout=5)) as db:
+            rows = db.execute("SELECT ok FROM audit_log WHERE tool = ?", (tool,))
+            return any(ok for (ok,) in rows)
 
     def commands(self) -> list[tuple[str, str]]:
         """What it understood, and how that ended, from its own history."""
@@ -525,6 +531,45 @@ class Checks:
                 say("What time is it?")
 
         return self._command("tell_time", act)
+
+    def points_at(self) -> str:
+        """The orb flies to what you asked for, and nothing is pressed (ADR-180)."""
+
+        def act() -> None:
+            with held("J"):
+                time.sleep(0.3)
+                say("Where is the file menu in Notepad?")
+
+        wait_for_silence()
+        self.notepad.focus()
+        took = self._command("show_me_how", act, 40)
+        wait_until(lambda: self.jarvis.worked("show_me_how"), 20, "the orb at the File menu")
+        return took
+
+    def app_while_talking(self) -> str:
+        """The app that comes first is there before the sentence is over (ADR-179)."""
+        wait_for_silence()
+        before, opened = len(self.jarvis.ran()), []
+        began = time.perf_counter()
+
+        def watch() -> None:
+            with contextlib.suppress(Failed):
+                wait_until(lambda: "open_app" in dict(self.jarvis.ran()[before:]), 25, "the app")
+                opened.append(time.perf_counter() - began)
+
+        watcher = threading.Thread(target=watch)
+        with held("J"):
+            time.sleep(0.3)
+            watcher.start()
+            say(
+                "Open Calculator and then work out how much money I have left at the end of this "
+                "month, when I pay the rent, the electricity, and the food, and put some aside."
+            )
+            said = time.perf_counter() - began
+        watcher.join()
+        check(bool(opened), "Calculator did not open while the sentence was said")
+        check(opened[0] < said, f"opened after {opened[0]:.1f} s, and the sentence took {said:.1f}")
+        return f"Calculator opened after {opened[0]:.1f} s of a sentence of {said:.1f} s"
 
     def command_tapped(self) -> str:
         def act() -> None:
@@ -822,6 +867,8 @@ class Checks:
                 self.run("the clipboard comes back", self.clipboard_comes_back)
                 self.run("hold to talk", self.command_held)
                 self.run("tap to talk", self.command_tapped)
+                self.run("where something is", self.points_at)
+                self.run("an app opens while you talk", self.app_while_talking)
                 self.run("Hey Jarvis", self.wake_word)
                 self.run("the stop key", self.stop_key)
                 self.run("the notetaker", self.notes)

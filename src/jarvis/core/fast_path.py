@@ -9,6 +9,7 @@ through the executor: the policy gate, the audit log, and the events all see it.
 from __future__ import annotations
 
 import json
+import re
 
 from jarvis.tools.system.arithmetic import spoken_math
 from jarvis.voice.phrases import normalize, plain, polite_start, strip_wake_word
@@ -150,6 +151,33 @@ SHOW_AROUND = {
     for start in ("show me around", "introduce yourself", "give me a tour", "show me the tour")
     for end in ("", " again")
 }
+TASKS = {
+    f"{start}{end}"
+    for start in (
+        "what are you working on",
+        "what else are you working on",
+        "what are you still working on",
+        "are you still working on something",
+        "what is running",
+        "what's running",
+        "what tasks are running",
+        "list the running tasks",
+        "what are you doing in the background",
+    )
+    for end in ("", " right now", " now", " in the background")
+}
+STOP_ALL = {
+    f"{start} {what}"
+    for start in ("stop", "cancel", "end")
+    for what in ("everything", "all tasks", "all the tasks", "all of them", "everything now")
+}
+STOP_ONE = re.compile(
+    r"(?:stop|cancel|end) (?:"
+    r"(?:the |that )?(?:background task|task in the background|last task)()|"
+    r"(?:the )?(?:task (?:about|with|for) )(?:the )?(.+)|"
+    r"(?:the )?(.+?) (?:task|in the background)|"
+    r"working on (?:the )?(.+))"
+)
 WHAT_YOU_CAN = {
     "help",
     "help me",
@@ -216,6 +244,31 @@ def fast_call(text: str) -> tuple[str, str] | None:
     return None
 
 
+# "Show me how to make this bold in WordPad", "where is the Save button" (ADR-180).
+_APP = r"(?:the )?(?P<app>[\w.+#-]+(?: [\w.+#-]+)?)"
+_HOW = re.compile(rf"(?:show|teach) me (?:how to|how i can|how you) (?P<task>.+) in {_APP}")
+_WHERE = re.compile(
+    r"(?:(?:show me |tell me )?where(?:'s| is)?|point (?:at|to)|circle) (?:the )?(?P<task>.+?) "
+    rf"(?:button|menu|tab|icon|check ?box)(?: is)?(?: (?:in|on) {_APP})?"
+)
+_HERE = ("this app", "this window", "here", "this", "this page")
+
+
+def teach_call(phrase: str) -> tuple[str, dict[str, object]] | None:
+    """What you want to do yourself, and only need to be shown. With "how to", an app has to be
+    named: how to tie a tie is a question for somebody else."""
+    how, where = _HOW.fullmatch(phrase), _WHERE.fullmatch(phrase)
+    match = how or where
+    if match is None:
+        return None
+    app = match["app"] or "front"
+    return "show_me_how", {
+        "app": "front" if app in _HERE else app,
+        "task": match["task"],
+        "only_point": how is None,
+    }
+
+
 def exact_call(text: str) -> tuple[str, str] | None:
     """The tool name and JSON arguments for an exact short command, or None."""
     # Checked before the trailing "jarvis" is dropped, since there it is the object.
@@ -239,6 +292,13 @@ def exact_call(text: str) -> tuple[str, str] | None:
         return "understand_hindi", json.dumps({"on": phrase in HINDI_ON})
     if phrase in SHOW_AROUND or phrase in WHAT_YOU_CAN:
         return "show_around", json.dumps({"hello": phrase in SHOW_AROUND})
+    if phrase in TASKS:
+        return "list_tasks", "{}"
+    if phrase in STOP_ALL:
+        return "stop_task", json.dumps({"which": "all"})
+    stop = STOP_ONE.fullmatch(phrase)
+    if stop is not None:
+        return "stop_task", json.dumps({"which": "".join(stop.groups(""))})
     if phrase in IMPROVE_PROMPT:
         return "improve_prompt", "{}"
     if phrase in NOTES_START:

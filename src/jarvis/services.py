@@ -6,11 +6,12 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from jarvis.adapters.phone import Phone
 from jarvis.config import Settings
 from jarvis.core.events import Event
+from jarvis.core.hands import Hands
 from jarvis.core.meaning import Embedder, MeaningIndex
 from jarvis.core.semantic_routing import SemanticRouter
 from jarvis.platform.pc import KeepAwake
@@ -40,6 +41,7 @@ from jarvis.voice.tts.factory import build_tts
 
 if TYPE_CHECKING:
     from jarvis.core.executor import CallOutcome
+    from jarvis.core.lanes import Lane
     from jarvis.hello import FirstHello
     from jarvis.llm.router import Router
     from jarvis.llm.types import ChatModel, ToolCall
@@ -104,10 +106,14 @@ class Services:
     # The videos of the page the last one was picked from, for "no, the second one" (ADR-148).
     videos: list[str] = field(default_factory=list)
     awake: KeepAwake = field(default_factory=KeepAwake)
+    hands: Hands = field(default_factory=Hands)  # whose turn it is to click and type (ADR-176)
+    background: Callable[[], list[Lane]] = list  # requests that go on beside what you say now
     modes: Modes = field(default_factory=Modes)
     # A tool that works in steps runs each one through the executor: the same gate, the same
     # questions, the same audit log (operate_app and modes, ADR-111). Set by build_app.
     run_call: Callable[[ToolCall, ToolContext], Awaitable[CallOutcome]] | None = None
+    # The tool and its arguments for words that need no model, or None (core/pipeline.py)
+    understand: Callable[[str], Awaitable[tuple[str, dict[str, Any]] | None]] | None = None
     # Shows where Jarvis is about to press (the notch's orb). None without the notch.
     pointer: Pointing | None = None
     # Tells whoever watches how far a long job is (StepsChanged). Set by build_app.

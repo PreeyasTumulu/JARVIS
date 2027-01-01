@@ -143,6 +143,13 @@ class PiperTTS:
                 await maker
         return first
 
+    def pause(self) -> None:
+        """In the middle of a word, until `resume` or `stop`."""
+        self._player.pause()
+
+    def resume(self) -> None:
+        self._player.resume()
+
     async def stop(self) -> None:
         self._generation += 1
         self._player.stop()

@@ -33,7 +33,7 @@ from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 import numpy as np
 
@@ -50,6 +50,9 @@ from jarvis.core.events import (
     VoiceStateChanged,
 )
 from jarvis.core.fast_path import exact_call
+from jarvis.core.follow_up import corrects
+from jarvis.core.head_start import HeadStart
+from jarvis.core.lanes import called
 from jarvis.core.speech import SpeechStream
 from jarvis.voice.addressee import Addressee, Exchange
 from jarvis.voice.audio import FRAME_MS, SAMPLE_RATE, Audio
@@ -59,6 +62,7 @@ from jarvis.voice.known_voice import Heard, KnownVoice
 from jarvis.voice.live import LiveTranscript, SpeechToText, spoken
 from jarvis.voice.phrases import is_stop_command, parse_yes
 from jarvis.voice.stt import Transcript
+from jarvis.voice.talk_over import Pausable, TalkOver, echoes
 from jarvis.voice.tts.base import TTSEngine, speak_stream
 from jarvis.voice.typing import starts_typing, until_sent, until_the_end, words_to_type
 
@@ -215,10 +219,13 @@ class VoiceSession:
         hands_free: bool = False,
         pc_plays: Callable[[], Awaitable[bool]] | None = None,
         voice: KnownVoice | None = None,
+        talk_over: TalkOver | None = None,
+        head_start: HeadStart | None = None,
     ) -> None:
         if wake is not None and vad is None:
             raise ValueError("Wake word mode needs a VAD to hear when you have finished")
         self._agent = agent
+        agent.speaking = self._speaking
         self._bus = bus
         self._cfg = settings.voice
         self._stream_replies = settings.tts.stream
@@ -269,6 +276,10 @@ class VoiceSession:
         self._hears_answers = False  # that question is answered without a key
         self._whose_answer = False  # and with one it still matters whose voice it is
         self._voice = voice  # yours, once Jarvis has learned it
+        self._talk_over = talk_over
+        self._head_start = head_start  # opens the app of a longer request while you talk
+        self._over: asyncio.Task[None] | None = None  # it, while Jarvis speaks
+        self._saying = ""  # what Jarvis says at the moment
         self._before_wake: deque[Audio] = deque(maxlen=CALL_FRAMES)
         self._call: Audio | None = None  # the "Hey Jarvis" that this recording belongs to
         self._ptt_lock = asyncio.Lock()
@@ -493,7 +504,10 @@ class VoiceSession:
         """Stop everything: the running command, speech, listening, and any pending question."""
         self._drop_waiting()
         self._forget_typing()
-        self._agent.cancel()
+        if self._state is VoiceState.SPEAKING:
+            self._agent.cancel()  # only the talking, and what it is about
+        else:
+            self._agent.stop()
         await self._tts.stop()
         self._drop_capture()
         await self._let_go_of_mic()  # a tapped recording has no key release to close it
@@ -960,8 +974,11 @@ class VoiceSession:
         previous = queued if queued is not None and not queued.done() else self._turn_task
 
         async def in_turn() -> None:
-            if previous is not None and not previous.done():
-                await asyncio.wait({previous})
+            while previous is not None and not previous.done():
+                running = previous is self._turn_task and self._agent.busy
+                if running and await self._agent.make_room(text, in_line=True):
+                    break
+                await asyncio.wait({previous}, timeout=0.2)
             self._waiting.discard(task)
             self._turn_task = task
             if await self._begin_typing(text):  # after "open Claude", once Claude is there
@@ -1174,19 +1191,33 @@ class VoiceSession:
         shown = self._cfg.live_transcript and (self._show_dictation or not dictating)
         shown = shown and mode is not Capture.OVERHEARD  # it may be somebody's conversation
         capture_id = self._capture_id
+        asked = self._pending_answer is not None and not self._pending_answer.done()
+        early = None if dictating or asked else self._head_start
+        if early is not None:
+            early.begin()
 
         async def draft(text: str) -> None:
-            """Words to show while you speak, never to act on. Dictated words go only to this
-            screen: they are not Jarvis's business, so no other client gets them."""
+            """Words to show while you speak, and to open an app early (ADR-179), nothing more.
+            Dictated words go only to this screen: they are not Jarvis's business, so no other
+            client gets them."""
             if capture_id == self._capture_id and self._capture is not Capture.NONE:
                 event = DictationDraft(text) if dictating else TranscriptPartial(text)
                 await self._bus.publish(event)
+                if early is not None:
+                    self._spawn(early.words(text, yours))
+
+        async def yours() -> bool:
+            """A key is yours to press. After the wake word, it takes the voice Jarvis knows."""
+            if mode is Capture.PUSH_TO_TALK or live is not self._live:
+                return live is self._live
+            heard = await self._whose(live)
+            return live is self._live and (heard is None or heard.you)
 
         async def settled(text: str) -> None:
             if capture_id == self._capture_id:
                 self._instant = await self._needs_nothing_more(text)
 
-        self._live = LiveTranscript(
+        self._live = live = LiveTranscript(
             self._stt,
             dictation=dictating,
             on_draft=draft if shown else None,
@@ -1266,7 +1297,7 @@ class VoiceSession:
             assert self._pending_answer is not None
             self._pending_answer.set_result(answer)
             return
-        await self._finish_previous_turn()
+        await self._make_room(text)
         if await self._begin_typing(text):
             return
         self._turn_task = self._spawn(self._run_turn(text, transcript, heard=answer.heard))
@@ -1296,6 +1327,12 @@ class VoiceSession:
         finally:
             if speaker is not None and not speaker.done():
                 speaker.cancel()
+        busy = self._state not in (VoiceState.THINKING, VoiceState.SPEAKING)
+        if busy or self._turn_task is not asyncio.current_task():
+            # You are speaking, or it went on in the background: the answer waits for a gap.
+            if result.text and result.status is not TurnStatus.CANCELLED and not result.spoken:
+                self._spawn(self.announce(f'About "{called(text)}": {result.text}'))
+            return
         if result.status is not TurnStatus.CANCELLED:
             first_action = result.timings.get("first_tool_ms", result.timings.get("turn_ms", 0))
             self.heard_to_action_ms.append(pre_turn_ms + first_action)
@@ -1320,12 +1357,15 @@ class VoiceSession:
             return None  # a tool call, a fast path answer, or an empty reply
 
         async def from_the_first() -> AsyncIterator[str]:
+            self._saying = first
             yield first
             async for sentence in sentences:
+                self._saying += f" {sentence}"
                 yield sentence
 
         previous = self._state
         await self._set_state(VoiceState.SPEAKING)
+        self._listen_over()
         try:
             return await speak_stream(self._tts, from_the_first())
         except asyncio.CancelledError:
@@ -1348,17 +1388,36 @@ class VoiceSession:
             except (TimeoutError, asyncio.CancelledError):
                 task.cancel()
 
+    async def _make_room(self, text: str) -> None:
+        """For what you just said: a longer task goes on in the background (ADR-176)."""
+        if corrects(text):
+            await self._finish_previous_turn()
+            return
+        if await self._agent.make_room(text):
+            return
+        task = self._turn_task
+        if task is not None and not task.done():
+            await self._tts.stop()  # its answer, which you talked over
+            await asyncio.wait({task}, timeout=3)
+
     async def _interrupt(self) -> None:
-        """New input arrived: stop talking, and drop the running command unless it is an answer."""
+        """You are about to say something: stop talking. A command that runs goes on, and what you
+        say next decides about it."""
         if self._state is VoiceState.SPEAKING:
             await self._tts.stop()
-        answering = self._pending_answer is not None and not self._pending_answer.done()
-        if self._agent.busy and not answering:
-            self._agent.cancel()
+        if self._pending_answer is None or self._pending_answer.done():
+            self._agent.hush()
+
+    def _speaking(self) -> bool:
+        """Whether you or Jarvis are speaking, or an answer is just about to be spoken."""
+        if self._state is VoiceState.THINKING:
+            return not self._agent.busy
+        return self._state not in RESTING
 
     async def _speak(self, text: str) -> None:
-        previous = self._state
+        previous, self._saying = self._state, text
         await self._set_state(VoiceState.SPEAKING)
+        self._listen_over()
         try:
             await self._tts.speak(text)
         except asyncio.CancelledError:
@@ -1369,8 +1428,53 @@ class VoiceSession:
         finally:
             await self._spoke(previous)
 
+    # Talking over it
+
+    def _listen_over(self) -> None:
+        """While Jarvis speaks, where you can talk to it without a key at all. Not over a question:
+        its answer is listened to when it has been asked in full."""
+        asked = self._pending_answer is not None and not self._pending_answer.done()
+        closed = self._mic_off or self._taking_notes or self._typing is not None or asked
+        if self._talk_over is None or closed or not (self._open_ear or self.wake_enabled):
+            return
+        if not hasattr(self._tts, "pause") or self._over is not None:
+            return
+        self._over = self._spawn(
+            self._talk_over.listen(
+                cast(Pausable, self._tts), lambda: LiveTranscript(self._stt), self._meant_over
+            )
+        )
+
+    async def _meant_over(self, live: LiveTranscript) -> bool:
+        """Somebody talked while Jarvis did, and it has paused. Whether that was for Jarvis; then
+        this has dealt with it."""
+        over = time.perf_counter()
+        transcript, heard = await asyncio.gather(self._finished(live), self._whose(live))
+        text = transcript.text
+        if self._state is not VoiceState.SPEAKING or not text:
+            return False
+        if echoes(text, self._saying) and not (heard is not None and heard.you):
+            return False
+        if is_stop_command(text):  # anybody may stop it
+            self._spawn(self.stop())
+            return True
+        if heard is not None and not heard.you:
+            return False
+        if not transcript.named and not (
+            self._open_ear and await self._for_jarvis(transcript, over_sound=True)
+        ):
+            return False
+        await self._bus.publish(TranscriptHeard(text, transcript.audio_ms, transcript.stt_ms))
+        self._over = None  # speaking ends now, and must not end this
+        await self._interrupt()
+        self._queue_turn(text, transcript, over, heard)
+        return True
+
     async def _spoke(self, previous: VoiceState) -> None:
         """After speaking: ignore our own echo for a moment and go back to the state before."""
+        if self._over is not None:
+            self._over.cancel()
+            self._over = None
         self._wake_quiet_until = max(self._wake_quiet_until, time.monotonic() + ECHO_TAIL_S)
         if self._wake is not None:
             self._wake.reset()
@@ -1383,7 +1487,8 @@ class VoiceSession:
 
     async def _nothing_heard(self) -> None:
         await self._cues.cancelled()
-        await self._set_state(self._rest_state, "nothing heard")
+        going_on = VoiceState.THINKING if self._agent.busy else self._rest_state
+        await self._set_state(going_on, "nothing heard")
 
     # Helpers
 

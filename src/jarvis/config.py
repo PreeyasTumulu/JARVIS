@@ -367,6 +367,10 @@ class VoiceSettings(_Section):
     # Hands-free: act on commands said without a key or "Hey Jarvis" (ADR-127). This is how it
     # starts; "start listening", "stop listening", and the tray switch it while Jarvis runs.
     hands_free: bool = False
+    # Hear you while Jarvis speaks, where Windows takes its voice out of the microphone (ADR-177).
+    talk_over: bool = True
+    # "Open Notepad and write ...": Notepad opens while you are still talking (ADR-179).
+    head_start: bool = True
     follow_up_s: float = Field(default=10, ge=0, le=60)  # your next words may go on from the answer
     vad_threshold: float = Field(default=0.5, gt=0, lt=1)
     end_silence_ms: int = Field(default=800, ge=200)

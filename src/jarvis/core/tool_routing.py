@@ -356,6 +356,14 @@ GROUPS: dict[str, Group] = {
             r"\b(?:understand|understanding|learn|speak|listen to) (?:hindi|hinglish)\b"
         ),
     ),
+    "teach": Group(
+        ("show_me_how",),
+        re.compile(r"\b(?:show|teach|walk) me (?:how|through)\b|\bpoint (?:at|to)\b"),
+    ),
+    "tasks": Group(
+        ("list_tasks", "stop_task"),
+        re.compile(r"\bin the background\b|\bbackground tasks?\b|\byou (?:still )?working on\b"),
+    ),
     "windows": Group(
         ("arrange_window", "focus_app"),
         re.compile(

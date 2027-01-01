@@ -27,6 +27,8 @@ from jarvis.core.events import (
     ReadAloud,
     ReminderDue,
     StepsChanged,
+    Task,
+    TasksChanged,
     ToolCallFinished,
     ToolCallStarted,
     TranscriptHeard,
@@ -50,6 +52,7 @@ UNDO_S = 6.0  # the Undo button stays at least this long
 NOTICE_S = 7.0
 TIMER_SHOWN_S = 3600.0  # timers ending within this long get a bubble
 MAX_BUBBLES = 3
+MAX_NEWS = 3
 ICON_S = 0.8  # a picture stays at least this long, however fast the tool was
 CHECK_S = 0.8  # and then a check mark when it worked
 NEWS_ICON_S = 2.0
@@ -80,6 +83,7 @@ TOOL_WORDS = {
     "open_app": "Opening the app",
     "close_app": "Closing the app",
     "operate_app": "Working in the app",
+    "work_across_apps": "Working in your apps",
     "send_whatsapp": "Sending the message",
     "play_spotify": "Finding the music",
     "type_text": "Typing",
@@ -108,9 +112,9 @@ class Bubble:
     """Something that runs beside everything else: a timer, or the notetaker."""
 
     id: str
-    kind: str  # timer or notes
+    kind: str  # timer, notes, or task
     label: str
-    left_s: float  # for the notetaker, how long it has been listening
+    left_s: float  # for the notetaker and a task in the background, how long it has been going on
     share: float = 1.0  # 1 at the start, 0 when it is over
 
 
@@ -228,6 +232,8 @@ class NotchModel:
         self._level = 0.0
         self._voice = "idle"
         self._turn: str | None = None
+        self._tasks: tuple[tuple[Task, float], ...] = ()  # in the background, and since when
+        self._news: list[tuple[str, str]] = []  # what they found, until there is room for it
         self._cards: list[_Card] = []
         self._timers: tuple[Timer, ...] = ()
         self._notes_since: float | None = None  # the notetaker is listening
@@ -270,7 +276,12 @@ class NotchModel:
         self._icons, self._steps, self._undo = [], (), ""
 
     def _apply(self, event: Event, now: float) -> None:
+        if getattr(event, "turn_id", None) in {task.turn_id for task, _ in self._tasks}:
+            self._apply_aside(event, now)
+            return
         match event:
+            case TasksChanged(tasks=tasks):
+                self._tasks = tuple((task, now - task.seconds) for task in tasks)
             case VoiceLevel(level=level):
                 self._level = min(1.0, max(0.0, level))
             case VoiceStateChanged(state=state):
@@ -317,17 +328,7 @@ class NotchModel:
                     until = max(until, now)
                     self._icons = [(icon, until), ("check", until + CHECK_S)]
             case ConfirmationRequested(request=request):
-                self._cards.append(
-                    _Card(
-                        id=request.request_id,
-                        text=clip(request.summary),
-                        reason=clip(request.final or request.reason or "", 90),
-                        buttons=(yes_button(request), Button("no", "No")),
-                        asked_at=now,
-                        seen_at=now,
-                        timeout_s=request.timeout_s,
-                    )
-                )
+                self._ask(request, now)
             case ConfirmationResolved(request_id=request_id):
                 self._drop(request_id)
             case AssistantMessage(turn_id=turn, text=text, can_undo=can_undo):
@@ -366,6 +367,37 @@ class NotchModel:
                     names = ", ".join(apps[:3])
                     self._show("done", f"{count} new from {names}", "Notifications", hold=4.0)
                     self._icons = [("bell", now + NEWS_ICON_S)]
+
+    def _apply_aside(self, event: Event, now: float) -> None:
+        """From a task in the background. Only its questions and its answer are for you, and the
+        answer waits until nothing else is going on."""
+        match event:
+            case ConfirmationRequested(request=request):
+                self._ask(request, now)
+            case ConfirmationResolved(request_id=request_id):
+                self._drop(request_id)
+            case AssistantMessage(text=text, about=about):
+                self._news = [*self._news, (clip(about, MAX_STEP) or "Jarvis", text)][-MAX_NEWS:]
+
+    def _next_news(self, now: float) -> None:
+        over = self._until is not None and now >= self._until
+        free = self._turn is None and self._voice in ("idle", "muted")
+        if self._news and free and (over or self._state == "idle"):
+            label, text = self._news.pop(0)
+            self._show("done", text, label, hold=hold_s(text))
+
+    def _ask(self, request: ConfirmationRequest, now: float) -> None:
+        self._cards.append(
+            _Card(
+                id=request.request_id,
+                text=clip(request.summary),
+                reason=clip(request.final or request.reason or "", 90),
+                buttons=(yes_button(request), Button("no", "No")),
+                asked_at=now,
+                seen_at=now,
+                timeout_s=request.timeout_s,
+            )
+        )
 
     def _voice_state(self, state: str) -> None:
         self._voice = state
@@ -504,6 +536,7 @@ class NotchModel:
                     bubbles=bubbles,
                     visible=True,
                 )
+            self._next_news(now)
             showing = self._until is None or now < self._until
             resting = not showing or (self._state == "idle" and not self._text)
             if self._guide.text and resting and self._voice in ("idle", "muted") and not locked:
@@ -561,4 +594,7 @@ class NotchModel:
                 key = f"timer {timer.started_at} {timer.due_at} {timer.label}"
                 label = clip(timer.label, 24)
                 found.append(Bubble(key, "timer", label, left, min(1.0, left / whole)))
+        now = self._clock()
+        for task, since in self._tasks:
+            found.append(Bubble(f"task {task.turn_id}", "task", task.name, now - since))
         return tuple(found[:MAX_BUBBLES])

@@ -867,6 +867,13 @@ class Stage:
         if bubble.kind == "notes":  # recording, the way every recorder shows it
             scene.marks.append(Mark(x, middle, 5, 5, 5, REC, seen, clip=clip))
             scene.marks.append(Mark(x, middle, 10, 10, 10, REC, 0.45 * seen, 1.8, clip=clip))
+        elif bubble.kind == "task":  # three dots, one after another: it works on something
+            for dot in range(3):
+                # Two pictures a second, so that a long task costs nothing to show.
+                on = self.calm or dot == int(bubble.left_s * 2) % 3
+                lit = (1.0 if on else 0.35) * seen
+                at = x - 7 + 7 * dot
+                scene.marks.append(Mark(at, middle, 2.4, 2.4, 2.4, INK, lit, clip=clip))
         else:
             scene.marks.append(Mark(x, middle, 10, 10, 10, AMBER, 0.27 * seen, 2.6, clip=clip))
             scene.marks.append(

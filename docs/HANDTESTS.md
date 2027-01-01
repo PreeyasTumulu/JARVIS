@@ -45,7 +45,7 @@ Run on 2027-01-02 on GitHub: a Windows desktop with sound, and an Android 14 pho
 | 59.5 | the microphone off and on | shown, and back |
 | 59.6 | a phone in airplane mode with Gemma 4 E2B, 2.5 GB | "The capital of France is Paris" after 27 s, the next answer after 10 s. The emulator has no graphics chip, so a phone is faster |
 | 59.7 | "where do I live", to that phone | "Only your PC knows that, and I can't reach it now", at once |
-| 59.8 | "open Settings and tell me which Android version this phone has", to that phone | **not done**: it was in the phone app at the end, and had stopped there (60.4). Tasks with this model are a try, not a promise |
+| 59.8 | "open Settings and tell me which Android version this phone has", to that phone | **not done**: since 60.4 it goes on after its own taps, but it took the phone app for Settings, tapped five things there, and stopped with "I kept trying the same thing and nothing changed." Opening one app and answering a question work; a task of several steps needs the PC |
 
 **Still open:** Wi-Fi, Bluetooth, and a photo on a PC that has them, lyrics on a real song, and a real phone.
 
@@ -101,7 +101,7 @@ Run on 2027-01-02 on GitHub's Windows desktop, as somebody who has never started
 | # | What | Result |
 |---|---|---|
 | 55.1 | the hello | 5.5 s, dark all over, and gone afterwards |
-| 55.2 | the first of the three things, said aloud | done and ticked off 22 to 25 s after the hello began. In one run of Phase 59 the second thing did not appear within 30 s. The reason is not known yet |
+| 55.2 | the first of the three things, said aloud | done and ticked off 22 to 25 s after the hello began. In one run of Phase 59 the second thing did not appear within 30 s. Three later runs took 23 to 28 s. The reason for the one is not known |
 
 **Still open:** a person who does not know Jarvis, with a clock, and the light around the screen while you talk, over your own windows.
 

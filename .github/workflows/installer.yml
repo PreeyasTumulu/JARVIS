@@ -14,6 +14,11 @@ on:
       - "src/jarvis/server/ui/setup.html"
       - "src/jarvis/platform/machine.py"
       - "src/jarvis/platform/signature.py"
+      # What the smallest model answers, which only this asks of an installed Jarvis.
+      - "src/jarvis/core/prompts.py"
+      - "src/jarvis/core/guard.py"
+      - "src/jarvis/core/tool_routing.py"
+      - "src/jarvis/tools/web/search.py"
       - "uv.lock"
       - ".github/workflows/installer.yml"
   release:

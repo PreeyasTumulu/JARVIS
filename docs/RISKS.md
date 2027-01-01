@@ -548,6 +548,7 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 ### R116. The phone's own model
 
 - **It is small, and it can be wrong** with full confidence. It is there so that the phone helps at all, not to replace the PC.
+- **A task of several steps is too much for it.** Asked to open Settings and tell the Android version, it went to the phone app and tapped around there, then said that it got nowhere. Opening one app and answering a question work.
 - **It needs about 2 GB of memory while it thinks.** On a phone with 6 GB Android may close other apps meanwhile.
 - **How fast it is on a real phone is not known.** It was tried in an emulator, where it is slower than on a new phone.
 - **Hearing with no network is Android's part.** The speech pack exists on Android 12 and later, not for every language, and some makers leave it out. Typing always works.

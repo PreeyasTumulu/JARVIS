@@ -27,6 +27,7 @@ Cloud assistants can operate a computer faster than Jarvis can. Jarvis's reasons
 | The living notch (Phase 49) | every movement looked at picture by picture and measured on your laptop, in windows outside the screen; you have seen it, and it was fine (your test of 2026-12-30) |
 | Your names (Phase 52) | on its branch; measured with two computer voices and 40 Indian names ([benchmark](benchmarks/names.md)); needs your own names in your voice |
 | Your voice (Phase 53) | on its branch; measured with recordings of real people on GitHub and with two computer voices on your laptop ([benchmark](benchmarks/voice-check.md)); needs you and a second person |
+| Several things at once (Phase 56) | on its branch; tested with programs that stand in for the apps and the microphone, and pointed at a menu on GitHub's Windows machines; never tried with a real voice |
 | The first hello and the light around the screen (Phase 55) | on its branch; looked at picture by picture, and started as a new user on GitHub's Windows machines; you have not seen it yet |
 | Hindi and Hinglish (Phase 54) | on its branch; measured with three computer voices and recordings of people on GitHub ([benchmark](benchmarks/hindi.md)); needs your voice |
 
@@ -132,7 +133,7 @@ Each one ends with your test, as before. Sizes: S is a day or two of building, M
 | 53 | **Your voice:** five sentences at the first start; hands-free only for you, and a spoken yes to something final only in your voice; it goes on learning how you sound (built, waits for your test) | M | a second person's "open notepad" does nothing; you are not turned away more than once in twenty |
 | 54 | **Hindi and Hinglish commands:** small models tested on real sentences first (built, waits for your test) | M | eight of ten everyday commands in Hindi do what you said, and English works as before |
 | 55 | **The first hello:** light around the screen while Jarvis listens, and a first start that shows what it can do (demos 10 and 19; built, waits for your test) | M | somebody who has never seen it says something useful within a minute |
-| 56 | **Several things at once:** you can talk over Jarvis, safe steps start before you finish, longer tasks run in the background with a list you can ask about, tasks across apps | L | three tasks given in a row all finish while you type in another window |
+| 56 | **Several things at once:** you can talk over Jarvis, safe steps start before you finish, longer tasks run in the background with a list you can ask about, tasks across apps, and "show me how" (built, waits for your test) | L | three tasks given in a row all finish while you type in another window |
 | 57 | **An installer for everybody:** one file, a first start that picks models for the PC it is on, updates | M | a stranger has it working in 15 minutes without a terminal |
 | 58 | Phone and PC, linked: pair with a QR code, the phone uses the PC's model and memory | L | the phone works away from home over your own encrypted link |
 | 59 | The notch, complete, and the phone offline | M | the open rows in section 4, and "open YouTube" in airplane mode |

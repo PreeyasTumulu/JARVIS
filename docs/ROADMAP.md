@@ -55,6 +55,7 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 53 | Your voice: five sentences, then hands-free and a spoken yes only for you | On `phase/53-your-voice`; measured with recordings of real people, needs you and a second person | v1.40.0 |
 | 54 | Hindi and Hinglish: typed and spoken commands, a second small ear | On `phase/54-hindi-hinglish`; measured with computer voices and recordings of people, needs your voice | v1.41.0 |
 | 55 | The first hello, and light around the screen while Jarvis listens | On `phase/55-first-hello`; needs your eyes | v1.42.0 |
+| 56 | Several things at once: the background, talking over, several apps, show me how | On `phase/56-several-things`; needs your voice and your apps | v1.43.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
@@ -1600,6 +1601,27 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 6. If you can, let somebody who does not know Jarvis start it, with `uv run jarvis serve --wake` and `LOCALAPPDATA` set to an empty folder, and say nothing. Look at the clock until the first thing has worked.
 
 **Exit criteria:** the person in step 6 has done something useful within a minute, and you like looking at it.
+
+## Phase 56: Several things at once
+
+**Goal:** you do not wait for Jarvis, and it does not wait for you (ADR-176 to ADR-180).
+
+**Scope:** longer tasks in the background; talking while Jarvis talks; one request for several apps; the first app opens while you speak; "show me how".
+
+**Not in it:** two tasks that click and type at the same time. There is one mouse and one window in front.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git fetch`, `git checkout phase/56-several-things`, start Ollama, and `uv run jarvis serve --tray --wake`.
+2. Ask for something long: "search the web for the best laptops for students and compare three". Right after it say "set a timer for two minutes", then "what time is it". Both have to be answered at once, and the long answer comes later.
+3. While it still works, or with a new long one: "what are you working on", then "stop the background task".
+4. Say "what can you do". While it talks, say "stop". It has to fall silent at once. Again, and this time say "what time is it" into its answer.
+5. Let it talk and say something to somebody else in the room. It may pause, and has to go on by itself.
+6. Hold the talk key and say slowly: "open Notepad and write that the meeting moved to Friday". Notepad has to be there before you have finished.
+7. Put a number into Excel or Calculator and say "copy the total from Excel and write it in Notepad". Read the parts, say yes, and look whether it is the right number.
+8. "Show me how to make text bold in WordPad", or any app you have. Follow the orb. Then "where is the File menu in Notepad".
+
+**Exit criteria:** three tasks given in a row all finish while you type in another window, and "stop" into its answer works nine times of ten.
 
 ## Beyond 1.0
 

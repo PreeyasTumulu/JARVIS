@@ -536,6 +536,15 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **A few apps have buttons at the very top in the middle of the screen,** where the lip and the panel are. Clicks go through both, except while Jarvis asks something.
 - **On a touch screen** the light around a question takes a tap that lands on it, because Windows says where a finger is only when it touches.
 
+### R112. Several things at once
+
+- **Talking over Jarvis has never heard a real person.** What is known: on your laptop Windows says that it takes the speakers out of the microphone for speech. How well it does, with your speakers at your volume, only a try can show. If Jarvis pauses by itself or does not notice you, `[voice] talk_over = false` brings the old behaviour back.
+- **It uses a part of Windows that few programs use.** A driver update can change it. Then talking over is off and everything else works.
+- **Tasks across apps are as good as the small model that plans inside each app.** The values that are carried are checked; whether it found the right total is not. The plan is shown before your yes.
+- **A background task and you share one screen.** When it needs the window in front, it takes it. Moving your mouse or typing stops it, as before.
+- **An app that opened early stays open** when the rest of the sentence turned out to mean something else.
+- **"Show me how" can point at the wrong thing.** It presses nothing, so the worst is a wrong hint.
+
 ### R111. The hello and the light
 
 - **For five seconds the screen is dark.** When the program is killed in that time, Windows removes the window with it. When drawing fails, Jarvis takes it away. Neither was seen to go wrong; only the second is tested.

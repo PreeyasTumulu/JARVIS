@@ -8,6 +8,21 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [1.43.0] - 2027-01-02: Phase 56
+
+Several things at once: you do not wait for Jarvis any more, and it does not wait for you.
+
+### Added
+- **Longer tasks go on in the background.** Give the next command while one runs, and it steps aside and carries on. "What are you working on" lists them, "stop the flights task" ends one (ADR-176).
+- **You can talk while Jarvis talks.** It pauses the moment you begin. "Stop" or a new command ends its answer; anything else was not for it, and it goes on (ADR-177). Only where Windows takes the PC's own sound out of the microphone, and with the Piper voice.
+- **One request for several apps:** "copy the total from Excel and write it in Notepad" (ADR-178). You see every part and say yes once. What is sent to a person still asks by itself.
+- **The app opens while you are still talking:** "open Notepad and write ..." (ADR-179).
+- **"Show me how to make this bold in WordPad"** and "where is the Save button in Paint": the orb points, you press (ADR-180).
+- The Windows check points at a menu in Notepad, and looks whether the app was open before the sentence was over.
+
+### Changed
+- What needs the mouse, the keyboard, or the window in front still goes one after the other, so two tasks never type into each other.
+
 ## [1.42.0] - 2027-01-02: Phase 55
 
 The first hello: who starts Jarvis for the first time sees what it is and what to say.

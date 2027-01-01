@@ -398,6 +398,9 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `start_mode(name)`, `end_mode()` | 38 | safe; each step inside is rated on its own | private |
 | `hands_free(on)` | 43 | safe; always shown while it listens | private |
 | `learn_my_voice()`, `forget_my_voice()` | 53 | the first voice is safe; a voice in place of a known one, and forgetting it, confirm and have to be held (ADR-172) | private |
+| `work_across_apps(task)` | 56 | confirm | private, untrusted |
+| `show_me_how(app, task, only_point)` | 56 | safe | private, untrusted |
+| `list_tasks()`, `stop_task(which)` | 56 | safe | private |
 | `show_around(hello)` | 55 | safe | private |
 | `understand_hindi(on)` | 54 | confirm for the download of 32 MB, otherwise safe | private |
 | `improve_prompt()` | 43 | safe, blocked where typing is; the local model writes it | private |
@@ -593,6 +596,10 @@ stateDiagram-v2
   | "no", "stop" | works |
 
   Without a known voice nothing of this runs. When the check fails, only the keys work. It only ever refuses: a voice that matches skips no question of the policy gate.
+- **Lanes (Phase 56):** `core/lanes.py` holds one `Lane` for each running request; `core/agent.py` moves the one in front aside when the next comes. `core/hands.py` lets one turn at a time use the mouse, the keyboard, and the window in front (ADR-176).
+- **Talking over (Phase 56):** `platform/speech_mic.py` opens the microphone Windows makes for speech and says no where the echo would stay in; `voice/talk_over.py` pauses, listens, and decides (ADR-177).
+- **Head start (Phase 56):** `core/head_start.py` reads the live words and opens the first app through the policy gate (ADR-179).
+- **Across apps and show me how (Phase 56):** `core/across.py` cuts a request into parts, `tools/ui/across.py` carries them out with `operate_app`'s own code, and `tools/ui/show_how.py` points at the steps of the same plan (ADR-178, ADR-180).
 - **The first minute (Phase 55):** `FirstHello` (`hello.py`) asks the notch to play the hello (`notch/hello.py`), says it, and publishes `GuideChanged` for each thing to try. It listens to `ToolCallFinished` to tick them off. `serve.py` starts it once, and then the offer to learn your voice (ADR-175).
 - **Light around the screen (Phase 55):** `notch/edge.py` draws four strips on the graphics chip from the same states as the orb; `notch/presence.py` owns their windows (ADR-174).
 - **Hindi (Phase 54):** `HindiEar` (`voice/hindi.py`) hears a command on the processor while Whisper hears it on the graphics card, and `hindi_said` decides which of the two counts. `core/hinglish_heard.py` puts right what was heard a little wrong. `Agent.in_english` (`core/hinglish.py`) turns the sentence into the English command before the router sees it, and `translated` asks the local model when no shape fits (ADR-173).

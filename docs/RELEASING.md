@@ -29,6 +29,10 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
+## v1.43.0 (on `phase/56-several-things`, on top of 1.42.0, waits for the user's test)
+
+The eight steps in ROADMAP.md, Phase 56.
+
 ## v1.42.0 (on `phase/55-first-hello`, on top of 1.41.0, waits for the user's test)
 
 The six steps in ROADMAP.md, Phase 55.

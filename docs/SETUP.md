@@ -635,6 +635,16 @@ Say **"start listening"**, or tick **Hands-free** in the tray menu. From then on
 
 - **Try it without speaking:** `uv run python scripts/hands_free_selftest.py`. Nothing is opened or typed.
 
+**Several things at once (Phase 56).** Just give the next command. "What are you working on" says what still runs, "stop the background task" or "stop the flights task" ends one. In `local.toml`:
+
+```toml
+[voice]
+talk_over = false      # do not listen while Jarvis speaks
+head_start = false     # do not open the first app before you have finished
+```
+
+Talking over Jarvis needs the Piper voice, the wake word or hands-free, and a microphone that Windows clears of the PC's own sound.
+
 **The first start (Phase 55).** Jarvis says hello and shows three things to say, one after the other. Each is ticked off when it has happened. **Skip** ends it. "Show me around" plays it again, and "what can you do" says it in two sentences.
 
 **Light around the screen** means that Jarvis is listening to you. In `local.toml`:

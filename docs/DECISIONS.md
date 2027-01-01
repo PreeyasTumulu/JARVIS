@@ -1353,6 +1353,46 @@ Yours, asked 2026-11-01, all as recommended.
 - **If drawing breaks, the dark window goes first.** A dark screen that stays is the worst thing this could do.
 - **Not chosen:** a window with pages to click through, a video, and questions about you. What Jarvis should know it learns when it needs it.
 
+### ADR-176: Every task has a lane, and there is one pair of hands
+
+- **Context:** a second request had to wait for the first, or end it.
+- **Decision:** each running request has a lane: its own conversation, and its own note of what was done last. A new request takes the front and knows everything said before it. The older one goes on beside it. When it is done, its part of the conversation comes back, so "what did it say" works afterwards.
+- **One pair of hands.** Whatever needs the mouse, the keyboard, or the window in front waits for its turn, and a task keeps its turn until it is over, also while the model thinks between two steps. Otherwise one task would type into the window the other one opened. The list is in code (`core/hands.py`), and a test fails when it names a tool that does not exist.
+- **At most three wait beside the one in front.** The laptop has one graphics card, and a fourth would only make all of them slow.
+- **What was private stays private** when it comes back to the front. Two tasks never ask you something at the same moment.
+- **A correction is not a second task.** "No, in Chrome" ends the one it corrects.
+
+### ADR-177: Talking over Jarvis, with the microphone Windows makes for speech
+
+- **Context:** Jarvis could only be stopped with the key or by its name, because its own voice comes back through the microphone.
+- **My own filter was not good enough.** In a simulation with the laptop's speakers it paused about 28 times a minute for nothing. So it is not in Jarvis.
+- **Windows has one.** A program can ask for a microphone "for speech", and most laptops and headsets take the speakers out of it. Windows also says whether it does. Where it says no, there is no talking over, and the key and "Hey Jarvis" work as before.
+- **It pauses first and decides then.** The voice stops at the first quarter of a second of speech, so that the rest is heard well. "Stop" or something meant for Jarvis ends the answer. Anything else was not for it, and it goes on a little before where it paused. After two pauses for nothing it talks to its end.
+- **Only with Piper,** whose sound Jarvis plays itself and can pause, and only when it listens by itself anyway: with the wake word or hands-free.
+
+### ADR-178: One request for several apps
+
+- **Decision:** rules cut the request into parts, one for each app, in the order you said them. Each part is done the way "operate an app" always did it. The model plans inside an app, never across them.
+- **What is carried from one app to the next is not shown to the model.** It sees the word FOUND, and the value comes in when a step is carried out. So the model cannot change a number, and nothing a window says can tell it what to do.
+- **It has to stand there.** What was found is only used when the window has it word for word. A model that makes something up is told that nothing was found.
+- **One yes, for all you were shown.** Sending something to a person, and everything else that asks by itself, still asks by itself.
+- **A blocked app blocks the whole task** before it begins, and not in the middle.
+
+### ADR-179: The first app opens while you are still talking
+
+- **Context:** "open Notepad and write that ..." is clear after three words, and starting a program is the slowest part.
+- **Decision:** when two looks at the words so far agree on "open X and ...", the app is started.
+- **Only opening, and only what opens without a question.** It changes nothing of yours and is undone by closing a window. It goes through the policy gate; if that would ask, nothing happens until you have finished.
+- **Only for you.** After "Hey Jarvis" it also has to be your voice (ADR-170). Holding the key counts as you.
+- **The request itself runs as always** and finds the app open. So nothing changes except the wait. `[voice] head_start = false` switches it off.
+
+### ADR-180: Show me how
+
+- **Decision:** the plan is the one Jarvis would carry out itself. The orb goes to the next thing to press, the steps stand in the notch, and it waits. It goes on when the window has changed or you clicked there.
+- **Nothing in that module can click, type, or press a key,** so there is nothing to ask first.
+- **Only real apps.** "Show me how to tie a tie" is a question and goes to the model.
+- **After 90 seconds on one step it ends,** and it is not offered for apps that Jarvis does not work in.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

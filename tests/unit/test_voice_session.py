@@ -997,3 +997,29 @@ async def test_the_wake_word_waits_until_whisper_is_there(make_app: MakeApp) -> 
     release.set()
     await task
     assert session._wake_armed()
+
+
+async def test_what_you_typed_goes_on_when_the_microphone_vanishes(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h = make_app()
+    session, _, _, _ = make_session(h, FakeSTT())
+    stopped: list[bool] = []
+    monkeypatch.setattr(h.app.agent, "cancel", lambda: stopped.append(True))
+    await session.close()
+    assert not stopped  # no turn of the voice's own was running
+    session._turn_task = asyncio.create_task(asyncio.sleep(5))
+    await session.close()
+    assert stopped
+    session._turn_task.cancel()
+
+
+async def test_its_own_words_are_not_looked_at_twice(make_app: MakeApp) -> None:
+    h = make_app()
+    session, _, _, _ = make_session(h, FakeSTT())
+    session._saying = "It's Saturday, the second of January."
+    assert not session.own_words("saturday the second")  # it is not speaking
+    session._state = VoiceState.SPEAKING
+    assert session.own_words("Saturday, the second")
+    assert not session.own_words("what's the weather")
+    assert not session.own_words("")

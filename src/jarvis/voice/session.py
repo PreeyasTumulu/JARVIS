@@ -465,7 +465,8 @@ class VoiceSession:
             await self.close()
 
     async def close(self) -> None:
-        self._agent.cancel()
+        if self._turn_task is not None and not self._turn_task.done():
+            self._agent.cancel()  # something typed goes on without a microphone
         self._drop_capture()
         await self._end_other_mic()
         tasks = [t for t in (*self._tasks, self._frame_task) if t is not None and not t.done()]
@@ -1469,6 +1470,11 @@ class VoiceSession:
         await self._interrupt()
         self._queue_turn(text, transcript, over, heard)
         return True
+
+    def own_words(self, text: str) -> bool:
+        """Whether a text is what Jarvis is just saying, heard back. Then nobody looks twice at it,
+        which on a slow PC would be seconds of silence in the middle of a sentence."""
+        return bool(text) and self._state is VoiceState.SPEAKING and echoes(text, self._saying)
 
     async def _spoke(self, previous: VoiceState) -> None:
         """After speaking: ignore our own echo for a moment and go back to the state before."""

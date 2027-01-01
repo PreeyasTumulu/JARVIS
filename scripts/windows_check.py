@@ -142,7 +142,7 @@ def say(text: str, after: float = 0.0) -> None:
     sd.play(audio, RATE, blocking=True)
 
 
-def wait_for_silence(quiet_s: float = 3.2, timeout: float = 40) -> None:
+def wait_for_silence(quiet_s: float = 4.5, timeout: float = 40) -> None:
     """Until Jarvis has finished talking. It does not listen for its name while it speaks.
 
     Here the microphone is the speakers, so it also hears itself, pauses, finds that it was only
@@ -163,6 +163,15 @@ def wait_for_silence(quiet_s: float = 3.2, timeout: float = 40) -> None:
 
 
 # Things to look at
+
+
+def open_calculator_once() -> None:
+    """The first start of an app on a new Windows takes seconds more than every one after it."""
+    subprocess.Popen(["calc.exe"])
+    wait_until(lambda: user32.FindWindowW(None, "Calculator"), 30, "Calculator, the first time")
+    time.sleep(1)
+    subprocess.run(["taskkill", "/F", "/IM", "CalculatorApp.exe"], check=False)
+    time.sleep(1)
 
 
 class Jarvis:
@@ -558,6 +567,7 @@ class Checks:
     def app_while_talking(self) -> str:
         """The app that comes first is there before the sentence is over (ADR-179)."""
         wait_for_silence()
+        open_calculator_once()
         before, opened = len(self.jarvis.ran()), []
         asked = len(self.jarvis.commands())
         began = time.perf_counter()

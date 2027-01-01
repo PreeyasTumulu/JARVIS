@@ -136,13 +136,16 @@ def wake_detector(settings: Settings) -> WakeWordDetector:
 def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> VoiceSession:
     cfg = settings.voice
 
+    def known(text: str) -> bool:
+        return fixed_phrase(text) or session.own_words(text)
+
     hindi = HindiEar(settings.models_dir)
     stt = Transcriber(
         cfg,
         settings.models_dir,
         people=app.services.names,  # Whisper runs here, so they stay here
         words=settings.dictation.words,
-        fixed=fixed_phrase,
+        fixed=known,
         heard=app_names(settings.apps.sounds_like),
         hindi=hindi,
     )

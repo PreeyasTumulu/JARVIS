@@ -1,13 +1,17 @@
-"""Learning your voice, and forgetting it (ADR-172)."""
+"""Learning your voice, forgetting it (ADR-172), and hearing Hindi (ADR-173)."""
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
+
+import httpx
 
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
 
 if TYPE_CHECKING:
+    from jarvis.voice.hindi import HindiEar
     from jarvis.voice.my_voice import MyVoice
 
 LEARNED = (
@@ -68,4 +72,53 @@ async def _prepare_forget(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
         risk=Risk.CONFIRM,
         reason="anybody in the room could give commands",
         final="The recordings are lost",
+    )
+
+
+HEARS_HINDI = (
+    'Done. You can talk to me in Hindi or Hinglish now, for example "notepad kholo". I answer in '
+    'English. Say "stop understanding Hindi" to undo that.'
+)
+
+
+def _ear(ctx: ToolContext) -> HindiEar:
+    if ctx.services.hindi is None:
+        raise ToolError("I need the microphone for that. Start Jarvis with voice.")
+    return ctx.services.hindi
+
+
+@tool(risk=Risk.SAFE, sensitivity=Sensitivity.PRIVATE, timeout_s=300)
+async def understand_hindi(ctx: ToolContext, on: bool = True) -> ToolResult:
+    """Understand spoken Hindi and Hinglish commands too, or stop doing that: "understand Hindi",
+    "stop understanding Hindi". The first time it downloads a small speech model.
+
+    Args:
+        on: False to stop understanding Hindi and delete the model.
+    """
+    ear = _ear(ctx)
+    if not on:
+        was_on = await asyncio.to_thread(ear.forget)
+        speech = "Done, I only listen for English now." if was_on else "Hindi was not on."
+        return ToolResult.success(data={"hindi": False}, speech=speech)
+    if ear.on:
+        speech = "I understand Hindi already. Just say it."
+        return ToolResult.success(data={"hindi": True}, speech=speech)
+    try:
+        await asyncio.to_thread(ear.fetch)
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        raise ToolError("I couldn't download the Hindi model. Is the internet there?") from exc
+    return ToolResult.success(data={"hindi": True}, speech=HEARS_HINDI)
+
+
+@understand_hindi.preparer
+async def _prepare_hindi(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
+    on = args.get("on", True)
+    if not on or _ear(ctx).on:
+        what = "Understand Hindi" if on else "Stop understanding Hindi"
+        return Prepared(args=args, summary=what)
+    return Prepared(
+        args=args,
+        summary="Download 32 MB from Hugging Face to understand Hindi",
+        risk=Risk.CONFIRM,
+        reason="it is a download",
     )

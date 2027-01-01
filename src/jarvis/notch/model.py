@@ -35,6 +35,7 @@ from jarvis.core.events import (
     VoiceLevel,
     VoiceStateChanged,
 )
+from jarvis.core.hindi_letters import roman
 from jarvis.notch.icons import TOOL_ICONS
 
 ARM_S = 0.6  # a card's buttons ignore clicks this long, so a click meant for the app below
@@ -157,14 +158,19 @@ def tool_words(name: str) -> str:
     return TOOL_WORDS.get(name) or name.replace("_", " ").capitalize()
 
 
+def _flat(text: str) -> str:
+    """One line, in letters that the notch's font has: a Hindi song title is shown as it sounds."""
+    return " ".join(roman(text).split())
+
+
 def clip(text: str, limit: int = MAX_TEXT) -> str:
-    flat = " ".join(text.split())
+    flat = _flat(text)
     return flat if len(flat) <= limit else flat[: limit - 3].rstrip() + "..."
 
 
 def latest(text: str, limit: int = LATEST_TEXT) -> str:
     """The end of a text that keeps growing: what you are saying now, not how you began."""
-    flat = " ".join(text.split())
+    flat = _flat(text)
     return flat if len(flat) <= limit else "..." + flat[-limit:].split(" ", 1)[-1]
 
 

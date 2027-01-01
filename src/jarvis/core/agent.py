@@ -37,6 +37,7 @@ from jarvis.core.follow_up import (
 from jarvis.core.graph import AgentGraph, TurnRuntime
 from jarvis.core.guard import Guard
 from jarvis.core.hands_on import has_more_to_come
+from jarvis.core.hinglish import english, has_hindi, is_hindi, translated
 from jarvis.core.moment import Call, Done, Moment, arguments
 from jarvis.core.pipeline import (
     AGENT,
@@ -67,6 +68,7 @@ from jarvis.tools.base import ContextFlags, Sensitivity, ToolContext
 from jarvis.tools.mcp.tools import register_all
 from jarvis.tools.recall import FORGET_HISTORY, after_turn, relevant_memories
 from jarvis.tools.registry import Registry
+from jarvis.tools.web.addresses import SITES
 from jarvis.voice.phrases import plain, polite_start, strip_wake_word
 
 log = logging.getLogger(__name__)
@@ -199,6 +201,7 @@ class Agent:
         Voice asks while you pause: "next song" can then start at once, instead of after the
         silence that ends a longer sentence. Commands that end in your own words ("note that
         ...", "search youtube for ...") are never whole."""
+        text = await self.in_english(text) or text
         routed = await self._routed(text)
         if routed is not None and routed.meant is not None:
             if routed.meant.whole:
@@ -215,6 +218,7 @@ class Agent:
         """Whether this is a whole command that needs no model, also one that ends in your own
         words. Hands-free listening asks once you have finished speaking (ADR-127). What is a
         command only on the page in front ("slow down" on YouTube) is not certain enough."""
+        text = await self.in_english(text) or text
         routed = await self._routed(text)
         if routed is not None and routed.meant is not None:
             just_now = self.moment.age_s <= JUST_NOW_S
@@ -223,6 +227,24 @@ class Agent:
             routed = await self._routed(text, STANDS_ALONE)
         raw = polite_start(strip_wake_word(" ".join(text.split())))  # as the router reads it
         return routed is not None and not needs_the_page(routed.name, raw, plain(text))
+
+    async def in_english(self, text: str) -> str | None:
+        """A Hindi or Hinglish request in the English that every rule knows (ADR-173). None when it
+        is English, or when no rule knows it."""
+        if not has_hindi(text):
+            return None
+        apps = await self.services.apps.kept_entries()
+        return english(text, [*(entry.name for entry in apps.values()), *SITES])
+
+    async def _from_hindi(self, text: str) -> tuple[str, bool]:
+        """(the request in English, whether it has to stay on this PC). What no rule knows, the
+        local model translates. Whether that is private, the rules for English cannot tell any
+        more, so such a turn never goes to a cloud model."""
+        known = await self.in_english(text)
+        if known is not None or not is_hindi(text):
+            return known or text, False
+        model = self.services.local_model
+        return (await translated(model, text) if model is not None else None) or text, True
 
     def corrects(self, text: str) -> bool:
         """Whether this changes the task that is running: "no, the other file" (ADR-149)."""
@@ -345,15 +367,18 @@ class Agent:
         """
         async with self._turn_lock:
             await self.prepare_tools()
-            self._relevant = await relevant_memories(self.services, text)
+            meant, stays_here = await self._from_hindi(text)
+            private = private or stays_here
+            self._relevant = await relevant_memories(self.services, meant)
             try:
-                return await self._run_turn(text, source, timings, speech, private)
+                return await self._run_turn(text, meant, source, timings, speech, private)
             finally:
                 if speech is not None:
                     speech.abandon()  # closes it if the turn did not
 
     async def _run_turn(
         self,
+        spoken_as: str,
         text: str,
         source: str,
         timings: dict[str, int] | None,
@@ -364,7 +389,7 @@ class Agent:
         started = time.perf_counter()
         self._task = asyncio.current_task()
         self._task_loop = asyncio.get_running_loop()
-        await self.bus.publish(TurnStarted(turn_id=turn_id, text=text, source=source))
+        await self.bus.publish(TurnStarted(turn_id=turn_id, text=spoken_as, source=source))
 
         mark = len(self.conversation)
         self.conversation.append({"role": "user", "content": text})
@@ -376,7 +401,7 @@ class Agent:
             services=self.services,
             session_id=self.session_id,
             turn_id=turn_id,
-            said=self._said(),
+            said=self._said() if spoken_as == text else f"{self._said()} {spoken_as}",
         )
         rt = TurnRuntime(
             turn_id=turn_id,
@@ -459,7 +484,7 @@ class Agent:
             spoken=spoken,
         )
         if not forgot:  # "forget what I asked about my doctor" would keep the word "doctor"
-            self._record_history(result, text, source)
+            self._record_history(result, spoken_as, source)
         if rt.missed or only_looked(outcome.call.name for outcome in rt.outcomes):
             await tell(rt.ctx, [], 0)  # "All three done" is for things that were all done
         undoable = status is TurnStatus.OK and can_undo(self.moment, len(rt.did))

@@ -43,6 +43,7 @@ from jarvis.voice.channel import VoiceChannel
 from jarvis.voice.claude_mic import ClaudeMic
 from jarvis.voice.dictation import Inserter
 from jarvis.voice.heard import app_names
+from jarvis.voice.hindi import HindiEar
 from jarvis.voice.known_voice import KnownVoice
 from jarvis.voice.live import spoken
 from jarvis.voice.loopback import SystemAudio
@@ -133,6 +134,7 @@ def wake_detector(settings: Settings) -> WakeWordDetector:
 def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> VoiceSession:
     cfg = settings.voice
 
+    hindi = HindiEar(settings.models_dir)
     stt = Transcriber(
         cfg,
         settings.models_dir,
@@ -140,7 +142,9 @@ def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> Voice
         words=settings.dictation.words,
         fixed=fixed_phrase,
         heard=app_names(settings.apps.sounds_like),
+        hindi=hindi,
     )
+    app.services.hindi = hindi
     wake = wake_detector(settings) if wake_enabled else None
     voice = KnownVoice(settings.data_dir / "voice", settings.models_dir)
     session = VoiceSession(

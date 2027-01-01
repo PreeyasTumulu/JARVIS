@@ -134,6 +134,17 @@ LEARN_VOICE = {
     for again in ("", " again")
 }
 FORGET_VOICE = {"forget my voice", "delete my voice"}
+_IN_HINDI = ("hindi", "hindi and hinglish", "hinglish", "hindi too", "hindi commands")
+HINDI_ON = {
+    f"{start} {hindi}"
+    for start in ("understand", "learn", "start understanding", "listen to", "turn on", "enable")
+    for hindi in _IN_HINDI
+} | {"can you understand hindi", "do you understand hindi", "do you speak hindi"}
+HINDI_OFF = {
+    f"{start} {hindi}"
+    for start in ("stop understanding", "stop listening to", "turn off", "disable", "forget")
+    for hindi in _IN_HINDI
+}
 IMPROVE_PROMPT = {
     f"{verb} {which} prompt"
     for verb in ("improve", "enhance", "polish", "upgrade", "fix")
@@ -206,6 +217,8 @@ def exact_call(text: str) -> tuple[str, str] | None:
         return "learn_my_voice", "{}"
     if phrase in FORGET_VOICE:
         return "forget_my_voice", "{}"
+    if phrase in HINDI_ON or phrase in HINDI_OFF:
+        return "understand_hindi", json.dumps({"on": phrase in HINDI_ON})
     if phrase in IMPROVE_PROMPT:
         return "improve_prompt", "{}"
     if phrase in NOTES_START:

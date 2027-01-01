@@ -18,6 +18,7 @@ import os
 import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -26,6 +27,7 @@ import numpy as np
 
 from jarvis.config import VoiceSettings
 from jarvis.voice.audio import SAMPLE_RATE, Audio, rms
+from jarvis.voice.hindi import MAYBE_HINDI, HindiHeard, hindi_said
 from jarvis.voice.models import whisper_dir
 from jarvis.voice.phrases import clean_dictation, clean_transcript, is_named
 
@@ -95,6 +97,15 @@ def _clip(hint: str) -> str:
     return hint if len(hint) <= MAX_HINT_CHARS else hint[:MAX_HINT_CHARS].rsplit(",", 1)[0]
 
 
+class Ear(Protocol):
+    """Somebody who hears Hindi (voice/hindi.py)."""
+
+    @property
+    def on(self) -> bool: ...
+    def load(self) -> None: ...
+    def hear(self, audio: Audio, *, only_if: float = 0.0) -> HindiHeard: ...
+
+
 class ShortWindow:
     """Stands in for the model's `encode`, and hands it only the part of the 30 seconds that
     holds the clip. faster-whisper pads every clip to 30 seconds just before this call."""
@@ -154,6 +165,7 @@ class Transcriber:
         words: Sequence[str] = (),
         fixed: Callable[[str], bool] | None = None,
         heard: Callable[[str], str] | None = None,
+        hindi: Ear | None = None,
     ) -> None:
         self._cfg = cfg
         self._models_dir = models_dir
@@ -162,6 +174,8 @@ class Transcriber:
         self._people = people  # the names around you, in commands only
         self._fixed = fixed  # whether a text is, word for word, a command Jarvis knows
         self._heard = heard  # puts misheard app names right, in commands only
+        self._hindi = hindi  # hears Hindi next to Whisper, in commands only (ADR-173)
+        self._beside = ThreadPoolExecutor(1, "hindi")
         self._words = tuple(words)  # your own vocabulary, for dictation and notes
         self._window: ShortWindow | None = None
         self._turns = Turns()
@@ -176,6 +190,11 @@ class Transcriber:
         insists on trying the GPU. Either way a GPU that fails (a missing DLL only shows up on the
         first transcription) means the CPU, never no speech at all.
         """
+        if self._hindi is not None:
+            try:
+                self._hindi.load()
+            except Exception:  # English still works
+                log.exception("The Hindi model could not load")
         with self._lock:
             if self._model is not None:
                 return
@@ -251,6 +270,8 @@ class Transcriber:
             return Transcript("", audio_ms, 0)
         self.load()
         started = time.perf_counter()
+        listens = self._hindi is not None and self._hindi.on and not (dictation or draft)
+        beside = self._beside.submit(self._in_hindi, audio) if listens else None
         samples = audio.astype(np.float32) / 32768.0
         hint = self._hint(dictation)
         with self._turns.take(urgent=urgent and not draft):
@@ -259,6 +280,10 @@ class Transcriber:
             self.look_s = time.perf_counter() - began
             unsure = UNSURE_DICTATION if dictation else UNSURE_COMMAND
             known = not dictation and sure > FAIRLY_SURE and self._fixed and self._fixed(text)
+            heard_too = beside.result() if beside is not None and not known else None
+            if heard_too is not None and (said := hindi_said(heard_too, sure)):
+                took = int((time.perf_counter() - started) * 1000)
+                return Transcript(clean_transcript(said), audio_ms, took, is_named(said))
             again = not draft and sure < unsure and not known and self._window is not None
             again = again and (stopped is None or stopped())
             named = False
@@ -286,6 +311,17 @@ class Transcriber:
         if self._heard is not None and not dictation:
             text = self._heard(text)
         return Transcript(text, audio_ms, int((time.perf_counter() - started) * 1000), by_name)
+
+    def _in_hindi(self, audio: Audio) -> HindiHeard | None:
+        """What the ear for Hindi makes of it. Never a reason for having no text at all."""
+        assert self._hindi is not None
+        try:
+            heard = self._hindi.hear(audio, only_if=MAYBE_HINDI)
+        except Exception:
+            log.exception("Hindi could not be heard")
+            return None
+        log.debug("Hindi with a chance of %.2f, in %d ms", heard.chance, heard.ms)
+        return heard
 
     def _not_repeated(self, text: str, sure: float, samples: Any) -> str:
         """Whisper sometimes writes a name from the hint that nobody said: "Aishwarya" for

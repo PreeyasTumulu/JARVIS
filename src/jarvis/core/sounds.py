@@ -85,7 +85,8 @@ def sound(name: str) -> str:
     return " ".join(flat.split())
 
 
-def _pair(heard: str, name: str) -> float:
+def nearness(heard: str, name: str) -> float:
+    """0 to 100, for the whole of both."""
     a, b = sound(heard).replace(" ", ""), sound(name).replace(" ", "")
     if not a or not b:
         return 0.0
@@ -97,10 +98,10 @@ def _pair(heard: str, name: str) -> float:
 
 def alike(heard: str, name: str) -> float:
     """0 to 100. "Ravi" is also right for "Ravi Kumar", a little less than for "Ravi"."""
-    score = _pair(heard, name)
+    score = nearness(heard, name)
     first, _, more = latin(name).partition(" ")
     if more and " " not in heard.strip():
-        score = max(score, _pair(heard, first) - 1)
+        score = max(score, nearness(heard, first) - 1)
     return score
 
 

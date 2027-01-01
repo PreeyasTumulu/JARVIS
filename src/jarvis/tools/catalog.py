@@ -86,7 +86,7 @@ from jarvis.tools.system.reminders import (
     set_reminder,
     set_timer,
 )
-from jarvis.tools.system.voice import forget_my_voice, learn_my_voice
+from jarvis.tools.system.voice import forget_my_voice, learn_my_voice, understand_hindi
 from jarvis.tools.ui.operate import operate_app
 from jarvis.tools.ui.tools import (
     click,
@@ -162,6 +162,7 @@ def build_registry() -> Registry:
             hands_free,
             learn_my_voice,
             forget_my_voice,
+            understand_hindi,
             ai_news,
             web_search,
             search_site,

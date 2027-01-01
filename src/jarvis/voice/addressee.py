@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from jarvis.core.hinglish import is_hindi
 from jarvis.llm.types import LLMError
 from jarvis.voice.phrases import is_named, is_stop_command, normalize, plain, strip_wake_word
 
@@ -216,6 +217,8 @@ class Addressee:
             return Verdict(True, Why.COMMAND)
         if strict:
             return Verdict(False, Why.PLAYING)
+        if is_hindi(text):  # people talk to each other in it, and the model judges English
+            return Verdict(False, Why.TALK)
         recent = before if before is not None and before.ago_s <= self._follow_up_s else None
         if shape(text) is False and not (recent and _could_follow(text)):
             return Verdict(False, Why.TALK)

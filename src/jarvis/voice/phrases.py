@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 
+from jarvis.core.hindi_letters import roman
+
 _STOP = {
     "stop",
     "stop it",
@@ -21,6 +23,21 @@ _STOP = {
     "shut up",
     "that's enough",
     "enough",
+    # Hindi, as people type it (ADR-173)
+    "ruko",
+    "ruk jao",
+    "ruk jaao",
+    "rukiye",
+    "bas",
+    "bas karo",
+    "chup",
+    "chup raho",
+    "chup ho jao",
+    "chup ho jaao",
+    "band karo",
+    "rehne do",
+    "rahne do",
+    "cancel karo",
 }
 _YES = {
     "yes",
@@ -36,6 +53,17 @@ _YES = {
     "do it",
     "send it",
     "affirmative",
+    "haan",
+    "haan ji",
+    "ji haan",
+    "haan karo",
+    "haan kar do",
+    "haan bhejo",
+    "haan bhej do",
+    "haan theek hai",
+    "haan bilkul",
+    "kar do",
+    "bhej do",
 }
 _WAKE_PREFIX = re.compile(r"^(?:(?:hey|hi|ok|okay)\s+)?jarvis\b[\s,.!?]*", re.IGNORECASE)
 _HALLUCINATIONS = {"", "you", "thank you", "thanks for watching", "bye", "so"}
@@ -45,7 +73,7 @@ NOBODY = "Somebody else"  # the answer that is always there when Jarvis asks who
 
 
 def normalize(text: str) -> str:
-    text = text.casefold().replace(chr(0x2019), "'")  # curly apostrophe
+    text = roman(text).casefold().replace(chr(0x2019), "'")  # curly apostrophe
     text = re.sub(r"[^\w\s']", " ", text)
     return " ".join(text.split())
 

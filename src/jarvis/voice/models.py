@@ -18,6 +18,30 @@ SPEAKER_URL = (
 SPEAKER_SHA256 = "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b"
 SPEAKER_BYTES = 26_530_589
 
+# Shruti by Udgam Labs, Apache-2.0: Hindi with English in it, 4-bit weights, 32 MB (ADR-173)
+HINDI_URL = (
+    "https://huggingface.co/udgamlabs/Shruti-ONNX/resolve/"
+    "a15d53d46583a36213432797e4f5318d9f552437/hi/onnx/"
+)
+HINDI_FILES = {  # bytes, SHA-256
+    "frontend.onnx": (
+        911_143,
+        "0457d948c74b62e12b5d652d275269331092e13b22a2cdf64d2773c639a2b276",
+    ),
+    "encoder.onnx": (
+        10_604_825,
+        "8935017652b2fec8932d9eb220a4ae1d5287b8b05904820eadabdc64c0de63d0",
+    ),
+    "decoder.onnx": (
+        20_480_122,
+        "d6ad12693b4289fe5d8f23af5c87dffae9597aa5a585fffaea82fe54a3f27cc3",
+    ),
+    "shruti.json": (
+        94_153,
+        "82aa655fef9ace280b626f5cfbbbe9a9e417c5c997a2708480e65d33ec3bdc45",
+    ),
+}
+
 
 def whisper_dir(models_dir: Path) -> Path:
     return models_dir / "whisper"
@@ -67,18 +91,43 @@ def speaker_model_path(models_dir: Path) -> Path:
 
 
 def ensure_speaker_model(models_dir: Path) -> Path:
-    """The voice check's model, 26.5 MB, fetched once. A file that is not exactly the known one is
-    thrown away: it decides who may give commands."""
+    """The voice check's model, 26.5 MB, fetched once."""
     path = speaker_model_path(models_dir)
-    if path.exists() and path.stat().st_size == SPEAKER_BYTES:
-        return path
-    log.info("Downloading the voice check model")
-    answer = httpx.get(SPEAKER_URL, follow_redirects=True, timeout=120)
+    log.info("The voice check model: %s", "there" if path.exists() else "downloading")
+    _fetch(SPEAKER_URL, path, SPEAKER_BYTES, SPEAKER_SHA256)
+    return path
+
+
+def hindi_dir(models_dir: Path) -> Path:
+    return models_dir / "hindi"
+
+
+def has_hindi(models_dir: Path) -> bool:
+    folder = hindi_dir(models_dir)
+    return all(
+        (folder / name).exists() and (folder / name).stat().st_size == size
+        for name, (size, _) in HINDI_FILES.items()
+    )
+
+
+def ensure_hindi_model(models_dir: Path) -> Path:
+    """The model that hears Hindi, 32 MB in four files, fetched once."""
+    folder = hindi_dir(models_dir)
+    for name, (size, digest) in HINDI_FILES.items():
+        _fetch(HINDI_URL + name, folder / name, size, digest)
+    return folder
+
+
+def _fetch(url: str, path: Path, size: int, digest: str) -> None:
+    """A file that is not exactly the known one is thrown away: these decide what was said, and
+    who may give commands."""
+    if path.exists() and path.stat().st_size == size:
+        return
+    answer = httpx.get(url, follow_redirects=True, timeout=120)
     answer.raise_for_status()
-    if hashlib.sha256(answer.content).hexdigest() != SPEAKER_SHA256:
-        raise ValueError("The voice check model that arrived is not the expected file.")
+    if hashlib.sha256(answer.content).hexdigest() != digest:
+        raise ValueError(f"{path.name} arrived, and it is not the expected file.")
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_suffix(".part")
     part.write_bytes(answer.content)
     part.replace(path)
-    return path

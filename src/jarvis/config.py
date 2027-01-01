@@ -283,6 +283,7 @@ class NotchSettings(_Section):
     lip: bool = True  # a small lip stays at the edge of the screen while Jarvis waits
     motion: Literal["windows", "full", "calm"] = "windows"  # follows Windows' animation switch
     graphics: bool = True  # draw on the graphics chip; off is plainer and needs no driver
+    edge_light: bool = True  # light around the screen while Jarvis listens; needs `graphics`
     fps: int = Field(default=0, ge=0, le=240)  # 0 follows the screen
     scale: float = Field(default=0, ge=0, le=4)  # 0 follows Windows' display scaling
 
@@ -340,6 +341,8 @@ class TTSSettings(_Section):
 
 class VoiceSettings(_Section):
     input_device: str | int | None = None  # None means the Windows default microphone
+    # The first time: say hello, show three things to try, offer to learn your voice (ADR-175).
+    first_minute: bool = True
     ptt_hotkey: str = "ctrl+alt+j"
     stop_hotkey: str = "ctrl+alt+x"
     stt_model: str = "small.en"

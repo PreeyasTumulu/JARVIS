@@ -305,6 +305,11 @@ class VoiceSession:
         return listening or self._taking_notes
 
     @property
+    def resting(self) -> bool:
+        """Nothing is said, and nothing is listened to but the wake word."""
+        return self._state in RESTING
+
+    @property
     def can_be_hands_free(self) -> bool:
         return self._addressee is not None
 

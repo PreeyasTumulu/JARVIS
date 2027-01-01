@@ -69,6 +69,7 @@ from jarvis.tools.system.clipboard import (
 from jarvis.tools.system.clock import tell_time
 from jarvis.tools.system.controls import lock_screen, screenshot, set_brightness, set_volume
 from jarvis.tools.system.focus import focus_end, focus_start, focus_status
+from jarvis.tools.system.hello import show_around
 from jarvis.tools.system.listening import hands_free
 from jarvis.tools.system.media import media_control, now_playing
 from jarvis.tools.system.modes import end_mode, start_mode
@@ -160,6 +161,7 @@ def build_registry() -> Registry:
             rewrite_selection,
             improve_prompt,
             hands_free,
+            show_around,
             learn_my_voice,
             forget_my_voice,
             understand_hindi,

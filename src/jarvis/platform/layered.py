@@ -262,6 +262,7 @@ class LayeredWindow:
         self.width, self.height = width, height
         self._on_mouse = on_mouse  # "down", "up", or "lost", and where in the window
         self._corner = (0, 0)
+        self._alpha = 255
         self._name = name
         self._instance = kernel32.GetModuleHandleW(None)
         # Kept on the object: Windows calls it for as long as the window lives, and ctypes would
@@ -362,12 +363,26 @@ class LayeredWindow:
             data = pixels(image)
         ctypes.memmove(self._bits, data, len(data))
         self._corner = (x, y)
+        self._put()
+        if not self._shown:
+            user32.ShowWindow(self.hwnd, SW_SHOWNOACTIVATE)
+            self._shown = True
+
+    def fade(self, share: float) -> None:
+        """How much of its picture shows, now and later: 0 is nothing, 1 is all."""
+        alpha = round(255 * min(1.0, max(0.0, share)))
+        if alpha != self._alpha:
+            self._alpha = alpha
+            self._put()
+
+    def _put(self) -> None:
+        x, y = self._corner
         place, size, origin = (
             wintypes.POINT(x, y),
             wintypes.SIZE(self.width, self.height),
             wintypes.POINT(0, 0),
         )
-        blend = BLENDFUNCTION(AC_SRC_OVER, 0, 255, AC_SRC_ALPHA)
+        blend = BLENDFUNCTION(AC_SRC_OVER, 0, self._alpha, AC_SRC_ALPHA)
         screen = user32.GetDC(None)
         try:
             done = user32.UpdateLayeredWindow(
@@ -385,9 +400,6 @@ class LayeredWindow:
             user32.ReleaseDC(None, screen)
         if not done:
             raise ctypes.WinError(ctypes.get_last_error())
-        if not self._shown:
-            user32.ShowWindow(self.hwnd, SW_SHOWNOACTIVATE)
-            self._shown = True
 
     def hide(self) -> None:
         if self._shown:

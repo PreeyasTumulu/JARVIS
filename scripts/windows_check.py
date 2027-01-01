@@ -294,11 +294,15 @@ class Notepad:
 # The checks
 
 
+NO_HELLO = "[voice]\nfirst_minute = false\n"
+
+
 class Checks:
     def __init__(self, out: Path) -> None:
         self.out = out
         self.rows: list[tuple[str, str, str]] = []
         self.jarvis = Jarvis(out / "jarvis", default_data_dir() / "models")
+        self.jarvis.configure(NO_HELLO)  # it would talk into the checks
         self.notepad: Notepad | None = None
 
     def picture(self, name: str) -> None:
@@ -716,6 +720,43 @@ class Checks:
         finally:
             notepad.close()
 
+    # The first time
+
+    def first_minute(self) -> str:
+        """Somebody starts Jarvis for the first time, reads what to say, and says it."""
+        new = Jarvis(self.out / "first", default_data_dir() / "models")
+
+        def printed(words: str) -> bool:
+            return words in new.output.read_text("utf-8", "replace")
+
+        def hello() -> bool:
+            window = user32.FindWindowW("JarvisHello", None)
+            return bool(window and user32.IsWindowVisible(window))
+
+        new.start("--wake")
+        try:
+            wait_until(hello, 180, "the hello on the screen")
+            began = time.perf_counter()
+            time.sleep(2.2)
+            middle = np.asarray(ImageGrab.grab().convert("L"), dtype=int)
+            self.picture("first-hello")
+            wait_until(lambda: not hello(), 15, "the hello to end")
+            lasted = time.perf_counter() - began
+            check(not user32.FindWindowW("JarvisDark", None), "the screen stays dark")
+            wait_until(lambda: printed("Try this, 1 of 3"), 30, "the first thing to try")
+            wait_for_silence()
+            self.picture("first-thing-to-try")
+            with held("J"):
+                time.sleep(0.3)
+                say("What time is it?")
+            wait_until(lambda: printed("Try this, 2 of 3"), 30, "the second thing to try")
+            minute = time.perf_counter() - began
+            check(np.median(middle) < 60, f"the screen was not dark: {np.median(middle):.0f}")
+            check(minute < 60, f"the first thing worked after {minute:.0f} s")
+            return f"hello for {lasted:.1f} s; the first thing worked after {minute:.0f} s"
+        finally:
+            new.stop()
+
     # Opening
 
     def shortcut(self) -> str:
@@ -788,6 +829,8 @@ class Checks:
             if self.notepad is not None:
                 self.notepad.close()
             self.jarvis.stop()
+        if voice:
+            self.run("the first minute", self.first_minute)
         self.run("started twice at once", self.open_twice)
         if shortcut and self.run("the key that opens Jarvis is set", self.shortcut):
             self.run("the key that opens Jarvis", self.shortcut_key)

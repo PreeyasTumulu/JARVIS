@@ -349,8 +349,9 @@ GROUPS: dict[str, Group] = {
         re.compile(EDIT_SELECTION.pattern + r"|\b(?:my|this|the) prompt\b"),
     ),
     "listening": Group(
-        ("hands_free", "learn_my_voice", "forget_my_voice", "understand_hindi"),
+        ("hands_free", "learn_my_voice", "forget_my_voice", "understand_hindi", "show_around"),
         re.compile(
+            r"\bshow me around\b|\bintroduce yourself\b|\bwhat (?:else )?can (?:you do|i say)\b|"
             r"\bhands[ -]?free\b|\b(?:start|stop|keep) listening\b|\bmy voice\b|"
             r"\b(?:understand|understanding|learn|speak|listen to) (?:hindi|hinglish)\b"
         ),

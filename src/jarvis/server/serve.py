@@ -37,6 +37,7 @@ from jarvis.bridge.service import (
 from jarvis.config import Settings
 from jarvis.console import ConsoleChannel, ConsoleRenderer
 from jarvis.core.channel import FirstAnswerChannel, UserChannel
+from jarvis.hello import FirstHello, how_to_talk
 from jarvis.notch.model import NotchModel
 from jarvis.notch.presence import Notch, NotchChannel
 from jarvis.server import ui
@@ -184,6 +185,8 @@ async def _serve(
     background: list[asyncio.Task[Any]] = []
     try:
         # What you can press comes first, and everything slow happens behind it (ADR-120).
+        if voice is not None:
+            voice.hello = _first_hello(runtime, notch)
         voice_ready = await voice.start() if voice is not None else False
         session = voice.session if voice is not None else None
         if notch is not None:
@@ -237,6 +240,8 @@ async def _serve(
             task.cancel()
         await asyncio.gather(*background, return_exceptions=True)
         if voice is not None:
+            if voice.hello is not None:
+                voice.hello.stop()
             await voice.close()
         withdraw_address(app.settings.data_dir)
         await app.aclose()
@@ -265,6 +270,7 @@ class _Voice:
         self._retry: asyncio.Task[None] | None = None
         self._ending: asyncio.Task[None] | None = None
         self._offer: asyncio.Task[None] | None = None
+        self.hello: FirstHello | None = None
         self._closing = False
 
     async def start(self) -> bool:
@@ -290,9 +296,7 @@ class _Voice:
 
         try:
             await load_models(session, self.runtime.app.settings, self.console)
-            self._offer = asyncio.create_task(
-                _offer_to_learn(self.runtime, session), name="offer-voice"
-            )
+            self._offer = asyncio.create_task(self._first_minute(session), name="first-minute")
         except Exception as exc:
             log.warning("Voice could not load: %s", exc, exc_info=True)
             self.console.print(
@@ -302,6 +306,13 @@ class _Voice:
                 self._drop()
                 await session.close()
                 self._retry = asyncio.create_task(self.keep_trying(), name="voice-retry")
+
+    async def _first_minute(self, session: VoiceSession) -> None:
+        """Hello, three things to try, and then the question whose voice counts."""
+        if not self.runtime.app.settings.voice.first_minute:
+            return
+        if self.hello is None or await self.hello.first():
+            await _offer_to_learn(self.runtime, session)
 
     def _drop(self) -> None:
         """Forget the session that failed."""
@@ -391,6 +402,41 @@ def _undo_button(runtime: Runtime) -> Callable[[str], None]:
         asyncio.run_coroutine_threadsafe(undo(turn_id), loop)
 
     return press
+
+
+def _first_hello(runtime: Runtime, notch: Notch | None) -> FirstHello:
+    app = runtime.app
+
+    async def say(text: str) -> None:
+        if runtime.voice is not None:
+            await runtime.voice.announce(text)
+
+    def how() -> str:
+        voice = runtime.voice
+        return how_to_talk(
+            app.settings.voice.ptt_hotkey,
+            wake=voice is not None and voice.wake_enabled,
+            hands_free=voice is not None and voice.hands_free,
+        )
+
+    def free() -> bool:
+        voice = runtime.voice
+        locked = app.services.quiet_speech
+        return not (app.agent.busy or locked) and voice is not None and voice.resting
+
+    hello = FirstHello(
+        app.bus.publish, say, how, greeter=notch, prefs=app.services.prefs, free=free
+    )
+    app.bus.subscribe(hello.on_event)
+    app.services.hello = hello
+    if notch is not None:
+        loop = asyncio.get_running_loop()
+
+        def skip() -> None:  # on the window's thread
+            loop.call_soon_threadsafe(hello.skip)
+
+        notch.on_skip(skip)
+    return hello
 
 
 async def _show_notch(app: App, notch: Notch, console: Console) -> None:

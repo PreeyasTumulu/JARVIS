@@ -475,6 +475,9 @@ class FakeWindow:
     def hide(self) -> None:
         self.visible = False
 
+    def fade(self, share: float) -> None:
+        self.faded = share
+
     def set_clickable(self, clickable: bool) -> None:
         self.clickable = clickable
 

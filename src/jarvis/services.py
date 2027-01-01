@@ -40,6 +40,7 @@ from jarvis.voice.tts.factory import build_tts
 
 if TYPE_CHECKING:
     from jarvis.core.executor import CallOutcome
+    from jarvis.hello import FirstHello
     from jarvis.llm.router import Router
     from jarvis.llm.types import ChatModel, ToolCall
     from jarvis.tools.base import ToolContext
@@ -98,6 +99,7 @@ class Services:
     # Turns hands-free listening on or off, while voice runs (ADR-127).
     set_hands_free: Callable[[bool], Awaitable[None]] | None = None
     hindi: HindiEar | None = None  # hears Hindi, while voice runs and it is on (ADR-173)
+    hello: FirstHello | None = None  # the greeting and the three things to try (ADR-175)
     my_voice: MyVoice | None = None  # learning how you sound, while voice runs (ADR-172)
     # The videos of the page the last one was picked from, for "no, the second one" (ADR-148).
     videos: list[str] = field(default_factory=list)

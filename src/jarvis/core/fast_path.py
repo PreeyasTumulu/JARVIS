@@ -145,6 +145,24 @@ HINDI_OFF = {
     for start in ("stop understanding", "stop listening to", "turn off", "disable", "forget")
     for hindi in _IN_HINDI
 }
+SHOW_AROUND = {
+    f"{start}{end}"
+    for start in ("show me around", "introduce yourself", "give me a tour", "show me the tour")
+    for end in ("", " again")
+}
+WHAT_YOU_CAN = {
+    "help",
+    "help me",
+    "what can you do",
+    "what can you do for me",
+    "what can i say",
+    "what can i ask",
+    "what can i ask you",
+    "what are you able to do",
+    "what do you do",
+    "how do you work",
+    "how do i use you",
+}
 IMPROVE_PROMPT = {
     f"{verb} {which} prompt"
     for verb in ("improve", "enhance", "polish", "upgrade", "fix")
@@ -219,6 +237,8 @@ def exact_call(text: str) -> tuple[str, str] | None:
         return "forget_my_voice", "{}"
     if phrase in HINDI_ON or phrase in HINDI_OFF:
         return "understand_hindi", json.dumps({"on": phrase in HINDI_ON})
+    if phrase in SHOW_AROUND or phrase in WHAT_YOU_CAN:
+        return "show_around", json.dumps({"hello": phrase in SHOW_AROUND})
     if phrase in IMPROVE_PROMPT:
         return "improve_prompt", "{}"
     if phrase in NOTES_START:

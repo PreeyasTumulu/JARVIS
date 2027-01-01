@@ -123,7 +123,7 @@ ALL_TOOLS = {
     "clipboard_history", "clipboard_restore", "clipboard_forget",
     "focus_start", "focus_end", "focus_status", "calculate",
     "speak", "ask_user", "hands_free", "learn_my_voice", "forget_my_voice", "improve_prompt",
-    "understand_hindi",
+    "understand_hindi", "show_around",
 }  # fmt: skip
 
 

@@ -181,8 +181,20 @@ class ReadAloud:
     of: int
 
 
+@dataclass(frozen=True)
+class GuideChanged:
+    """Something to try saying in the first minute (ADR-175): this one of so many, and how to say
+    it. Shown while nothing else is. Empty when that is over."""
+
+    text: str
+    at: int
+    of: int
+    how: str
+
+
 Event = (
     TurnStarted
+    | GuideChanged
     | ModelReplied
     | ToolCallStarted
     | ConfirmationRequested

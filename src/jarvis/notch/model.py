@@ -20,6 +20,7 @@ from jarvis.core.events import (
     ConfirmationResolved,
     DictationDraft,
     Event,
+    GuideChanged,
     HandsFreeChanged,
     NotesChanged,
     NotificationsArrived,
@@ -99,6 +100,7 @@ class Button:
 
 
 UNDO = Button("undo", "Undo", beside=True)
+SKIP = Button("skip", "Skip", beside=True)
 
 
 @dataclass(frozen=True)
@@ -237,6 +239,8 @@ class NotchModel:
         self._steps_since = 0.0
         self._job_since: float | None = None  # when this request's first tool started
         self._read = ReadAloud("", 0, 0)  # the sentence you are to say
+        self._guide = GuideChanged("", 0, 0, "")  # what to try in the first minute
+        self._guide_at = 0.0
         self._undo = ""  # the turn that the Undo button on screen takes back
         self._shown_at = 0.0
 
@@ -355,6 +359,8 @@ class NotchModel:
                 self._show("done", text, f"Hands-free {'on' if active else 'off'}", hold=3.0)
             case ReadAloud():
                 self._read = event
+            case GuideChanged():
+                self._guide, self._guide_at = event, now
             case NotificationsArrived(count=count, apps=apps):
                 if self._turn is None and self._voice == "idle":
                     names = ", ".join(apps[:3])
@@ -425,6 +431,9 @@ class NotchModel:
             if self._locked():
                 return None
             if not self._cards:
+                if button_id == SKIP.id:
+                    fits = self._guide.text and now - self._guide_at >= ARM_S
+                    return ("guide", button_id) if fits else None
                 turn = self._undo
                 if button_id != UNDO.id or not turn or now - self._shown_at < ARM_S:
                     return None
@@ -496,6 +505,16 @@ class NotchModel:
                     visible=True,
                 )
             showing = self._until is None or now < self._until
+            resting = not showing or (self._state == "idle" and not self._text)
+            if self._guide.text and resting and self._voice in ("idle", "muted") and not locked:
+                return View(
+                    label=f"{self._guide.how} ({self._guide.at} of {self._guide.of})",
+                    text=f'"{self._guide.text}"',
+                    buttons=(SKIP,),
+                    armed=now - self._guide_at >= ARM_S,
+                    bubbles=bubbles,
+                    visible=True,
+                )
             label, text = self._label, self._text
             waited = now - self._thinking_since
             if self._state == "thinking" and waited > GATHER_S + len(text) * HOLD_PER_CHAR_S:

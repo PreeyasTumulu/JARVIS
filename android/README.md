@@ -2,7 +2,7 @@
 
 Tap the orb, say what you want done, and watch Jarvis do it in your apps. Touch the screen or press volume down and it stops.
 
-> **Status: 0.3.0, a preview.** The part that decides (steps, safety rules, quick commands, the link, where your screen may go) has unit tests. GitHub starts the whole app on an Android 14 phone, links it with a PC, asks it something, and lets it do a task. A second one answers in airplane mode with its own model. It has **not been used on a real phone yet**. Expect rough edges, and try it on something harmless first.
+> **Status: 2.0.0, a preview.** The part that decides (steps, safety rules, quick commands, the link, where your screen may go) has unit tests. GitHub starts the whole app on an Android 14 phone, links it with a PC, asks it something, and lets it do a task. A second one answers in airplane mode with its own model. It has **not been used on a real phone yet**. Expect rough edges, and try it on something harmless first.
 
 ## What it does
 

@@ -32,6 +32,7 @@ Cloud assistants can operate a computer faster than Jarvis can. Jarvis's reasons
 | Music, downloads, files, and switches in the notch; the phone offline (Phase 59) | on its branch; a file dragged, a copy, a download, and music tried on GitHub's Windows machines, the phone in an emulator in airplane mode; never on your PC or a real phone |
 | Your phone linked to the PC (Phase 58) | on its branch; linked, asked, and used in an Android 14 emulator; never on a real phone |
 | The first hello and the light around the screen (Phase 55) | on its branch; looked at picture by picture, and started as a new user on GitHub's Windows machines; you have not seen it yet |
+| Release 2.0 (Phase 60) | the signing, the site, the script for the video, and the first issues are ready; each waits for a step that only you can do (section 8) |
 | Hindi and Hinglish (Phase 54) | on its branch; measured with three computer voices and recordings of people on GitHub ([benchmark](benchmarks/hindi.md)); needs your voice |
 
 ## 3. What Skydive does, and Jarvis's answer
@@ -43,13 +44,13 @@ Skydive launched on 14 December 2026 for ChatGPT on the Mac, and on Windows four
 | Skydive | Jarvis now | Next |
 |---|---|---|
 | Switched on once, it listens; no name needed | The same since Phase 43: commands are told from talk on your own PC, and since Phase 53 only yours count | |
-| Acts while you are still talking | Whole commands start half a second after your last word | Safe steps start before you finish (Phase 56) |
+| Acts while you are still talking | Whole commands start half a second after your last word, and the first app of a longer one opens while you speak (Phase 56) | |
 | Streams video of the screen to a cloud model | Reads named controls and text; the screen stays on your hardware | A small local vision model for apps that name nothing (not decided: size and memory) |
-| Tasks take about 2 minutes on its own benchmark | About 3 s a step on this laptop | Fewer model calls (single steps need none since Phase 47; Phase 56) |
+| Tasks take about 2 minutes on its own benchmark | About 3 s a step on this laptop | Fewer model calls (single steps need none since Phase 47) |
 | Moving the mouse takes over; Esc twice stops it | A key, a click, or moving the mouse stops it; on the phone a touch or volume down | |
 | Pauses a few seconds before sending or deleting | Waits for your yes, with no time after which it goes ahead | |
-| Points at things and draws on the screen | The orb travels to what it presses | "Show me how" without pressing (Phase 56) |
-| Works across apps in one task | One app per task on the PC, all allowed apps on the phone | Tasks across apps (Phase 56) |
+| Points at things and draws on the screen | The orb travels to what it presses, and "show me how" points without pressing (Phase 56) | |
+| Works across apps in one task | One request for several apps since Phase 56; you see the parts and say yes once | |
 | No Android version | This is the gap the phone app fills | |
 
 Jarvis copies none of its design, name, or code. The ability is common to many projects; the look here is Jarvis's own.
@@ -140,7 +141,7 @@ Each one ends with your test, as before. Sizes: S is a day or two of building, M
 | 57 | **An installer for everybody:** one file, a first start that picks models for the PC it is on, updates (built, waits for your test) | M | a stranger has it working in 15 minutes without a terminal |
 | 58 | **Phone and PC, linked:** pair with a QR code, the phone uses the PC's model and memory (built, waits for your test) | L | the phone works away from home over your own encrypted link |
 | 59 | **The notch, complete, and the phone offline:** music, downloads, appointments, dropped files, switches, and a model on the phone (built, waits for your test) | M | the open rows in section 4, and "open YouTube" in airplane mode |
-| 60 | Release 2.0: signed builds, demo video, site, first contributors | M | ten people you do not know use it for a week |
+| 60 | **Release 2.0:** signed builds, a website, the script for a video, first issues, a second look at the link to the phone (prepared; the rest is yours, section 8) | M | ten people you do not know use it for a week |
 
 **Your test of Phases 44 to 51 passed on 2026-12-30:** all 26 steps in [TESTLIST.md](TESTLIST.md). What it left out is in HANDTESTS.md, under "Still open". 52 and 53 come first because you asked for them on 2026-12-30: names it does not understand are the thing that irritates most, and an open microphone obeys anyone in the room. 55 finishes the look you chose, and 57 follows because nobody but you can install it today.
 
@@ -182,22 +183,27 @@ Licences checked on 2026-12-25 in package metadata or on the project's page.
 
 ## 8. What only you can do
 
-In this order, each in minutes. The short test for Phases 44 to 51 is done.
+In this order. Up to step 3 it is testing, after that it is publishing, and nothing of that happens without you.
 
-1. **Phase 40 with your own voice:** the six steps in [ROADMAP.md](ROADMAP.md). It already works on a Windows machine in the cloud, so this is about your microphone, your names, and one real call.
-2. **The notch:** `uv run jarvis notch demo`, then `uv run jarvis serve --wake` and one real command. Does it look right at your display scaling?
-3. **`operate_app`:** open Paint and say "in Paint, make the canvas 800 by 600". Then move the mouse halfway through: it should stop.
-4. **The benchmark:** `uv run python scripts/benchmark_tools.py`. There are 14 new commands. Below 90 percent, tool routing needs work before anything else.
-5. **The phone app:** install it, and try "torch on", "open YouTube", then "open YouTube and play lofi beats".
-6. **Decide the licence question** in section 9.
-7. The older open items in [RELEASING.md](RELEASING.md): a real lock, a WhatsApp call, KDE Connect pairing.
+1. **[The test list](TESTLIST.md)** for Phases 52 to 60. About an hour, in parts.
+2. **Somebody else's PC.** The installer on a friend's Windows 11, and you only watch (ROADMAP.md, Phase 57).
+3. **Your phone.** The app, the link, and airplane mode (Phases 58 and 59).
+4. **The name in public** (section 9). Before the first release, because afterwards it is in every link.
+5. **Two-factor sign-in on GitHub,** if it is not on yet.
+6. **The Android key:** `uv run python scripts/android_key.py`, a copy somewhere safe, and the two secrets it names.
+7. **The first release with an installer** ([RELEASING.md](RELEASING.md)). It is unsigned.
+8. **The application at SignPath Foundation** ([SIGNING.md](SIGNING.md)). They want to see that release.
+9. **The website:** in the repository's settings, Pages, "GitHub Actions", and the variable `SITE` with the value `on`.
+10. **The video** ([DEMO.md](DEMO.md)), and the six [first issues](FIRST_ISSUES.md).
+11. Then tell people. Ten strangers for a week is the last line of this plan.
+
+Older items that are still open: a real lock, a WhatsApp call, and the notetaker in one real call ([RELEASING.md](RELEASING.md)).
 
 ## 9. Decisions for you
 
 | Decision | Suggested | Why |
 |---|---|---|
 | Stay MIT, or switch to GPL-3.0 to use Gizmo's code | stay MIT | MIT is easier for others to adopt, and most of Gizmo's voice features exist here already. Rudra could license parts he wrote himself to you under MIT, but not what comes from Nectar and Bloom |
-| Where the phone app thinks until Phase 58 | your PC over Tailscale | private, free, and works away from home |
 | The name in public | think about it before 2.0 | many projects are called Jarvis, and the character belongs to Marvel. A name of your own is easier to find and to keep |
 
 ## 10. What could go wrong
@@ -206,7 +212,7 @@ In this order, each in minutes. The short test for Phases 44 to 51 is done.
 |---|---|---|
 | Hermes 3 8B is not good enough at multi-step tasks | yes | measure first (Phase 47), then a model trained for screens; the task log shows what really happened |
 | 4 GB of video memory cannot hold two models | yes | swap as the vision tool does today, or let one model do both |
-| Android closes this door further | possible | ADB install keeps working; watch AppFunctions and Google's own automation framework, which may open to other assistants |
+| Android closes this door further | certain: since September 2026 Google wants to know who makes an app, in four countries so far, everywhere from 2027 on | ADB install keeps working; watch AppFunctions and Google's own automation framework, which may open to other assistants |
 | A step does something you did not mean | sooner or later | risky steps wait for your yes, one app per grant, an audit log, a stop under your hand |
 | Text on a screen tries to steer it | certain | it is wrapped as data, the model cannot name another app, and code decides what is allowed |
 | Too many features, too few finished | yes | nothing new starts until section 8 is done |
@@ -215,9 +221,11 @@ In this order, each in minutes. The short test for Phases 44 to 51 is done.
 
 | Item | State |
 |---|---|
-| README with a demo, quickstart, and an honest status | done; the notch and the phone need real screenshots |
-| MIT licence, contributing guide, security policy, issue templates | done |
-| CI: Windows tests, types, lint, no personal data; Android tests and APK; a real Windows desktop and the real model | done |
-| Tagged release with notes | waits for section 8 |
-| A two-minute video: one PC task, one phone task, one refusal | yours to record; the refusal is the interesting part |
-| "Good first issue" list | the notch rows of Phase 59 are the right size |
+| README with a demo, quickstart, and an honest status | done |
+| MIT licence, contributing guide, security policy, privacy page, issue templates | done |
+| CI: Windows tests, types, lint, no personal data; Android tests and APK; a real Windows desktop, a real installation, and the real model | done |
+| A website | ready in `site/`, waits for your switch |
+| Signed files | ready, waits for SignPath Foundation and for your Android key |
+| A tagged release with notes, the installer, and the app | waits for the test list |
+| A two-minute video: one PC task, one phone task, one refusal | the script is ready; yours to record |
+| "Good first issue" list | six, written down; yours to open |

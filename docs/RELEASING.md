@@ -29,6 +29,17 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
+## v2.0.0 (on `phase/60-release-2`, on top of 1.46.0, waits for the user's test)
+
+It holds everything from 1.39.0 on. What to do, in this order:
+
+1. [TESTLIST.md](TESTLIST.md), and the fixes that come out of it.
+2. Merge and tag, as above, with the notes of all versions since 1.38.0. In the CHANGELOG the date of 2.0.0 becomes the day of the release.
+3. **Before the release:** the Android key and its two secrets, and the variable `ANDROID_SIGNED` with the value `yes` ([SIGNING.md](SIGNING.md)). Later would mean that everybody has to install the app again.
+4. Publish the release on GitHub. The installer and the app are built, tried, and attached by themselves, in about half an hour. Until then no installed Jarvis sees the release.
+5. Open the installer from the release once yourself. It is unsigned, so Windows warns.
+6. Then SignPath, the website, the video, and the issues ([PLAN.md](PLAN.md), section 8).
+
 ## v1.46.0 (on `phase/59-notch-complete`, on top of 1.45.0, waits for the user's test)
 
 The seven steps in ROADMAP.md, Phase 59. Attach the APK from the Android workflow to the release.

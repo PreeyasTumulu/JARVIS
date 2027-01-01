@@ -1463,6 +1463,27 @@ Yours, asked 2026-11-01, all as recommended.
 - **It runs on the processor, not the graphics chip.** That is slower on some phones and works on all of them.
 - **It leaves the memory after three idle minutes,** about 2 GB. Phones with less than 6 GB are told so and cannot fetch it.
 
+### ADR-188: Signatures: SignPath Foundation for Windows, a key of our own for Android
+
+- **Context:** Windows warns about the installer, and with Smart App Control on it does not start it at all. Certificates that Windows trusts cost 200 to 500 dollars a year, and since 2023 the key has to be in special hardware.
+- **Decision:** apply to SignPath Foundation, which signs open source for free. GitHub builds and tries the file, SignPath checks that it came from that build, and a person says yes to each release. Everything is ready in `installer.yml` and stays off until the variable `SIGNPATH_ORGANIZATION_ID` is set.
+- **What it costs:** the certificate carries their name, not yours. They want a public policy with who does what ([SIGNING.md](SIGNING.md)), a second factor for everybody, and a release that exists already. So the first one is unsigned.
+- **Android:** an app signed with another key than before counts as another app. The key is made once on your PC (`scripts/android_key.py`), you put it into GitHub's secrets, and only releases are signed with it. Every build signs once with a throwaway key, so that the day of the release is not the first try.
+- **Not chosen:** Microsoft's Artifact Signing (paid, and for single persons only in the USA and Canada), and a certificate of our own (Windows would warn all the same).
+
+### ADR-189: One page as a website, and it can be switched on later
+
+- **Decision:** `site/` is one page without a build step, without anything from other servers, and without counting visitors. It is published with GitHub Pages, only from `main` and only once the variable `SITE` is `on`.
+- **Why one page:** who comes by asks four things: what is it, does it listen to me, what does it cost, and will my PC do. All of them have room on one.
+- **The page is used the way Jarvis is.** Its notch is at the top, the sentences on it do what they say on the page itself, sending and deleting ask first, and a log shows what you did. It is told that this is only a page. Without a script everything can still be read.
+- **Every number on it was measured here** and is in a benchmark or in the installer's check. No quotes, no logos, no counts of users.
+
+### ADR-190: A second look at the door for phones
+
+- **Context:** since Phase 58 a linked Jarvis listens on the network. Before strangers use it, that code was read again by somebody trying to break it.
+- **Found and closed:** who sent a request without ever finishing it held a place for as long as they liked (now 20 seconds); a linked phone could ask for an answer that never ends, by asking for a negative length; and after a code that nobody scanned the door stayed open until Jarvis was restarted.
+- **Left as it is:** somebody in the same Wi-Fi can take all 20 places for those seconds and go on doing so. Then the phone gets no answer. Nothing can be read or done that way.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

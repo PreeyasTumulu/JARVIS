@@ -8,6 +8,23 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [2.0.0] - 2027-01-02: Phase 60
+
+Ready for people who do not know it yet.
+
+### Added
+- **A website** of one page in `site/`, where Jarvis's notch works on the page itself (ADR-189). It is published only when the owner switches it on.
+- **Signing, ready to switch on:** the installer through SignPath Foundation, the Android app with a key of its own (ADR-188, [SIGNING.md](docs/SIGNING.md)).
+- **[PRIVACY.md](docs/PRIVACY.md):** every service Jarvis can talk to, when, and what it gets.
+- **[Six first issues](docs/FIRST_ISSUES.md)** for whoever wants to help, and the script for a [two-minute video](docs/DEMO.md).
+- A release attaches the signed Android app by itself, next to the installer.
+
+### Changed
+- One [test list](docs/TESTLIST.md) for Phases 52 to 60, in parts of 10 to 20 minutes.
+
+### Fixed
+- **The link to the phone, looked at again** (ADR-190): nobody can hold a connection open without sending anything, a linked phone cannot ask for an answer without an end, and a code that nobody scanned closes the door behind it.
+
 ## [1.46.0] - 2027-01-02: Phase 59
 
 The notch, complete, and a phone that helps itself when nothing else can be reached.

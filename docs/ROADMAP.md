@@ -59,6 +59,7 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 57 | An installer, a first start that picks the models, updates | On `phase/57-installer`; needs a PC that is not yours | v1.44.0 |
 | 58 | The phone linked to the PC with a code | On `phase/58-phone-and-pc`; needs your phone | v1.45.0 |
 | 59 | Music, downloads, files, and switches in the notch; the phone with no network | On `phase/59-notch-complete`; needs your test | v1.46.0 |
+| 60 | Release 2.0: signing, a website, the video's script, first issues | On `phase/60-release-2`; each part waits for a step of yours ([PLAN.md](PLAN.md), section 8) | v2.0.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
@@ -1718,3 +1719,19 @@ On your own PC: **Settings file** in the tray menu opens `local.toml`, and "whic
 7. On the phone, in the Jarvis app under **With no network**: **Get the model (2.5 GB)** on Wi-Fi, and **Get the speech pack**. Turn on airplane mode. Say "open YouTube", then ask "what is the capital of France", then "where do I live". The last one it must not answer.
 
 **Exit criteria:** step 7 works on your own phone, and nothing in the notch disturbs you during a day.
+
+## Phase 60: Release 2.0
+
+**Goal:** somebody you do not know can find Jarvis, trust the file, install it, and help with it.
+
+**Scope:** signing for the installer and the app, ready to switch on (ADR-188); a website of one page (ADR-189); a page that lists every service Jarvis talks to ([PRIVACY.md](PRIVACY.md)); the script for a two-minute video ([DEMO.md](DEMO.md)); six first issues ([FIRST_ISSUES.md](FIRST_ISSUES.md)); a second look at the link to the phone (ADR-190); one test list for Phases 52 to 60.
+
+**Not in it:** anything that is published. The release, the application at SignPath, the website's switch, the issues, and the video are yours, in the order of [PLAN.md](PLAN.md), section 8.
+
+**Test it**
+
+1. The test list: [TESTLIST.md](TESTLIST.md).
+2. Open `site/index.html` with a double click. Press the sentences, say no and yes, hold the red button, and read the log. Then look at it on your phone's width.
+3. Read [PRIVACY.md](PRIVACY.md) and [SIGNING.md](SIGNING.md) as somebody who does not trust you.
+
+**Exit criteria:** ten people you do not know use it for a week.

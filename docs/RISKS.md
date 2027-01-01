@@ -553,6 +553,14 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **Hearing with no network is Android's part.** The speech pack exists on Android 12 and later, not for every language, and some makers leave it out. Typing always works.
 - **The app grew** because the library that runs the model is in it, and it now needs a 64-bit phone.
 
+### R117. A public release
+
+- **SignPath Foundation may say no.** They look at how old and how used a project is. Then the installer stays unsigned, and with Smart App Control on it cannot be used.
+- **Even signed, Windows may warn at first.** SmartScreen also counts how many people have opened a file. That only comes with time.
+- **The Android key cannot be replaced.** If it is lost, nobody can update the app; they have to remove it and install it again.
+- **Google wants to know who makes an app,** also outside the Play Store: since 30 September 2026 in Brazil, Indonesia, Singapore, and Thailand, and everywhere from 2027 on. An app from somebody who has not registered can then only be installed over ADB or through Android's "advanced flow", with extra steps and a wait. Registering needs the owner's own identity ([Google's page](https://developer.android.com/developer-verification)).
+- **The name.** Other projects are called Jarvis too, and Marvel owns the character. A letter about it is possible. Nothing in the code depends on the name except the wake word.
+
 ### R114. The link to the phone
 
 - **Windows asks about the firewall the first time.** "Allow on private networks" is the right answer. If the window was closed, or the Wi-Fi counts as public in Windows, the phone cannot reach the PC. Settings, Network, your Wi-Fi, "Private network" solves it.
@@ -561,6 +569,7 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **The PC has to be awake, with Jarvis running.** Otherwise the phone says so, and does on its own what needs no model.
 - **Who has your unlocked phone can ask your PC,** including what it remembers about you. Unlink a lost phone on the PC.
 - **While the code is on the screen, whoever scans it first is linked.** Jarvis says the name of the phone that was linked. If it is not yours, say "unlink my phone".
+- **Somebody in the same Wi-Fi can keep the phone from getting through,** by taking up all connections (ADR-190). They learn nothing and can do nothing.
 - **Measured only in an emulator,** which reaches its PC by a wire. Never on a real phone, over a real Wi-Fi, or with a real camera.
 
 ### R113. The installer

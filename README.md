@@ -11,9 +11,18 @@
 
 Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools to do it, and answers out loud. It opens apps, types and clicks in them, takes dictation into any app, controls your music, searches sites in your browser, reads your WhatsApp notifications and your email, tells you what's on your calendar, sends messages and email replies, places calls through your phone, answers data questions from free APIs, and remembers what you tell it. It can also answer Claude Code's questions for you by voice. Everything runs on your laptop by default; a free cloud model helps with hard public questions, and nothing private is ever sent to it.
 
-> **New in v1.46.0:** the notch, complete. Music, downloads, and your next appointment beside it, files dropped on it, "take a photo", and a phone that helps itself in airplane mode. Since v1.45.0 your phone, linked. Scan a code, and the phone asks your PC's model and memory, also away from home. Since v1.44.0 an installer. One file, no terminal, and a first start that picks the models for your PC. Since v1.43.0 several things at once. Longer tasks go on in the background, you can talk while Jarvis talks, one request can go across several apps, and "show me how" points instead of pressing. Since v1.42.0 a first hello and light around the screen, since v1.41.0 Hindi and Hinglish. "Notepad kholo", "volume thoda kam karo", "Ravi ko message bhejo ki main late hoon", typed or spoken. Since v1.40.0 your voice. Read five sentences, and without a key Jarvis listens only to you; a spoken yes has to be yours too. Since v1.39.0 Indian names. Jarvis listens for the people in your WhatsApp and your contacts, matches names by sound, asks "Did you mean Karthik?" when it is not sure, and remembers your answer. Since v1.38.0 the Claude app by voice. "Go to chat mode", "open the second pinned chat", "turn on Remote Control", and "type", which uses Claude's own microphone. Since v1.37.0 the notch works with you. The orb flies out to what Jarvis presses, the steps of a task show as they happen, one button takes all of it back, and what cannot be undone has to be held for a second. Since v1.36.0 the living notch. It falls out of the edge of the screen like a drop, timers split off and flow back, and the dots of the orb form a picture of what Jarvis is doing. Since v1.35.0 everyday work. "Move the PDFs in Downloads to Bills", "what is the total by category", "email Ravi that I'll be late", "schedule a meeting tomorrow at 4", each with a yes before anything is sent or moved. Since v1.34.0 it sees what it did. "In Settings, turn on night light", "right click ...", "drag ... to ...", and "I clicked it, but I see no change" instead of a wrong "Done". Since v1.33.0 it knows what you mean. "Again", "a bit more", "undo that", "the second one", "no, in Chrome", "continue", and one short question instead of a guess. Since v1.32.0 your browser, properly: "Open YouTube" is a tab in the browser you use. "Search for lofi beats", "play the second video", "go back 30 seconds", "full screen", "go to the Gmail tab". And since v1.31.0 your apps: "open the chat with Ravi", dictate, "send it", and it goes out after your yes. See the [changelog](CHANGELOG.md).
->
-> **Status:** Phases 0 to 51 are on `main`, tagged v1.38.0. Phases 0 to 32 are hand tested and logged in [docs/HANDTESTS.md](docs/HANDTESTS.md). Phases 44 to 51 passed [a short test by hand](docs/TESTLIST.md) on 2026-12-30. Phases 33 to 43 pass their tests, also on real Windows desktops in CI, but parts of them still need hands-on checks ([docs/RELEASING.md](docs/RELEASING.md)), and the Android app has not run on a phone yet. The chat window in the GIF above is the real interface: `jarvis ui` opens it, and `jarvis chat` works in a terminal. Phases 52 to 59 are on their branches until they are tested by hand. What comes next is in [docs/PLAN.md](docs/PLAN.md).
+**New in 2.0:**
+
+- **Your names and your voice.** Indian names are understood and asked about when unsure. After five sentences Jarvis listens, without a key, only to you.
+- **Hindi and Hinglish,** typed or spoken: "Notepad kholo", "Ravi ko message bhejo ki main late hoon".
+- **Several things at once.** Longer tasks go on in the background, you can talk while Jarvis talks, and one request can go across several apps.
+- **An installer.** One file, no terminal, and a first start that picks the models for your PC. Updates come after your yes.
+- **Your phone, linked.** Scan a code, and it asks your PC's model and memory, also away from home. In airplane mode it uses a small model of its own.
+- **A notch that knows what goes on:** music, downloads, your next appointment, and files you drop on it.
+
+Everything that was new before is in the [changelog](CHANGELOG.md).
+
+> **Status:** Phases 0 to 51 are on `main`, tagged v1.38.0, and passed [a short test by hand](docs/HANDTESTS.md). Phases 52 to 60, which are version 2.0, are on their branches until they are [tested by hand](docs/TESTLIST.md). They work on real Windows desktops and an Android emulator in CI; a real phone, a stranger's PC, and a second voice in the room are still to come. The chat window in the GIF above is the real interface: `jarvis ui` opens it, and `jarvis chat` works in a terminal. What comes next is in [docs/PLAN.md](docs/PLAN.md).
 
 ## What you can say
 
@@ -119,7 +128,7 @@ The full design is in [ARCHITECTURE.md](docs/ARCHITECTURE.md), and every tradeof
 
 **Just look first:** double-click `ui-demos/chat.html` (or any page in `ui-demos/`). It runs offline in your browser, with nothing to install.
 
-**Install Jarvis** (from v1.44.0 on): get `JarvisSetup-<version>.exe` from the [releases](https://github.com/PreeyasTumulu/JARVIS/releases) and open it. It needs Windows 11 and no administrator. Afterwards a page shows which models fit your PC and fetches them after your click. The file is not signed yet, so Windows warns: **More info**, then **Run anyway**.
+**Install Jarvis** (from v1.44.0 on): get `JarvisSetup-<version>.exe` from the [releases](https://github.com/PreeyasTumulu/JARVIS/releases) and open it. It needs Windows 11 and no administrator. Afterwards a page shows which models fit your PC and fetches them after your click. The file is not signed yet, so Windows warns: **More info**, then **Run anyway** ([how it will be signed](docs/SIGNING.md)).
 
 **Run it from the source:** it needs Windows 11, [uv](https://docs.astral.sh/uv/), and [Ollama](https://ollama.com). A GPU with 4 GB is enough. Full details are in [SETUP.md](docs/SETUP.md).
 
@@ -156,6 +165,7 @@ About 3,500 tests run in CI on Windows, and 34 for the phone app's core. They in
 
 | Document | Contents |
 |---|---|
+| [Privacy](docs/PRIVACY.md) | Every service Jarvis can talk to, when, and what it gets |
 | [Plan](docs/PLAN.md) | Where Jarvis is going: the notch, Skydive-style control, the phone, and the phases to 2.0 |
 | [Android](android/README.md) | The phone app: setup, what it never does, how to build it |
 | [Architecture](docs/ARCHITECTURE.md) | Components, agent loop, tool system, safety model, router, voice, the bridge, storage |
@@ -165,8 +175,9 @@ About 3,500 tests run in CI on Windows, and 34 for the phone app's core. They in
 | [Decisions](docs/DECISIONS.md) | Every design decision, and the ones still open |
 | [Risks](docs/RISKS.md) | Windows reliability, privacy, accounts |
 | [Research](docs/RESEARCH.md) | Similar projects, phone calls, small models, feature ideas |
-| [Demo](docs/DEMO.md) | A five-minute demo script |
-| [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) | How to help, how to report a problem |
+| [Video](docs/DEMO.md) | The script for the two-minute video |
+| [Contributing](CONTRIBUTING.md), [First issues](docs/FIRST_ISSUES.md) | How to help, and six small things to begin with |
+| [Security](SECURITY.md), [Code signing](docs/SIGNING.md) | What is guaranteed, how to report a problem, who signs the files |
 | [Changelog](CHANGELOG.md) | Every version, phase by phase |
 
 ## License

@@ -29,6 +29,10 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
+## v1.45.0 (on `phase/58-phone-and-pc`, on top of 1.44.0, waits for the user's test)
+
+The seven steps in ROADMAP.md, Phase 58, with your own phone. Attach the APK from the Android workflow to the release.
+
 ## v1.44.0 (on `phase/57-installer`, on top of 1.43.0, waits for the user's test)
 
 The six steps in ROADMAP.md, Phase 57. Nobody can get the installer before there is a release: publishing one makes GitHub build the file, try it, and attach it, which takes about half an hour. Until it is attached, no installed Jarvis sees the release.

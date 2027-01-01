@@ -505,6 +505,24 @@ Free, no account needed (ADR-098):
 3. **Away from home (optional):** install the ntfy app, subscribe to a long random topic, and set it in `config/local.toml` as `[phone] ntfy_topic = "..."`. Alerts and Claude Code's questions (with answer buttons) then reach the phone anywhere. In ntfy's topic settings, "Keep alerting for highest priority" makes urgent pushes ring until you look.
 4. With several phones paired, set `[phone] device = "Pixel 8"` (the name KDE Connect shows). `[bridge] phone = ""` turns the phone off for Claude Code's questions.
 
+### The Jarvis app on your phone, linked (Phase 58)
+
+This is the Android app in this repository, which does things in your phone's apps. It is separate from KDE Connect above.
+
+1. Install it as [android/README.md](../android/README.md) says.
+2. Say "link my phone" on the PC, or choose **Link your phone** in the tray menu. A page shows a code for five minutes. The first time, Windows asks whether Jarvis may be reached: allow it on **private networks**.
+3. In the app press **Link with your PC**, point the camera at the code, and say yes.
+
+**Away from home:** install [Tailscale](https://tailscale.com) (free for one person) on the PC and the phone, sign in to both with the same account, and link again. Nothing else to set up, and nothing to open in your router.
+
+```toml
+[link]
+enabled = true   # false: nobody can link a phone
+port = 8766
+```
+
+If the phone cannot reach the PC, see R114 in [RISKS.md](RISKS.md): most often the Wi-Fi counts as a public network in Windows.
+
 ## 5t. Claude Code by voice, and running code in Docker (Phase 34)
 
 Needs Claude Code installed and signed in, and `jarvis serve` running so Claude's questions can reach you. Check the sign-in with `echo hi | claude -p`: if it says the OAuth token has expired, run `claude auth login` (the desktop app's sign-in does not count).

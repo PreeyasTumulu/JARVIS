@@ -536,6 +536,16 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **A few apps have buttons at the very top in the middle of the screen,** where the lip and the panel are. Clicks go through both, except while Jarvis asks something.
 - **On a touch screen** the light around a question takes a tap that lands on it, because Windows says where a finger is only when it touches.
 
+### R114. The link to the phone
+
+- **Windows asks about the firewall the first time.** "Allow on private networks" is the right answer. If the window was closed, or the Wi-Fi counts as public in Windows, the phone cannot reach the PC. Settings, Network, your Wi-Fi, "Private network" solves it.
+- **A guest Wi-Fi, and many at schools and offices, keep devices apart.** Then only Tailscale helps.
+- **The PC's address in the Wi-Fi changes now and then.** The phone also keeps the PC's name and its Tailscale address, and learns new ones whenever it gets through. If none works any more, link it again.
+- **The PC has to be awake, with Jarvis running.** Otherwise the phone says so, and does on its own what needs no model.
+- **Who has your unlocked phone can ask your PC,** including what it remembers about you. Unlink a lost phone on the PC.
+- **While the code is on the screen, whoever scans it first is linked.** Jarvis says the name of the phone that was linked. If it is not yours, say "unlink my phone".
+- **Measured only in an emulator,** which reaches its PC by a wire. Never on a real phone, over a real Wi-Fi, or with a real camera.
+
 ### R113. The installer
 
 - **It is not signed, so Windows warns.** SmartScreen says "Windows protected your PC"; **More info**, then **Run anyway** goes on. Where Smart App Control is on, which some new Windows 11 PCs have, the file does not start at all and there is no button for it. Only a signed file helps (Phase 60). Nobody should be told to switch Smart App Control off for it.

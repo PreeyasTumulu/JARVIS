@@ -1421,6 +1421,18 @@ Yours, asked 2026-11-01, all as recommended.
 - **The installer closes Jarvis itself** with `jarvis quit`, which asks the running Jarvis to leave and waits for it. It never ends a program by force. If Jarvis does not leave, nothing is changed.
 - **Settings, models, and memory stay.** uv fetches only the packages that changed.
 
+### ADR-184: The link between phone and PC
+
+- **Context:** the phone app needed a model. Until now that meant Ollama open to everybody on the Wi-Fi, or a cloud that sees your screen. And it knew nothing about you.
+- **Decision:** Jarvis on the PC opens one small server for linked phones. A code on the PC's screen holds its addresses, the fingerprint of its certificate, and a password that works once and for five minutes. The phone scans it, asks you once, and gets a key of its own.
+- **The fingerprint is what makes it safe.** The phone talks only to the machine whose certificate it saw in the code, and checks that before it sends a word. No certificate authority, no account, nobody in between.
+- **Scanning only, no link to tap.** A `jarvis://` link on a website could otherwise make your phone think on a stranger's PC. For the same reason only addresses of private networks are taken.
+- **The server is there only when it is needed:** while a phone is linked, or while the code is on the screen. It answers nothing without a key, never to a web page, and never more than 256 KB at a time.
+- **What the phone may do on the PC is what changes nothing** and needs nobody there: answer, look things up, remember. Everything that Jarvis would ask about is refused, because nobody sees the question. The list is made from each tool's own risk, so a new tool that asks is out by itself.
+- **Your phone's screen goes to the PC's own model only.** When the PC itself uses a cloud model, the phone's tasks get an error, not the cloud.
+- **Away from home: Tailscale,** which is free for one person and encrypts from end to end. Opening a port in your router is never suggested. Jarvis runs no server of its own on the internet.
+- **Each phone is removed by itself,** on the PC or on the phone. The PC keeps only a hash of its key.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

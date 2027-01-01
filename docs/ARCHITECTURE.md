@@ -402,6 +402,9 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `show_me_how(app, task, only_point)` | 56 | safe | private, untrusted |
 | `check_for_update()` | 57 | safe | private |
 | `update_jarvis()` | 57 | confirm | private |
+| `link_phone()` | 58 | confirm | private |
+| `linked_phones()` | 58 | safe | private |
+| `unlink_phone(name?)` | 58 | confirm | private |
 | `list_tasks()`, `stop_task(which)` | 56 | safe | private |
 | `show_around(hello)` | 55 | safe | private |
 | `understand_hindi(on)` | 54 | confirm for the download of 32 MB, otherwise safe | private |
@@ -605,6 +608,7 @@ stateDiagram-v2
 - **Installer (Phase 57):** `scripts/build_installer.py` packs the tracked files, uv, and four runtime files; `packaging/jarvis.iss` installs them and `packaging/packages.cmd` lets uv fetch Python and the packages. That file next to the program is how Jarvis knows that it was installed (`PACKAGES` in `config.py`) (ADR-181).
 - **First start (Phase 57):** `platform/machine.py` measures the PC, `first_start.py` chooses, fetches, and goes on after a restart, and `server/ui/setup.html` shows it in place of the chat (ADR-182). The choice is in `config/machine.toml`, which is read after `jarvis.toml` and before `local.toml`.
 - **Updates (Phase 57):** `updates.py` asks GitHub, checks the file, and starts the installer, which calls `jarvis quit` (ADR-183).
+- **The link to the phone (Phase 58):** `link/service.py` opens a server of its own (`link/server.py`, TLS, port 8766) only while a phone is linked or being linked. `link/keys.py` holds its certificate, the phones, and the code on the screen. A question from the phone runs in a second agent of its own that has only the tools that change nothing (`for_phones`), and a channel that says no to every confirmation. The phone's side is `core/Link.kt` (ADR-184).
 - **The first minute (Phase 55):** `FirstHello` (`hello.py`) asks the notch to play the hello (`notch/hello.py`), says it, and publishes `GuideChanged` for each thing to try. It listens to `ToolCallFinished` to tick them off. `serve.py` starts it once, and then the offer to learn your voice (ADR-175).
 - **Light around the screen (Phase 55):** `notch/edge.py` draws four strips on the graphics chip from the same states as the orb; `notch/presence.py` owns their windows (ADR-174).
 - **Hindi (Phase 54):** `HindiEar` (`voice/hindi.py`) hears a command on the processor while Whisper hears it on the graphics card, and `hindi_said` decides which of the two counts. `core/hinglish_heard.py` puts right what was heard a little wrong. `Agent.in_english` (`core/hinglish.py`) turns the sentence into the English command before the router sees it, and `translated` asks the local model when no shape fits (ADR-173).

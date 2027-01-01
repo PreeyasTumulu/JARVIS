@@ -8,6 +8,20 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [1.45.0] - 2027-01-02: Phase 58
+
+Your phone and your PC, linked.
+
+### Added
+- **"Link my phone"** shows a code on the PC. The phone app scans it, asks you once, and is linked (ADR-184). "Which phones are linked" and "unlink my phone" work too, and the tray has an entry for it.
+- **Questions you ask the phone go to the PC:** its model, its memory, its calendar. "What's on my calendar tomorrow" and "remember that my locker code is 42" work from the phone. Only things that change nothing and need nobody at the PC run that way.
+- **Tasks on the phone think on the PC's model,** and know what Jarvis remembers about you when it matters for the task.
+- **Away from home** it works over Tailscale: the code holds that address too, and the phone uses whichever answers.
+- GitHub starts an Android 14 phone for every change, links it with the real server, asks it something, and lets it do a task.
+
+### Changed
+- The phone no longer needs Ollama opened to the whole network. The link has a key of its own for every phone.
+
 ## [1.44.0] - 2027-01-02: Phase 57
 
 An installer for everybody: one file, no terminal, no administrator.

@@ -57,6 +57,7 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 55 | The first hello, and light around the screen while Jarvis listens | On `phase/55-first-hello`; needs your eyes | v1.42.0 |
 | 56 | Several things at once: the background, talking over, several apps, show me how | On `phase/56-several-things`; needs your voice and your apps | v1.43.0 |
 | 57 | An installer, a first start that picks the models, updates | On `phase/57-installer`; needs a PC that is not yours | v1.44.0 |
+| 58 | The phone linked to the PC with a code | On `phase/58-phone-and-pc`; needs your phone | v1.45.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
@@ -1676,3 +1677,23 @@ Your own Jarvis runs from the source and is not touched by any of this, except t
 On your own PC: **Settings file** in the tray menu opens `local.toml`, and "which version are you" says 1.44.0.
 
 **Exit criteria:** step 4 works within 15 minutes of step 2, on a PC that is not yours, without anybody helping.
+
+## Phase 58: Phone and PC, linked
+
+**Goal:** the phone app needs no model and no address typed in. It scans a code and uses the PC's model and memory, at home and away (ADR-184).
+
+**Scope:** linking and unlinking; questions from the phone answered by the PC; the phone's own tasks planned by the PC's model; Tailscale for everywhere else.
+
+**Not in it:** controlling the PC from the phone beyond what changes nothing, and the phone without any PC (Phase 59).
+
+**Test it**
+
+1. Get the app: on GitHub under Actions, Android, the newest run of `phase/58-phone-and-pc`, **Artifacts**, `jarvis-android`. Open it on the phone and turn Jarvis on in Accessibility, as [android/README.md](../android/README.md) says.
+2. On the PC say "link my phone". A page with a code opens. Windows asks about the firewall once: allow it on private networks.
+3. In the app: **Link with your PC**, point the camera at the code, read the question, **Link**. The PC says the name of your phone.
+4. Ask the phone "what is twelve times twelve", then "what's on my calendar tomorrow".
+5. Say "remember that my locker code is 42" to the phone, and ask the PC "what is my locker code".
+6. Away from home: install Tailscale on both, sign in with the same account, link once more, turn the phone's Wi-Fi off, and ask again.
+7. On the PC: "which phones are linked", then "unlink my phone". The phone has to say that it is no longer linked.
+
+**Exit criteria:** step 6 works with the phone on mobile data.

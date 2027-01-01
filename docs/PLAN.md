@@ -29,6 +29,7 @@ Cloud assistants can operate a computer faster than Jarvis can. Jarvis's reasons
 | Your voice (Phase 53) | on its branch; measured with recordings of real people on GitHub and with two computer voices on your laptop ([benchmark](benchmarks/voice-check.md)); needs you and a second person |
 | Several things at once (Phase 56) | on its branch; tested with programs that stand in for the apps and the microphone, and pointed at a menu on GitHub's Windows machines; never tried with a real voice |
 | An installer, a first start, updates (Phase 57) | on its branch; installed, used, updated, and removed on GitHub's Windows machines; never on a PC with a graphics card or by a stranger |
+| Your phone linked to the PC (Phase 58) | on its branch; linked, asked, and used in an Android 14 emulator; never on a real phone |
 | The first hello and the light around the screen (Phase 55) | on its branch; looked at picture by picture, and started as a new user on GitHub's Windows machines; you have not seen it yet |
 | Hindi and Hinglish (Phase 54) | on its branch; measured with three computer voices and recordings of people on GitHub ([benchmark](benchmarks/hindi.md)); needs your voice |
 
@@ -136,7 +137,7 @@ Each one ends with your test, as before. Sizes: S is a day or two of building, M
 | 55 | **The first hello:** light around the screen while Jarvis listens, and a first start that shows what it can do (demos 10 and 19; built, waits for your test) | M | somebody who has never seen it says something useful within a minute |
 | 56 | **Several things at once:** you can talk over Jarvis, safe steps start before you finish, longer tasks run in the background with a list you can ask about, tasks across apps, and "show me how" (built, waits for your test) | L | three tasks given in a row all finish while you type in another window |
 | 57 | **An installer for everybody:** one file, a first start that picks models for the PC it is on, updates (built, waits for your test) | M | a stranger has it working in 15 minutes without a terminal |
-| 58 | Phone and PC, linked: pair with a QR code, the phone uses the PC's model and memory | L | the phone works away from home over your own encrypted link |
+| 58 | **Phone and PC, linked:** pair with a QR code, the phone uses the PC's model and memory (built, waits for your test) | L | the phone works away from home over your own encrypted link |
 | 59 | The notch, complete, and the phone offline | M | the open rows in section 4, and "open YouTube" in airplane mode |
 | 60 | Release 2.0: signed builds, demo video, site, first contributors | M | ten people you do not know use it for a week |
 

@@ -18,6 +18,93 @@ Run by the user on 2026-12-30 with version 1.38.0, by voice, in their own apps a
 
 What this list left out is named at the end of each phase below, under "Still open".
 
+## Phase 60: release 2.0
+
+Run on 2027-01-02, on the laptop and on GitHub.
+
+| # | What | Result |
+|---|---|---|
+| 60.1 | Llama 3.2 3B, which a PC without a good graphics card gets, on ten ordinary questions | **failed** at first: it asked you your own question and waited two minutes, told a joke twice, and said "I sent a message to your sister" after it had only spoken. Now each question is answered, in 0.4 to 4 s on the laptop's graphics card |
+| 60.2 | the first app of a longer request, on a slow PC | **failed** at first on GitHub's machine: Calculator opened after the sentence. One look at the words is enough now once four more follow |
+| 60.3 | the link to the phone, read again as somebody who wants in | three weak places closed (ADR-190) |
+| 60.4 | the phone's own tap, heard of late | **failed** at first: "You touched the screen. I stopped.", on a phone that nobody touched. A touch counts by when it was made now |
+| 60.5 | the website, at the widths of a phone, a tablet, and a PC | works. It is not published |
+
+**Still open:** everything in [TESTLIST.md](TESTLIST.md), a signed installer and a signed app, and somebody other than you installing it.
+
+## Phase 59: the notch complete, the phone alone
+
+Run on 2027-01-02 on GitHub: a Windows desktop with sound, and an Android 14 phone in an emulator.
+
+| # | What | Result |
+|---|---|---|
+| 59.1 | music from Edge | the song and the singer in the bubble, 3 s after it began |
+| 59.2 | a download in Edge | **failed** at first: the folder gives the old size of a file that is being written. Now 5 MB to 29 MB, then the file's name |
+| 59.3 | Explorer copies a big file | followed from 29 to 100 percent |
+| 59.4 | a file dragged from Explorer onto the notch | **failed** at first: Windows hides the picture of the file on the way, and the notch took that for the end. It stays open now |
+| 59.5 | the microphone off and on | shown, and back |
+| 59.6 | a phone in airplane mode with Gemma 4 E2B, 2.5 GB | "The capital of France is Paris" after 27 s, the next answer after 10 s. The emulator has no graphics chip, so a phone is faster |
+| 59.7 | "where do I live", to that phone | "Only your PC knows that, and I can't reach it now", at once |
+| 59.8 | "open Settings and tell me which Android version this phone has", to that phone | **not done**: it was in the phone app at the end, and had stopped there (60.4). Tasks with this model are a try, not a promise |
+
+**Still open:** Wi-Fi, Bluetooth, and a photo on a PC that has them, lyrics on a real song, and a real phone.
+
+## Phase 58: your phone and your PC
+
+Run on 2027-01-02 on GitHub: an Android 14 phone in an emulator, with the real server, certificate, and code. The answers, the one remembered fact, and the model's two steps behind them were made up, so this shows the link and the phone's hands, not what your model makes of a task.
+
+| # | What | Result |
+|---|---|---|
+| 58.1 | link with the code, and the phone's question | linked; nothing was kept before the yes. The picture for the camera was not scanned, its content was handed over |
+| 58.2 | "what is twelve times twelve" on the phone | the PC was asked, and its answer was on the phone |
+| 58.3 | "show me how much storage is left" on the phone | Settings opened and the end was told, in the steps the PC gave. What the PC remembers went with the task |
+| 58.4 | "End the link" on the phone | ended there, and the PC was told |
+| 58.5 | "Hey Jarvis" in the Windows check | **failed** at first, 2 or 3 of 5: a second, slow look at Jarvis's own words took 2.5 s of the processor. Now 5 of 5, after about 0.8 s |
+
+**Still open:** a real phone and its camera, your own Wi-Fi, and Tailscale away from home.
+
+## Phase 57: the installer
+
+Run on 2027-01-02 on GitHub, on a Windows that had never seen Jarvis, with 16 GB of memory and no graphics card. The times are from its start.
+
+| # | What | Result |
+|---|---|---|
+| 57.1 | `JarvisSetup`, 14 MB | installed after 1.2 min, with its own Python, without an administrator |
+| 57.2 | the first start | offers the small model for this PC and asks before it fetches anything |
+| 57.3 | hears and speaks | after 1.6 min. It told the time at 1.7 min, before there was a language model |
+| 57.4 | everything fetched: speech, Ollama, and the small model | after 4 to 5 min, on GitHub's fast line. 5 GB take about 15 min at 50 Mbit/s |
+| 57.5 | a public question without a key for a cloud model | **failed** at first: "Something went wrong on my side." |
+| 57.6 | a question on a PC without a microphone | **failed** at first: "Stopped.", because the voice started again every ten seconds |
+| 57.7 | the small model's first answer | **failed** at first, and the check did not see it: see 60.1 |
+| 57.8 | an update while it runs | 9 to 16 s, settings and models kept |
+| 57.9 | removed in Windows Settings | gone, except your settings and what it remembers |
+
+**Still open:** a PC that belongs to somebody else, with its virus scanner and its SmartScreen.
+
+## Phase 56: several things at once
+
+Run on 2027-01-02 on GitHub's Windows desktop, with the speakers played into the microphone.
+
+| # | What | Result |
+|---|---|---|
+| 56.1 | "open Calculator and ..." | open after 4.4 to 6.5 s of a sentence of 9.8 s. On a slow machine after it: see 60.2 |
+| 56.2 | "where is the ... menu in Notepad" | the orb points at it, 7 to 8 s after the last word. No click is made |
+| 56.3 | a question typed while the microphone goes away | **failed** at first: the voice took the answer down with it |
+| 56.4 | three tasks in the background, one stopped by name; talking over Jarvis; one request for two apps | only in unit tests with pretend apps |
+
+**Still open:** 56.4 with your voice and your apps, and talking over Jarvis without headphones.
+
+## Phase 55: the first hello
+
+Run on 2027-01-02 on GitHub's Windows desktop, as somebody who has never started Jarvis.
+
+| # | What | Result |
+|---|---|---|
+| 55.1 | the hello | 5.5 s, dark all over, and gone afterwards |
+| 55.2 | the first of the three things, said aloud | done and ticked off 22 to 25 s after the hello began. In one run of Phase 59 the second thing did not appear within 30 s. The reason is not known yet |
+
+**Still open:** a person who does not know Jarvis, with a clock, and the light around the screen while you talk, over your own windows.
+
 ## Phase 54: Hindi and Hinglish
 
 Run on 2027-01-02 on GitHub, with three Hindi computer voices and with recordings of people. The numbers are in [benchmarks/hindi.md](benchmarks/hindi.md).

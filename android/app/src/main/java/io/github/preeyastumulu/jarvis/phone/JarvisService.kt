@@ -309,14 +309,16 @@ class JarvisService : AccessibilityService(), Overlay.Events {
         private fun touch(x: Int, y: Int, millis: Long) = gesture(Path().apply { moveTo(x.toFloat(), y.toFloat()) }, millis)
 
         private fun gesture(path: Path, millis: Long): Boolean {
-            overlay.ownGestureUntil = SystemClock.uptimeMillis() + millis + 500 // not your finger
+            overlay.ownGestureUntil = Long.MAX_VALUE // until it is over this is not your finger
             val done = Answer<Boolean>()
             val stroke = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, millis)).build()
             val sent = dispatchGesture(stroke, object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) { done.give(true) }
                 override fun onCancelled(gestureDescription: GestureDescription?) { done.give(false) }
             }, main)
-            return sent && done.await(millis + 2_000) == true
+            val made = sent && done.await(millis + 2_000) == true
+            overlay.ownGestureUntil = SystemClock.uptimeMillis() + 500
+            return made
         }
     }
 

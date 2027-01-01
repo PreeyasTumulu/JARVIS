@@ -124,6 +124,8 @@ class OnAPhoneTest {
             Thread.sleep(500)
             notes += "a task: $seen; on the screen at the end: ${words().take(12)}"
             picture("4-task")
+            // Nobody touches this phone. Its own tap, heard of late, once counted as yours.
+            assertTrue(words().toString(), words().none { it.startsWith("You touched") })
         } finally {
             shell("cmd connectivity airplane-mode disable")
             File(app.getExternalFilesDir(null), "alone.txt").writeText(notes.joinToString("\n"))

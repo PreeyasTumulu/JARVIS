@@ -130,3 +130,74 @@ jobs:
         with:
           name: phone-check
           path: phone-check
+
+  alone:
+    name: On an Android 14 phone in airplane mode, with its own model
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: What the PC's side needs
+        run: pip install --quiet fastapi uvicorn cryptography pillow
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: jarvis-android*
+          merge-multiple: true
+          path: apk
+
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Fetch the model, turn the network off, and ask
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          cores: 4
+          ram-size: 6144M
+          disk-size: 12G
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb install apk/app-debug.apk
+            adb install apk/app-debug-androidTest.apk
+            PYTHONPATH=src python scripts/phone_check.py --alone
+
+      - name: Tell
+        if: always()
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          def told(title, text):
+              text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+              print(f"::notice title={title}::{text}")
+
+          out = Path("phone-check")
+          if (out / "results.txt").exists():
+              told("Alone", (out / "results.txt").read_text())
+          PY
+
+      - name: Show the pictures
+        if: always()
+        run: python scripts/ci_pictures.py alone $(ls phone-check/*.jpg)
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-alone
+          path: phone-check

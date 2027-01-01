@@ -35,7 +35,7 @@ ConvertTo-Json -InputObject @($items) -Depth 3 -Compress
 
 @dataclass(frozen=True)
 class Selection:
-    source: Literal["explorer", "vscode"]
+    source: Literal["explorer", "vscode", "notch"]
     paths: list[str]
     folder: str | None = None
     window_title: str = ""

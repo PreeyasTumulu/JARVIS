@@ -44,12 +44,23 @@ class Ears(private val context: Context) {
         }
         recognizer = made
         made.setRecognitionListener(Bridge(heard, onDevice))
-        made.startListening(
-            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag()),
-        )
+        made.startListening(wanted())
+    }
+
+    private fun wanted() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+
+    /** Android can fetch what it needs to hear you with no network (Android 13 and later). */
+    val canFetchPack: Boolean
+        get() = Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+
+    /** Asks Android for it. Android may ask you first, and says nothing when it is there already. */
+    fun fetchPack() {
+        if (Build.VERSION.SDK_INT < 33) return
+        stop()
+        recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context).apply { triggerModelDownload(wanted()) }
     }
 
     fun stop() {
@@ -78,7 +89,8 @@ class Ears(private val context: Context) {
             heard.failed(
                 when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn't catch that."
-                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech recognition needs the internet on this phone."
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> if (canFetchPack) "I can't hear you with no network yet. Get the speech pack in the Jarvis app."
+                        else "Speech recognition needs the internet on this phone."
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Allow the microphone in the Jarvis app first."
                     else -> "Speech recognition stopped (error $error)."
                 },

@@ -296,6 +296,10 @@ class NotchSettings(_Section):
     motion: Literal["windows", "full", "calm"] = "windows"  # follows Windows' animation switch
     graphics: bool = True  # draw on the graphics chip; off is plainer and needs no driver
     edge_light: bool = True  # light around the screen while Jarvis listens; needs `graphics`
+    music: bool = True  # what is playing, in a bubble; a click pauses it
+    progress: bool = True  # downloads, and copies and installers that show a percentage
+    calendar: bool = True  # an appointment that begins within ten minutes
+    drop_files: bool = True  # files dropped on the notch can be summed up or sent to the phone
     fps: int = Field(default=0, ge=0, le=240)  # 0 follows the screen
     scale: float = Field(default=0, ge=0, le=4)  # 0 follows Windows' display scaling
 

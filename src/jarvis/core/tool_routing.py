@@ -350,6 +350,14 @@ GROUPS: dict[str, Group] = {
             r"brighter|dimmer|dim|screen|display|lock|screenshot|screen ?shot)\b"
         ),
     ),
+    "switches": Group(
+        ("set_wireless", "set_microphone", "take_photo", "open_settings"),
+        re.compile(
+            r"\b(blue ?tooth|wi[- ]?fi|wlan|(?:un ?)?mute (?:me|my mic\w*|the mic\w*)|"
+            r"mic(?:rophone)? (?:on|off)|(?:my|the) mic(?:rophone)?|selfie|camera|webcam|"
+            r"take (?:a|my|another) (?:photo|picture))\b"
+        ),
+    ),
     "writing": Group(
         ("rewrite_selection", "improve_prompt"),
         re.compile(EDIT_SELECTION.pattern + r"|\b(?:my|this|the) prompt\b"),
@@ -501,10 +509,10 @@ GROUPS: dict[str, Group] = {
         ),
     ),
     "media": Group(
-        ("media_control", "now_playing", "set_volume"),
+        ("media_control", "now_playing", "set_volume", "show_lyrics"),
         re.compile(
             r"\b(music|songs?|tracks?|playing|playlist|pause|paused|resume|unpause|play|skip|"
-            r"podcast|playback|spotify|album|artist|who sings)\b"
+            r"podcast|playback|spotify|album|artist|who sings|lyrics)\b"
         ),
     ),
     "mail": Group(

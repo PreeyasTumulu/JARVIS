@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import time
 from collections.abc import Callable
 from ctypes import wintypes
 
@@ -31,6 +32,7 @@ shell32 = ctypes.WinDLL("shell32")
 
 WS_POPUP = 0x80000000
 WS_EX_TOPMOST = 0x00000008
+WS_EX_ACCEPTFILES = 0x00000010
 WS_EX_TRANSPARENT = 0x00000020  # clicks go to the window below
 WS_EX_TOOLWINDOW = 0x00000080  # not in the taskbar or Alt+Tab
 WS_EX_LAYERED = 0x00080000
@@ -40,6 +42,11 @@ SW_HIDE, SW_SHOWNOACTIVATE = 0, 4
 WM_MOUSEACTIVATE = 0x0021
 WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK = 0x0201, 0x0202, 0x0203
 WM_CAPTURECHANGED = 0x0215
+WM_DROPFILES = 0x0233
+VK_LBUTTON = 0x01
+DRAG_PICTURE = "SysDragImage"  # the window of what Windows carries along with the mouse
+DROP_W, DROP_H = 0.34, 0.5  # how near to the middle of the window files have to come
+LET_GO_S = 0.6  # Windows hands files over a moment after you let go
 WM_TABLET_QUERYSYSTEMGESTURESTATUS = 0x02CC
 TABLET_DISABLE_PRESSANDHOLD = 0x00000001
 MA_NOACTIVATE = 3
@@ -159,6 +166,15 @@ user32.SystemParametersInfoW.argtypes = [
     wintypes.LPVOID,
     wintypes.UINT,
 ]
+user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+user32.GetAsyncKeyState.restype = ctypes.c_short
+user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+user32.FindWindowW.restype = wintypes.HWND
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
+shell32.DragAcceptFiles.argtypes = [wintypes.HWND, wintypes.BOOL]
+shell32.DragQueryFileW.argtypes = [wintypes.HANDLE, wintypes.UINT, wintypes.LPWSTR, wintypes.UINT]
+shell32.DragQueryFileW.restype = wintypes.UINT
+shell32.DragFinish.argtypes = [wintypes.HANDLE]
 gdi32.GetDeviceCaps.argtypes = [wintypes.HDC, ctypes.c_int]
 user32.PeekMessageW.argtypes = [
     ctypes.POINTER(wintypes.MSG),
@@ -249,6 +265,43 @@ def refresh_rate() -> int:
     return rate if rate >= 24 else 60  # 0 and 1 stand for "the default"
 
 
+def _dropped(handle: int) -> list[str]:
+    """The paths of files that were dropped."""
+    try:
+        found = []
+        for index in range(shell32.DragQueryFileW(handle, 0xFFFFFFFF, None, 0)):
+            length = shell32.DragQueryFileW(handle, index, None, 0) + 1
+            path = ctypes.create_unicode_buffer(length)
+            shell32.DragQueryFileW(handle, index, path, length)
+            found.append(path.value)
+        return found
+    finally:
+        shell32.DragFinish(handle)
+
+
+class FilesOver:
+    """Whether files are being carried over the window, from what Windows shows of it."""
+
+    def __init__(self) -> None:
+        self._until = 0.0
+
+    def look(self, held: bool, near: bool, picture: bool, now: float) -> bool:
+        """`held`: the left button is down. `near`: the mouse is where files are taken. `picture`:
+        the small picture that Windows carries along is there. It goes away over a window that
+        takes files, so it only counts to begin with."""
+        if now < self._until and (near or not held):
+            if held:
+                self._until = now + LET_GO_S
+            return True
+        taking = held and near and picture
+        self._until = now + LET_GO_S if taking else 0.0
+        return taking
+
+    def over(self) -> None:
+        """They were dropped."""
+        self._until = 0.0
+
+
 class LayeredWindow:
     def __init__(
         self,
@@ -261,6 +314,8 @@ class LayeredWindow:
     ) -> None:
         self.width, self.height = width, height
         self._on_mouse = on_mouse  # "down", "up", or "lost", and where in the window
+        self._on_drop: Callable[[list[str]], None] | None = None
+        self._files = FilesOver()
         self._corner = (0, 0)
         self._alpha = 255
         self._name = name
@@ -329,6 +384,13 @@ class LayeredWindow:
         if message == WM_TABLET_QUERYSYSTEMGESTURESTATUS:
             # A finger that stays down is holding a button, not asking for a right click.
             return TABLET_DISABLE_PRESSANDHOLD
+        if message == WM_DROPFILES and self._on_drop is not None:
+            self._files.over()
+            try:
+                self._on_drop(_dropped(wparam))
+            except Exception:
+                log.exception("Files dropped on %s were lost", self._name)
+            return 0
         kinds = {
             WM_LBUTTONDOWN: "down",
             WM_LBUTTONDBLCLK: "down",
@@ -421,6 +483,25 @@ class LayeredWindow:
             return None
         x, y = spot.x - self._corner[0], spot.y - self._corner[1]
         return (x, y) if 0 <= x < self.width and 0 <= y < self.height else None
+
+    def take_files(self, on_drop: Callable[[list[str]], None]) -> None:
+        """Let files be dropped on the window. Windows offers them only while it takes clicks."""
+        self._on_drop = on_drop
+        self._extended |= WS_EX_ACCEPTFILES
+        shell32.DragAcceptFiles(self.hwnd, True)
+
+    def files_over(self) -> bool:
+        """Whether files are being dragged near the middle of the window. Moving another window
+        there looks the same but for the small picture that Windows carries along with files."""
+        if self._on_drop is None:
+            return False
+        held = bool(user32.GetAsyncKeyState(VK_LBUTTON) & 0x8000)
+        at = self.cursor() if held else None
+        near = at is not None and at[1] <= self.height * DROP_H
+        near = near and at is not None and abs(at[0] - self.width / 2) <= self.width * DROP_W
+        picture = user32.FindWindowW(DRAG_PICTURE, None) if near else 0
+        shows = bool(picture and user32.IsWindowVisible(picture))
+        return self._files.look(held, near, shows, time.monotonic())
 
     def pump(self) -> None:
         """Handle the messages Windows has waiting for this window."""

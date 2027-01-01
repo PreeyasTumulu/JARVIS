@@ -13,6 +13,8 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import io.github.preeyastumulu.jarvis.core.Answer
+import io.github.preeyastumulu.jarvis.core.Backup
+import io.github.preeyastumulu.jarvis.core.Brain
 import io.github.preeyastumulu.jarvis.core.ChatBrain
 import io.github.preeyastumulu.jarvis.core.ForPc
 import io.github.preeyastumulu.jarvis.core.Hands
@@ -45,6 +47,8 @@ class JarvisService : AccessibilityService(), Overlay.Events {
     private lateinit var apps: Apps
     private lateinit var actions: Actions
     private lateinit var eyes: Eyes
+    private lateinit var ownFile: OwnFile
+    private var ownModel: OwnModel? = null
 
     private var session: Job? = null
     private var worker: Thread? = null
@@ -64,6 +68,7 @@ class JarvisService : AccessibilityService(), Overlay.Events {
         apps = Apps(this)
         actions = Actions(this, apps)
         eyes = Eyes(this)
+        ownFile = OwnFile(this, store)
         overlay.attach()
         running = this
     }
@@ -85,6 +90,7 @@ class JarvisService : AccessibilityService(), Overlay.Events {
             worker?.interrupt()
             ears.stop()
             mouth.close()
+            ownModel?.let { Thread(it::close).start() }
             overlay.detach()
         }
         return super.onUnbind(intent)
@@ -157,20 +163,38 @@ class JarvisService : AccessibilityService(), Overlay.Events {
             return
         }
         val pc = store.link?.let { link -> Pc(link) { moved -> if (store.link != null) store.link = moved } }
-        val question = if (pc == null) null else ForPc.parse(text, apps.names())
-        if (pc != null && question != null) {
-            overlay.show(OrbState.THINKING, "Asking ${pc.name}", question, stop = true)
-            return begin(Question(question, pc))
+        val own = own()
+        val question = if (pc == null && own == null) null else ForPc.parse(text, apps.names())
+        if (question != null) {
+            val title = if (pc == null || (pc.isAway && own != null)) "Thinking" else "Asking ${pc.name}"
+            overlay.show(OrbState.THINKING, title, question, stop = true)
+            return begin(Question(question, pc, own, ForPc.named(text)))
         }
         val endpoint = store.endpoint
-        if (pc == null) endpoint.problem()?.let { return reply(OrbState.ERROR, "Link your PC in the Jarvis app first. $it") }
+        val problem = endpoint.problem()
+        if (pc == null && own == null && problem != null) return reply(OrbState.ERROR, "Link your PC in the Jarvis app first. $problem")
+        val far: Brain? = pc ?: ChatBrain(endpoint, store.apiKey).takeIf { own == null || (store.hasEndpoint && problem == null) }
         val phone = Phone()
         val card = Card()
-        val brain = pc ?: ChatBrain(endpoint, store.apiKey)
+        val brain = when {
+            far == null -> own ?: return
+            own == null -> far
+            else -> Backup(far, own) { pc?.isAway == true }
+        }
         val made = Session(text, brain, phone, card, packageName, about = { pc?.about(text).orEmpty() })
         phone.mine = made
         card.mine = made
         begin(made)
+    }
+
+    /** The phone's own model, when you have it. */
+    private fun own(): Brain? {
+        val file = ownFile.file
+        if (file == null || !ownFile.isReady) {
+            ownFile.now() // a download that has just ended is checked from here
+            return null
+        }
+        return ownModel ?: OwnModel(file, cacheDir).also { ownModel = it }
     }
 
     private fun begin(made: Job) {
@@ -193,6 +217,7 @@ class JarvisService : AccessibilityService(), Overlay.Events {
         val ending = session ?: return
         ending.stop(why)
         waiting?.cancel()
+        ownModel?.stop()
         worker?.interrupt()
         // Said at once. The thread may still be waiting for the model's answer; when that comes,
         // the session sees that it was stopped and ends without another step.

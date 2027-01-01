@@ -26,6 +26,19 @@ class Store(context: Context) {
         set(value) = prefs.edit().putString("url", value.url.trim()).putString("model", value.model.trim())
             .putString("cloud_allowed", value.cloudAllowed).apply()
 
+    /** You chose a server yourself; what [endpoint] shows before that is only an example. */
+    val hasEndpoint: Boolean get() = prefs.contains("url")
+
+    /** Android's number for the download of the phone's own model, or 0. */
+    var download: Long
+        get() = prefs.getLong("download", 0)
+        set(value) = prefs.edit().putLong("download", value).apply()
+
+    /** What went wrong with it. */
+    var trouble: String
+        get() = prefs.getString("trouble", null).orEmpty()
+        set(value) = prefs.edit().putString("trouble", value).apply()
+
     var speak: Boolean
         get() = prefs.getBoolean("speak", true)
         set(value) = prefs.edit().putBoolean("speak", value).apply()

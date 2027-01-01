@@ -33,6 +33,7 @@ from jarvis.tools.interaction import ask_user, speak
 from jarvis.tools.link import link_phone, linked_phones, unlink_phone
 from jarvis.tools.mail.compose import save_email_address, send_email, write_email
 from jarvis.tools.mail.tools import read_email, read_mail, reply_email
+from jarvis.tools.media.lyrics import show_lyrics
 from jarvis.tools.media.spotify import play_spotify
 from jarvis.tools.meetings import meeting_notes, start_notes, stop_notes
 from jarvis.tools.memory import forget, list_memories, remember
@@ -88,6 +89,7 @@ from jarvis.tools.system.reminders import (
     set_reminder,
     set_timer,
 )
+from jarvis.tools.system.switches import set_microphone, set_wireless, take_photo
 from jarvis.tools.system.tasks import list_tasks, stop_task
 from jarvis.tools.system.update import check_for_update, update_jarvis
 from jarvis.tools.system.voice import forget_my_voice, learn_my_voice, understand_hindi
@@ -192,8 +194,12 @@ def build_registry() -> Registry:
             weather,
             set_volume,
             set_brightness,
+            set_wireless,
+            set_microphone,
+            take_photo,
             media_control,
             now_playing,
+            show_lyrics,
             lock_screen,
             tell_time,
             screenshot,

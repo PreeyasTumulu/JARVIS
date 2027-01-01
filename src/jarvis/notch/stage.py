@@ -18,7 +18,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 from jarvis.notch.draw import DARK, INK, PANEL, QUIET, clock_text, font, mix, wrap
-from jarvis.notch.model import Bubble, Button, View
+from jarvis.notch.icons import points
+from jarvis.notch.model import PRESSED, Bubble, Button, View
 from jarvis.notch.motion import TURN, Spring, share, towards
 from jarvis.notch.orb import LOOKS, RGB, Orb
 from jarvis.notch.scene import Blob, Mark, Scene, Word
@@ -45,6 +46,11 @@ SPARKS = 34
 RING_S, RING = 0.45, 30.0  # the orb is home again
 BUBBLE_H, BUBBLE_GAP = 40, 10
 BUBBLES_BESIDE, BUBBLES_ALONE = 2, 3  # how many fit while the panel is open, and while it is not
+SONG_W = 300  # of a song's words, and only while the panel is closed
+# How high the bars of the music are, one row after the other. Four a second: a song plays for
+# hours, and a picture that moves all the time would cost the battery.
+BARS = ((3, 8, 5, 2), (6, 4, 9, 4), (8, 6, 3, 7), (4, 9, 6, 3), (2, 5, 8, 6), (7, 3, 5, 9))
+GLYPH_DOTS = 40
 
 LIP_HALF_W, LIP_H = 40.0, 4.0
 LIP_AWAY = -44.0  # far enough inside the edge that nothing of it shows
@@ -202,7 +208,26 @@ class _Hanging:
     def __init__(self, bubble: Bubble, drop: _Drop) -> None:
         self.bubble, self.drop = bubble, drop
         self.leaving = False
-        self.named = False
+        self.named = False  # its name is over its number
+
+
+def _count(bubble: Bubble) -> str:
+    """The number in it."""
+    if bubble.kind == "job":
+        return bubble.text or f"{math.floor(bubble.share * 100)}%"
+    return clock_text(bubble.left_s)
+
+
+def _glyph(name: str, x: float, y: float, color: RGB, alpha: float, clip: int) -> list[Mark]:
+    """One of the orb's icons, small."""
+    return [
+        Mark(x + dx * 9, y + dy * 9, 0.9, 0.9, 0.9, color, alpha, clip=clip)
+        for dx, dy in points(name, GLYPH_DOTS)
+    ]
+
+
+def _tag(bubble: Bubble) -> str:
+    return bubble.label[:10] if bubble.kind == "timer" else bubble.label
 
 
 class _Spark:
@@ -534,6 +559,7 @@ class Stage:
             text.step(dt)
         self._old = [text for text in self._old if text.alpha > 0]
         self._press(view, dt, mouse, held)
+        self._press_bubbles(view, mouse)
         self._wheel.step(dt, bool(view.steps) and self._spread, self.calm)
         self._dock = towards(self._dock, float(view.away), dt, 14)
         self._landed = min(RING_S, self._landed + dt)
@@ -582,9 +608,25 @@ class Stage:
             if view.visible and view.armed and near and button.shown > 0.9:
                 self.boxes[button_id] = place
 
+    def _press_bubbles(self, view: View, mouse: tuple[int, int] | None) -> None:
+        for item in self._hanging.values():
+            drop = item.drop
+            if item.leaving or not item.bubble.press:
+                continue
+            place = self._pixels(
+                drop.left, drop.top.value, drop.left + drop.w.value, drop.top.value + drop.h.value
+            )
+            over = mouse is not None and place[0] <= mouse[0] < place[2]
+            over = over and mouse is not None and place[1] <= mouse[1] < place[3]
+            self._go(drop.grown, 1.07 if over else 1.0)
+            if abs(drop.top.value - drop.top.goal) < 3 and view.state != "confirm":
+                self.boxes[f"{PRESSED}:{item.bubble.id}"] = place
+
     def _place(self, box: Box) -> Box:
         left, top = self._main.left, self._main.top.value
-        spots = left + box[0], top + box[1], left + box[2], top + box[3]
+        return self._pixels(left + box[0], top + box[1], left + box[2], top + box[3])
+
+    def _pixels(self, *spots: float) -> Box:
         x0, y0, x1, y1 = (round(spot * self.scale) for spot in spots)
         return x0, y0, x1, y1
 
@@ -606,7 +648,9 @@ class Stage:
             item = self._hanging.get(key)  # type: ignore[assignment]
             if item is None or item.leaving:
                 self._hanging[key] = self._let_go(bubble)
-            self._hanging[key].named = named and bubble.kind == "timer"
+            self._hanging[key].named = bubble.kind in ("event", "job") or (
+                named and bubble.kind == "timer"
+            )
         row = [item for key in shown if not (item := self._hanging[key]).leaving]
         widths = [self._snap(self._bubble_width(item)) for item in row]
         # The first hangs on the right of the panel, the second on the left, so that the panel
@@ -672,12 +716,20 @@ class Stage:
             self._after(0.12, nudge)
 
     def _bubble_width(self, item: _Hanging) -> float:
+        bubble = item.bubble
+        if bubble.kind == "mic" or (bubble.kind == "song" and (self._open or not bubble.text)):
+            return BUBBLE_H
+        if bubble.kind == "song":
+            return 38 + self._measure(self._song_words(bubble), BUTTON_PX, False) + 18
         px, strong = (13, True) if item.named else (TEXT_PX, True)
-        clock = clock_text(item.bubble.left_s)
-        wide = sum(self._measure("0" if part.isdigit() else part, px, strong) for part in clock)
+        parts = _count(bubble)
+        wide = sum(self._measure("0" if part.isdigit() else part, px, strong) for part in parts)
         if item.named:
-            wide = max(wide, self._measure(item.bubble.label[:10], 10, True))
+            wide = max(wide, self._measure(_tag(bubble), 10, True))
         return 38 + wide + 16
+
+    def _song_words(self, bubble: Bubble) -> str:
+        return wrap(bubble.text, font(BUTTON_PX), SONG_W, 1)[0]
 
     # The picture
 
@@ -867,7 +919,34 @@ class Stage:
         if bubble.kind == "notes":  # recording, the way every recorder shows it
             scene.marks.append(Mark(x, middle, 5, 5, 5, REC, seen, clip=clip))
             scene.marks.append(Mark(x, middle, 10, 10, 10, REC, 0.45 * seen, 1.8, clip=clip))
-        elif bubble.kind == "task":  # three dots, one after another: it works on something
+        elif bubble.kind == "song":
+            high = BARS[int(bubble.left_s * 4) % len(BARS)] if bubble.going else (2, 2, 2, 2)
+            first = (drop.x.value if drop.w.value < BUBBLE_H + 4 else x) - 7.5
+            for bar, half in enumerate(high):
+                at = first + 5 * bar
+                lit = seen if bubble.going else 0.5 * seen
+                scene.marks.append(Mark(at, middle, 1.6, half, 1.6, GREEN, lit, clip=clip))
+            if bubble.text and drop.w.value > BUBBLE_H + 12:
+                spot, y = self._snap(left + 38), self._snap(middle - 9)
+                words = self._song_words(bubble)
+                shown = seen * share(drop.w.value, BUBBLE_H + 12, BUBBLE_H + 60)
+                scene.words.append(Word(words, BUTTON_PX, False, spot, y, INK, shown, clip=clip))
+            return
+        elif bubble.kind == "mic":
+            scene.marks += _glyph("mic", drop.x.value, middle, INK, 0.75 * seen, clip)
+            for step in range(12):  # struck through
+                off = -9 + 18 * step / 11
+                spot = drop.x.value + off
+                scene.marks.append(Mark(spot, middle + off, 1.2, 1.2, 1.2, REC, seen, clip=clip))
+            return
+        elif bubble.kind == "event":
+            scene.marks += _glyph("calendar", x, middle, GREEN, seen, clip)
+        elif bubble.kind == "job" and not bubble.text:
+            scene.marks.append(Mark(x, middle, 10, 10, 10, TOOL, 0.27 * seen, 2.6, clip=clip))
+            if bubble.share > 0:
+                done = Mark(x, middle, 10, 10, 10, TOOL, seen, 2.6, bubble.share, clip=clip)
+                scene.marks.append(done)
+        elif bubble.kind in ("task", "job"):  # three dots, one after another: it works on something
             for dot in range(3):
                 # Two pictures a second, so that a long task costs nothing to show.
                 on = self.calm or dot == int(bubble.left_s * 2) % 3
@@ -883,8 +962,8 @@ class Stage:
         spot = left + 38
         if item.named:
             scene.words.append(
-                Word(bubble.label[:10], 10, True, spot, middle - 14, QUIET, seen, clip=clip)
+                Word(_tag(bubble), 10, True, spot, middle - 14, QUIET, seen, clip=clip)
             )
-        for part in clock_text(bubble.left_s):  # digit by digit, so nothing shakes as it counts
+        for part in _count(bubble):  # digit by digit, so nothing shakes as it counts
             scene.words.append(Word(part, px, True, spot, y, INK, seen, clip=clip))
             spot += self._snap(self._measure("0" if part.isdigit() else part, px, True))

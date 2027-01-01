@@ -123,6 +123,9 @@ async def exact_phrase(request: RouteRequest) -> tuple[str, str] | None:
     """Whole short commands ("pause the music", "hang up") and "yes" to the briefing offer."""
     if request.offer_pending and parse_yes(request.text):
         return "briefing", "{}"
+    dropped = request.services.dropped.request(request.text)
+    if dropped is not None:
+        return dropped[0], json.dumps(dropped[1])
     return exact_call(request.text)
 
 

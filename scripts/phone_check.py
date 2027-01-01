@@ -1,4 +1,5 @@
-"""The phone app in an emulator, linked to a PC that this script plays (Phase 58).
+"""The phone app in an emulator: linked to a PC that this script plays (Phase 58), or, with
+--alone, in airplane mode with its own model (Phase 59).
 
 The server, the certificate, and the code are the real ones (src/jarvis/link). Only what stands
 behind them is made up: two answers, one thing it knows about you, and a model that knows its two
@@ -23,6 +24,7 @@ from jarvis.link.keys import Certificate, Invitation, Phone, certificate
 from jarvis.link.server import create_link_server
 
 APP = "io.github.preeyastumulu.jarvis"
+FILES = f"/sdcard/Android/data/{APP}/files"
 PC_FROM_EMULATOR = "10.0.2.2"
 PORT = 8766
 
@@ -86,27 +88,54 @@ def serve(pc: MadeUpPc, own: Certificate) -> None:
         time.sleep(0.05)
 
 
+def run(test: str, *more: str, timeout_s: float) -> str:
+    adb("shell", "rm", "-rf", FILES)
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(20)  # a phone that has just started is busy with itself
+    return adb(
+        "shell", "am", "instrument", "-w", "-e", "class", f"{APP}.OnAPhoneTest#{test}", *more,
+        f"{APP}.test/androidx.test.runner.AndroidJUnitRunner", timeout_s=timeout_s,
+    )  # fmt: skip
+
+
+def errors() -> str:
+    return adb("logcat", "-d", "-t", "200", "AndroidRuntime:E", "DEBUG:F", "System.err:W", "*:S")
+
+
+def alone(out: Path) -> int:
+    said = run("alone", timeout_s=2000)
+    for name in adb("shell", "ls", FILES).split():
+        if name.endswith((".jpg", ".txt")):  # not the model
+            adb("pull", f"{FILES}/{name}", str(out))
+    notes = out / "alone.txt"
+    lines = [said.strip()[-1500:], "", notes.read_text("utf-8") if notes.exists() else "no notes"]
+    good = "OK (1 test)" in said
+    if not good:
+        lines += ["", errors()[-1500:]]
+    (out / "results.txt").write_text("\n".join(lines), "utf-8")
+    print("\n".join(lines))
+    return 0 if good else 1
+
+
 def main() -> int:
     out = Path("phone-check")
     out.mkdir(exist_ok=True)
+    return alone(out) if "--alone" in sys.argv else linked(out)
+
+
+def linked(out: Path) -> int:
     pc = MadeUpPc()
     own = certificate(Path(tempfile.mkdtemp()))
     serve(pc, own)
     link = pc.invitation.link("Check-PC", [PC_FROM_EMULATOR], PORT, own.pin)
-    adb("shell", "rm", "-rf", f"/sdcard/Android/data/{APP}/files")
-    adb("shell", "input", "keyevent", "KEYCODE_HOME")
-    time.sleep(20)  # a phone that has just started is busy with itself
-    said = adb(
-        "shell", "am", "instrument", "-w", "-e", "code",
-        base64.urlsafe_b64encode(link.encode()).decode().rstrip("="),
-        f"{APP}.test/androidx.test.runner.AndroidJUnitRunner",
-    )  # fmt: skip
-    adb("pull", f"/sdcard/Android/data/{APP}/files/.", str(out))
+    code = base64.urlsafe_b64encode(link.encode()).decode().rstrip("=")
+    said = run("linkedAndUsed", "-e", "code", code, timeout_s=300)
+    adb("pull", f"{FILES}/.", str(out))
     lines = [said.strip()[-3000:], "", "What reached the PC:"]
     lines += [f"{kind}: {' '.join(str(what).split())[:700]}" for kind, what in pc.asked]
     good = "OK (1 test)" in said and [kind for kind, _ in pc.asked][:2] == ["ask", "about"]
     if not good:
-        lines += ["", adb("logcat", "-d", "-t", "200", "AndroidRuntime:E", "System.err:W", "*:S")]
+        lines += ["", errors()]
     (out / "results.txt").write_text("\n".join(lines), "utf-8")
     print("\n".join(lines))
     return 0 if good else 1

@@ -23,6 +23,7 @@ from jarvis.tools.browser.session import BrowserManager
 from jarvis.tools.calendar.feed import Calendar
 from jarvis.tools.data.hub import DataHub
 from jarvis.tools.dev.claude_code import ClaudeRuns
+from jarvis.tools.files.dropped import Dropped
 from jarvis.tools.files.index import FileIndex
 from jarvis.tools.mail.mailbox import Mailbox
 from jarvis.tools.mcp.hub import McpHub
@@ -109,6 +110,7 @@ class Services:
     my_voice: MyVoice | None = None  # learning how you sound, while voice runs (ADR-172)
     # The videos of the page the last one was picked from, for "no, the second one" (ADR-148).
     videos: list[str] = field(default_factory=list)
+    dropped: Dropped = field(default_factory=Dropped)  # the file dropped on the notch (ADR-185)
     awake: KeepAwake = field(default_factory=KeepAwake)
     hands: Hands = field(default_factory=Hands)  # whose turn it is to click and type (ADR-176)
     background: Callable[[], list[Lane]] = list  # requests that go on beside what you say now

@@ -1,6 +1,6 @@
 [project]
 name = "jarvis"
-version = "1.45.0"
+version = "1.46.0"
 description = "Local-first voice-controlled desktop assistant for Windows 11"
 readme = "README.md"
 license = "MIT"
@@ -33,6 +33,11 @@ dependencies = [
     "pystray>=0.19.5",
     "pillow>=13.0.0",
     "winrt-windows-media-control>=3.2.1",
+    # Bluetooth and Wi-Fi switches, and one photo with the camera (Phase 59)
+    "winrt-windows-devices-radios>=3.2.1",
+    "winrt-windows-media-capture>=3.2.1",
+    "winrt-windows-media-mediaproperties>=3.2.1",
+    "winrt-windows-storage>=3.2.1",
     "icalendar>=6",
     "recurring-ical-events>=3",
     "mcp>=2.3",

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from jarvis.platform import sendinput
@@ -56,6 +57,7 @@ class MediaState:
     status: str  # playing, paused, stopped, or another _STATUS value
     title: str = ""
     artist: str = ""
+    position_s: float = 0.0  # how far into it we are, when that was asked for
 
 
 def app_name(app_id: str) -> str:
@@ -74,14 +76,25 @@ async def _session() -> Any:
     return manager.get_current_session()
 
 
-def _state(session: Any, title: str = "", artist: str = "") -> MediaState:
+def _state(session: Any, title: str = "", artist: str = "", position_s: float = 0.0) -> MediaState:
     status = int(session.get_playback_info().playback_status)
     return MediaState(
         app_name(session.source_app_user_model_id or ""),
         _STATUS.get(status, "unknown"),
         title,
         artist,
+        position_s,
     )
+
+
+def _position(session: Any, now: datetime) -> float:
+    """Apps tell Windows now and then where they are, so the time since then is added."""
+    line = session.get_timeline_properties()
+    at = float(line.position.total_seconds())
+    told = line.last_updated_time
+    if int(session.get_playback_info().playback_status) == 4 and told.year > 2000:  # 1601: never
+        at += max(0.0, (now - told).total_seconds())
+    return at
 
 
 async def current(*, details: bool = False) -> MediaState | None:
@@ -92,7 +105,11 @@ async def current(*, details: bool = False) -> MediaState | None:
     if not details:
         return _state(session)
     props = await session.try_get_media_properties_async()
-    return _state(session, props.title or "", props.artist or "")
+    try:
+        at = _position(session, datetime.now(UTC))
+    except (OSError, AttributeError, TypeError):  # an app that says nothing about it
+        at = 0.0
+    return _state(session, props.title or "", props.artist or "", at)
 
 
 async def control(action: Action) -> MediaState | None:

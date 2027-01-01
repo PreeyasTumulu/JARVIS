@@ -126,6 +126,7 @@ ALL_TOOLS = {
     "speak", "ask_user", "hands_free", "learn_my_voice", "forget_my_voice", "improve_prompt",
     "understand_hindi", "show_around", "list_tasks", "stop_task",
     "check_for_update", "update_jarvis", "link_phone", "linked_phones", "unlink_phone",
+    "set_wireless", "set_microphone", "take_photo", "show_lyrics",
 }  # fmt: skip
 
 

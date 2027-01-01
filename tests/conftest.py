@@ -26,6 +26,7 @@ from jarvis.llm.types import LLMReply, ToolCall
 from jarvis.platform import web_page
 from jarvis.platform.media import MediaState
 from jarvis.platform.notifications import NotificationAccessError, RawNotification
+from jarvis.platform.radios import RadioError
 from jarvis.platform.uia import Control, UIAError, WindowContent
 from jarvis.platform.web_page import Link, Part, Player, Tab
 from jarvis.platform.windows import WindowInfo
@@ -657,6 +658,51 @@ def power_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
             f"jarvis.platform.pc.{name}", lambda *args, name=name: calls.append(name)
         )
     return calls
+
+
+class FakeSwitches:
+    """The PC's radios, microphone, and camera."""
+
+    def __init__(self) -> None:
+        self.radios: dict[str, bool] = {"wifi": True, "bluetooth": False}
+        self.refuses = ""  # what Windows says instead of switching
+        self.microphones = 2
+        self.mic_off = False
+        self.photos: list[Path] = []
+        self.camera: Exception | None = None
+
+    async def is_on(self, kind: str) -> bool | None:
+        return self.radios.get(kind)
+
+    async def switch(self, kind: str, on: bool) -> None:
+        if self.refuses:
+            raise RadioError(self.refuses)
+        self.radios[kind] = on
+
+    def mute(self, off: bool) -> int:
+        self.mic_off = off
+        return self.microphones
+
+    async def take_picture(self, path: Path) -> None:
+        if self.camera is not None:
+            raise self.camera
+        path.write_bytes(b"jpg")  # noqa: ASYNC240
+        self.photos.append(path)
+
+
+@pytest.fixture(autouse=True)
+def switches(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeSwitches:
+    """Never the real ones, whatever a model picks."""
+    fake = FakeSwitches()
+    monkeypatch.setattr("jarvis.platform.radios.is_on", fake.is_on)
+    monkeypatch.setattr("jarvis.platform.radios.switch", fake.switch)
+    monkeypatch.setattr("jarvis.platform.volume.mute_microphones", fake.mute)
+    monkeypatch.setattr("jarvis.platform.volume.microphone_muted", lambda: fake.mic_off)
+    monkeypatch.setattr("jarvis.platform.camera.take_picture", fake.take_picture)
+    monkeypatch.setattr("jarvis.tools.system.switches.run_com", _run_inline)
+    monkeypatch.setattr("jarvis.tools.system.switches.known_folder", lambda name: tmp_path)
+    monkeypatch.setattr("jarvis.notch.around.run_com", _run_inline)
+    return fake
 
 
 @pytest.fixture(autouse=True)

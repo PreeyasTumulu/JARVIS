@@ -19,6 +19,10 @@ import io.github.preeyastumulu.jarvis.core.AppNames
 import io.github.preeyastumulu.jarvis.core.Policy
 import io.github.preeyastumulu.jarvis.core.Quick
 import io.github.preeyastumulu.jarvis.core.Verdict
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Quick commands through Android's own doors: no model, no screen reading, no tapping. */
 class Actions(private val service: AccessibilityService, private val apps: Apps) {
@@ -74,6 +78,8 @@ class Actions(private val service: AccessibilityService, private val apps: Apps)
             if (Build.VERSION.SDK_INT >= 28) global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN, "")
             else "This Android version doesn't let me lock the phone."
         Quick.Stop -> "Stopped."
+        Quick.Time -> LocalTime.now().let { "It's ${clock(it.hour, it.minute)}." }
+        Quick.Date -> "It's ${LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH))}."
     }
 
     /** Opening a banking app when you ask is fine: Jarvis opens it and then keeps out of it. */

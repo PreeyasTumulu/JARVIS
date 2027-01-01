@@ -27,7 +27,18 @@ from jarvis.core.events import Event
 from jarvis.notch.draw import make_canvas
 from jarvis.notch.edge import Edge, LightCanvas, Panel, make_edge_canvas
 from jarvis.notch.hello import OVER, Hello, darkness
-from jarvis.notch.model import SKIP, UNDO, NotchModel, Timer, View
+from jarvis.notch.model import (
+    JOIN,
+    PRESSED,
+    SHOW,
+    SKIP,
+    UNDO,
+    Around,
+    NotchModel,
+    Offer,
+    Timer,
+    View,
+)
 from jarvis.notch.pointer import SIDE, Flyer
 from jarvis.notch.scene import Canvas, Scene
 from jarvis.notch.stage import CANVAS_W, Box, Stage
@@ -53,6 +64,8 @@ class Window(Protocol):
     def fade(self, share: float) -> None: ...
     def set_clickable(self, clickable: bool) -> None: ...
     def cursor(self) -> tuple[int, int] | None: ...
+    def take_files(self, on_drop: Callable[[list[str]], None]) -> None: ...
+    def files_over(self) -> bool: ...
     def pump(self) -> None: ...
     def close(self) -> None: ...
 
@@ -69,6 +82,9 @@ class NotchChannel:
         # The Undo button, with the id of the turn it takes back. Called on the window's thread.
         self.on_undo: Callable[[str], None] | None = None
         self.on_skip: Callable[[], None] | None = None  # no more of the first minute, please
+        # What else can be pressed (around.py): what it is, and what that is about.
+        self.on_around: Callable[[str, str], None] | None = None
+        self.on_drop: Callable[[list[str]], None] | None = None  # files dropped on the notch
 
     async def _answer(self, card_id: str) -> str:
         if not self.available:
@@ -110,6 +126,10 @@ class NotchChannel:
         if choice == SKIP.id and card_id == "guide":
             if self.on_skip is not None:
                 self.on_skip()
+            return
+        if choice in (SHOW.id, JOIN.id, PRESSED) and card_id not in self._waiting:
+            if self.on_around is not None:
+                self.on_around(choice, card_id)
             return
         waiting = self._waiting.get(card_id)
         if waiting is not None:
@@ -269,6 +289,30 @@ class Notch:
         """What Skip does, in the first minute. Called on the window's thread."""
         self._channel.on_skip = skip
 
+    def on_around(self, pressed: Callable[[str, str], None]) -> None:
+        """What a click on the music, a file, or an appointment does. On the window's thread."""
+        self._channel.on_around = pressed
+
+    def on_drop(self, dropped: Callable[[list[str]], None]) -> None:
+        """What happens with files dropped on the notch. Called on the window's thread."""
+        self._channel.on_drop = dropped
+
+    def show_around(self, around: Around) -> None:
+        """What goes on around Jarvis, once a second."""
+        self._model.set_around(around)
+
+    def tell(self, label: str, text: str, icon: str = "", offer: Offer | None = None) -> None:
+        self._model.tell(label, text, icon, offer)
+        self._wake.set()
+
+    async def ask(self, question: str, choices: list[str]) -> str:
+        """A question with buttons, in the notch only. RuntimeError when it cannot be seen."""
+        return await self._channel.ask(question, choices)
+
+    def _dropped(self, paths: list[str]) -> None:
+        if self._channel.on_drop is not None:
+            self._channel.on_drop(paths)
+
     async def watch_timers(self, pending: Callable[[], list[Reminder]]) -> None:
         """Keep the countdown bubble in step with the timers you have set."""
         while True:
@@ -395,6 +439,8 @@ class Notch:
                 "JarvisNotch", stage.size, self._mouse, self._cfg.hide_from_capture
             )
             windows.append(window)
+            if self._cfg.drop_files:
+                window.take_files(self._dropped)
             self.width = stage.size[0]
             chip = self._cfg.graphics and self._chip_failed < CHIP_TRIES
             canvas = self._canvas(stage.size, scale, chip=chip)
@@ -451,6 +497,8 @@ class Notch:
                 if (self._look(), self._tall()) != look:
                     log.info("The screen changed; the notch moves with it")
                     return
+            over = self._channel.on_drop is not None and window.files_over()
+            self._model.drop_here(over)
             mouse = window.cursor() if self._boxes else None
             if mouse is not None and _inside(mouse, stage.panel()):
                 self._model.stay()
@@ -463,6 +511,9 @@ class Notch:
             # Never over a game or a talk, except to ask you.
             if use == "game" and self._cfg.hide_in_fullscreen and view.state != "confirm":
                 view = View()
+            elif use:  # a film: what you asked for stays, the rest would only be in the way
+                mine = tuple(b for b in view.bubbles if b.kind not in ("song", "job", "event"))
+                view = replace(view, bubbles=mine)
             pointing = self._fly(flyer, stage, view, now, dt)
             scene = stage.step(replace(view, away=flyer.out), dt, mouse, self._held)
             self._boxes = stage.boxes
@@ -473,7 +524,7 @@ class Notch:
                 window.hide()
                 drawn = None
             elif scene != drawn:
-                window.set_clickable(self._takes_clicks(stage, mouse))
+                window.set_clickable(over or self._takes_clicks(stage, mouse))
                 window.show(self._paint(canvas, scene), x, 0)
                 drawn = scene
             greeting = self._greet_on(stage, view, look, dt, not use)
@@ -495,7 +546,8 @@ class Notch:
             return False
         if mouse is None:  # somewhere else, or a finger, which shows up only when it lands
             return True
-        return _inside(mouse, stage.panel())
+        on_bubble = any(_inside(mouse, box) for key, box in stage.boxes.items() if PRESSED in key)
+        return on_bubble or _inside(mouse, stage.panel())
 
     def _paint(self, canvas: Canvas, scene: Scene) -> bytes:
         try:

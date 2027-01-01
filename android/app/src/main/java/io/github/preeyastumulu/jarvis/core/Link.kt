@@ -92,6 +92,14 @@ class Pc(link: Link, private val changed: (Link) -> Unit = {}) : Brain {
         call("/unlink", JSONObject())
     }
 
+    /** It was not there a moment ago. Trying its addresses again takes seconds each time. */
+    val isAway: Boolean get() = missedAt != 0L && System.nanoTime() - missedAt < AWAY_NANOS
+
+    private fun missed(why: String): Unreachable {
+        missedAt = System.nanoTime()
+        return Unreachable(why)
+    }
+
     private fun keep(hosts: List<String>) {
         val better = link.copy(hosts = hosts.distinct())
         if (better != link) {
@@ -102,7 +110,8 @@ class Pc(link: Link, private val changed: (Link) -> Unit = {}) : Brain {
 
     private fun call(path: String, body: JSONObject?): JSONObject {
         val (host, answer) = line.send(link.hosts, link.port, path, body, link.token)
-            ?: throw BrainError("I can't reach ${link.pc}. Is it on, with Jarvis running, and is this phone in the same Wi-Fi or Tailscale network?")
+            ?: throw missed("I can't reach ${link.pc}. Is it on, with Jarvis running, and is this phone in the same Wi-Fi or Tailscale network?")
+        missedAt = 0
         keep(listOf(host) + link.hosts)
         return when (answer.code) {
             200 -> answer.json()
@@ -112,6 +121,11 @@ class Pc(link: Link, private val changed: (Link) -> Unit = {}) : Brain {
     }
 
     companion object {
+        private const val AWAY_NANOS = 60_000_000_000L
+
+        @Volatile
+        private var missedAt = 0L
+
         /** Use the code from the screen. Works once. */
         fun link(invitation: Invitation, phone: String): Link {
             val body = JSONObject().put("code", invitation.code).put("name", phone)
@@ -135,6 +149,9 @@ object ForPc {
             "tell me|explain|define|calculate|convert|remember|forget|have i|am i)\\b.*",
     )
     private val onPhone = Regex("\\b(?:screen|this|these|here|my phone|the phone|battery)\\b|^what(?:'s| is) open\\b")
+
+    /** You said "on my PC", so nothing else will do. */
+    fun named(said: String): Boolean = Regex("(?i)\\b$PC\\b").containsMatchIn(said)
 
     /** What to ask the PC, or null when it is something to do on the phone. */
     fun parse(said: String, apps: List<String> = emptyList()): String? {

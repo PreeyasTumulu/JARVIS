@@ -80,6 +80,16 @@ def spoken_minutes(text: str) -> float | None:
 # Whole phrases
 
 _PC = r"(?:my |the |this )?(?:computer|pc|laptop|screen)"
+_MIC = r"(?:my |the )?(?:mic|mike|microphone)"
+_BT, _WIFI = r"(?:the |my )?blue ?tooth", r"(?:the |my )?(?:wi ?fi|wlan)"
+_WIRELESS: list[tuple[str, Call]] = [
+    (
+        rf"(?:turn|switch) {word} {name}|(?:turn|switch) {name} {word}|{verb} {name}|{name} {word}",
+        ("set_wireless", {"which": which, "on": word == "on"}),
+    )
+    for name, which in ((_BT, "bluetooth"), (_WIFI, "wifi"))
+    for word, verb in (("on", "enable"), ("off", "disable"))
+]
 _EXACT: list[tuple[re.Pattern[str], Call]] = [
     (re.compile(pattern), call)
     for pattern, call in (
@@ -100,6 +110,19 @@ _EXACT: list[tuple[re.Pattern[str], Call]] = [
          ("set_theme", {"mode": "dark"})),
         (r"(?:switch to |turn on |enable |use |go )?light (?:mode|theme)(?: on)?|"
          r"turn off dark mode", ("set_theme", {"mode": "light"})),
+        (rf"is {_BT} (?:on|off)", ("set_wireless", {"which": "bluetooth"})),
+        (rf"is {_WIFI} (?:on|off)", ("set_wireless", {"which": "wifi"})),
+        (rf"mute {_MIC}|(?:turn|switch) off {_MIC}|(?:turn|switch) {_MIC} off|{_MIC} off",
+         ("set_microphone", {"on": False})),
+        (rf"un ?mute {_MIC}|(?:turn|switch) (?:back )?on {_MIC}|"
+         rf"(?:turn|switch) {_MIC} (?:back )?on|{_MIC} (?:back )?on",
+         ("set_microphone", {"on": True})),
+        (r"take (?:a |my |another )?(?:photo|picture|selfie)(?: of me| with the camera)?",
+         ("take_photo", {})),
+        (r"(?:show(?: me)?|turn on|display) (?:the )?lyrics(?: of this song| for this song)?|"
+         r"lyrics on", ("show_lyrics", {})),
+        (r"(?:hide|turn off|stop showing(?: me)?|no more) (?:the )?lyrics|lyrics off",
+         ("show_lyrics", {"on": False})),
         (r"(?:show(?: me)? |go to )?(?:the |my )?desktop|minimi[sz]e (?:everything|all windows)",
          ("arrange_window", {"app": "everything", "place": "minimize"})),
         (r"(?:how much battery (?:do i have|have i got|is|is there)(?: left)?|(?:what's |what is )?"
@@ -448,6 +471,7 @@ _APPS: list[tuple[re.Pattern[str], AppCall]] = [
         lambda app: ("arrange_window", {"app": app, "place": "right"}),
     ),
 ]
+_EXACT += [(re.compile(pattern), call) for pattern, call in _WIRELESS]
 
 
 def app_request(phrase: str) -> tuple[str, AppCall] | None:

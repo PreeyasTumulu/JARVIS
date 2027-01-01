@@ -14,7 +14,7 @@ from jarvis.tools.apps import front
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.files.index import query_words
 from jarvis.tools.files.readers import read_document
-from jarvis.tools.files.selection import current_selection
+from jarvis.tools.files.selection import Selection, current_selection
 from jarvis.tools.registry import tool
 from jarvis.tools.secrets import hide_secrets
 
@@ -139,9 +139,13 @@ async def _prepare_read(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PRIVATE, timeout_s=30)
 async def get_selected_file(ctx: ToolContext) -> ToolResult:
     """Find out which file the user means by "this file", "this document", "the selected file",
-    or "what is this": the file selected in File Explorer or open in VS Code.
+    or "what is this": the file selected in File Explorer, open in VS Code, or just dropped on the
+    notch.
     """
-    selection = await current_selection(ctx.services.files)
+    dropped = ctx.services.dropped.path
+    selection = (
+        Selection("notch", [dropped]) if dropped else await current_selection(ctx.services.files)
+    )
     if selection is None:
         return ToolResult.failure(
             "No File Explorer or VS Code window is open. Ask the user which file they mean."

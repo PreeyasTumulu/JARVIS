@@ -425,10 +425,12 @@ def test_every_state_paints_inside_the_window(sample: View, scale: float) -> Non
     assert box[0] > 0
     assert box[2] < stage.size[0]
     assert box[3] < stage.size[1]
-    assert set(stage.boxes) == {button.id for button in sample.buttons}
-    for x0, y0, x1, y1 in stage.boxes.values():
-        assert box[0] < x0 < x1 < box[2]
-        assert box[1] < y0 < y1 < box[3]
+    bubbles = {f"bubble:{bubble.id}" for bubble in sample.bubbles if bubble.press}
+    assert set(stage.boxes) == {button.id for button in sample.buttons} | bubbles
+    for name, (x0, y0, x1, y1) in stage.boxes.items():
+        edge = 1 if name in bubbles else -1  # a bubble is pressed up to its edge
+        assert box[0] - edge <= x0 < x1 <= box[2] + edge
+        assert box[1] - edge <= y0 < y1 <= box[3] + edge
 
 
 def test_long_options_wrap_instead_of_running_off() -> None:
@@ -461,7 +463,7 @@ class FakeWindow:
         self.hide_from_capture = hide_from_capture
         self.shown = 0
         self.mouse: tuple[int, int] | None = None
-        self.visible = self.clickable = self.closed = False
+        self.visible = self.clickable = self.closed = self.dragging = False
 
     def show(self, image: Image.Image | bytes, x: int, y: int) -> None:
         if isinstance(image, bytes):
@@ -483,6 +485,12 @@ class FakeWindow:
 
     def cursor(self) -> tuple[int, int] | None:
         return self.mouse
+
+    def take_files(self, on_drop: Callable[[list[str]], None]) -> None:
+        self.on_drop = on_drop
+
+    def files_over(self) -> bool:
+        return self.dragging
 
     def click(self, box: tuple[int, int, int, int]) -> None:
         """Press and let go in the middle of a button."""

@@ -203,6 +203,7 @@ async def _serve(
         if notch is not None:
             notch.on_undo(_undo_button(runtime))  # the button's thread hands it to this loop
             background.append(asyncio.create_task(_show_notch(app, notch, console), name="notch"))
+            background.append(asyncio.create_task(_look_around(runtime, notch), name="around"))
         await app.start_background(_announcer(runtime, console))
         background.append(asyncio.create_task(_check_model(app, console), name="model-check"))
         # The app list and the MCP servers (Docker) are ready before the first command needs them.
@@ -479,6 +480,27 @@ async def _show_notch(app: App, notch: Notch, console: Console) -> None:
     app.bus.subscribe(notch.on_event)
     app.services.pointer = notch
     await notch.watch_timers(app.services.reminders.pending)
+
+
+async def _look_around(runtime: Runtime, notch: Notch) -> None:
+    """Music, downloads, appointments, and dropped files in the notch (ADR-185)."""
+    from jarvis.notch.around import AroundWatch
+
+    watch = AroundWatch(
+        runtime.app.settings.notch, runtime.app.services, notch, runtime.typed, lyrics=None
+    )
+    loop = asyncio.get_running_loop()
+
+    def pressed(button: str, about: str) -> None:  # both on the window's thread
+        loop.call_soon_threadsafe(watch.pressed, button, about)
+
+    def dropped(paths: list[str]) -> None:
+        loop.call_soon_threadsafe(watch.dropped, paths)
+
+    notch.on_around(pressed)
+    if runtime.app.settings.notch.drop_files:
+        notch.on_drop(dropped)
+    await watch.watch()
 
 
 async def _start_voice(

@@ -22,7 +22,9 @@ import io.github.preeyastumulu.jarvis.core.ChatBrain
 import io.github.preeyastumulu.jarvis.core.Endpoint
 import io.github.preeyastumulu.jarvis.core.Invitation
 import io.github.preeyastumulu.jarvis.core.Pc
+import io.github.preeyastumulu.jarvis.phone.Ears
 import io.github.preeyastumulu.jarvis.phone.JarvisService
+import io.github.preeyastumulu.jarvis.phone.OwnFile
 import io.github.preeyastumulu.jarvis.phone.Store
 
 /** The one screen of the app: what is set up, where the model runs, and a box to type in. */
@@ -40,6 +42,10 @@ class MainActivity : Activity() {
     private lateinit var linkButton: TextView
     private lateinit var endButton: TextView
     private lateinit var elsewhere: LinearLayout
+    private lateinit var ownFile: OwnFile
+    private lateinit var own: TextView
+    private lateinit var ownButton: TextView
+    private val look = Runnable { showOwn() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,6 +105,25 @@ class MainActivity : Activity() {
         status = note("")
         elsewhere.add(status, 8f)
 
+        page.add(heading("With no network"), 28f)
+        page.add(note(
+            "Opening apps, timers, alarms, the torch, and the volume never need one. For questions and tasks when your PC " +
+                "can't be reached, this phone can have a small model of its own: Gemma 4 E2B, 2.5 GB from huggingface.co, " +
+                "fetched once and only over Wi-Fi. What you ask it stays on this phone.",
+        ))
+        ownFile = OwnFile(this, store)
+        own = note("")
+        page.add(own, 8f)
+        ownButton = Look.button(this, GET, true) { ownPressed() }
+        page.add(ownButton, 14f)
+        val ears = Ears(this)
+        if (ears.canFetchPack) {
+            page.add(Look.button(this, "Get the speech pack", false) {
+                ears.fetchPack()
+                own.text = "Android now fetches what it needs to hear you with no network, or has it already."
+            }, 14f)
+        }
+
         page.add(heading("Type instead"), 28f)
         val command = page.field("What should I do?", "", InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
         command.imeOptions = EditorInfo.IME_ACTION_GO
@@ -136,6 +161,34 @@ class MainActivity : Activity() {
         super.onResume()
         refresh()
         showLink()
+        showOwn()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        own.removeCallbacks(look)
+    }
+
+    // The phone's own model
+
+    private fun showOwn() {
+        own.removeCallbacks(look)
+        val now = ownFile.now()
+        own.text = now.words
+        own.visibility = if (now.words.isEmpty()) View.GONE else View.VISIBLE
+        ownButton.text = when (now.state) {
+            OwnFile.State.NONE -> GET
+            OwnFile.State.COMING -> "Stop fetching it"
+            else -> "Remove it"
+        }
+        ownButton.visibility = if (now.state == OwnFile.State.CHECKING) View.GONE else View.VISIBLE
+        if (now.state == OwnFile.State.COMING || now.state == OwnFile.State.CHECKING) own.postDelayed(look, 1_000)
+    }
+
+    private fun ownPressed() {
+        if (ownFile.now().state != OwnFile.State.NONE) ownFile.remove()
+        else ownFile.problem()?.let { store.trouble = it } ?: ownFile.fetch()
+        showOwn()
     }
 
     // The PC
@@ -277,6 +330,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val SCAN = 7
+        const val GET = "Get the model (2.5 GB)"
     }
 
     // Small helpers for the page

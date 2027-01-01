@@ -145,11 +145,11 @@ class Runtime:
         if len(text) > MAX_COMMAND_CHARS:
             client.send({"type": "error", "message": "That command is too long."})
             return
-        turn = asyncio.create_task(self._typed_turn(text), name="web-turn")
+        turn = asyncio.create_task(self.typed(text), name="web-turn")
         self._web_turns.add(turn)
         turn.add_done_callback(self._web_turns.discard)
 
-    async def _typed_turn(self, text: str) -> None:
+    async def typed(self, text: str) -> None:
         """A command typed on the page. "No, the other file" changes the one that runs (ADR-149),
         and otherwise a longer one goes on in the background (ADR-176). With server.speak_replies
         the answer is said too."""

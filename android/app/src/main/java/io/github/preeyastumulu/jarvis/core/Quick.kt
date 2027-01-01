@@ -17,6 +17,8 @@ sealed class Quick {
     object Screenshot : Quick()
     object Lock : Quick()
     object Stop : Quick()
+    object Time : Quick()
+    object Date : Quick()
 
     companion object {
         private val number = mapOf(
@@ -48,6 +50,9 @@ sealed class Quick {
                 "take a screenshot", "screenshot" -> return Screenshot
                 "lock the phone", "lock my phone", "lock" -> return Lock
                 "stop", "cancel", "never mind" -> return Stop
+                "what time is it", "what's the time", "what is the time", "what time is it now" -> return Time
+                "what day is it", "what day is it today", "what's the date", "what is the date", "what's today's date",
+                "what is today's date", "what's the date today", "what is the date today" -> return Date
             }
             timer.matchEntire(text)?.let { m ->
                 val amount = amount(m.groupValues[1].ifEmpty { m.groupValues[3] }) ?: return null

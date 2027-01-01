@@ -327,6 +327,8 @@ class Agent:
         text = await self.in_english(text) or text
         routed = await self._routed(text)
         if routed is not None and routed.meant is not None:
+            if routed.meant.rest:  # "open Notepad and mute the sound"
+                return await self.is_instant(routed.meant.rest)
             if routed.meant.whole:
                 return True
             alone = await self._routed(text, STANDS_ALONE)
@@ -342,12 +344,14 @@ class Agent:
         words. Hands-free listening asks once you have finished speaking (ADR-127). What is a
         command only on the page in front ("slow down" on YouTube) is not certain enough."""
         text = await self.in_english(text) or text
-        routed = await self._routed(text)
+        routed = await self._routed(text, certain=True)
         if routed is not None and routed.meant is not None:
+            if routed.meant.rest:
+                return routed.meant.always  # both halves are commands
             just_now = self.moment.age_s <= JUST_NOW_S
             if routed.meant.always or (routed.meant.sure and just_now):
                 return True
-            routed = await self._routed(text, STANDS_ALONE)
+            routed = await self._routed(text, STANDS_ALONE, certain=True)
         raw = polite_start(strip_wake_word(" ".join(text.split())))  # as the router reads it
         return routed is not None and not needs_the_page(routed.name, raw, plain(text))
 
@@ -388,10 +392,21 @@ class Agent:
             return None
         return routed.name, json.loads(routed.arguments or "{}")
 
-    async def _routed(self, text: str, stages: tuple[str, ...] = FAST_STAGES) -> Routed | None:
+    async def types_here(self, text: str, words: str) -> bool:
+        """Whether "type buy a pen" means these words where the cursor is, and no more than that:
+        no app is named, and no second request follows."""
+        routed = await self._routed(text, STANDS_ALONE)
+        if routed is None:
+            return True
+        here = routed.name == "type_text" and not (routed.meant and routed.meant.rest)
+        return here and json.loads(routed.arguments).get("text") == words
+
+    async def _routed(
+        self, text: str, stages: tuple[str, ...] = FAST_STAGES, *, certain: bool = False
+    ) -> Routed | None:
         request = self.route_request(text, self._lane.offer_pending)
-        routed, _ = await route(request, stages, self.settings.router.stage_timeout_ms)
-        return routed
+        limit = self.settings.router.stage_timeout_ms
+        return (await route(request, stages, limit, certain=certain))[0]
 
     def route_request(self, text: str, offer_pending: bool = False) -> RouteRequest:
         return RouteRequest(text, self.registry, self.services, offer_pending, self.moment)
@@ -602,7 +617,7 @@ class Agent:
         mark = lane.start()
         fast = handled_by in FAST_STAGES
         said = self._meaning_of(text)
-        self.moment.over(said, rt.outcomes, by_rule=fast)
+        self.moment.over(said, rt.outcomes[rt.noted :], by_rule=fast, goes_on=rt.noted > 0)
         if status not in (TurnStatus.OK, TurnStatus.LIMIT):
             # Half-finished tool exchanges go, so the next request is well formed. What is done
             # stays: "continue" must not do it a second time (ADR-149).

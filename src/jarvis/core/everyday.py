@@ -77,6 +77,45 @@ def spoken_minutes(text: str) -> float | None:
     return round(total + extra, 4) if total > 0 else None
 
 
+# "Set the brightness to forty", "turn the volume up to 50", "volume down by ten percent", "half
+# volume". What is above 100 goes to the model.
+
+_LEVELS = {"full": 100, "max": 100, "the max": 100, "maximum": 100, "the maximum": 100, "half": 50}
+_LEVELS |= {"hundred": 100, "a hundred": 100, "one hundred": 100, "minimum": 0, "the minimum": 0}
+_KNOB = r"(?P<knob>volume|sound|(?:screen )?brightness)"
+_TO = r"(?: (?P<by>to|at|by))? (?P<n>[\w ]{1,20}?)(?: percent)?$"
+_KNOBS = (
+    re.compile(
+        rf"^(?:(?:set|put|turn|change|bring|make|keep) )?(?:the |my )?{_KNOB}(?: (?P<way>up|down))?"
+        + _TO
+    ),
+    re.compile(
+        r"^(?P<way>increase|raise|turn up|bring up|lower|reduce|decrease|turn down|bring down) "
+        rf"(?:the |my )?{_KNOB}" + _TO
+    ),
+    re.compile(rf"^(?:go )?(?P<n>full|max|maximum|half) {_KNOB}$"),
+)
+_MORE = {"up", "increase", "raise", "turn up", "bring up"}
+
+
+def _level(phrase: str) -> Call | None:
+    for shape in _KNOBS:
+        match = shape.match(phrase)
+        if match is None:
+            continue
+        found = match.groupdict()
+        number = spoken_number(found["n"])
+        level = _LEVELS.get(found["n"], None if number is None else round(number))
+        if level is None or level > 100 or found["n"] in ("a", "an"):
+            return None
+        tool = "set_brightness" if found["knob"].endswith("brightness") else "set_volume"
+        way = found.get("way")
+        if found.get("by") == "by" or (way and not found.get("by")):
+            return (tool, {"change": level if way in _MORE else -level}) if way else None
+        return tool, {"level": level}
+    return None
+
+
 # Whole phrases
 
 _PC = r"(?:my |the |this )?(?:computer|pc|laptop|screen)"
@@ -370,7 +409,7 @@ def everyday_call(text: str, now: datetime) -> Call | None:
     for pattern, call in _EXACT:
         if pattern.fullmatch(phrase):
             return call
-    tab = _tab(phrase)
+    tab = _tab(phrase) or _level(phrase)
     if tab is not None:
         return tab
     timer = _TIMER.match(phrase)

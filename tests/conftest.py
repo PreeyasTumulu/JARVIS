@@ -350,6 +350,8 @@ class FakeDesktop:
         if self.refuse_focus:
             return False
         self.foreground = hwnd
+        # Windows lists the window in front first.
+        self.windows.sort(key=lambda window: window.hwnd != hwnd)
         return True
 
     def read_window(

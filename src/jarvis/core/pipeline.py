@@ -17,6 +17,7 @@ import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from typing import Any
 
 from jarvis.core.everyday import (
     Call,
@@ -40,8 +41,23 @@ from jarvis.core.hands_on import (
     step_in_window,
     whatsapp_call,
 )
+from jarvis.core.joined import (
+    AS_SAID,
+    CONTENT,
+    NOT_FIRST,
+    ON_SCREEN,
+    WHOLE,
+    alike,
+    asks,
+    cuts,
+    ends_open,
+    goes_on,
+    same_again,
+    swallowed,
+)
 from jarvis.core.moment import Moment
 from jarvis.core.open_windows import may_be_work, names_of, work_in
+from jarvis.core.small_talk import readings, steady
 from jarvis.core.spreadsheets import sheet_call
 from jarvis.core.tool_routing import SELECTION_EDIT_COMMAND, steps_in_app, task_in_app
 from jarvis.core.watching import play_call, player_call, search_here_call, tab_call
@@ -63,7 +79,7 @@ from jarvis.voice.phrases import (
     polite_start,
     strip_wake_word,
 )
-from jarvis.voice.typing import is_literal
+from jarvis.voice.typing import is_literal, words_to_type
 
 log = logging.getLogger(__name__)
 
@@ -140,9 +156,6 @@ async def arithmetic(request: RouteRequest) -> tuple[str, str] | None:
 
 
 _OPEN = re.compile(r"^(?:open|launch|start|run)\s+(?:the\s+)?(?P<app>[\w .+#-]{2,40}?)(?:\s+app)?$")
-_VOLUME = re.compile(
-    r"^(?:set\s+)?(?:the\s+)?volume\s+(?:to\s+|at\s+)?(?P<level>\d{1,3})\s*(?:percent|%)?$"
-)
 _MUTE = {"mute": True, "mute the volume": True, "unmute": False, "unmute the volume": False}
 # "note that the plumber comes on tuesday", "jot down buy milk", "make a note: call the bank".
 # The live test saw the model call take_note with read_notes' argument instead.
@@ -257,10 +270,6 @@ async def template(request: RouteRequest) -> tuple[str, str] | Meant | None:
     if SELECTION_EDIT_COMMAND.match(phrase):  # "make this shorter": the instruction is the request
         instruction = strip_wake_word(request.text).strip()
         return "rewrite_selection", json.dumps({"instruction": instruction}, ensure_ascii=False)
-    volume = _VOLUME.match(phrase)
-    if volume is not None:
-        level = int(volume["level"])
-        return ("set_volume", json.dumps({"level": level})) if level <= 100 else None
     if phrase in _MUTE:
         return "set_volume", json.dumps({"mute": _MUTE[phrase]})
     apps = request.services.apps
@@ -440,9 +449,12 @@ async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
         return None
     sends = program in SENDS_WITH_ENTER and sends_it(raw)
     browser = program in BROWSERS
-    if not sends and front_call(phrase, program, browser=browser) is None:
+    words = words_to_type(raw)
+    if not sends and not words and front_call(phrase, program, browser=browser) is None:
         return None  # not about this window, so it does not wait for the app list (ADR-141)
     app = await apps.window_name(window.title, window.exe)
+    if words:
+        return "type_text", {"app": app, "text": words}
     if sends:
         return "press_keys", {"app": app, "keys": "enter"}
     return front_call(phrase, app, browser=browser)
@@ -516,29 +528,152 @@ STAGES: dict[str, StageFn] = {
 }
 
 
+# What a sentence means by itself, whatever was said before it.
+ALONE = ("exact_phrase", "arithmetic", "template")
+
+
+class Reader:
+    """Reads one request with the stages. A sentence that is cut in two is read several times, and
+    its parts are read only once."""
+
+    def __init__(self, request: RouteRequest, pipeline: Sequence[str], timeout_ms: int) -> None:
+        self._request, self._timeout_ms = request, timeout_ms
+        self._stages = [stage for stage in pipeline if stage != AGENT]
+        self._known: dict[tuple[str, bool], Routed | None] = {}
+        self._cut: dict[str, tuple[Routed | None, bool]] = {}
+        self.timings: dict[str, int] = {}
+
+    async def read(self, text: str, *, alone: bool = False) -> Routed | None:
+        """What the first stage that knows this text makes of it."""
+        key = (text, alone)
+        if key not in self._known:
+            self._known[key] = await self._read(text, alone=alone)
+        return self._known[key]
+
+    async def _read(self, text: str, *, alone: bool) -> Routed | None:
+        request = replace(self._request, text=text)
+        for stage in self._stages:
+            if alone and stage not in ALONE:
+                continue
+            started = time.perf_counter()
+            try:
+                async with asyncio.timeout(self._timeout_ms / 1000):
+                    found = await STAGES[stage](request)
+            except TimeoutError:
+                log.info("Router stage %s took longer than %d ms; skipped", stage, self._timeout_ms)
+                found = None
+            except Exception:
+                log.exception("Router stage %s failed; skipped", stage)
+                found = None
+            took = int((time.perf_counter() - started) * 1000)
+            self.timings[stage] = self.timings.get(stage, 0) + took
+            if isinstance(found, Meant):
+                if all(self._has(name) for name, _ in found.calls):
+                    name, arguments = as_json(found.calls[0]) if found.calls else ("", "{}")
+                    return Routed(stage, name, arguments, found)
+            elif found is not None and self._has(found[0]):
+                return Routed(stage, *found)
+        return None
+
+    def _has(self, tool: str) -> bool:
+        return self._request.registry.get(tool) is not None
+
+    async def whole(self, text: str) -> tuple[Routed | None, bool]:
+        """What this text asks for, whether that is one thing or two, and whether the model should
+        read it although a rule would take it."""
+        first, doubtful = await self.cut(text)
+        return first or (None if doubtful else await self.read(text)), doubtful
+
+    async def cut(self, text: str) -> tuple[Routed | None, bool]:
+        """(the first of two requests in this sentence, with the second to follow, or None; whether
+        a rule would take both for one, so that the model should read it)."""
+        if text not in self._cut:
+            self._cut[text] = await self._cut_in_two(text)
+        return self._cut[text]
+
+    async def _cut_in_two(self, text: str) -> tuple[Routed | None, bool]:
+        whole = await self.read(text)
+        if whole is not None and whole.name in WHOLE:
+            return None, False
+        doubtful = False
+        for cut in cuts(text):
+            taken = whole is not None and swallowed(cut, _arguments(whole))
+            if whole is not None and not taken:
+                continue  # the rule knows what this "and" is for
+            second = await self._is_command(cut.right)
+            first = await self.read(cut.left)
+            several = len(cut.right.split()) > 1
+            if first is None or not _only_calls(first):
+                doubtful = doubtful or (taken and second and several and asks(cut.right))
+                continue
+            if first.name in NOT_FIRST or goes_on(first.name, cut.right):
+                continue
+            rest = cut.right
+            if (
+                first.name == "set_reminder" and not cut.strong
+            ):  # "... and book tickets" is for later
+                rest = await self._same_again(cut.left, rest, first.name) or ""
+                doubtful = doubtful or not rest
+            elif not ends_open(cut.left, first.name, _arguments(first)):
+                if not second and not asks(rest):
+                    rest = await self._same_again(cut.left, rest, first.name) or ""
+            elif first.name in CONTENT:
+                rest = rest if cut.strong and second and several else ""
+            elif not second or not (cut.strong or asks(rest)):
+                doubtful = doubtful or (several and not cut.comma and (second or asks(rest)))
+                rest = ""
+            if rest and not (first.name in ON_SCREEN and not second):
+                meant = first.meant or Meant(calls=((first.name, _arguments(first)),))
+                meant = replace(meant, half=cut.left, rest=rest, whole=False, always=second)
+                return replace(first, meant=meant), False
+        return None, doubtful
+
+    async def _is_command(self, text: str) -> bool:
+        """Whether rules know this without knowing what came before it."""
+        found = await self.read(text, alone=True)
+        if found is not None:
+            return _only_calls(found) and (found.name not in ON_SCREEN or asks(text))
+        return (await self.cut(text))[0] is not None
+
+    async def _same_again(self, left: str, right: str, tool: str) -> str | None:
+        """ "Open Notepad and Calculator": the second half with the verb of the first."""
+        for text in same_again(left, right):
+            found = await self.read(text, alone=True) or (await self.cut(text))[0]
+            if found is not None and alike(tool, found.name) and _only_calls(found):
+                return text
+        return None
+
+
+def _only_calls(found: Routed) -> bool:
+    """Whether it is something to do at once, and no question or work for the model."""
+    meant = found.meant
+    return meant is None or bool(meant.calls and not meant.question and not meant.request)
+
+
+def _arguments(found: Routed) -> dict[str, Any]:
+    args = json.loads(found.arguments or "{}")
+    return args if isinstance(args, dict) else {}
+
+
 async def route(
-    request: RouteRequest, pipeline: Sequence[str], timeout_ms: int
+    request: RouteRequest, pipeline: Sequence[str], timeout_ms: int, *, certain: bool = False
 ) -> tuple[Routed | None, dict[str, int]]:
-    """The first stage that handles the request, and how long each stage took (ms)."""
-    timings: dict[str, int] = {}
-    for stage in pipeline:
-        if stage == AGENT:
+    """The first stage that handles the request, and how long each stage took (ms).
+
+    A sentence is read as it was said, and when no rule knows it, without what people put around
+    a command. One that is two commands is cut between them (ADR-192). `certain`: only as it was
+    said, to tell whether it is a command at all."""
+    reader = Reader(request, pipeline, timeout_ms)
+    ways = [steady(request.text)] if certain else readings(request.text)
+    found = None
+    for text in ways:
+        found, doubtful = await reader.whole(text)
+        if found is not None or doubtful:
             break
-        started = time.perf_counter()
-        try:
-            async with asyncio.timeout(timeout_ms / 1000):
-                found = await STAGES[stage](request)
-        except TimeoutError:
-            log.info("Router stage %s took longer than %d ms; skipped", stage, timeout_ms)
-            found = None
-        except Exception:
-            log.exception("Router stage %s failed; skipped", stage)
-            found = None
-        timings[stage] = int((time.perf_counter() - started) * 1000)
-        if isinstance(found, Meant):
-            if all(request.registry.get(name) is not None for name, _ in found.calls):
-                name, arguments = as_json(found.calls[0]) if found.calls else ("", "{}")
-                return Routed(stage, name, arguments, found), timings
-        elif found is not None and request.registry.get(found[0]) is not None:
-            return Routed(stage, *found), timings
-    return None, timings
+    one = found is not None and not (found.meant and found.meant.rest)
+    if found is not None and one and found.name not in AS_SAID and text != ways[-1]:
+        # "Double click the report now": the "now" is no part of its name.
+        bare, _ = await reader.whole(ways[-1])
+        if bare is not None and (bare.name == found.name or found.name in ON_SCREEN):
+            found = bare
+    return found, reader.timings

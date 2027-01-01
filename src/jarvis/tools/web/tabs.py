@@ -223,7 +223,7 @@ async def _switch(ctx: ToolContext, spoken: str, browser: str) -> ToolResult:
         raise ToolError(f"I can't find {_the_tab(spoken)}.")
     shown = await open_page(address, exe)
     return ToolResult.success(
-        data={"action": "switch", "tab": spoken, "opened": address},
+        data={"action": "switch", "tab": spoken, "opened": address, "in_front": bool(shown)},
         speech=f"{spoken.capitalize()} was not open, so I opened it.{front.said(shown)}",
     )
 

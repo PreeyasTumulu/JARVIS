@@ -136,8 +136,10 @@ _OPEN_CHAT = (
 )
 _OPEN_WHO = re.compile(r"^(?:open|go to|switch to|find)(?: up)? (?P<who>.+?)" + _ON_IT + _END, re.I)
 _THEN_SAY = re.compile(
-    rf"^(?P<open>.+?){_JOIN}(?:and )?(?:say|type|write|send|message|reply|tell (?:him|her|them))"
-    r"(?: (?:him|her|them))?(?: (?:a |the )?message)?(?: that| saying)?[\s:,]+(?P<text>.+?)"
+    rf"^(?P<open>.+?){_JOIN}(?:and )?"
+    r"(?:(?P<to>send|message)|say|type|write|reply|tell (?:him|her|them))"
+    r"(?: (?:him|her|them))?(?: (?:a |the )?message| the words?)?(?: that| saying)?"
+    r"[\s:,]+(?P<text>.+?)"
     rf"(?:{_JOIN}(?:send|press send|hit send)(?: it| that| the message)?)?{_END}",
     re.I,
 )
@@ -181,6 +183,14 @@ _REPLY = re.compile(
     r"[\s:,]+(?P<text>.+)$",
     re.I,
 )
+_REPLY_TO = re.compile(  # "answer Ravi with a yes"
+    r"^(?:reply|answer|respond)(?: back)?(?: to)? (?P<who>.+?)"
+    r"(?: that| saying| with|[:,])[\s:,]+(?P<text>.+)$",
+    re.I,
+)
+_SHORT_ANSWER = re.compile(
+    r"^(?:an? |the )?(?P<text>yes|no|ok|okay|sure|maybe|thanks|thank you|thumbs up)$", re.I
+)
 # "Message Ravi about the party" and "tell Ravi to call me" have to be worded first.
 _TO_WORD = re.compile(
     r"^(?:about|regarding|to|asking|if|whether|when|and|not to|a|an|the|my|this|that|it)\b", re.I
@@ -222,6 +232,20 @@ def message_call(raw: str, names: Mapping[str, str]) -> Call | None:
             return None
         return "send_whatsapp", {"contact": contact, "message": text[0].upper() + text[1:]}
     return None
+
+
+def _as_said(text: str) -> str | None:
+    """What to write for "reply ...", or None when it has to be worded first."""
+    short = _SHORT_ANSWER.match(text.strip(" .!"))
+    if short:
+        return _sentence(short["text"])
+    return None if _TO_WORD.match(text) or _OTHERS.search(text) else _sentence(text)
+
+
+def _somebody_else(text: str, known: Known) -> bool:
+    """Whether this starts with one of your contacts, who the words are for then."""
+    words = text.split()
+    return any(known(" ".join(words[:size]).strip(",:")) for size in (1, 2) if len(words) > size)
 
 
 def _whose(raw: str, known: Known, *, sure: bool) -> str | None:
@@ -270,13 +294,21 @@ def whatsapp_call(raw: str, known: Known, *, in_front: bool) -> Call | None:
             return "whatsapp_read", {"chat": "this"}
         if _SEND_IT.match(rest):
             return "whatsapp_reply", {}
+        to = _REPLY_TO.match(rest)
+        contact = known(to["who"]) if to else None
+        if to and contact:
+            text = _as_said(to["text"])
+            return ("send_whatsapp", {"contact": contact, "message": text}) if text else None
         reply = _REPLY.match(rest)
-        if reply and not _TO_WORD.match(reply["text"]) and not _OTHERS.search(reply["text"]):
-            return "whatsapp_reply", {"message": _sentence(reply["text"])}
+        text = _as_said(reply["text"]) if reply else None
+        if text:
+            return "whatsapp_reply", {"message": text}
     # "Open the chat with Ravi and say I'm late"
     both = _THEN_SAY.match(rest)
     if both:
         who = _whose(both["open"], known, sure=rest != raw)
+        if both["to"] and _somebody_else(both["text"], known):
+            return None  # "open the chat with Ravi and message Mom that I'm late"
         if who is not None and not _OTHERS.search(both["text"]):
             text = _sentence(both["text"])
             if known(who):

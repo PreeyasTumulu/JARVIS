@@ -247,7 +247,7 @@ async def test_the_second_part_waits_for_what_the_first_finds(
         channel=FakeChannel(confirm=False),
     )
     result = await h.app.agent.run_turn(
-        "read my notifications then search the web for what they mention"
+        "go through my notifications then search the web for what they mention"
     )
     seen = [{s["function"]["name"] for s in schemas} for schemas in h.llm.tools_seen]
     assert "read_notifications" in seen[0]

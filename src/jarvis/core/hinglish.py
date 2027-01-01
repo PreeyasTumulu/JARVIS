@@ -1062,13 +1062,22 @@ def english(text: str, known: Iterable[str] = ()) -> str | None:
     return _in_english(said, tuple(known)) if said.plain and has_hindi(text) else None
 
 
+# "Notepad kholo aur hello likho", "... phir band karo", "... uske baad volume kam karo".
+_THEN = (("aur", "uske", "baad"), ("aur", "phir"), ("uske", "baad"), ("aur",), ("phir",))
+
+
 def _in_english(said: _Said, known: Sequence[str]) -> str | None:
-    for at in range(1, len(said.plain) - 1):  # "notepad kholo aur hello likho"
-        if said.plain[at] == "aur" and said.plain[at - 1].isupper():
-            first = _in_english(_Said(said.plain[:at], said.words[:at]), known)
-            then = _in_english(_Said(said.plain[at + 1 :], said.words[at + 1 :]), known)
-            if first and then:
-                return f"{first} and {then}"
+    for at in range(1, len(said.plain) - 1):
+        if not said.plain[at - 1].isupper():  # a verb ends the first half
+            continue
+        join = next((j for j in _THEN if tuple(said.plain[at : at + len(j)]) == j), None)
+        if join is None:
+            continue
+        after = at + len(join)
+        first = _in_english(_Said(said.plain[:at], said.words[:at]), known)
+        then = _in_english(_Said(said.plain[after:], said.words[after:]), known)
+        if first and then:
+            return f"{first} and {'then ' if len(join) > 1 or join[0] == 'phir' else ''}{then}"
     for pattern, make in _SHAPES:
         match = pattern.match(said.text)
         if match is not None:

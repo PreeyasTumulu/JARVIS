@@ -1494,6 +1494,16 @@ Yours, asked 2026-11-01, all as recommended.
 - **All of it holds for every model.** It costs the large one nothing.
 - **The check wants the right answer now,** and not any five words.
 
+### ADR-192: Two requests in one sentence, and what people say around a request
+
+- **Context:** the rules knew one command, said cleanly. Of 17,820 sentences made of two commands ("open Notepad and mute the sound"), 15,405 went to the model, and in 2,415 the first command swallowed the second: a folder called "Trips and open notepad". With "um" in front, 601 of 727 commands went to the model as well, and with "please" at the end 121 did something else, such as search for "lofi beats please".
+- **A sentence is cut where both sides are requests by themselves** (`core/joined.py`). Only the first is decided at once. The second is read when the first is done, because by then another window may be in front of you, and it goes the way of every request: a rule, or else the model, which is told what is done already. It works for three and more, and in Hindi ("... phir ...").
+- **Your own words stay whole.** A message, a note, or a question for Claude may hold any "and". There only "and then" counts, and only before something that is a command for certain. "Remind me to call Mom and book tickets" is one reminder.
+- **Each part passes the policy gate by itself.** A no to the first ends the sentence. When the first failed, or its window did not come to the front, nothing is typed or clicked in the window that is there instead. "Undo that" takes back all parts.
+- **A request is read as it was said, then with less and less around it** (`core/small_talk.py`): hesitating, a word said twice, "I want you to", "please", "thanks", "now". The first reading that a rule knows counts, so "and again", "now playing", and a message that ends in "thanks" keep their meaning. The model always reads what you said.
+- **Hands-free listening does not use the shorter readings.** "Yeah, just call Ravi now bro" may be for somebody in the room.
+- **After:** of 23,760 joined sentences none is cut wrongly, and where rules know both halves 95 percent need no model. Of 788 commands in 38 wordings, 12 or fewer are lost in all but one wording. It costs 3 milliseconds.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

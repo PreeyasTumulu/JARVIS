@@ -103,17 +103,21 @@ class Moment:
         self._latest = max(self._clock(), self._latest + 1e-6)
         return self._latest
 
-    def over(self, said: str, outcomes: Iterable[CallOutcome], *, by_rule: bool) -> None:
+    def over(
+        self, said: str, outcomes: Iterable[CallOutcome], *, by_rule: bool, goes_on: bool = False
+    ) -> None:
         """A turn is over. What you refused was not done, and what failed counts only when nothing
         worked: the model often gets a call right the second time. Of a rule's calls the last is
-        what you asked for ("no, ten minutes" cancels one timer and sets another)."""
+        what you asked for ("no, ten minutes" cancels one timer and sets another).
+
+        `goes_on`: this is a later part of the request that came before it, in one sentence."""
         did = [
             outcome
             for outcome in outcomes
             if outcome.decision not in _REFUSED and outcome.call.name not in _NOT_DONE
         ]
         kept = [outcome for outcome in did if outcome.result.ok] or did[-1:]
-        self._turn += 1
+        self._turn += not goes_on
         if not did:
             self._talked_at = self._stamp()
         for outcome in kept[-1:] if by_rule else kept:

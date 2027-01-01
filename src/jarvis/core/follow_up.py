@@ -61,6 +61,8 @@ class Meant:
     sure: bool = False  # certain without having heard "Jarvis", right after what it is about
     always: bool = False  # and at any other time too
     whole: bool = False  # nothing can follow, so there is no need to wait for more words
+    rest: str = ""  # the second half of the sentence, for when this is done (core/joined.py)
+    half: str = ""  # and the first half, which these calls are
 
 
 @dataclass(frozen=True)

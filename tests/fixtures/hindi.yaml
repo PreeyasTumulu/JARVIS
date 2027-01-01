@@ -95,6 +95,8 @@ commands:
 - [मेरा फ़ोन कहाँ है, mera phone kahan hai, where is my phone]
 - [शुक्रिया, shukriya, thank you]
 - [नोटपैड खोलो और हेलो लिखो, notepad kholo aur hello likho, open notepad and type hello]
+- [नोटपैड खोलो फिर हेलो लिखो, notepad kholo phir hello likho, open notepad and then type hello]
+- [क्रोम बंद करो उसके बाद आवाज़ कम करो, chrome band karo uske baad awaaz kam karo, close chrome and then volume down]
 - [यूट्यूब पर जाओ और लोफी चलाओ, youtube pe jao aur lofi chalao, open youtube and play lofi]
 - [गाने को रोक दो, gaane ko rok do, pause the music]
 - [पापा को बोलो मैं निकल गया, papa ko bolo main nikal gaya, message papa saying main nikal gaya]

@@ -109,6 +109,13 @@ def polite_start(text: str) -> str:
     return _POLITE_START.sub("", text, count=1)
 
 
+# Sounds between the words, with the comma that Whisper puts around them. "10 mm" is a length.
+FILLERS = re.compile(
+    r"(?:,\s*)?(?<![\w'])(?:u+m+|u+h+m*|e+r+m+|hm+|m{3,}|(?<!\d )mm)(?![\w'-]|\s+huh),?\s*",
+    re.IGNORECASE,
+)
+
+
 def plain(text: str) -> str:
     """A request with nothing around it: "Hey, can you open Notepad for me, please?" is
     "open notepad"."""

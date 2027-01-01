@@ -63,15 +63,17 @@ class Said:
 
     @property
     def calls(self) -> list[Want]:
-        wants = []
-        for part in self.wanted.split(" + "):
-            tool, *rest = shlex.split(part)
-            wants.append(Want(tool, dict(item.split("=", 1) for item in rest)))
-        return wants
+        return [want(part) for part in self.wanted.split(" + ")]
 
     @property
     def name(self) -> str:
         return f"{self.before or 'nothing'} / {self.front or 'no window'} / {self.text}"
+
+
+def want(written: str) -> Want:
+    """A call as it stands in the lists: `set_timer seconds=300`."""
+    tool, *rest = shlex.split(written)
+    return Want(tool, dict(item.split("=", 1) for item in rest))
 
 
 def _plain(value: Any) -> str:

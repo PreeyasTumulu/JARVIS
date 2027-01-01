@@ -83,7 +83,8 @@ async def open_file(ctx: ToolContext, path: str) -> ToolResult:
     await asyncio.to_thread(os.startfile, path)  # type: ignore[attr-defined,unused-ignore]
     shown = await front.show(before, await asyncio.to_thread(_shows, Path(path)), any_new=True)
     return ToolResult.success(
-        data={"opened": path}, speech=f"Opening {Path(path).name}.{front.said(shown)}"
+        data={"opened": path, "in_front": bool(shown)},
+        speech=f"Opening {Path(path).name}.{front.said(shown)}",
     )
 
 

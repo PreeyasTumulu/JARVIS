@@ -1012,7 +1012,7 @@ class VoiceSession:
                 return True
         if words is None and not starts_typing(text):
             return False
-        if words is not None and await self._agent.is_command(text):
+        if words is not None and not await self._agent.types_here(text, words):
             return False  # "type buy a pen in notepad": the tool brings Notepad to the front
         try:
             window = await asyncio.to_thread(self._dictation.place)

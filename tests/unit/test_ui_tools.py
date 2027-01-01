@@ -174,7 +174,7 @@ async def test_type_text_stops_when_another_window_takes_the_focus(
     desktop.steal_focus_after = 1
     text = "x" * (CHUNK_CHARS * 3)
     h = make_app([reply("", ("type_text", {"app": "notepad", "text": text})), reply("Stopped.")])
-    await h.app.agent.run_turn("type a lot")
+    await h.app.agent.run_turn("write something long for me")
     assert desktop.typed == ["x" * CHUNK_CHARS]
     assert f"after {CHUNK_CHARS} characters" in (h.audit()[0]["error"] or "")
 

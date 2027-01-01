@@ -48,7 +48,7 @@ async def vscode_open(ctx: ToolContext, path: str, line: int | None = None) -> T
     shown = await front.show(before, lambda window: window.exe.casefold() == "code")
     where = f" at line {line}" if line else ""
     return ToolResult.success(
-        data={"opened": path, "line": line},
+        data={"opened": path, "line": line, "in_front": bool(shown)},
         speech=f"Opening {Path(path).name} in VS Code{where}.{front.said(shown)}",
     )
 

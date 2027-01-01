@@ -217,7 +217,7 @@ async def _open_site(name: str, address: str) -> ToolResult:
 
     shown = await open_page(address)
     return ToolResult.success(
-        data={"opened": name, "address": address},
+        data={"opened": name, "address": address, "in_front": bool(shown)},
         speech=f"Opening {name} in your browser.{front.said(shown)}",
     )
 

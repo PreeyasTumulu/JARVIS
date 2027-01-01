@@ -281,6 +281,12 @@ def settings(tmp_path: Path) -> Settings:
     )
 
 
+def noted(where: list[Any], what: object) -> bool:
+    """For a function that says whether it worked."""
+    where.append(what)
+    return True
+
+
 class FakeDesktop:
     """Stands in for windows, files, the browser, VS Code, and system controls in every test."""
 
@@ -439,7 +445,8 @@ class FakeDesktop:
         part = {"play": "playing", "mute": "muted", "full screen": "full_screen"}.get(name, name)
         now = self.players[hwnd]
         if part != "theater":  # it does not say whether it is on
-            self.players[hwnd] = replace(now, **{part: not getattr(now, part)})
+            changed: dict[str, Any] = {part: not getattr(now, part)}
+            self.players[hwnd] = replace(now, **changed)
 
     def focus_player(self, hwnd: int) -> None:
         self.seen(hwnd)
@@ -583,7 +590,7 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     monkeypatch.setattr("jarvis.platform.ocr.read", nothing_to_read)
     monkeypatch.setattr("jarvis.tools.files.selection.explorer_windows", dict)  # nor of real files
     monkeypatch.setattr(
-        "jarvis.tools.web.tabs.open_in", lambda exe, url: fake.pages.append((exe, url)) or True
+        "jarvis.tools.web.tabs.open_in", lambda exe, url: noted(fake.pages, (exe, url))
     )
     for name, double in (
         ("listed", lambda hwnd: 1),
@@ -626,7 +633,7 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     monkeypatch.setattr("jarvis.tools.messaging.whatsapp.run_com", _run_inline)
     monkeypatch.setattr("jarvis.platform.windows.close_window", fake.close)
     monkeypatch.setattr("os.startfile", fake.opened_files.append, raising=False)
-    monkeypatch.setattr("webbrowser.open", lambda url: fake.urls.append(url) or True)
+    monkeypatch.setattr("webbrowser.open", lambda url: noted(fake.urls, url))
     monkeypatch.setattr("jarvis.tools.apps.vscode.spawn", fake.spawned.append)
     monkeypatch.setattr("jarvis.tools.system.controls.run_com", _run_inline)
     monkeypatch.setattr("jarvis.platform.volume.get_volume", lambda: (fake.volume, fake.muted))

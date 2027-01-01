@@ -33,6 +33,7 @@ class FakeCloud(FakeLLM):
         tools: list[dict[str, Any]] | None = None,
         *,
         max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> LLMReply:
         answer = await super().complete(messages, tools)
         return dataclasses.replace(answer, model=self.name)

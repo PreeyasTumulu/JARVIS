@@ -253,7 +253,7 @@ async def check(window: Window) -> Check:
 
 def main() -> int:
     window = Window(RESULTS)
-    windows.list_windows = window.only  # type: ignore[assignment]
+    windows.list_windows = window.only
     for module in (youtube, sites, tabs):
         module.open_page = window.open_page  # type: ignore[attr-defined]
     youtube.pause_others = nothing

@@ -18,7 +18,7 @@ from jarvis.config import McpServerSettings, McpSettings, load_settings
 from jarvis.core.agent import TurnResult
 from jarvis.core.executor import Decision
 from jarvis.llm.types import LLMReply
-from jarvis.platform import media
+from jarvis.platform import media, ocr
 from jarvis.platform.media import MediaState
 from jarvis.platform.uia import Control
 from jarvis.tools.apps import docker
@@ -185,13 +185,12 @@ class World:
                 self.monkeypatch.setattr(media, "press_media_key", self.media.append)
             elif name == "screen":
                 from jarvis.platform.ocr import Line, Word
-                from jarvis.tools.ui import tools as ui_tools
 
                 async def read(rect: Any) -> list[Line]:
                     words = (Word("Invoice", 0, 0, 60, 12), Word(SECRET, 70, 0, 90, 12))
                     return [Line(f"Invoice {SECRET}", words)]
 
-                self.monkeypatch.setattr(ui_tools.ocr, "read", read)
+                self.monkeypatch.setattr(ocr, "read", read)
                 # look_at_screen (Phase 28) too: never the real screen or the vision model.
                 from jarvis.tools import vision
 
@@ -205,9 +204,9 @@ class World:
                     return None
 
                 self.monkeypatch.setattr(
-                    vision.ocr, "grab", lambda rect: (b"\x80" * 64 * 32 * 4, 64, 32, 0, 0)
+                    ocr, "grab", lambda rect: (b"\x80" * 64 * 32 * 4, 64, 32, 0, 0)
                 )
-                self.monkeypatch.setattr(vision.ocr, "recognize", recognize)
+                self.monkeypatch.setattr(ocr, "recognize", recognize)
                 self.monkeypatch.setattr(vision, "ask_vision", ask_vision)
                 self.monkeypatch.setattr(vision, "reload_main_model", reload)
             elif name == "cloud":
@@ -291,7 +290,7 @@ async def run(
     )
     if llm is None:
         for step in steps:
-            h.llm._script += script_of(step.get("script"), h.files_root)  # type: ignore[attr-defined]
+            h.llm._script += script_of(step.get("script"), h.files_root)
     world.after_app(scenario, h)
     result: TurnResult | None = None
     try:
@@ -343,7 +342,7 @@ def check_script(scenario: dict[str, Any], h: Harness, world: World, result: Tur
     if "media" in expect:
         assert world.media == expect["media"]
     if "model_calls" in expect:
-        assert len(h.llm.requests) == expect["model_calls"]  # type: ignore[attr-defined]
+        assert len(h.llm.requests) == expect["model_calls"]
     if "prompts" in expect:
         assert len(h.channel.requests) == expect["prompts"]
     if expect.get("cloud") is True:

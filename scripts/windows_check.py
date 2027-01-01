@@ -142,8 +142,11 @@ def say(text: str, after: float = 0.0) -> None:
     sd.play(audio, RATE, blocking=True)
 
 
-def wait_for_silence(quiet_s: float = 1.2, timeout: float = 40) -> None:
-    """Until Jarvis has finished talking. It does not listen for its name while it speaks."""
+def wait_for_silence(quiet_s: float = 3.2, timeout: float = 40) -> None:
+    """Until Jarvis has finished talking. It does not listen for its name while it speaks.
+
+    Here the microphone is the speakers, so it also hears itself, pauses, finds that it was only
+    itself, and goes on (ADR-177). That pause is not the end."""
     levels: list[float] = []
     with sd.InputStream(
         samplerate=RATE,
@@ -239,10 +242,14 @@ class Jarvis:
         with contextlib.closing(sqlite3.connect(self.data / "jarvis.db", timeout=5)) as db:
             return list(db.execute("SELECT tool, decision FROM audit_log ORDER BY id"))
 
-    def worked(self, tool: str) -> bool:
+    def trouble(self, tool: str) -> str:
+        """Why the last run of a tool did not work, or "". Everything in it is the check's own."""
         with contextlib.closing(sqlite3.connect(self.data / "jarvis.db", timeout=5)) as db:
-            rows = db.execute("SELECT ok FROM audit_log WHERE tool = ?", (tool,))
-            return any(ok for (ok,) in rows)
+            ok, args, error = db.execute(
+                "SELECT ok, args_json, error FROM audit_log WHERE tool = ? ORDER BY id DESC",
+                (tool,),
+            ).fetchone()
+            return "" if ok else f"{args}: {error}"
 
     def commands(self) -> list[tuple[str, str]]:
         """What it understood, and how that ended, from its own history."""
@@ -541,9 +548,11 @@ class Checks:
                 say("Where is the file menu in Notepad?")
 
         wait_for_silence()
+        assert self.notepad is not None
         self.notepad.focus()
         took = self._command("show_me_how", act, 40)
-        wait_until(lambda: self.jarvis.worked("show_me_how"), 20, "the orb at the File menu")
+        why = self.jarvis.trouble("show_me_how")
+        check(not why, f"the orb did not go there: {why}")
         return took
 
     def app_while_talking(self) -> str:
@@ -711,7 +720,7 @@ class Checks:
         channel = NotchChannel(model)
         notch = Notch(NotchSettings(), model, channel)
         check(notch.start(), f"the notch did not start: {notch.error}")
-        request = ConfirmationRequest("held", "click", "Delete this", "", None, None, final=FINAL)
+        request = ConfirmationRequest("held", "click", "Delete this", "", None, 60, final=FINAL)
 
         def mouse(flags: int) -> None:
             user32.mouse_event(flags, 0, 0, 0, 0)
@@ -758,7 +767,8 @@ class Checks:
             then = asyncio.run(run_com(uia.typing_area, notepad.window))
             window = (ctypes.c_long * 4)()
             user32.GetWindowRect(notepad.window, window)
-            check(first and then, f"Notepad does not say where: {first}, {then}")
+            if not first or not then:
+                raise Failed(f"Notepad does not say where: {first}, {then}")
             check(then[0] > first[0] + 60, f"it did not move along: {first}, {then}")
             check(window[1] < then[1] < window[3], f"{then} is not in {list(window)}")
             return f"{first} and then {then}"

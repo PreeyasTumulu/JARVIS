@@ -28,6 +28,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from jarvis.core.channel import said_instead
+from jarvis.core.enough import said_it_all
 from jarvis.core.events import AgentStateChanged, ModelReplied
 from jarvis.core.everyday import as_json
 from jarvis.core.executor import CallOutcome, Checked, Decision, Gated
@@ -116,7 +117,7 @@ class TurnState(TypedDict, total=False):
     step: int  # model calls so far
     queue: list[str]  # ids of calls past the guard, waiting for the gate
     current: str  # the call at the gate or waiting for an answer
-    verdict: str  # the gate's word on it: confirm, run, or done
+    verdict: str  # the gate's word on it: confirm, run, or done; "said" ends the turn
     go: str  # where route, think, and guard send the turn next
     reply: str
     status: str
@@ -186,6 +187,7 @@ class TurnRuntime:
     told: list[str] = field(default_factory=list)  # what the halves before had to say
     answers: list[str] = field(default_factory=list)  # the ones of them that you asked for
     handed: str = ""  # the half that is for the model, until it has seen it
+    step: int | None = None  # where the model's last calls begin in `outcomes`; a rule's: None
     noted: int = 0  # how many of the outcomes the moment already knows
 
     def since_start_ms(self) -> int:
@@ -224,10 +226,12 @@ class AgentGraph:
                 "gate", _after_gate, ["await_confirmation", "execute", "gate", "think", "follow_up"]
             )
             builder.add_conditional_edges(
-                "await_confirmation", _after_answer, ["execute", "gate", "think", "follow_up"]
+                "await_confirmation",
+                _after_answer,
+                ["execute", "gate", "think", "follow_up", "respond"],
             )
             builder.add_conditional_edges(
-                "execute", _after_execute, ["guard", "gate", "think", "follow_up"]
+                "execute", _after_execute, ["guard", "gate", "think", "follow_up", "respond"]
             )
             builder.add_conditional_edges("follow_up", _go, ["guard", "think", "respond"])
             builder.add_edge("respond", END)
@@ -371,7 +375,7 @@ class AgentGraph:
                 "tool_calls": [call.as_message_part() for call in calls],
             }
         )
-        rt.proposed = calls
+        rt.proposed, rt.step = calls, len(rt.outcomes)
         return {"step": step, "go": "guard"}
 
     async def guard(self, state: TurnState, runtime: Any) -> TurnState:
@@ -444,7 +448,9 @@ class AgentGraph:
             changed = "It was not done: they said no to it, and what they want instead."
             refusal = replace(refusal, result=ToolResult.failure(changed))
         await self._settle(rt, refusal, rt.checked[call_id])
-        return {"verdict": "changed" if rt.instead else "done"}
+        if rt.instead:
+            return {"verdict": "changed"}
+        return self._told_all(state, rt) or {"verdict": "done"}
 
     async def execute(self, state: TurnState, runtime: Any) -> TurnState:
         rt: TurnRuntime = runtime.context
@@ -467,9 +473,24 @@ class AgentGraph:
             await self._tell(rt, state.get("queue", []))
         after = self._what_follows(outcome)
         if after is not None:
+            step = rt.step
             self._propose(rt, (after,))
+            rt.step = step  # the model wanted it, and this is the rest of it
             return {"verdict": "next"}
-        return {"verdict": "done"}
+        return self._told_all(state, rt) or {"verdict": "done"}
+
+    def _told_all(self, state: TurnState, rt: TurnRuntime) -> TurnState | None:
+        """The end of a turn whose tools have said everything there is to say (core/enough.py)."""
+        if state.get("handled_by") in FAST_STAGES or rt.step is None or state.get("queue"):
+            return None
+        if rt.cloud is not None or rt.second_part or rt.handed:
+            return None
+        done = rt.outcomes[rt.step :]
+        if not said_it_all(rt.part or rt.text, done):
+            return None
+        text = _as_one([_own_words(one) for one in done])
+        self._agent.conversation.append({"role": "assistant", "content": text})
+        return {"verdict": "said", "reply": text, "status": "ok"}
 
     @staticmethod
     def _what_follows(outcome: CallOutcome) -> Call | None:
@@ -618,7 +639,7 @@ class AgentGraph:
         return self._begin(rt, routed)
 
     def _propose(self, rt: TurnRuntime, calls: tuple[Call, ...]) -> None:
-        first = len(rt.outcomes)
+        first, rt.step = len(rt.outcomes), None
         rt.proposed = [
             ToolCall(f"fast_{rt.turn_id}_{first + n}", *as_json(call))
             for n, call in enumerate(calls)
@@ -810,7 +831,10 @@ def _after_call(state: TurnState) -> str:
 
 
 def _after_execute(state: TurnState) -> str:
-    return "guard" if state.get("verdict") == "next" else _after_call(state)
+    verdict = state.get("verdict")
+    if verdict == "said":
+        return "respond"
+    return "guard" if verdict == "next" else _after_call(state)
 
 
 def _after_gate(state: TurnState) -> str:
@@ -823,6 +847,9 @@ def _after_gate(state: TurnState) -> str:
 
 
 def _after_answer(state: TurnState) -> str:
-    if state.get("verdict") == "changed":
+    verdict = state.get("verdict")
+    if verdict == "changed":
         return "follow_up"
-    return "execute" if state.get("verdict") == "run" else _after_call(state)
+    if verdict == "said":
+        return "respond"
+    return "execute" if verdict == "run" else _after_call(state)

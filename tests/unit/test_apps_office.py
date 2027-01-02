@@ -165,13 +165,13 @@ async def test_scheduled_actions_are_listed_and_cancelled(make_app: MakeApp) -> 
 async def test_open_a_file_by_name_without_finding_it_first(
     make_app: MakeApp, desktop: FakeDesktop
 ) -> None:
-    h = make_app([reply("", ("open_file", {"path": "jarvis readme"})), reply("Opened.")])
+    h = make_app([reply("", ("open_file", {"path": "jarvis readme"}))])
     readme = h.files_root / "Projects" / "jarvis" / "README.md"
     readme.parent.mkdir(parents=True)
     readme.write_text("# Jarvis", "utf-8")
     await h.app.agent.run_turn("open the jarvis readme")
     assert desktop.opened_files == [str(readme)]
-    assert len(h.llm.requests) == 2  # one tool call, then the answer
+    assert len(h.llm.requests) == 1  # one tool call, which is the answer, too
 
 
 # Notes

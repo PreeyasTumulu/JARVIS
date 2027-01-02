@@ -216,9 +216,7 @@ async def test_a_mode_sets_everything_and_ending_it_puts_it_back(
     h = make_app(
         [
             reply("", ("start_mode", {"name": "study mode"})),
-            reply("On."),
             reply("", ("end_mode", {})),
-            reply("Off."),
         ],
         overrides=MODES,
     )

@@ -639,12 +639,12 @@ async def test_a_switch_that_nobody_mentioned_stays_as_it_is(
 ) -> None:
     paint(desktop, NEWS, SAVE)
     steps = plan({"do": "click", "target": "Newsletter"}, {"do": "click", "target": "Save"})
-    h = make_app([reply("", ("operate_app", {"app": "paint", "task": task})), steps, reply("Ok.")],
+    h = make_app([reply("", ("operate_app", {"app": "paint", "task": task})), steps],
                  overrides=FAST)  # fmt: skip
-    await h.app.agent.run_turn("could you work in paint for me")
+    result = await h.app.agent.run_turn("could you work in paint for me")
     assert desktop.pressed == pressed
     left = "I left Newsletter alone, because you didn't mention it."
-    assert (left in h.llm.requests[-1][-1]["content"]) is ("Newsletter" not in pressed)
+    assert (left in result.text) is ("Newsletter" not in pressed)
 
 
 @pytest.mark.parametrize("state", ["on", "off"])
@@ -936,4 +936,4 @@ async def test_a_last_ok_that_nobody_asked_for_is_left_out(
     stuck = step(do="stuck", say="there is no OK")
     h = make_app([reply("", ("operate_app", task)), steps, stuck, reply("Ok.")], overrides=FAST)
     await h.app.agent.run_turn("could you work in paint for me")
-    assert len(h.llm.requests) == (4 if asked else 3)
+    assert len(h.llm.requests) == (4 if asked else 2)  # what went wrong, the model explains

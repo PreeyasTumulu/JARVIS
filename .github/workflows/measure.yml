@@ -19,14 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [real, voices, names]
-        part: [1, 2, 3, 4]
-        include:
-          - { source: nptel, part: 1 }
-          - { source: nptel, part: 2 }
-          - { source: nptel, part: 3 }
-          - { source: nptel, part: 4 }
-          - { source: libri, part: 1 }
+        source: [nptel, libri]
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -40,7 +34,7 @@ jobs:
         run: |
           mkdir -p rec/${{ matrix.source }}
           if [ "${{ matrix.source }}" = nptel ]; then url=https://github.com/AI4Bharat/NPTEL2020-Indian-English-Speech-Dataset/releases/download/v0.1/nptel-pure-set.tar.gz; else url=https://www.openslr.org/resources/12/dev-clean.tar.gz; fi
-          curl -sSL --retry 3 "$url" -o r.tgz && tar xzf r.tgz -C rec/${{ matrix.source }} && find rec -type f | head -5 && find rec -type f | wc -l
+          curl -sSL --retry 3 "$url" -o r.tgz && tar xzf r.tgz -C rec/${{ matrix.source }} && find rec -type f > all.txt && sed -n 1,5p all.txt && wc -l all.txt
       - name: Listen
         env:
           PYTHONUTF8: "1"

@@ -18,6 +18,7 @@ Better ears: a second speech model, and the rules as the judge between the two.
 - [STACK.md](docs/STACK.md): every part of Jarvis, why it was chosen, what else there is, and its licence, with a new diagram. What may not be sold is in RISKS.md (R124).
 
 ### Changed
+- Words of your own can stand for several steps: "when I say work time, open Notepad and play some music". Only one step went the quick way before, and the model had to read the rest. Each step still asks when it would ask by itself, and your no ends the rest.
 - Large models are written to the disk as they arrive, and no longer held in memory first.
 
 ## [2.3.0] - 2027-01-02: Phase 63 (not released yet)

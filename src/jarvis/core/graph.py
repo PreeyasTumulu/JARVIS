@@ -555,7 +555,7 @@ class AgentGraph:
         rt.noted, rt.part = len(rt.outcomes), words
         settings = agent.settings.router
         routed, _ = await route(
-            agent.route_request(words), settings.pipeline, settings.stage_timeout_ms
+            agent.route_request(words), settings.pipeline, settings.stage_timeout_ms, second=True
         )
         if last.result.ok and last.call.name in ANSWERS:
             rt.answers.append(_own_words(last))

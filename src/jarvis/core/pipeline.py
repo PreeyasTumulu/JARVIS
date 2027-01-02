@@ -788,15 +788,38 @@ def _arguments(found: Routed) -> dict[str, Any]:
     return args if isinstance(args, dict) else {}
 
 
+async def _your_steps(reader: Reader, request: RouteRequest) -> Routed | None:
+    """ "Work time", when you told Jarvis that it means "open Notepad and play some music": the
+    first of these steps, with the others to follow."""
+    told = request.services.memory.standing()
+    mine = told.phrase(polite_start(strip_wake_word(" ".join(request.text.split()))))
+    if mine is None:
+        return None
+    first, _ = await reader.cut(told.in_your_words(mine))
+    if first is None or first.meant is None:
+        return None
+    return replace(first, meant=replace(first.meant, always=True))
+
+
 async def route(
-    request: RouteRequest, pipeline: Sequence[str], timeout_ms: int, *, certain: bool = False
+    request: RouteRequest,
+    pipeline: Sequence[str],
+    timeout_ms: int,
+    *,
+    certain: bool = False,
+    second: bool = False,
 ) -> tuple[Routed | None, dict[str, int]]:
     """The first stage that handles the request, and how long each stage took (ms).
 
     A sentence is read as it was said, and when no rule knows it, without what people put around
     a command. One that is two commands is cut between them (ADR-192). `certain`: only as it was
-    said, to tell whether it is a command at all."""
+    said, to tell whether it is a command at all. `second`: the second half of a request, where
+    words of your own do not start steps again, so that two of them cannot call each other."""
     reader = Reader(request, pipeline, timeout_ms)
+    if "follow_up" in pipeline and not second:
+        yours = await _your_steps(reader, request)
+        if yours is not None:
+            return yours, reader.timings
     ways = [steady(request.text)] if certain else readings(request.text)
     found = None
     for text in ways:

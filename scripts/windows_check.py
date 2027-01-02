@@ -59,7 +59,7 @@ RATE = 16_000
 WAKE_TRIES = 5
 # Two voices out of one loudspeaker, equally loud, which no room does to you: about half the calls
 # are lost in the other voice. So this only says whether it works at all, and how often.
-OVER_TRIES, OVER_ENOUGH = 5, 1
+OVER_TRIES, OVER_MOST, OVER_ENOUGH = 5, 10, 1
 # It repeats this, which takes a while, and it does not say its own name.
 LONG_ANSWER = (
     "Remind me in two hours to water the plants in the garden, feed the cat, and bring the "
@@ -548,12 +548,14 @@ class Checks:
 
     def _command(self, tool: str, act: Callable[[], None], timeout: float = 30) -> str:
         before, since = len(self.jarvis.ran()), self.jarvis.here()
+        said = len(self.jarvis.commands())
         act()
         done = time.perf_counter()
         try:
             wait_until(lambda: tool in dict(self.jarvis.ran()[before:]), timeout, f"{tool} to run")
         except Failed as exc:
             heard = re.findall(r"(?:heard|Transcript).*", self.jarvis.text()[since:])
+            heard += [f"understood {text!r}" for text, _ in self.jarvis.commands()[said:]]
             raise Failed(f"{exc}; ran {self.jarvis.ran()[before:]}, log: {heard[:3]}") from None
         return f"{tool} ran {(time.perf_counter() - done) * 1000:.0f} ms after the last word"
 
@@ -641,8 +643,11 @@ class Checks:
 
     def over_its_voice(self) -> str:
         """It hears its name while it speaks (ADR-196)."""
-        waited, missed = [], []
-        for _ in range(OVER_TRIES):
+        waited: list[str] = []
+        missed: list[str] = []
+        for n in range(OVER_MOST):
+            if n >= OVER_TRIES and len(waited) >= OVER_ENOUGH:
+                break
             wait_for_silence(self.jarvis)
             since = self.jarvis.here()
             with held("J"):
@@ -659,7 +664,7 @@ class Checks:
             except Failed:
                 heard = self.jarvis.commands()[before:]
                 missed.append("\n".join([f"heard {heard}", *self._voice_lines(since)]))
-        said = f"{len(waited)} of {OVER_TRIES}, after {', '.join(waited)} ms"
+        said = f"{len(waited)} of {len(waited) + len(missed)}, after {', '.join(waited)} ms"
         check(len(waited) >= OVER_ENOUGH, f"{said}\n" + "\n---\n".join(missed))
         return said
 

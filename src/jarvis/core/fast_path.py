@@ -146,7 +146,10 @@ HINDI_OFF = {
     for start in ("stop understanding", "stop listening to", "turn off", "disable", "forget")
     for hindi in _IN_HINDI
 }
-_BETTER_EAR = ("better ear", "better ears", "quick ear", "better speech model")
+# The old ear writes "air" or "year" for "ear" now and then, and has to be told all the same.
+_EAR = ("ear", "ears", "air", "year", "here", "hearing")
+_BETTER_EAR = (*(f"{which} {ear}" for which in ("better", "quick") for ear in _EAR),)
+_BETTER_EAR += ("better speech model",)
 EAR_ON = {
     f"{start} {ear}"
     for start in ("use the", "use", "turn on the", "get the", "get", "download the")
@@ -156,7 +159,8 @@ EAR_OFF = {
     f"{start} {ear}"
     for start in ("stop using the", "turn off the", "forget the", "delete the", "remove the")
     for ear in _BETTER_EAR
-} | {"go back to the old ear", "use the old ear", "go back to whisper", "use whisper alone"}
+} | {"go back to whisper", "use whisper alone"}
+EAR_OFF |= {f"{start} the old {ear}" for start in ("go back to", "use") for ear in _EAR}
 SHOW_AROUND = {
     f"{start}{end}"
     for start in ("show me around", "introduce yourself", "give me a tour", "show me the tour")

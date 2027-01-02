@@ -13,7 +13,9 @@ import math
 import operator
 import re
 from collections.abc import Callable
+from fractions import Fraction
 
+from jarvis.core.amounts import as_digits
 from jarvis.tools.base import Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
 from jarvis.voice.phrases import strip_wake_word
@@ -59,11 +61,22 @@ _MAX_RESULT = 1e100
 
 def spoken_math(text: str) -> str | None:
     """The arithmetic expression in a request, or None if the request is anything else."""
-    phrase = strip_wake_word(text).casefold().strip()
-    phrase = _SUFFIX.sub("", _PREFIX.sub("", phrase, count=1))
+    said = strip_wake_word(text).casefold().strip()
+    phrase = _PREFIX.sub("", said, count=1)
+    asked = phrase != said
+    phrase = _SUFFIX.sub("", phrase)
     phrase = phrase.replace(_TIMES_SIGN, "*").replace(_DIVIDE_SIGN, "/").replace("^", "**")
-    phrase = re.sub(r"(?<=\d),(?=\d{3}\b)", "", phrase)  # 1,000
+    phrase = re.sub(r"(?<=\d),(?=(?:\d\d,)*\d{3}\b)", "", phrase)  # 1,000 and 2,40,000
     phrase = re.sub(r"(?<=\d)\s*x\s*(?=[\d(])", "*", phrase)  # 3 x 4
+    share = re.fullmatch(r"(?P<part>.+?) of (?P<of>.+)", phrase)  # "half of 50", "a third of 90"
+    if share and (part := as_digits(re.sub(r"^half$", "a half", share["part"]), parts=True)):
+        whole = as_digits(share["of"])
+        if re.fullmatch(r"0\.\d+", part) and re.fullmatch(r"[\d.]+", whole):
+            return f"{whole} * {_as_fraction(float(part))}"
+    digits = as_digits(re.sub(r"\bnegative\b", "minus", phrase))
+    if digits != phrase and not asked and re.fullmatch(r"[\d.]+(?: and [\d.]+)+", digits):
+        return None  # "one and two" alone is an answer to something else
+    phrase = digits
     for pattern, replacement in _WORDS:
         phrase = re.sub(pattern, replacement, phrase)
     phrase = re.sub(r"sqrt\s*([\d.]+)", r"sqrt(\1)", phrase)
@@ -77,6 +90,11 @@ def spoken_math(text: str) -> str | None:
     except (ToolError, SyntaxError):
         return None
     return phrase
+
+
+def _as_fraction(part: float) -> str:
+    near = Fraction(part).limit_denominator(10)
+    return f"{near.numerator} / {near.denominator}"
 
 
 def evaluate(expression: str) -> float:

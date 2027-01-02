@@ -245,6 +245,7 @@ class VoiceSession:
         self._other_mic = other_mic
         self._writes_itself: int | None = None  # the window whose own microphone is on
         self._state = VoiceState.IDLE
+        self.loop: asyncio.AbstractEventLoop | None = None  # while it runs
         self._muted = False
         self._is_locked = is_locked
         self._locked = False
@@ -458,6 +459,7 @@ class VoiceSession:
 
     async def run(self) -> None:
         """Run until cancelled. In wake word mode the microphone stays open."""
+        self.loop = asyncio.get_running_loop()
         try:
             if self._is_locked is not None:
                 await self._check_lock()

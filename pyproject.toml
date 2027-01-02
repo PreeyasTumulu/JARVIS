@@ -1,6 +1,6 @@
 [project]
 name = "jarvis"
-version = "2.1.0"
+version = "2.4.0"
 description = "Local-first voice-controlled desktop assistant for Windows 11"
 readme = "README.md"
 license = "MIT"
@@ -59,6 +59,7 @@ jarvis = "jarvis.cli:main"
 voice = [
     "faster-whisper>=1.2.1",
     "numpy>=2.4.6",
+    "onnx-asr>=0.14.0",
     "openwakeword>=0.6.0",
     "sounddevice>=0.5.6",
     "soundcard>=0.4.6; sys_platform == 'win32'",
@@ -119,7 +120,7 @@ packages = ["jarvis"]
 
 [[tool.mypy.overrides]]
 module = [
-    "ddgs", "ddgs.*", "faster_whisper", "faster_whisper.*", "onnxruntime", "soundcard", "openwakeword.*", "sounddevice", "piper", "piper.*",
+    "ddgs", "ddgs.*", "faster_whisper", "faster_whisper.*", "onnx_asr", "onnxruntime", "soundcard", "openwakeword.*", "sounddevice", "piper", "piper.*",
     "yfinance", "yfinance.*", "pycaw", "pycaw.*", "comtypes", "comtypes.*", "openpyxl", "openpyxl.*", "win32com", "win32com.*", "pywintypes", "pythoncom", "win32gui", "pystray",
     "pystray.*", "recurring_ical_events", "nvidia",
 ]

@@ -12,8 +12,9 @@ from tests.conftest import FakeDesktop, Harness, MakeApp, reply
 
 
 async def run(h: Harness, *calls: tuple[str, dict[str, Any]]) -> list[dict[str, Any]]:
-    h.llm._script.extend([reply("", call) for call in calls] + [reply("ok")])
-    await h.app.agent.run_turn("do it")
+    for call in calls:  # one turn each: a tool that has done it ends the turn (ADR-198)
+        h.llm._script[:] = [reply("", call), reply("ok")]
+        await h.app.agent.run_turn("do it")
     return h.audit()[-len(calls) :]
 
 

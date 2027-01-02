@@ -1,0 +1,89 @@
+# File Explorer, next to Jarvis's own tools for files. Keys: support.microsoft.com, "Keyboard
+# shortcuts in Windows". What you have selected there is what these are about.
+name = "File Explorer"
+also = ["Windows Explorer", "the folder", "the folder window"]
+programs = ["explorer"]
+
+[commands.up]
+say = ["(go|move) up [one|a] [folder|level]", "(the parent folder|parent folder)", "up (one|a) (folder|level)"]
+keys = "alt+up"
+said = "One folder up."
+
+[commands.back]
+say = ["(go|move) back [to the last folder]", "the previous folder"]
+keys = "alt+left"
+said = "Back."
+
+[commands.forward]
+say = ["(go|move) forward"]
+keys = "alt+right"
+said = "Forward."
+
+[commands.new_folder]
+say = ["[make|create|add] [a] new folder [here]", "(make|create|add) a folder [here]"]
+keys = "ctrl+shift+n"
+said = "A new folder. Type its name."
+
+[commands.rename]
+say = ["rename (this|it|the file|this file|the folder|this folder|the selected file)"]
+keys = "f2"
+said = "Type the new name, then press Enter."
+
+[commands.delete]
+say = ["delete (this|it|these|the selected) [file|files|folder|folders]"]
+keys = "ctrl+d"
+asks = true
+said = "It is in the Recycle Bin."
+
+[commands.properties]
+say = ["[show|open] [me] [the|its] properties [of this [file|folder]]", "how big is this (file|folder)"]
+keys = "alt+enter"
+said = "Its properties."
+
+[commands.search]
+say = ["search (this folder|here|in here|in this folder) for {words}", "(find|look for) {words} in this folder"]
+keys = "ctrl+f"
+type = "{words}"
+then = "enter"
+said = "Looking for {words} in this folder."
+
+[commands.preview]
+say = ["(show|hide|open|close|toggle) the preview [pane]", "preview pane"]
+keys = "alt+p"
+said = "The preview."
+
+[commands.details_pane]
+say = ["(show|hide|open|close|toggle) the details pane"]
+keys = "alt+shift+p"
+said = "The details."
+
+[commands.large_icons]
+say = ["[show] [me] [the] (large|big|bigger) icons", "show [me] [the] (thumbnails|pictures)"]
+keys = "ctrl+shift+2"
+said = "Large icons."
+
+[commands.list_with_details]
+say = ["[show|switch to] [the] details [view]", "show (dates|sizes|dates and sizes)"]
+keys = "ctrl+shift+6"
+said = "The list with details."
+
+[commands.new_window]
+say = ["[open] [a|another] new [explorer|folder] window"]
+keys = "ctrl+n"
+said = "Another window."
+
+[commands.new_tab]
+say = ["[open] [a] new tab"]
+keys = "ctrl+t"
+said = "A new tab."
+
+[commands.close_tab]
+say = ["close (this|the) tab"]
+keys = "ctrl+w"
+said = "Closed."
+
+[commands.refresh]
+say = ["refresh [this|the folder|the window]"]
+keys = "f5"
+quiet = true
+said = "Refreshed."

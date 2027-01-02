@@ -53,6 +53,7 @@ PAGES = {
     "google docs": "https://docs.google.com",
     "google sheets": "https://sheets.google.com",
     "google slides": "https://slides.google.com",
+    "google maps": "https://www.google.com/maps",
     "chatgpt": "https://chatgpt.com",
     "whatsapp web": "https://web.whatsapp.com",
     "instagram": "https://www.instagram.com",

@@ -38,6 +38,7 @@ from jarvis.voice.my_voice import (
 from jarvis.voice.session import NOT_YOU, Answer, VoiceSession, VoiceState
 from jarvis.voice.speaker import BANDS, features
 from tests.conftest import Harness, MakeApp
+from tests.unit.downloads import serves
 from tests.unit.test_hands_free import listening, settled
 from tests.unit.test_voice_session import FakeMic, FakeSTT, Scripted, make_session, tap, until
 
@@ -161,14 +162,11 @@ def test_without_its_model_voice_still_starts(tmp_path: Path) -> None:
 def test_only_the_very_file_is_taken_as_the_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def other_file(url: str, **_: Any) -> httpx.Response:
-        assert url.startswith("https://huggingface.co/")
-        return httpx.Response(200, content=b"x", request=httpx.Request("GET", url))
-
-    monkeypatch.setattr(models.httpx, "get", other_file)
+    asked = serves(monkeypatch, {models.speaker_model_path(tmp_path).name: b"x"})
     with pytest.raises(ValueError, match="not the expected file"):
         models.ensure_speaker_model(tmp_path)
     assert not models.speaker_model_path(tmp_path).exists()
+    assert asked[0].startswith("https://huggingface.co/")
 
 
 # Without a key only you

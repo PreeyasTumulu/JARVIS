@@ -76,10 +76,11 @@ from jarvis.llm.router import Router
 from jarvis.llm.types import ChatModel, LLMError, ToolCall
 from jarvis.services import Services
 from jarvis.storage.repositories import HistoryLog
+from jarvis.tools.apps.commands import in_front_pack, listing
 from jarvis.tools.base import ContextFlags, Sensitivity, ToolContext
 from jarvis.tools.mcp.tools import register_all
 from jarvis.tools.recall import FORGET_HISTORY, after_turn, relevant_memories
-from jarvis.tools.registry import Registry
+from jarvis.tools.registry import Registry, Tool
 from jarvis.tools.web.addresses import SITES
 from jarvis.voice.phrases import plain, polite_start, strip_wake_word
 
@@ -87,6 +88,8 @@ log = logging.getLogger(__name__)
 
 FAST_PATH = "fast path"  # the model name recorded for a turn no model answered
 BRIEFING_OFFER = "By the way, would you like your morning briefing?"
+# The model gets the commands of the app in front together with these.
+IN_A_WINDOW = frozenset({"operate_app", "press_keys", "click"})
 _POINTS_BACK = re.compile(r"\b(he|she|they|him|her|them|his|their)\b")
 OFFERED_KEY = "briefing.offered_on"  # the day the briefing was last offered
 PATIENCE_S = 2.5  # a task that is over this soon is waited for, and does not step aside
@@ -341,6 +344,11 @@ class Agent:
             return False  # without a name it is small talk, or a question for the rest
         return not has_more_to_come(routed.name, json.loads(routed.arguments or "{}"))
 
+    async def knows(self, text: str) -> bool:
+        """Whether a rule reads this. What none does may be misheard, so a second ear listens to
+        it before the model gets it (ADR-203)."""
+        return await self._routed(await self.in_english(text) or text) is not None
+
     async def is_command(self, text: str) -> bool:
         """Whether this is a whole command that needs no model, also one that ends in your own
         words. Hands-free listening asks once you have finished speaking (ADR-127). What is a
@@ -357,7 +365,9 @@ class Agent:
         if routed is None or (routed.meant is not None and not routed.meant.calls):
             return False  # "thank you" is answered, and it is no command
         raw = polite_start(strip_wake_word(" ".join(text.split())))  # as the router reads it
-        return not needs_the_page(routed.name, raw, plain(text)) and hint(plain(text)) is None
+        if needs_the_page(routed.name, raw, plain(text)) or hint(plain(text)) is not None:
+            return False
+        return routed.name != "web_search"  # "who won the match?" is what people ask each other
 
     async def in_english(self, text: str) -> str | None:
         """A Hindi or Hinglish request in the English that every rule knows (ADR-173). None when it
@@ -777,7 +787,19 @@ class Agent:
             if meant:
                 log.info("Routed by meaning to %s", ", ".join(meant))
         chosen = select_tools(request, self.registry, meant, self._recent_tools())
-        return [tool.schema() for tool in chosen]
+        return [tool.schema() for tool in await self._with_its_app(request, chosen)]
+
+    async def _with_its_app(self, request: str, chosen: list[Tool]) -> list[Tool]:
+        """The commands of the app that is named, or of the one in front when the model may work in
+        a window anyway. Only of that one, by name: all of them are more than it can read."""
+        rest = [tool for tool in chosen if tool.name != "app_command"]
+        tool, packs = self.registry.get("app_command"), self.services.packs
+        if tool is None or not chosen:
+            return rest
+        pack = packs.mentioned(request)
+        if pack is None and IN_A_WINDOW & {tool.name for tool in chosen}:
+            pack = await in_front_pack(packs)
+        return [*rest, listing(tool, pack)] if pack is not None else rest
 
     def _recent_tools(self) -> list[str]:
         """The tools of the request before this one: first those it used, then those it could

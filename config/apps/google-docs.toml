@@ -1,0 +1,163 @@
+# Google Docs. Keys: support.google.com/docs/answer/179738. docs.new is Google's own address.
+name = "Google Docs"
+also = ["Docs", "Google Doc", "the Google Doc"]
+pages = ["Google Docs"]
+
+[commands.new_document]
+say = ["[open|start|create|make] [a|another] [new|blank] google (doc|docs|document)", "[open|start|create|make] [a] new (doc|document) (in|on) google [docs]", "new google doc"]
+open = "https://docs.new"
+anywhere = true
+said = "A new Google Doc."
+
+[commands.bold]
+say = ["[make] (this|it|that) [text] bold", "bold [this|it|that|the selection]"]
+keys = "ctrl+b"
+said = "Bold."
+
+[commands.italic]
+say = ["[make] (this|it|that) [text] (italic|italics)", "(italic|italics|italicize) [this|it|that]"]
+keys = "ctrl+i"
+said = "Italic."
+
+[commands.underline]
+say = ["underline [this|it|that] [text]"]
+keys = "ctrl+u"
+said = "Underlined."
+
+[commands.strike_through]
+say = ["(strike|cross) (this|it|that) (through|out)", "strike through [this|it]"]
+keys = "alt+shift+5"
+said = "Struck through."
+
+[commands.heading_1]
+say = ["[make] (this|it) a (heading|title|main heading)", "heading (1|one)", "[make] (this|it) [a] heading (1|one)"]
+keys = "ctrl+alt+1"
+said = "A heading."
+
+[commands.heading_2]
+say = ["[make] (this|it) a (subheading|sub heading|smaller heading)", "heading (2|two)", "[make] (this|it) [a] heading (2|two)"]
+keys = "ctrl+alt+2"
+said = "A heading of the second level."
+
+[commands.heading_3]
+say = ["heading (3|three)", "[make] (this|it) [a] heading (3|three)"]
+keys = "ctrl+alt+3"
+said = "A heading of the third level."
+
+[commands.normal_text]
+say = ["[make] (this|it) normal [text]", "normal text", "back to normal text"]
+keys = "ctrl+alt+0"
+said = "Normal text."
+
+[commands.bullet_list]
+say = ["[make] (this|it|these) [into] a (bulleted|bullet) list", "(add|insert|start) [a] (bullet|bulleted) list", "(add|insert|use) bullets", "(add|insert) bullet points", "bullet points"]
+keys = "ctrl+shift+8"
+said = "Bullet points."
+
+[commands.numbered_list]
+say = ["[make] (this|it|these) [into] a numbered list", "(add|insert|start) [a] numbered list", "numbered list"]
+keys = "ctrl+shift+7"
+said = "A numbered list."
+
+[commands.check_list]
+say = ["[make] (this|it|these) [into] a (checklist|check list|to do list)", "(add|insert|start) [a] (checklist|check list)"]
+keys = "ctrl+shift+9"
+said = "A checklist."
+
+[commands.align_center]
+say = ["(center|centre) (this|it|that|the text)", "(center|centre)", "align [this|it|the text] [to the] (center|centre)"]
+keys = "ctrl+shift+e"
+said = "Centred."
+
+[commands.align_left]
+say = ["align [this|it|the text] [to the] left"]
+keys = "ctrl+shift+l"
+said = "Aligned left."
+
+[commands.align_right]
+say = ["align [this|it|the text] [to the] right"]
+keys = "ctrl+shift+r"
+said = "Aligned right."
+
+[commands.justify]
+say = ["justify [this|it|the text|the paragraph]"]
+keys = "ctrl+shift+j"
+said = "Justified."
+
+[commands.bigger_text]
+say = ["[make] (this|the|it) [text|font] (bigger|larger)", "(bigger|larger) (text|font)", "increase [the] (font|text) [size]"]
+keys = "ctrl+shift+period"
+said = "Bigger."
+
+[commands.smaller_text]
+say = ["[make] (this|the|it) [text|font] smaller", "smaller (text|font)", "(decrease|reduce) [the] (font|text) [size]"]
+keys = "ctrl+shift+comma"
+said = "Smaller."
+
+[commands.clear_formatting]
+say = ["(clear|remove) [the|all] formatting"]
+keys = "ctrl+\\"
+said = "The formatting is gone."
+
+[commands.page_break]
+say = ["(add|insert|start) a (page break|new page)", "page break", "new page"]
+keys = "ctrl+enter"
+said = "New page."
+
+[commands.replace_words]
+say = ["(open|show) [the] find and replace", "find and replace", "replace (a word|words|some words)"]
+keys = "ctrl+h"
+said = "Here is find and replace."
+
+[commands.find_in_document]
+say = ["find {words} in (this|the) document", "search (this|the) document for {words}", "look for {words} in (this|the) document"]
+keys = "ctrl+f"
+type = "{words}"
+then = "enter"
+said = "Looking for {words}."
+
+[commands.comment]
+say = ["(add|insert|write|leave|make) a comment", "new comment", "comment on this"]
+keys = "ctrl+alt+m"
+said = "A comment. Say what it should say."
+
+[commands.comment_saying]
+say = ["(add|insert|write|leave|make) a comment (saying|that says|saying that) {words}"]
+keys = "ctrl+alt+m"
+type = "{words}"
+said = "I wrote the comment. Look at it, and post it when it is right."
+
+[commands.suggesting]
+say = ["(turn on|switch to|go to) (suggesting|suggestions|suggesting mode|suggestion mode)", "track [the|my] changes"]
+keys = "ctrl+alt+shift+x"
+said = "You are suggesting now."
+
+[commands.editing]
+say = ["(switch|go) [back] to (editing|editing mode|edit mode)", "turn off (suggesting|suggestions|suggesting mode)"]
+keys = "ctrl+alt+shift+z"
+said = "You are editing now."
+
+[commands.word_count]
+say = ["word count", "show [me] the word count", "how many words (is this|are there|are in this|does this have)", "count the words"]
+keys = "ctrl+shift+c"
+said = "Here is the word count."
+
+[commands.add_link]
+say = ["(add|insert) a link [here]", "make (this|it) a link"]
+keys = "ctrl+k"
+said = "Here is the box for the link."
+
+[commands.footnote]
+say = ["(add|insert) a footnote"]
+keys = "ctrl+alt+f"
+said = "A footnote."
+
+[commands.voice_typing]
+say = ["(start|turn on|open) voice typing", "voice typing"]
+keys = "ctrl+shift+s"
+said = "Here is Google's voice typing."
+
+[commands.spelling]
+say = ["check [the|my] (spelling|grammar|spelling and grammar)", "spell check [this]", "proofread (this|the) document"]
+keys = "ctrl+alt+x"
+said = "Google Docs checks it."

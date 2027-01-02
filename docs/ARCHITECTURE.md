@@ -144,10 +144,12 @@ graph TD;
 	await_confirmation -.-> execute;
 	await_confirmation -.-> follow_up;
 	await_confirmation -.-> gate;
+	await_confirmation -.-> respond;
 	await_confirmation -.-> think;
 	execute -.-> follow_up;
 	execute -.-> gate;
 	execute -.-> guard;
+	execute -.-> respond;
 	execute -.-> think;
 	follow_up -.-> guard;
 	follow_up -.-> respond;
@@ -211,13 +213,14 @@ Taken from OpenVoiceOS's intent pipeline and Home Assistant's "prefer handling c
 
 | Stage | Handles | Example |
 |---|---|---|
+| `in_app` | what one app can do, in the app you name or look at, as the files in `config/apps` say (ADR-202, [APPS.md](APPS.md)) | "make this bold" in Word, "mute me" in a call, "directions from home to the airport" |
 | `exact_phrase` | whole short commands, and "yes" to the briefing offer | "pause the music", "hang up" |
 | `arithmetic` | a request that is only a sum (ADR-082) | "what is 18 percent of 2400" |
 | `follow_up` | what leans on what came before, on the window in front, or on a standing instruction (`core/follow_up.py`, ADR-147 to ADR-150) | "again", "the second one", "no, in Chrome", "what is this page about" |
 | `template` | one slot filled from this laptop: an app that is in the app index, a volume level, mute, a note; and the everyday requests in `core/everyday.py` and `core/all_day.py` (ADR-121, ADR-193): the time, timers, reminders, windows, weather, calendar, site searches, currency, a message or call to an exact contact; last of all, work in a window that is open and named, in any wording (`core/open_windows.py`, ADR-156) | "open notepad", "volume 30", "set a timer for ten minutes", "message Mom that I'll be late", "mute the sounds in Practice" |
 | `agent` | everything else: the model | "find reviews of the RTX 3050 laptop GPU" |
 
-A match is only a proposed call. It enters the graph at `guard` and passes the policy gate like any call the model makes, so a stage can never run a tool by itself. Every turn records which stage handled it as `handled_by` (`exact_phrase`, `arithmetic`, `template`, `agent`, or `cloud`) in `command_history` and in the audit log. "open my report" falls through to the model, because only exact app index names and aliases match the template. "Open youtube" opens the app if one is installed and the site otherwise. Words of politeness around a request ("can you ... for me, please") are ignored. When an MCP server's keywords match too, the everyday patterns stand back and the model decides. `follow_up` can also answer with several calls, a question, or the whole request for the model ("no, the blue one" is read together with the request before it); it stands back when another stage understands the sentence by itself. On a fresh data folder the first Start menu scan takes longer than the stage limit, so that one request goes to the model while the index builds.
+A match is only a proposed call. It enters the graph at `guard` and passes the policy gate like any call the model makes, so a stage can never run a tool by itself. Every turn records which stage handled it as `handled_by` (`in_app`, `exact_phrase`, `arithmetic`, `template`, `agent`, or `cloud`) in `command_history` and in the audit log. "open my report" falls through to the model, because only exact app index names and aliases match the template. "Open youtube" opens the app if one is installed and the site otherwise. Words of politeness around a request ("can you ... for me, please") are ignored. When an MCP server's keywords match too, the everyday patterns stand back and the model decides. `follow_up` can also answer with several calls, a question, or the whole request for the model ("no, the blue one" is read together with the request before it); it stands back when another stage understands the sentence by itself. On a fresh data folder the first Start menu scan takes longer than the stage limit, so that one request goes to the model while the index builds.
 
 ### 4.4 Guard
 
@@ -410,6 +413,7 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `list_tasks()`, `stop_task(which)` | 56 | safe | private |
 | `show_around(hello)` | 55 | safe | private |
 | `understand_hindi(on)` | 54 | confirm for the download of 32 MB, otherwise safe | private |
+| `hear_better(on)` | 64 | confirm for the download of 489 MB, otherwise safe | private |
 | `improve_prompt()` | 43 | safe, blocked where typing is; the local model writes it | private |
 | `start_notes(title?)`, `stop_notes()` | 40 | safe; always shown while it listens | private |
 | `meeting_notes(which?, about?, show?)` | 40 | safe; the summary, or the lines about a topic | private, untrusted |
@@ -527,7 +531,7 @@ cloud = ["groq", "openrouter"]      # tried in order, then local
 escalate = "auto"                   # or "explicit", or "never"
 ```
 
-Ollama's OpenAI-compatible endpoint does not accept a context length per request, so Jarvis ships a Modelfile (`num_ctx`, low temperature) and creates a local alias model from it. See SETUP.md.
+Ollama's OpenAI-compatible endpoint does not accept a context length per request, so Jarvis ships a Modelfile (`num_ctx`, low temperature, for Hermes also a template that shows the model the rules and the tools, ADR-197) and creates a local alias model from it. See SETUP.md.
 
 ### 7.2 Routing rules
 
@@ -622,6 +626,7 @@ stateDiagram-v2
 - **App names as heard (Phase 44):** `voice/heard.py` puts "open cloud" right before the router sees it, from `[apps.sounds_like]` (ADR-134). "Send it" ends typing where it can send (`until_sent`).
 - **The notetaker (Phase 40):** `voice/notetaker.py` cuts the microphone's frames and the PC's own sound (`voice/loopback.py`, WASAPI loopback on its own thread) at their pauses, has them transcribed with low priority, and appends the text to a Markdown file. `core/meeting_notes.py` has the local model write the summary and checks it against the transcript (ADR-118).
 - **Endpointing:** Silero VAD probabilities per frame (`voice/vad.py`, the model inside faster-whisper) feed `Endpointer` (`voice/endpoint.py`), which ends the recording after 0.8 s of silence, after 12 s, or if nothing was said within 5 s. A command that needs no model ends after 0.48 s.
+- **Two ears (Phase 64, off until asked for):** `QuickEar` (`voice/quick_ear.py`) is a second speech model for English. `Transcriber.transcribe` asks the quicker of the two first and `Agent.knows` whether any rule reads the text; if none does, the other one listens too. Names, a yes, dictation, and Hindi stay with Whisper (ADR-203).
 - **STT:** faster-whisper `small.en`, on the GPU (`int8_float16`, about 135 ms a command) when the `gpu` extra is installed and on the CPU (`int8`, 8 threads, about 1.4 s) otherwise, falling back to the CPU if CUDA fails (ADR-062); with a short vocabulary hint (app names, and the people you had to do with last). It looks at a 10 s window instead of 30 s and checks an unsure result over the full window (ADR-115). Silent or tiny clips are skipped, and Whisper's typical silence hallucinations ("Thank you.") are dropped.
 - **Names (Phase 52):** `Transcriber` hands each command to `NameBook.settle` (tools/messaging/names.py). It finds where a person is named, puts a learned mishearing right, and otherwise returns the 20 names that sound nearest (`core/sounds.py`). Whisper then listens to the clip again with these in its hint, and `NameBook.decide` puts the name in only when both hearings agree. What stays open is asked by the tool through `who_is_meant`, before the gate's own confirmation. `watch_names` fills the book from WhatsApp's notifications and its open window (ADR-169, ADR-170).
 - **TTS:** Piper (optional extra, GPL-3.0) speaks sentence by sentence, synthesizing the next sentence while the current one plays; stop cuts it within about 50 ms. Windows SAPI is the fallback.
@@ -916,7 +921,7 @@ jarvis/
       system/                 volume, brightness, lock, screenshot, clipboard, timers and reminders,
                               media (play, pause, next, now playing), listening.py (hands_free, ADR-127),
                               voice.py (learn_my_voice, forget_my_voice, ADR-172,
-                              understand_hindi, ADR-173)
+                              understand_hindi, ADR-173, hear_better, ADR-203)
     voice/
       audio.py                microphone stream, player, earcons, device resolution, mic check
       session.py              the voice loop (states, frame routing, turns, confirmations)
@@ -927,7 +932,8 @@ jarvis/
       speaker.py              how a voice sounds, as 256 numbers (ADR-171)
       known_voice.py          the voice Jarvis knows: checking, growing, forgetting (ADR-171)
       my_voice.py             the five sentences (ADR-172)
-      hindi.py                the second ear, and which one to believe (ADR-173)
+      hindi.py                the ear for Hindi, and which one to believe (ADR-173)
+      quick_ear.py            a second ear for English (ADR-203)
       heard.py                app names as speech recognition hears them (ADR-134)
       typing.py               the phrases of typing by voice: "type", "stop typing" (ADR-128)
       notetaker.py            meeting notes from the microphone and the PC (ADR-118)

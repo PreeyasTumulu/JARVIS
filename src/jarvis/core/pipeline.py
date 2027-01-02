@@ -59,9 +59,11 @@ from jarvis.core.joined import (
     ends_in_its_time,
     ends_open,
     goes_on,
+    reminds,
     same_again,
     swallowed,
 )
+from jarvis.core.look_up import web_call
 from jarvis.core.moment import Moment
 from jarvis.core.open_windows import may_be_work, names_of, work_in
 from jarvis.core.small_talk import readings, steady
@@ -71,6 +73,7 @@ from jarvis.core.watching import play_call, player_call, search_here_call, tab_c
 from jarvis.core.writing import event_call, mail_call
 from jarvis.platform import windows as win
 from jarvis.services import Services
+from jarvis.tools.apps.commands import call_of, pick
 from jarvis.tools.apps.front import CHAT_TITLE, has_tabs, in_front, runs_alone
 from jarvis.tools.apps.index import AppEntry
 from jarvis.tools.office.calculator import calculator_in_front, can_show
@@ -92,7 +95,7 @@ log = logging.getLogger(__name__)
 
 AGENT = "agent"
 CLOUD = "cloud"  # recorded as handled_by when a cloud model answered the agent stage
-FAST_STAGES = ("exact_phrase", "arithmetic", "follow_up", "template")
+FAST_STAGES = ("in_app", "exact_phrase", "arithmetic", "follow_up", "template")
 # These can go on ("note that ..."), so a pause may only be you thinking of the next word.
 OPEN_ENDED = frozenset(
     {
@@ -109,6 +112,7 @@ OPEN_ENDED = frozenset(
         "whatsapp_open",  # "open the chat with Ravi ... and say I'm late"
         "claude_new",
         "work_across_apps",
+        "app_command",  # "go to line forty ... two"
         "click",  # "click reply ... all"
         "set_reminder",
         "set_timer",  # "an hour ... and ten minutes"
@@ -359,7 +363,11 @@ async def template(request: RouteRequest) -> tuple[str, str] | Meant | None:
         if work is not None:
             return as_json(work)
         answer = small_answer(phrase)
-        return Meant(reply=answer) if answer else None
+        if answer:
+            return Meant(reply=answer)
+        facts = request.services.memory.texts()
+        search = web_call(phrase, words, _people(request), facts)
+        return as_json(search) if search and not _for_another_server(request) else None
     if everyday[0] != "open_url" and _for_another_server(request):
         return None
     return as_json(everyday)
@@ -626,7 +634,26 @@ def _for_another_server(request: RouteRequest) -> bool:
     return any(tool.route is not None and tool.route.search(words) for tool in request.registry)
 
 
+async def in_app(request: RouteRequest) -> tuple[str, str] | None:
+    """A command of the app you are in or name, as its pack has it (ADR-202). It comes first: "mute
+    me" is for the meeting while there is one, and "next slide" for the show."""
+    hits = request.services.packs.meant(request.text)
+    if not hits or _for_another_server(request):
+        return None
+    hit = await pick(hits)
+    if hit is None or (hit.pack.name == "Gmail" and hit.does.anywhere and _mail_elsewhere(request)):
+        return None
+    return as_json(call_of(hit))
+
+
+def _mail_elsewhere(request: RouteRequest) -> bool:
+    """Your mail is known to be with somebody else than Google."""
+    _, _, where = request.services.mail.address.rpartition("@")
+    return _MAIL_PAGES.get(where.casefold(), _GMAIL) != _GMAIL
+
+
 STAGES: dict[str, StageFn] = {
+    "in_app": in_app,
     "exact_phrase": exact_phrase,
     "arithmetic": arithmetic,
     "follow_up": meant,
@@ -635,7 +662,7 @@ STAGES: dict[str, StageFn] = {
 
 
 # What a sentence means by itself, whatever was said before it.
-ALONE = ("exact_phrase", "arithmetic", "template")
+ALONE = ("in_app", "exact_phrase", "arithmetic", "template")
 
 
 class Reader:
@@ -718,12 +745,12 @@ class Reader:
             if first.name == "set_reminder" and not cut.strong:
                 # "Remind me at 6 to call Mom and book tickets" is one. "... to call Mom at 6 and
                 # open Notepad" may be for 6 or for now.
-                rest = await self._same_again(cut.left, rest, first.name) or ""
+                rest = await self._same_again(cut.left, rest, first) or ""
                 unclear = second or (asks(cut.right) and ends_in_its_time(cut.left))
                 doubtful = doubtful or (not rest and unclear)
             elif not ends_open(cut.left, first.name, _arguments(first)):
                 if not second and not asks(rest):
-                    rest = await self._same_again(cut.left, rest, first.name) or ""
+                    rest = await self._same_again(cut.left, rest, first) or ""
             elif first.name in CONTENT:
                 rest = rest if cut.strong and second and several else ""
             elif not second or not (cut.strong or asks(rest)):
@@ -742,11 +769,21 @@ class Reader:
             return _only_calls(found) and (found.name not in ON_SCREEN or asks(text))
         return (await self.cut(text))[0] is not None
 
-    async def _same_again(self, left: str, right: str, tool: str) -> str | None:
+    async def _same_again(self, left: str, right: str, first: Routed) -> str | None:
         """ "Open Notepad and Calculator": the second half with the verb of the first."""
+        args = _arguments(first)
+        about = args.get("message") if first.name == "set_reminder" else None
+        if about and reminds(left):  # "remind me to call Mom at 6 and at 8"
+            again = f" every {args['every']}" if args.get("every") else ""
+            time = right.removeprefix("again ")
+            for when in (time, f"at {time}"):
+                later = f"remind me to {about}{again} {when}"
+                found = (await self.cut(later))[0] or await self.read(later, alone=True)
+                if found is not None and _arguments(found).get("message") == about:
+                    return later
         for text in same_again(left, right):
             found = await self.read(text, alone=True) or (await self.cut(text))[0]
-            if found is not None and alike(tool, found.name) and _only_calls(found):
+            if found is not None and alike(first.name, found.name) and _only_calls(found):
                 return text
         return None
 
@@ -762,15 +799,38 @@ def _arguments(found: Routed) -> dict[str, Any]:
     return args if isinstance(args, dict) else {}
 
 
+async def _your_steps(reader: Reader, request: RouteRequest) -> Routed | None:
+    """ "Work time", when you told Jarvis that it means "open Notepad and play some music": the
+    first of these steps, with the others to follow."""
+    told = request.services.memory.standing()
+    mine = told.phrase(polite_start(strip_wake_word(" ".join(request.text.split()))))
+    if mine is None:
+        return None
+    first, _ = await reader.cut(told.in_your_words(mine))
+    if first is None or first.meant is None:
+        return None
+    return replace(first, meant=replace(first.meant, always=True))
+
+
 async def route(
-    request: RouteRequest, pipeline: Sequence[str], timeout_ms: int, *, certain: bool = False
+    request: RouteRequest,
+    pipeline: Sequence[str],
+    timeout_ms: int,
+    *,
+    certain: bool = False,
+    second: bool = False,
 ) -> tuple[Routed | None, dict[str, int]]:
     """The first stage that handles the request, and how long each stage took (ms).
 
     A sentence is read as it was said, and when no rule knows it, without what people put around
     a command. One that is two commands is cut between them (ADR-192). `certain`: only as it was
-    said, to tell whether it is a command at all."""
+    said, to tell whether it is a command at all. `second`: the second half of a request, where
+    words of your own do not start steps again, so that two of them cannot call each other."""
     reader = Reader(request, pipeline, timeout_ms)
+    if "follow_up" in pipeline and not second:
+        yours = await _your_steps(reader, request)
+        if yours is not None:
+            return yours, reader.timings
     ways = [steady(request.text)] if certain else readings(request.text)
     found = None
     for text in ways:

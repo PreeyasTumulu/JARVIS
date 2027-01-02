@@ -30,6 +30,7 @@ Everything that was new before is in the [changelog](CHANGELOG.md).
 |---|---|
 | Apps and windows | "open VS Code" (and how long it took), "close Spotify in 20 minutes", "switch to WhatsApp", "close the calculator", "type hello world in Notepad", "click Save in Paint", "what does Notepad say", "what's on my screen" (OCR where apps show no text) |
 | Inside an app or a page | "in Settings, turn on night light", "set the language to Hindi", "in Paint, make the canvas 800 by 600", "on this page, choose Express delivery", "the second Save", "right click ...", "double click ...", "drag ... to ..."; it says so when nothing changed |
+| The commands of fifteen apps | in Word "make this bold", in PowerPoint "go to slide 7", in a call "mute me" (also from behind another window), in VS Code "search the project for login", "directions from home to the airport", in File Explorer "new folder"; [all of them, and how to teach it another app](docs/APPS.md) |
 | Without saying it all | "again", "a bit more", "too loud", "undo that", "open the second one", "close it", "no, the other file" (also while it works), "stop" and later "continue", "explain this" about the text you marked |
 | From now on | "use Chrome for web pages", "use Spotify for music", "by editor I mean VS Code", "when I say work time, open Notepad"; "forget ..." ends it |
 | Your apps by voice | "what's new on WhatsApp", "open the chat with Ravi", "reply I'll be there" (reads it back, sends after your yes), "open a new tab and search for flights to Goa", "scroll down", "click Reply", "open Claude, switch to my portfolio project, and start a new session", "learn my WhatsApp names" |
@@ -45,6 +46,7 @@ Everything that was new before is in the [changelog](CHANGELOG.md).
 | Developer | "what changed in my shop repo", "commit it" (drafts the message, asks first), "push it" (asks first), "start the shop project" (compose, waits until ready), "run redis on port 6379", "connect to my pi" (opens a terminal) |
 | In Hindi or Hinglish | "chrome kholo", "gaana roko", "paanch minute ka timer lagao", "kal subah saat baje yaad dilana", "priya ko message bhejo ki main pahunch gaya"; say "understand Hindi" once for the microphone |
 | Hands-free, and only for you | "learn my voice" and five sentences; then "start listening" once, then "open calculator", "ten plus ten", "play the song", with no key and no name; talk between people is left alone and forgotten. "Open Claude", "type", dictate, "improve my prompt" |
+| Hearing you better | "hear me better" fetches a second speech model (489 MB, about 1 GB of memory), for English |
 | Dictation | hold `Ctrl+Alt+D` and speak, or tap it and keep your hands free: the text appears where your cursor is, in any app ("new line", "comma", "scratch that" work, and it learns your own words) |
 | Meetings | press `Ctrl+Alt+N` or say "take notes": both sides of a call become a summary, action items, and a transcript, all on your laptop. Then "what were the action items", "what did they say about the budget" |
 | System | "set the volume to 30", "dim the screen", "lock my computer", "take a screenshot", "take a photo" (asks first), "turn off Bluetooth", "mute my microphone", "set a timer for 10 minutes", "remind me to call the bank at 5" |
@@ -110,19 +112,30 @@ Jarvis is also an MCP server: Claude Code or Claude Desktop can call some of its
 
 ```mermaid
 flowchart LR
-  V[Voice: Hey Jarvis or push-to-talk] --> STT[faster-whisper]
-  STT --> A[Agent core]
-  T[Text: jarvis chat or the local API] --> A
-  A <--> M[Router: Hermes 3 8B local, free cloud for public questions]
-  A --> P[Policy gate: safe, confirm, blocked]
-  P --> R[92 typed tools + MCP servers]
-  R --> W[Apps, UI, files, web, Brave, data, WhatsApp, calls, notifications, system]
-  R <--> O[operate_app: look, plan, carry it out]
-  A --> E[Events: notch, tray, voice, local API, audit log]
-  C[Claude Code hooks] --> B[Bridge] --> E
+  YOU[You: voice, keys, phone] --> WAKE[Wake word]
+  WAKE --> EARS[Ears: Whisper, and a second one]
+  YOU -->|hold a key| EARS
+  EARS --> RULES{Rules: five kinds, no AI}
+  RULES -->|a rule fits| GUARD[Guard: repairs, no repeats]
+  RULES -->|no rule fits| MODEL[Language model: Hermes 3 8B in Ollama]
+  MODEL -->|picks a tool| GUARD
+  MODEL -.->|only what is public| CLOUD[Cloud model]
+  GUARD --> GATE{Safety gate: do, ask, never}
+  GATE <-->|asks| YES[Your yes, for exactly this]
+  GATE -->|runs| TOOLS[154 tools, and tools over MCP]
+  TOOLS --> APPS[Windows and apps]
+  TOOLS --> BROWSER[Your browser]
+  TOOLS --> FILES[Files in allowed folders]
+  TOOLS --> WEB[Search and data]
+  TOOLS -->|encrypted| PHONE[Android phone]
+  TOOLS -->|what came of it| ANSWER[Answer: notch, chat, voice]
+  TOOLS -->|the result, when the model asked| MODEL
+  MODEL --> ANSWER
+  CLAUDE[Claude Code asks] --> ANSWER
+  GATE --> LOG[(Log, history, memories on your disk)]
 ```
 
-The full design is in [ARCHITECTURE.md](docs/ARCHITECTURE.md), and every tradeoff is in [DECISIONS.md](docs/DECISIONS.md).
+Every part, why it was chosen, and its licence: [STACK.md](docs/STACK.md). The full design is in [ARCHITECTURE.md](docs/ARCHITECTURE.md), and every tradeoff is in [DECISIONS.md](docs/DECISIONS.md).
 
 ## Quick start
 
@@ -182,4 +195,4 @@ About 3,500 tests run in CI on Windows, and 34 for the phone app's core. They in
 
 ## License
 
-[MIT](LICENSE). Piper TTS is GPL-3.0 and is used only as an optional extra, never bundled ([ADR-006](docs/DECISIONS.md#adr-006-mit-license-piper-as-an-optional-extra)).
+[MIT](LICENSE). Piper TTS is GPL-3.0 and is used only as an optional extra, never bundled ([ADR-006](docs/DECISIONS.md#adr-006-mit-license-piper-as-an-optional-extra)). Some models that Jarvis fetches may not be used commercially, among them "Hey Jarvis" and the default voice ([RISKS](docs/RISKS.md#r124-parts-that-may-not-be-sold)).

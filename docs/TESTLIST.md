@@ -94,6 +94,41 @@ The app: on GitHub under **Actions**, **Android**, the newest run of `main`, **A
 | 32 | The installer: **Actions**, **Installer**, the newest run of `main`, **Artifacts**, `installer`, the file without 99 in its name. Open it there, **More info**, **Run anyway**. You only watch | "Hey Jarvis, what time is it" works within 15 minutes, without your help |
 | 33 | Remove it in Windows Settings, Apps | it is gone, and it asked about what it remembers |
 
+## 7. Sooner (5 minutes, with `git checkout phase/62-sooner`)
+
+| # | Do or say | Right when |
+|---|---|---|
+| 34 | "Set a timer for two minutes and then tell me a joke" | the timer is said at once, and the joke comes |
+| 35 | "Who won the match yesterday", "what's the price of a PlayStation 5" | a short answer with where it comes from, sooner than before |
+| 36 | "What is two thirds of a cup in milliliters", "five hundred fifty-four times twelve point five" | 157.7 or so, and 6,925 |
+| 37 | "What does ubiquitous mean" | the answer begins within two seconds |
+| 38 | "Never mind", with nothing going on | "Okay.", at once |
+
+## 8. Your apps (10 minutes, with `git checkout phase/63-ten-apps`)
+
+Only with the apps you have. None of these asks.
+
+| # | Do or say | Right when |
+|---|---|---|
+| 39 | Word, with a new document: type a line, mark it, "make this bold", "heading one" | both happen |
+| 40 | PowerPoint with any slides: "start the slideshow", "next slide", "black screen", "end the slideshow" | each happens |
+| 41 | Excel: a few numbers below each other, the cursor under them, "sum these" | the sum is offered; Enter takes it |
+| 42 | A meeting of your own in Meet, Zoom, or Teams, then another window in front: "mute me", "unmute me" | the meeting's button changes, and Jarvis says how it is now |
+| 43 | VS Code: "go to line 20", "comment this out", "search the project for import" | each happens |
+| 44 | "Directions from Hyderabad to Warangal" | Google Maps with the way |
+| 45 | YouTube with a video: "like this video", and once more | liked, then "You like it already" or so |
+| 46 | Spotify: "shuffle", "open my liked songs" | each happens |
+| 47 | File Explorer: "new folder", type a name, Enter, "delete this" | the last one asks |
+
+## 9. Better ears (5 minutes, with `git checkout phase/64-better-ears` and `uv sync`)
+
+| # | Do or say | Right when |
+|---|---|---|
+| 48 | First ten commands that Jarvis often gets wrong, and count | that is the number to beat |
+| 49 | "Hear me better", yes to the download (489 MB) | it says when it is done |
+| 50 | The same ten commands | more of them are right, and none feels slower |
+| 51 | The Task Manager, memory of Python | about 1 GB more. Too much? "Go back to the old hearing" |
+
 ## Afterwards
 
 Tell Claude the numbers that went wrong, for example "4 and 17 failed", and what you saw. "All fine" is enough when nothing did. Then say whether it may become the release 2.1. What comes after that, step by step, is in [PLAN.md](PLAN.md), section 8.

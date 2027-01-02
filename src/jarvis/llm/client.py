@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from jarvis.config import ProviderSettings
 from jarvis.core.plain_text import whole_all
+from jarvis.llm.model_file import mend
 from jarvis.llm.toolcall_parser import parse_text_tool_calls
 from jarvis.llm.types import LLMError, LLMReply, ToolCall
 
@@ -59,8 +60,13 @@ class LLMClient:
             kwargs["max_tokens"] = self._provider.max_tokens
         if tools:
             kwargs["tools"] = tools
+        extra: dict[str, Any] = {}
         if self._provider.keep_alive:
-            kwargs["extra_body"] = {"keep_alive": keep_alive_value(self._provider.keep_alive)}
+            extra["keep_alive"] = keep_alive_value(self._provider.keep_alive)
+        if self._provider.reasoning:
+            extra["reasoning_effort"] = self._provider.reasoning
+        if extra:
+            kwargs["extra_body"] = extra
         return kwargs
 
     def _error(self, exc: openai.APIError) -> LLMError:
@@ -256,6 +262,7 @@ class LLMClient:
         the same thousand tokens, and reading them is part of the wait for the first answer."""
         if not self._provider.keep_alive:
             return False
+        mend(ollama_root(self._provider.base_url), self._provider.model)
         payload: dict[str, Any] = {
             "model": self._provider.model,
             "keep_alive": keep_alive_value(self._provider.keep_alive),

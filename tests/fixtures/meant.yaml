@@ -492,7 +492,7 @@ groups:
       open instagram: open_url url="https://www.instagram.com"
       open netflix: open_url url="https://www.netflix.com"
       open hotstar: open_url url="https://www.hotstar.com"
-      open my youtube subscriptions: "later 3: open_url"
+      open my youtube subscriptions: app_command app=YouTube command=subscriptions
       open youtube and play lofi beats: play_youtube query="lofi beats"
   - front: youtube
     say:
@@ -515,9 +515,9 @@ groups:
       next video: media_control action=next
       scroll down: scroll direction=down
       what is this video about: read_window_text app=Brave
-      like this video: "later 3: click"
+      like this video: app_command app=YouTube command=like
       open the comments: "later 3: scroll"
-      skip the ad: "later 3: click"
+      skip the ad: app_command app=YouTube command=skip_ad
       next tab: browser_tab action=next
       switch to the gmail tab: browser_tab action=switch tab=gmail
       go to the youtube tab: browser_tab action=switch tab=youtube

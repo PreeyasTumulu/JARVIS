@@ -38,7 +38,8 @@ _ASKS = re.compile(
     r"remind|schedule|add|create|book|cancel|delete|remove|rename|copy|paste|cut|save|undo|redo|"
     r"select|click|tap|press|scroll|go|search|google|look|find|check|show|read|translate|"
     r"remember|forget|focus|zoom|connect|disconnect|enable|disable|increase|decrease|raise|lower|"
-    r"dim|sort|highlight|give|tell|help|let|"
+    r"dim|sort|highlight|give|tell|help|let|bold|italici[sz]e|underline|cent(?:er|re)|align|format|"
+    r"insert|archive|navigate|"
     r"summari[sz]e|explain|convert|calculate|download|upload|print|share|"
     r"what|what's|whats|when|when's|where|where's|who|who's|why|how|how's|which|is|are|do|does|did"
     r")\b",
@@ -48,6 +49,7 @@ _NAMES_IT = re.compile(r"^(?:call|name|label|title|mark) (?:it|that|this|them)\b
 _MAKES_IT = re.compile(r"^(?:make|set|put|repeat) (?:it|that)\b", re.I)
 _REMIND = re.compile(r"^(?:.*?\b)?remind me (?:to|that|about)\b", re.I)
 _REMIND_THEN = re.compile(r"^(?:.*?\b)?remind me\b", re.I)  # "remind me at 6 to call Mom"
+_WAKE_ME = re.compile(r"^(?:wake|get) me up\b", re.I)
 _ONE_MORE = re.compile(r"^(?:another(?: one)?|one more|a second one|one) ", re.I)
 
 # Nothing of yours ends these, so what follows "and" is another request.
@@ -97,7 +99,7 @@ ANSWERS = frozenset(
     }
 )  # fmt: skip
 # These are about the window in front, whichever that is by then.
-ON_SCREEN = frozenset({"operate_app", "set_control"})
+ON_SCREEN = frozenset({"operate_app", "set_control", "app_command"})
 _STAYS_OPEN = {"set_timer", "set_reminder", "add_event", "make_folder"}  # "... and call it Pasta"
 # An app, a site, and a time are no words of yours: nothing that follows belongs to them.
 _NAMED = frozenset({"app", "browser", "site", "start", "end", "at", "when", "day"})
@@ -141,6 +143,10 @@ def goes_on(tool: str, right: str) -> bool:
     )
 
 
+def reminds(text: str) -> bool:
+    return _REMIND_THEN.match(text) is not None
+
+
 def ends_in_its_time(reminder: str) -> bool:
     """ "Remind me to call Mom at 6", and not "remind me at 6 to call Mom"."""
     return _REMIND.match(reminder) is not None
@@ -155,20 +161,22 @@ def _texts(args: dict[str, Any]) -> Iterator[str]:
 
 def swallowed(cut: Cut, args: dict[str, Any]) -> bool:
     """Whether "and" went into a name, a search, or a text. When it did not, the rule knows what
-    it stands for: "go to YouTube and search for lofi"."""
-    return any(cut.seam in text for text in _texts(args))
+    it stands for: "go to YouTube and search for lofi". A text that ends in "and" lost its rest to
+    another part: "call Mom at 6 and", for tomorrow at 9."""
+    return any(cut.seam in text or text.endswith(" and") for text in _texts(args))
 
 
 def ends_open(left: str, tool: str, args: dict[str, Any]) -> bool:
     """Whether the first half ends in your own words, so that the rest may belong to them: "search
     for salt" and not "search for salt on YouTube"."""
-    if tool in CLOSED:
+    if tool in CLOSED or (tool == "open_file" and args.get("path") in _FOLDERS):
         return False
     said = normalize(left)
     yours = {name: value for name, value in args.items() if name not in _NAMED}
     return any(text and said.endswith(text) for text in _texts(yours))
 
 
+_FOLDERS = ("downloads", "documents", "desktop", "pictures", "photos", "music", "videos")
 # What one verb can stand for twice: "turn up the volume and the brightness".
 _ALIKE = (
     {"open_app", "open_url", "open_settings", "open_file", "open_notes"},
@@ -195,8 +203,14 @@ def same_again(left: str, right: str) -> Iterator[str]:
         return
     begin = left.split()
     bare = re.sub(r"^(?:the|my) ", "", right, flags=re.I)
-    found = [f"{' '.join(begin[:size])} {words}" for size in (1, 2) for words in (bare, right)]
+    sizes = (3,) if _WAKE_ME.match(left) else (1, 2)
+    found = [f"{' '.join(begin[:size])} {words}" for size in sizes for words in (bare, right)]
     found.append(f"{' '.join(begin[:-1])} {bare}")
+    if len(begin) > 2 and right.casefold().startswith(f"{begin[-2].casefold()} "):
+        found.append(f"{' '.join(begin[:-2])} {right}")  # "the time in London and in New York"
+    before, to, _ = left.rpartition(" for ")
+    if to:  # "set a timer for 5 minutes and 10 minutes"
+        found.append(f"{before}{to}{bare}")
     if _ONE_MORE.match(right):  # "set a timer for 5 minutes and one for 10 minutes"
         found.append(f"{' '.join(begin[:3])} {_ONE_MORE.sub('', right)}")
     yield from dict.fromkeys(found if len(begin) > 1 else found[:2])

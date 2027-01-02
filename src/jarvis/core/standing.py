@@ -45,6 +45,10 @@ _END = r"(?P<end>,? (?:from now on|by default|always))?"
 _KINDS = tuple(
     (slot, re.compile(rf"^{_ALWAYS}{shape}{_END}$", re.I), alone) for slot, shape, alone in _SHAPES
 )
+_FORGET = re.compile(
+    r"^(?:forget|remove|delete) (?:about )?(?:what (?P<a>.+?) means|(?:when|whenever|if) i say "
+    r"(?P<b>.+?)|(?P<c>.+?))$"
+)
 OWN_MEANING = "Stop, yes, no, and my own commands keep their meaning. Pick other words for it."
 
 
@@ -96,10 +100,12 @@ class Standing:
 
     def __init__(self, facts: Iterable[str] = ()) -> None:
         self._rules: dict[str, str] = {}
+        self._said: dict[str, str] = {}
         for fact in facts:
             found = rule(fact, kept=True)
             if found is not None and not found.taken:
                 self._rules.setdefault(found.slot, found.value)
+                self._said.setdefault(found.slot, fact)
 
     @property
     def browser(self) -> str:
@@ -116,6 +122,15 @@ class Standing:
     def phrase(self, said: str) -> str | None:
         """What to do for words of yours: "work time"."""
         return self._rules.get(f"phrase {plain(said)}")
+
+    def to_forget(self, said: str) -> str | None:
+        """The instruction that "forget work time" is about, as you gave it."""
+        match = _FORGET.match(plain(said))
+        if match is None:
+            return None
+        words = match["a"] or match["b"] or match["c"]
+        slots = ("city",) if words == "my city" else (f"phrase {words}", f"word {words}")
+        return next((self._said[slot] for slot in slots if slot in self._said), None)
 
     def in_your_words(self, said: str) -> str:
         """The sentence with each word of yours replaced by what you mean by it."""

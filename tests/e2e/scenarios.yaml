@@ -122,10 +122,9 @@
   expect: {decisions: [denied], prompts: 1}
 
 # Phase 1 and 4: web and data
-- name: a web search
+- name: a web search # a rule searches, and the model puts the answer into words
   say: search the web for the latest python release
   script:
-    - call: {web_search: {query: latest python release}}
     - text: The latest Python release is listed on python.org.
   expect: {decisions: [auto], ok: [true]}
 

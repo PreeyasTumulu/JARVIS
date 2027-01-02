@@ -99,7 +99,9 @@ _NOT_A_NO = re.compile(  # "no one lives forever", "no problem"
 _WEAK = re.compile(r"^(?:wait|sorry|oops|actually|or rather)(?:[\s,.!:;-]+|$)", re.I)
 _FILLER = re.compile(r"^(?:(?:hmm+|uh+|um+|oh|ah)[\s,.!:;-]+)+(?=\w)", re.I)
 # They hand over a text and say nothing themselves: the model answers from it.
-ONLY_READ = {"read_window_text", "read_file", "fetch_page", "read_email", "get_selected_file"}
+ONLY_READ = {
+    "read_window_text", "read_file", "fetch_page", "read_email", "get_selected_file", "web_search",
+}  # fmt: skip
 
 
 _LEAD_IN = re.compile(r"^(?:(?:yes|yeah|yep|sure|great|alright|now|then|also)[\s,]+)+(?=\w)", re.I)
@@ -1037,6 +1039,9 @@ async def standing(text: str, told: Standing, known: Known) -> Meant | None:
     if do_this is not None:
         call = await known.command(told.in_your_words(do_this))
         return Meant(calls=(call,), always=True) if call else Meant(request=do_this, always=True)
+    gone = told.to_forget(raw)
+    if gone is not None:
+        return do(("forget", {"what": gone}), sure=False)
     if _THIS_BROWSER.search(raw):
         front = await known.front()
         if front is not None and front.browser:

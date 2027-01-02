@@ -336,6 +336,7 @@ class FakeDesktop:
         self.search_boxes: set[int] = set()  # windows whose page has a search box
         self.parts: dict[int, list[Part]] = {}  # what is on a page (ADR-159)
         self.on_button: Callable[[int], None] = lambda hwnd: None  # what the page's button does
+        self.on_key: Callable[[int], None] = lambda vk: None  # what a key does, such as open a box
         # What Windows says is playing, and what was done to it: never your own music in a test.
         self.playing: MediaState | None = None
         self.media: list[str] = []
@@ -486,6 +487,10 @@ class FakeDesktop:
             place = min(self.page, max(0, place - notches))
         return place.to_bytes(4, "big") * 50
 
+    def press_combo(self, modifiers: Sequence[int], vk: int) -> None:
+        self.keys.append((tuple(modifiers), vk))
+        self.on_key(vk)
+
     def type_unicode(self, text: str) -> None:
         self.typed.append(text)
         if self.steal_focus_after is not None and len(self.typed) >= self.steal_focus_after:
@@ -577,7 +582,7 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     monkeypatch.setattr("jarvis.platform.sendinput.type_unicode", fake.type_unicode)
     monkeypatch.setattr(
         "jarvis.platform.sendinput.press_combo",
-        lambda mods, vk: fake.keys.append((tuple(mods), vk)),
+        fake.press_combo,
     )
     monkeypatch.setattr("jarvis.platform.sendinput.is_elevated", lambda pid: pid in fake.elevated)
     monkeypatch.setattr(
@@ -660,6 +665,12 @@ def power_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
             f"jarvis.platform.pc.{name}", lambda *args, name=name: calls.append(name)
         )
     return calls
+
+
+@pytest.fixture(autouse=True)
+def your_own_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Loading a model also mends its template. Never at the Ollama of the person who runs this."""
+    monkeypatch.setattr("jarvis.llm.client.mend", lambda root, alias: False)
 
 
 @pytest.fixture(autouse=True)

@@ -65,6 +65,9 @@ class ProviderSettings(_Section):
     # Ollama only: how long the model stays loaded after a request. "-1" keeps it loaded while
     # Jarvis runs (released when Jarvis stops), "30m" for 30 minutes. Empty: the server's default.
     keep_alive: str = ""
+    # For a model that thinks before it answers: "none" switches that off where the server can do
+    # it (Ollama can), the others say how much. Empty: the server's default.
+    reasoning: Literal["", "none", "low", "medium", "high"] = ""
 
     def api_key(self) -> str:
         """Return the API key from the environment, or a placeholder for keyless servers."""
@@ -101,7 +104,10 @@ class RouterSettings(_Section):
     cooldown_s: float = Field(default=300, gt=0)  # a provider that failed is skipped this long
     # The stages a request passes through, in order, until one handles it (ADR-083). Every
     # stage but "agent" answers without a model; "agent" must come last.
-    pipeline: list[Literal["exact_phrase", "arithmetic", "follow_up", "template", "agent"]] = [
+    pipeline: list[
+        Literal["in_app", "exact_phrase", "arithmetic", "follow_up", "template", "agent"]
+    ] = [
+        "in_app",
         "exact_phrase",
         "arithmetic",
         "follow_up",
@@ -167,8 +173,10 @@ class FilesSettings(_Section):
 
 
 class SearchSettings(_Section):
+    # Asked in this order until one has results (tools/web/search.py says what each one is)
+    engines: list[Literal["keenable", "ddgs", "wikipedia"]] = ["keenable", "ddgs", "wikipedia"]
     max_results: int = Field(default=5, ge=1, le=10)
-    region: str = "us-en"
+    region: str = "us-en"  # for ddgs
     # Extra or changed sites for search_site: name to a search address with {q} (the query,
     # form encoded) or {p} (path encoded), e.g. {"amazon" = "https://www.amazon.com/s?k={q}"}.
     sites: dict[str, str] = {}

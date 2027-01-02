@@ -158,12 +158,11 @@ async def test_the_conversation_forgets_too_and_the_request_is_not_kept(make_app
         [
             reply("Tuesday at nine."),
             reply("", ("forget_history", {"about": "doctor"})),
-            reply("Done."),
         ]
     )
     await h.app.agent.run_turn("when is my doctor appointment")
     result = await h.app.agent.run_turn("forget what I asked about my doctor")
-    assert result.text == "Done."
+    assert result.text == "Okay, I've deleted that command."
     assert _commands(h) == []
     assert "appointment" not in json.dumps(h.app.agent.messages)
 

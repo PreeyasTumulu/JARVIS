@@ -1,0 +1,218 @@
+# VS Code, and the editors made from it, next to Jarvis's own tools for opening files and for git.
+# Keys: code.visualstudio.com/docs/reference/default-keybindings. What could run a program (a
+# command, a task) is left to you: Jarvis opens the list and you choose.
+name = "VS Code"
+also = ["Visual Studio Code", "VSCode", "V S Code", "the editor", "Cursor", "Windsurf", "Antigravity"]
+programs = ["code", "code - insiders", "cursor", "windsurf", "antigravity", "vscodium"]
+# With the cursor in the terminal, most keys go to the shell there. Ctrl+1 goes to the first editor.
+not_in = "Terminal"
+leave = "ctrl+1"
+
+[commands.terminal]
+say = ["(open|show|close|hide|toggle) [the|a] terminal", "terminal"]
+keys = "ctrl+`"
+said = "The terminal."
+within = true
+
+[commands.new_terminal]
+say = ["[open|start] [a] (new|another) terminal"]
+keys = "ctrl+shift+`"
+said = "A new terminal."
+within = true
+
+[commands.go_to_line]
+say = ["(go|jump|take me) to line [number] {n}", "line {n}"]
+keys = "ctrl+g"
+type = "{n}"
+then = "enter"
+said = "Line {n}."
+
+[commands.find_file]
+say = ["(find|go to|open) [the] file (called|named) {words}", "go to file {words}"]
+keys = "ctrl+p"
+type = "{words}"
+said = "Choose it in the list."
+
+[commands.find_symbol]
+say = ["go to [the] (function|class|method|symbol) {words}", "find the (function|class|method) {words}"]
+keys = "ctrl+shift+o"
+type = "{words}"
+said = "Press Enter when it is the right one."
+
+[commands.find_in_file]
+say = ["find {words} in (this|the) file", "search (this|the) file for {words}", "look for {words} in (this|the) file"]
+keys = "ctrl+f"
+type = "{words}"
+said = "Looking for {words}."
+
+[commands.find_in_project]
+say = ["(search|look) [in] (the|this|my|whole) (project|code|folder|workspace) for {words}", "(find|search for|look for) {words} in (the|this|my|all) (project|code|folder|files|workspace)", "find {words} everywhere"]
+keys = "ctrl+shift+f"
+type = "{words}"
+then = "enter"
+said = "Looking for {words} in the whole project."
+
+[commands.replace]
+say = ["find and replace", "(open|show) [the] find and replace", "replace in this file"]
+keys = "ctrl+h"
+said = "Here is find and replace."
+
+[commands.format]
+say = ["format [this|the|my] (file|document|code)", "format (this|it)", "clean up the formatting"]
+keys = "shift+alt+f"
+quiet = true
+said = "Formatted, if there is a formatter for this kind of file."
+
+[commands.comment]
+say = ["comment (this|that|it) [out]", "(comment|uncomment) (this|that|the) (line|lines|selection|code) [out]", "uncomment (this|that|it)", "toggle [the] comment"]
+keys = "ctrl+/"
+said = "Done."
+
+[commands.go_to_definition]
+say = ["(go|jump) to [the|its] definition", "where is this defined", "show [me] the definition"]
+keys = "f12"
+said = "Here it is defined."
+
+[commands.go_back]
+say = ["(go|jump) back [to where I was]"]
+keys = "alt+left"
+said = "Back."
+
+[commands.find_references]
+say = ["(find|show) [me] [all|the] references", "where is this used", "who (calls|uses) this"]
+keys = "shift+f12"
+said = "Here it is used."
+
+[commands.rename_symbol]
+say = ["rename (this|the) (variable|function|class|method|symbol)", "rename symbol"]
+keys = "f2"
+said = "Say or type the new name."
+
+[commands.quick_fix]
+say = ["(quick fix|fix this [error|problem|line])", "show [me] [the] (fixes|quick fixes)", "suggest a fix"]
+keys = "ctrl+."
+said = "Choose a fix."
+
+[commands.problems]
+say = ["(show|open|list) [me] [the|all] (problems|errors|warnings)", "what's wrong with (this|my) code", "problems"]
+keys = "ctrl+shift+m"
+said = "The problems."
+
+[commands.command_palette]
+say = ["(open|show) the command palette", "command palette"]
+keys = "ctrl+shift+p"
+said = "Choose a command."
+
+[commands.explorer]
+say = ["(show|open) [me] [the] (files|file tree|project files|folder tree)"]
+keys = "ctrl+shift+e"
+said = "The files."
+
+[commands.source_control]
+say = ["(show|open) [me] [the] source control", "source control", "show [me] what changed in git"]
+keys = "ctrl+shift+g"
+said = "Source control."
+
+[commands.extensions]
+say = ["(show|open) [me] [the|my] extensions", "extensions"]
+keys = "ctrl+shift+x"
+said = "Extensions."
+
+[commands.sidebar]
+say = ["(show|hide|open|close|toggle) the (sidebar|side bar)"]
+keys = "ctrl+b"
+said = "The side bar."
+
+[commands.split]
+say = ["split (the|this) (editor|screen|view)", "split (right|editor)", "open this side by side"]
+keys = "ctrl+\\"
+said = "Two editors."
+
+[commands.start_debugging]
+say = ["(start|begin) debugging", "debug (this|it|my code|the program)"]
+keys = "f5"
+asks = true
+said = "Debugging."
+
+[commands.run]
+say = ["run (this|my|the) (code|file|program|script|project)", "run without debugging"]
+keys = "ctrl+f5"
+asks = true
+said = "Running."
+
+[commands.stop_debugging]
+say = ["stop (debugging|the debugger|the program|running)"]
+keys = "shift+f5"
+said = "Stopped."
+
+[commands.breakpoint]
+say = ["(add|set|put|remove|toggle) a (breakpoint|break point) [here]", "(breakpoint|break point) here"]
+keys = "f9"
+said = "Breakpoint."
+
+[commands.save_all]
+say = ["save (all|everything|all files|all the files)"]
+keys = "ctrl+k, s"
+quiet = true
+said = "Everything is saved."
+
+[commands.reopen_file]
+say = ["reopen the (closed|last) (file|editor|tab)", "open the file I just closed"]
+keys = "ctrl+shift+t"
+said = "It is open again."
+
+[commands.word_wrap]
+say = ["[turn on|turn off|toggle] word wrap", "wrap [the] (lines|text|long lines)"]
+keys = "alt+z"
+said = "Word wrap is switched."
+
+[commands.zen_mode]
+say = ["(zen mode|focus mode)", "(turn on|start|leave|turn off) zen mode"]
+keys = "ctrl+k, z"
+said = "Zen mode."
+
+[commands.fold_all]
+say = ["(fold|collapse) (all|everything)"]
+keys = "ctrl+k, ctrl+0"
+said = "Everything is folded."
+
+[commands.unfold_all]
+say = ["(unfold|expand) (all|everything)"]
+keys = "ctrl+k, ctrl+j"
+said = "Everything is open."
+
+[commands.delete_line]
+say = ["(delete|remove) (this|the) line"]
+keys = "ctrl+shift+k"
+said = "The line is gone. Say undo to have it back."
+
+[commands.duplicate_line]
+say = ["(duplicate|copy) (this|the) line [down]"]
+keys = "shift+alt+down"
+said = "The line is there twice."
+
+[commands.markdown_preview]
+say = ["(show|open) [me] the (preview|markdown preview)", "preview (this|the) (file|markdown)"]
+keys = "ctrl+shift+v"
+said = "The preview."
+
+[commands.next_file]
+say = ["[go to the] next (tab|file|editor)"]
+keys = "ctrl+pagedown"
+said = "The next file."
+
+[commands.previous_file]
+say = ["[go [back] to the] previous (tab|file|editor)", "last tab"]
+keys = "ctrl+pageup"
+said = "The file before."
+
+[commands.close_file]
+say = ["close (this|the) (file|tab|editor)"]
+keys = "ctrl+f4"
+quiet = true
+said = "Closed."
+
+[commands.new_file]
+say = ["[open|create|make|start] [a] new file"]
+keys = "ctrl+n"
+said = "A new file."

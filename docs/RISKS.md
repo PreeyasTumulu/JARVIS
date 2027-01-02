@@ -14,7 +14,7 @@ Things that are unreliable, fragile, or risky, written down before building so t
 | R6 | UI automation is flaky on some apps | High | Medium | Prefer CLI adapters, UIA only where needed, paced typing read back afterwards, focus checked before every burst, clear failure messages | 6 |
 | R7 | Prompt injection from web pages, files, or notifications | Medium | High | Untrusted-data wrapping, policy gate in code, confirmations cannot be answered by tool content | All |
 | R8 | Wake word false triggers, especially from Jarvis's own voice | Low | Low | No wake word while Jarvis says its own name (ADR-196), threshold tuning, push-to-talk as the reliable path | 2, 61 |
-| R9 | Unofficial data sources (yfinance, ddgs) change or rate limit | High | Low | Provider fallback chains, caching, circuit breakers | 1, 4 |
+| R9 | Unofficial data sources (yfinance, ddgs) and free services (Keenable, R121) change or rate limit | High | Low | Provider fallback chains, caching, circuit breakers | 1, 4 |
 | R10 | Other websites talking to the local UI | Low | High | 127.0.0.1 bind, Origin check, per-launch token, Host check, no framing (ADR-035); verified against the running server | 5 |
 | R11 | A stuck Windows call cannot be cancelled instantly | Medium | Low | Cooperative cancellation, per-tool timeouts, work isolated on worker threads | 1, 6 |
 | R12 | Private data reaches a cloud model | Low | High | Fresh public-only cloud context, public read-only tools, a guard that raises, private topics stay local, tests with a fake cloud that records everything (ADR-045) | 8 |
@@ -110,7 +110,7 @@ Any text Jarvis reads (web pages, files, window text, notifications, clipboard) 
 1. Side effects need a confirmation that only you can give, through a UI button, the CLI, or your voice.
 2. Blocked actions cannot be unblocked by anything the model says.
 3. When private data and outside content are both in the conversation, requests to addresses the model picks (`fetch_page`, `open_url`) need your confirmation (ADR-029).
-4. Untrusted results are wrapped and tag-escaped, and the system prompt says they are data.
+4. Untrusted results are wrapped and tag-escaped, and the system prompt says they are data. Hermes reads that sentence only since Phase 62: before, its template left the whole system prompt out while tools were offered (ADR-197).
 5. Cloud turns never see private content.
 
 What is not covered: an injected instruction can still trigger `safe` actions that leak nothing, such as opening an allowlisted app, changing the volume, or putting text on the clipboard (`clipboard_write`). Pasting something you did not copy yourself into a terminal is the realistic danger there, so look before you paste.
@@ -597,6 +597,15 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **An app that opened early stays open** when the rest of the sentence turned out to mean something else.
 - **"Show me how" can point at the wrong thing.** It presses nothing, so the worst is a wrong hint.
 
+### R123. The second ear
+
+- **It takes about 1 GB of memory** for as long as Jarvis runs. With 16 GB, a browser, and the language model, that can be too much. "Go back to the old hearing" gives it back.
+- **It was measured with recordings and computer voices,** on GitHub's machines ([benchmark](benchmarks/ears.md)). Your voice, your microphone, and your room were not part of it, and neither was a PC with a graphics card, where Whisper goes first.
+- **Seven to twelve of 100 commands are still misheard,** and more than 20 with people talking. What is risky reads back what it understood and asks, as before.
+- **A wrong text that is a command is believed.** When the first ear hears "close this" for "close Chris", a rule knows it, and the second is never asked. That happened in 2 of 100 commands, as often as with Whisper alone.
+- **Not with Hindi.** While "understand Hindi" is on, this ear is left out.
+- **Live words can differ from the final text** in dictation, because they come from two models.
+
 ### R111. The hello and the light
 
 - **For five seconds the screen is dark.** When the program is killed in that time, Windows removes the window with it. When drawing fails, Jarvis takes it away. Neither was seen to go wrong; only the second is tested.
@@ -672,3 +681,30 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **"Wake me at 7 tomorrow"** before 7 in the morning: a clock app takes only the next 7:00, which is today. Jarvis opens the clock instead and says why.
 - **A card covers the lowest part of the screen** while it is there. On a tablet it is as wide as the screen.
 - **On a slow phone two commands within the same second** can arrive in the other order, such as "go back" and "show notifications".
+
+### R121. Searches go through somebody else's free service
+
+Since Phase 62 a search goes to Keenable first (ADR-199). It is free without an account, and that is the risk: it can end, change, or get slower, and nobody has promised anything. Then `ddgs` and Wikipedia answer, later and less well, and nothing else breaks.
+
+What its terms said on 2 January 2027: free use is for yourself and must not be resold, and what is searched for may be used, without what identifies you, to make the service better. Who does not want that takes `keenable` out of `engines` in `config/local.toml`; then it is never asked. Who passes Jarvis on as a product of their own needs an agreement with the service, or does the same.
+
+### R122. Apps change their keys and the names of their buttons
+
+Since Phase 63 a file says what each app can do (ADR-202), and the app does not know about that file.
+
+- **What was tried in the real app:** File Explorer, VS Code, Google Maps, and the names of YouTube's buttons, on GitHub at every change of the files. **What was not,** because it needs an account or a licence: Word, Excel, PowerPoint, Zoom, Teams, Spotify, Gmail, Google's documents, and Meet. Their keys are from the makers' own lists, read on 2 January 2027.
+- **Not found in such a list,** but known from use: in Word the keys for the word count, a footnote, and reading aloud; in PowerPoint those for duplicating a slide; in Google Slides the show from the beginning; and the names of some buttons in Zoom, Teams, and Spotify.
+- **The keys are those of an English keyboard and the names those of an English app.** With a German Word "bold" is another key. Then somebody has to write a file for it ([APPS.md](APPS.md)).
+- **When nothing happens,** Jarvis looks at the window, says so, and does not say "Done". A key that now does something else is the worse case: Ctrl+Z takes back nearly all of them, and what deletes, records, or runs a program asks first.
+- **A mute key that switches** ("mute" and "unmute" are the same key in Zoom and Teams) is pressed only when no button shows how it is now. Look at the meeting when it matters.
+
+### R124. Parts that may not be sold
+
+Jarvis's own code is MIT, and using it yourself is fine. Whoever sells something built on it has to replace or check these first (read on 2027-01-02, no legal advice; all parts are in [STACK.md](STACK.md)):
+
+- **The wake word.** The ready-made "Hey Jarvis" model of [openWakeWord](https://github.com/dscripka/openWakeWord#license) is CC BY-NC-SA 4.0: not for commercial use. The code is Apache-2.0, so an own word can be trained.
+- **The voice.** The default Piper voice [alan](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_GB/alan/medium/MODEL_CARD) says "Not licensed for commercial use". The voices `en_GB-cori-high` and `en_US-norman-medium` are public domain by their cards. Piper itself is GPL-3.0.
+- **Market data.** yfinance reads Yahoo's pages, which are meant for personal use.
+- **Web search.** The free service that is asked first is for personal use ([R121](#r121-searches-go-through-somebody-elses-free-service)).
+- **Hermes 3** is built on Llama: a product has to show "Built with Llama" and pass the licence on.
+- **The name.** Marvel has a trademark on "Jarvis" for software, and other companies gave the name up after a letter from its lawyers.

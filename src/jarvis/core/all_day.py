@@ -17,7 +17,7 @@ import re
 from datetime import datetime
 from typing import Any
 
-from jarvis.core.amounts import clock_words, spoken_minutes, spoken_number
+from jarvis.core.amounts import as_digits, clock_words, spoken_minutes, spoken_number
 from jarvis.tools.base import ToolError
 from jarvis.tools.calendar.when import PARTS, read_time, split_time
 from jarvis.tools.data.units import unit_of
@@ -81,9 +81,13 @@ PHRASES: list[tuple[re.Pattern[str], Call]] = [
          ("keep_awake", {"stop": True})),
         (r"(?:how much|how many gb of|how much free) (?:disk |storage |free |hard ?disk |ssd )?"
          r"(?:space|storage) (?:do i have|have i got|is(?: there)?|is free)(?: left| free)*|"
-         r"(?:is (?:it|my laptop|the laptop|my battery|the battery)|am i) charging|"
-         r"how much (?:ram|memory) is (?:being )?(?:used|free|left|in use)|"
-         rf"(?:how's|how is) {_PC}(?: doing)?|{_PC} status|(?:cpu|ram|memory|disk) usage",
+         r"disk usage", ("pc_status", {"only": "disk"})),
+        (r"(?:is (?:it|my laptop|the laptop|my battery|the battery)|am i) charging",
+         ("pc_status", {"only": "battery"})),
+        (r"how much (?:ram|memory) is (?:being )?(?:used|free|left|in use)|(?:ram|memory) usage",
+         ("pc_status", {"only": "memory"})),
+        (r"cpu usage", ("pc_status", {"only": "processor"})),
+        (rf"(?:how's|how is) {_PC}(?: doing)?|{_PC} status",
          ("pc_status", {})),
         # Time and date
         (r"time|(?:what )?time (?:is it )?(?:right )?now|(?:do )?you (?:have|know) the time|"
@@ -209,7 +213,8 @@ _INDEX = re.compile(
 _NUMBER = r"-?\d[\d,]*(?:\.\d+)?|an?|one|half an?|half|[a-z]+(?:[ -][a-z]+)?"
 _UNIT = r"[a-z\u00b0][\w\u00b0 /.]{0,24}?"
 _UNITS = re.compile(
-    r"^(?:(?:convert|change|turn|what(?:'s| is| are)|how (?:much|many) (?:is|are)|how long is|"
+    r"^(?:(?:convert|calculate|change|turn|what(?:'s| is| are)|how (?:much|many) (?:is|are)|"
+    r"how long is|"
     rf"how far is) )?(?P<n>{_NUMBER})?\s?(?P<from>{_UNIT}) (?:to|in|into|as) (?P<to>{_UNIT})$"
 )
 _HOW_MANY = re.compile(
@@ -231,7 +236,8 @@ _WHICH_DAY = re.compile(
     r"(?:on )?(?P<a>.+?)(?: on| fall on| be)?$|"
     r"^(?:how many (?:more )?days|how long|how much longer)(?: is it| are there| is there|"
     r" do we have| are left| left)? (?:until|till|to|before|for) (?P<b>.+)$|"
-    r"^when is (?P<c>.+)$"
+    r"^when is (?P<c>.+)$|"
+    r"^(?:what's|what is|what will be) the (?:date|day) (?:on |for )?(?P<d>.+)$"
 )
 _FOLDERS = r"downloads?|documents?|desktop|pictures|photos|music|videos"
 _FOLDER = re.compile(
@@ -381,7 +387,7 @@ def _the_time(phrase: str, now: datetime) -> Call | None:
     match = _WHICH_DAY.match(phrase)
     if match is None:
         return None
-    named = re.sub(r"^(?:it |it's )", "", match["a"] or match["b"] or match["c"]).strip()
+    named = re.sub(r"^(?:it |it's )", "", match[match.lastgroup or "a"]).strip()
     if day_named(named, now) is None:
         return None
     return "tell_time", {"date": True, "day": named}
@@ -432,6 +438,10 @@ def _at(said: str, now: datetime, *, early: bool = False) -> str | None:
 def _units(raw: str) -> Call | None:
     """Read as it was said: `plain` drops the point in "5.5 miles"."""
     said = " ".join(raw.casefold().replace("\u2019", "'").split()).strip(" ?!.,")
+    said = re.sub(r"(?<!a )\bhalf of an? ", "a half ", said.replace("quartz", "quarts"))
+    said = as_digits(said, parts=True)
+    said = re.sub(r"\b(?:minus|negative) (?=\d)", "-", said)
+    said = re.sub(r"(?<=\d) of an? (?=[a-z])", " ", said)  # "two thirds of a cup"
     tall = _TALL.match(said)
     if tall and (unit := unit_of(tall["to"])) is not None and unit.kind == "length":
         feet = int(tall["ft"]) + float(tall["inch"]) / 12
@@ -647,8 +657,15 @@ _HINTS: list[tuple[re.Pattern[str], Call]] = [
     (re.compile(pattern), call)
     for pattern, call in (
         (_TOO + r"loud", ("set_volume", {"change": -STEP})),
-        (_TOO + r"(?:quiet|soft|low)|i (?:can't|cannot|can not) hear (?:it|this|the (?:song|music|"
-         r"video|sound|audio))(?: well| properly)?", ("set_volume", {"change": STEP})),
+        (_TOO + r"(?:quiet|soft|low)|i (?:can't|cannot|can not) hear (?:it|this|you|anything|"
+         r"a thing|"
+         r"the (?:song|music|video|sound|audio))(?: well| properly)?|(?:speak|talk)(?: a (?:bit|"
+         r"little))? (?:louder|up)", ("set_volume", {"change": STEP})),
+        (r"(?:speak|talk)(?: a (?:bit|little))? (?:quieter|softer|more (?:quietly|softly))",
+         ("set_volume", {"change": -STEP})),
+        (r"next(?: one)?|skip(?: it| this(?: one)?)?", ("media_control", {"action": "next"})),
+        (r"(?:go to )?sleep", ("power", {"action": "sleep"})),
+        (r"(?:sign|log)(?: me)? out", ("power", {"action": "sign_out"})),
         (_TOO + r"bright", ("set_brightness", {"change": -STEP})),
         (_TOO + r"(?:dark|dim)|i (?:can't|cannot) see the screen",
          ("set_brightness", {"change": STEP})),
@@ -703,6 +720,19 @@ _THERE = re.compile(
     r"(?:are )?you (?:there|awake|listening|online|up)|can you hear me|do you hear me|"
     r"(?:is )?anybody (?:there|home)|you still there|still there"
 )
+# When nothing is being said or done that could be stopped
+_NEVER_MIND = re.compile(
+    r"(?:no )?(?:stop(?: it| that| talking)?|never ?mind|cancel(?: that| it)?|forget (?:it|"
+    r"about it)|"
+    r"leave it|(?:be )?quiet|shut up|hush|shush|(?:that's |that is )?enough|nothing|"
+    r"(?:that's|that is) (?:all|it)|i'm (?:done|good|fine))(?: jarvis| thanks| thank you| please|"
+    r" now)*"
+)
+_SPELL = re.compile(
+    r"(?:how (?:do you|do i|would you|to|is)|can you|please)? ?(?:spell|spelled|spelling of)"
+    r"(?: the word)? (?P<word>[^\W\d_]{2,30})(?: spelled)?|"
+    r"how is (?P<other>[^\W\d_]{2,30}) spell(?:ed|t)"
+)
 _COIN = re.compile(r"(?:flip|toss|throw) a coin|heads or tails")
 _DICE = re.compile(r"(?:roll|throw) (?P<n>a|the|two|2)? ?(?:dice|die)")
 _ANY_NUMBER = re.compile(
@@ -732,6 +762,11 @@ def small_answer(phrase: str) -> str | None:
         return "I'm an open-source project, so you can read how every part of me is made."
     if _THERE.fullmatch(phrase):
         return "I'm here."
+    if _NEVER_MIND.fullmatch(phrase):
+        return "Okay."
+    spell = _SPELL.fullmatch(phrase)
+    if spell and (spell["word"] or spell["other"]) not in ("it", "that", "this", "my", "the"):
+        return ", ".join((spell["word"] or spell["other"]).upper()) + "."
     if _COIN.fullmatch(phrase):
         return random.choice(("Heads.", "Tails."))
     dice = _DICE.fullmatch(phrase)

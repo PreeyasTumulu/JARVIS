@@ -28,6 +28,8 @@ from tests.unit.test_recall_briefing import call
         ("what's 2^10", "1024"),
         ("100 divided by 8", "12.5"),
         ("what's 1,000 minus 1", "999"),
+        ("what's 15% of 2,40,000", "36000"),
+        ("1,50,00,000 / 2", "7500000"),
         ("3 x 4", "12"),
         (f"12 {chr(0xD7)} 3", "36"),
         ("what is the square root of 144", "12"),

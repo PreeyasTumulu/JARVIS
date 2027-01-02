@@ -49,6 +49,37 @@ SMALL_TALK = re.compile(
     r"|(?:tell|give|say) (?:me )?.{0,20}\b(?:joke|riddle|fun fact|story|poem)\b.{0,40}"
     r"|(?:bye|goodbye|see you)\b.{0,20})[\s.!?]*$"
 )
+# Words, languages, and made-up texts: the model knows or writes them, and no tool helps. Offered
+# tools, Hermes looked for photosynthesis among the files. Not for what has to go somewhere.
+_NOT_THIS = r"(?!(?:this|that|it|these|those|he|she|they|you|your|my|the error|the message)\b)"
+_LANGUAGE = (
+    r"(?:hindi|telugu|tamil|kannada|malayalam|marathi|bengali|gujarati|punjabi|urdu|odia|sanskrit|"
+    r"nepali|english|french|german|spanish|italian|portuguese|japanese|korean|chinese|mandarin|"
+    r"arabic|russian|dutch|latin|greek|turkish|polish|swedish|thai|vietnamese|indonesian|hebrew)"
+)
+WORDS_ONLY = re.compile(
+    r"^(?:(?:please|jarvis|can you|could you|would you),? )*(?:"
+    rf"define (?:the word )?{_NOT_THIS}(?!an? new\b)[\w' -]{{2,60}}"
+    rf"|what (?:does|do|did) (?:the (?:word|term|phrase) )?{_NOT_THIS}[\w' -]{{2,60}} (?:mean|"
+    rf"stand "
+    r"for)|(?:(?:what's|what is|tell me|give me|find) )?(?:(?:the|an?|another|some|other) )*"
+    r"(?:meaning|definition|opposite|synonyms?|antonyms?|plural|past tense|words?|"
+    r"capital(?: city)?|"
+    rf"full form|chemical (?:symbol|formula)) (?:of|for) {_NOT_THIS}[\w' -]{{2,60}}"
+    rf"|how (?:do you|do i|would you|can i|to) (?:say|write|pronounce|ask) .{{2,80}} in {_LANGUAGE}"
+    rf"|(?:what's|what is) {_NOT_THIS}.{{2,80}} (?:called )?in {_LANGUAGE}"
+    rf"|translate {_NOT_THIS}(?!the )(?!.*[.]\w{{2,4}}\b).{{2,200}} (?:to|into|in) {_LANGUAGE}"
+    r"|(?:write|compose|make up|give|tell|recite|say|sing)(?: me| us)? (?:an?|another|some|one)"
+    r"(?: (?:short|long|funny|sad|nice|little|good|scary|new|bedtime|love|birthday|romantic|"
+    r"two line|"
+    r"four line|random|quick|silly))* (?:poem|haiku|limerick|rhyme|song|rap|story|joke|riddle|"
+    r"quote|"
+    r"tongue twister|slogan|fact|fun fact|compliment|wish|caption)s?"
+    r"(?: (?!.*\b(?:and (?:then )?(?:send|save|put|type|paste|email|message|post)|in (?:notepad|"
+    r"word|"
+    r"whatsapp|excel|a file|google docs))\b).{2,160})?"
+    r")[\s.!?]*$"
+)
 # A question about the user's own past requests: only recall, or an 8B model reaches for the
 # topic's tool instead ("when did I last ask about the weather" called weather).
 PAST_REQUEST = re.compile(
@@ -365,7 +396,14 @@ GROUPS: dict[str, Group] = {
         re.compile(EDIT_SELECTION.pattern + r"|\b(?:my|this|the) prompt\b"),
     ),
     "listening": Group(
-        ("hands_free", "learn_my_voice", "forget_my_voice", "understand_hindi", "show_around"),
+        (
+            "hands_free",
+            "learn_my_voice",
+            "forget_my_voice",
+            "understand_hindi",
+            "hear_better",
+            "show_around",
+        ),
         re.compile(
             r"\bshow me around\b|\bintroduce yourself\b|\bwhat (?:else )?can (?:you do|i say)\b|"
             r"\bhands[ -]?free\b|\b(?:start|stop|keep) listening\b|\bmy voice\b|"
@@ -644,6 +682,8 @@ def select_tools(
     `meant` are groups semantic routing found when keywords found none, and `recent` the tools of
     the request before, for a follow-up that has no words of its own."""
     lowered = text.casefold()
+    if WORDS_ONLY.match(" ".join(lowered.replace("\u2019", "'").split())):
+        return []
     if FOCUS_SESSION.search(lowered):
         wanted = {"focus_start", "focus_end", "focus_status", *ALWAYS}
         return [tool for tool in registry if tool.name in wanted]

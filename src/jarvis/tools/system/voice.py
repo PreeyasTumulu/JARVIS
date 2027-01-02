@@ -1,4 +1,5 @@
-"""Learning your voice, forgetting it (ADR-172), and hearing Hindi (ADR-173)."""
+"""Learning your voice, forgetting it (ADR-172), hearing Hindi (ADR-173), and hearing English
+better (ADR-203)."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from jarvis.tools.registry import tool
 if TYPE_CHECKING:
     from jarvis.voice.hindi import HindiEar
     from jarvis.voice.my_voice import MyVoice
+    from jarvis.voice.quick_ear import QuickEar
 
 LEARNED = (
     "Done, I know your voice now. Without the talk key I only listen to you, and I get better at "
@@ -121,4 +123,49 @@ async def _prepare_hindi(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
         summary="Download 32 MB from Hugging Face to understand Hindi",
         risk=Risk.CONFIRM,
         reason="it is a download",
+    )
+
+
+def _quick(ctx: ToolContext) -> QuickEar:
+    if ctx.services.quick_ear is None:
+        raise ToolError("I need the microphone for that. Start Jarvis with voice.")
+    return ctx.services.quick_ear
+
+
+@tool(risk=Risk.SAFE, sensitivity=Sensitivity.PRIVATE, timeout_s=1800)
+async def hear_better(ctx: ToolContext, on: bool = True) -> ToolResult:
+    """Use a second speech model that hears spoken English commands better and sooner, or stop using
+    it: "hear me better", "go back to the old hearing". The first time it downloads the model.
+
+    Args:
+        on: False to go back to Whisper alone and delete the model.
+    """
+    ear = _quick(ctx)
+    if not on:
+        was_on = await asyncio.to_thread(ear.forget)
+        speech = "Done, Whisper does it alone again." if was_on else "It was not on."
+        return ToolResult.success(data={"better": False}, speech=speech)
+    if not ear.on:
+        try:
+            await asyncio.to_thread(ear.fetch)
+        except (httpx.HTTPError, OSError, ValueError, ImportError) as exc:
+            raise ToolError("I couldn't get the better ear. Is the internet there?") from exc
+        speech = 'Done. I hear you better now. Say "go back to the old hearing" to undo that.'
+    else:
+        speech = "The better ear is on already."
+    if ctx.services.hindi is not None and ctx.services.hindi.on:
+        speech += " It knows no Hindi, so while I listen for Hindi too, Whisper does the work."
+    return ToolResult.success(data={"better": True}, speech=speech)
+
+
+@hear_better.preparer
+async def _prepare_better(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
+    on = args.get("on", True)
+    if not on or _quick(ctx).on:
+        return Prepared(args=args, summary="Hear you better" if on else "Use Whisper alone again")
+    return Prepared(
+        args=args,
+        summary="Download 489 MB from Hugging Face to hear you better",
+        risk=Risk.CONFIRM,
+        reason="it is a large download, and takes 1 GB of memory while I run",
     )

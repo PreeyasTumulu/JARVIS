@@ -762,6 +762,9 @@ _SHORTCUTS: dict[str, str] = {
     "paste it": "ctrl+v",
     "paste it here": "ctrl+v",
     "paste here": "ctrl+v",
+    "save": "ctrl+s",
+    "save it": "ctrl+s",
+    "save my work": "ctrl+s",
     "save the file": "ctrl+s",
     "save this file": "ctrl+s",
     "save the document": "ctrl+s",
@@ -850,6 +853,11 @@ _FIND_WORDS = re.compile(
     r"(?!(?:the|an?|any|all|some|my|out|me|what|where|who|how)\b)(?P<what>\S+(?: \S+){0,2}?)) "
     r"(?:on|in) (?:this|the) (?:page|document|article|pdf|text)[.!]?$",
     re.I,
+)
+_BOOKMARK = re.compile(
+    r"^(?:bookmark (?:this|it|this page|the page|this site|this tab|this website)|(?:add|save) "
+    r"(?:this|it|this page|the page|this site) (?:to|in|as an?) (?:my |the )?"
+    r"(?:bookmarks?|favou?rites?)(?: bar)?)$"
 )
 _IN_A_BROWSER = {"alt+left": "back", "alt+right": "forward", "f5": "refresh"}
 _MODIFIER = {"control": "ctrl", "ctrl": "ctrl", "shift": "shift", "alt": "alt", "alternate": "alt"}
@@ -1049,6 +1057,8 @@ def find_words(raw: str) -> str | None:
 def _by_program(phrase: str, app: str, program: str, *, browser: bool) -> Call | None:
     if _A_NEW_WINDOW.match(phrase) and phrase != "window":
         return "open_app", {"name": app, "new_window": True}
+    if browser and _BOOKMARK.match(phrase):
+        return "press_keys", {"app": app, "keys": "ctrl+d"}
     if _SAVE_AS.match(phrase):
         keys = "ctrl+s" if browser else "f12" if program in _F12_SAVES_AS else "ctrl+shift+s"
         return "press_keys", {"app": app, "keys": keys}

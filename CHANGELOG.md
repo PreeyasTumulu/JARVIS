@@ -8,6 +8,60 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [2.4.0] - 2027-01-02: Phase 64 (not released yet)
+
+Better ears: a second speech model, and the rules as the judge between the two.
+
+### Added
+- **"Hear me better"** (ADR-203) fetches a second ear for English (489 MB, after your yes). Of commands read aloud by people, 93 of 100 are right instead of 87, and with others talking in the background 78 instead of 66 ([benchmark](docs/benchmarks/ears.md)). It takes about 1 GB of memory, so it is off until you ask. "Go back to the old hearing" undoes it.
+
+- [STACK.md](docs/STACK.md): every part of Jarvis, why it was chosen, what else there is, and its licence, with a new diagram. What may not be sold is in RISKS.md (R124).
+
+### Changed
+- Words of your own can stand for several steps: "when I say work time, open Notepad and play some music". Only one step went the quick way before, and the model had to read the rest. Each step still asks when it would ask by itself, and your no ends the rest.
+- "Forget movie time" ends such words by rule. It asks first, as before.
+- Several times in one sentence: "remind me to call Mom at 6 and at 8", "wake me up at 6 and at 7",
+  "every day at 9 and at 5 pm", and "a timer for 5 minutes, 10 minutes and 15 minutes" set each of
+  them, with its words. Before, the second reminder said only "at", and the timers became one of 30
+  minutes.
+- "How much battery do I have left" is answered with the battery alone, and disk space and memory the
+  same way. "What's 15% of 2,40,000", "what's the date next Friday", "open downloads and documents",
+  and "the time in London and in New York" need no model.
+- Large models are written to the disk as they arrive, and no longer held in memory first.
+
+## [2.3.0] - 2027-01-02: Phase 63 (not released yet)
+
+Your apps, each as well known as Claude's.
+
+### Added
+- **About 300 commands inside fifteen apps** (ADR-202), all without the language model: Word, Excel, PowerPoint, Google Docs, Sheets, Slides, Meet, and Maps, YouTube, Gmail, Zoom, Teams, Spotify, VS Code (and Cursor, Windsurf, Antigravity), and File Explorer. "Make this bold", "go to slide 7", "mute me" from behind another window, "directions from home to the airport", "search the project for login", "new folder".
+- **Teach Jarvis an app yourself,** with a small file and no code ([APPS.md](docs/APPS.md)).
+- **Training examples** from the same files, for who wants to teach a small model (`scripts/app_examples.py`).
+- "Save" and "save my work" press Ctrl+S.
+
+### Fixed
+- "Open Google Maps" opened google.com.
+- With the cursor in VS Code's terminal, "make a new file" and most other commands went to the shell.
+- "Read my emails" and "check my unread mail" went to the model.
+
+## [2.2.0] - 2027-01-02: Phase 62 (not released yet)
+
+Sooner: fewer rounds of the model, better searches, and a model that has read its rules.
+
+### Added
+- **Questions for the web are searched for at once** (ADR-200): "who won the match yesterday", "google best laptops for students", "what's the price of a PlayStation". Before, the model first had to choose a tool.
+- **A better search** (ADR-199): Keenable first, then the old one, then Wikipedia. With 16 questions it found the answer 16 times in 0.4 s; the old one 13 times in 3.3 s. Change the order or leave one out with `engines` in the settings.
+- **Numbers in words** (ADR-201): "five hundred fifty-four times twelve point five", "two thirds of a cup", "half of 50", "an hour and a quarter".
+- **A setting `reasoning`** for a model of your own that thinks before it answers.
+
+### Changed
+- **The turn ends when the work is done** (ADR-198). The model used to put "Timer set for ten minutes." into words of its own, which took two to four seconds more.
+- **No tools for words and made-up texts** ("what does ubiquitous mean", "tell me a story"): the answer comes sooner.
+
+### Fixed
+- **The model never saw Jarvis's rules when it was offered tools** (ADR-197). Hermes 3 brings a template along that shows one or the other. It now reads both, and orders hidden in a web page were followed 0 times of 8 instead of 5. Your model is mended at the next start, without a download.
+- "Stop", "never mind", and "that's all" with nothing to stop went to the model.
+
 ## [2.1.0] - 2027-01-02: Phase 61 (not released yet)
 
 Tried hard: what people really say, in every wording that came to mind.

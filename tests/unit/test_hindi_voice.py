@@ -9,7 +9,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-import httpx
 import numpy as np
 import pytest
 
@@ -20,6 +19,7 @@ from jarvis.voice import models
 from jarvis.voice.addressee import Addressee, Why
 from jarvis.voice.hindi import HindiEar, HindiHeard, hindi_said
 from tests.conftest import FakeChannel, MakeApp, reply
+from tests.unit.downloads import serves
 from tests.unit.test_router import HEAVY, FakeCloud
 from tests.unit.test_stt_window import FakeModel, clip, transcriber
 
@@ -208,14 +208,7 @@ def test_the_files_have_to_be_the_known_ones(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     data = {name: name.encode() * 3 for name in models.HINDI_FILES}
-    asked: list[str] = []
-
-    def get(url: str, **_: Any) -> httpx.Response:
-        asked.append(url)
-        body = data[url.rpartition("/")[2]]
-        return httpx.Response(200, content=body, request=httpx.Request("GET", url))
-
-    monkeypatch.setattr(models.httpx, "get", get)
+    asked = serves(monkeypatch, data)
     with pytest.raises(ValueError, match="not the expected file"):
         models.ensure_hindi_model(tmp_path)
     assert not models.has_hindi(tmp_path)

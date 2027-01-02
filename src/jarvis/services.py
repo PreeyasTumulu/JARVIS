@@ -19,6 +19,8 @@ from jarvis.storage.db import Database
 from jarvis.storage.repositories import HistoryLog, Preferences
 from jarvis.tools.apps.allowed import AllowedApps
 from jarvis.tools.apps.index import AppIndex, AppStore
+from jarvis.tools.apps.packs import Packs
+from jarvis.tools.apps.packs import load as load_packs
 from jarvis.tools.browser.session import BrowserManager
 from jarvis.tools.calendar.feed import Calendar
 from jarvis.tools.data.hub import DataHub
@@ -36,7 +38,7 @@ from jarvis.tools.system.clipboard import ClipboardHistory
 from jarvis.tools.system.focus import Focus
 from jarvis.tools.system.modes import Modes
 from jarvis.tools.system.reminders import Reminders
-from jarvis.tools.web.search import DuckDuckGoSearch, SearchBackend
+from jarvis.tools.web.search import SearchBackend, WebSearch
 from jarvis.voice.tts.base import TTSEngine
 from jarvis.voice.tts.factory import build_tts
 
@@ -52,6 +54,7 @@ if TYPE_CHECKING:
     from jarvis.voice.hindi import HindiEar
     from jarvis.voice.my_voice import MyVoice
     from jarvis.voice.notetaker import NoteTaker
+    from jarvis.voice.quick_ear import QuickEar
 
 
 class Pointing(Protocol):
@@ -105,12 +108,14 @@ class Services:
     # Turns hands-free listening on or off, while voice runs (ADR-127).
     set_hands_free: Callable[[bool], Awaitable[None]] | None = None
     hindi: HindiEar | None = None  # hears Hindi, while voice runs and it is on (ADR-173)
+    quick_ear: QuickEar | None = None  # hears English before Whisper does (ADR-203)
     updates: Updates | None = None  # new versions, when Jarvis was installed (ADR-183)
     hello: FirstHello | None = None  # the greeting and the three things to try (ADR-175)
     my_voice: MyVoice | None = None  # learning how you sound, while voice runs (ADR-172)
     # The videos of the page the last one was picked from, for "no, the second one" (ADR-148).
     videos: list[str] = field(default_factory=list)
     dropped: Dropped = field(default_factory=Dropped)  # the file dropped on the notch (ADR-185)
+    packs: Packs = field(default_factory=load_packs)  # what single apps can do (ADR-202)
     awake: KeepAwake = field(default_factory=KeepAwake)
     hands: Hands = field(default_factory=Hands)  # whose turn it is to click and type (ADR-176)
     background: Callable[[], list[Lane]] = list  # requests that go on beside what you say now
@@ -135,7 +140,9 @@ class Services:
 def build_services(settings: Settings, db: Database) -> Services:
     browser = BrowserManager(settings)
     contacts = ContactBook(db, settings.contacts)
+    data = DataHub(db, settings)
     return Services(
+        packs=load_packs(settings.data_dir / "apps"),
         tts=build_tts(settings),
         apps=AppIndex(
             aliases=settings.apps.aliases,
@@ -145,8 +152,8 @@ def build_services(settings: Settings, db: Database) -> Services:
             store=AppStore(db),
         ),
         files=FileIndex.from_settings(db, settings.files),
-        search=DuckDuckGoSearch(region=settings.search.region),
-        data=DataHub(db, settings),
+        search=WebSearch(data.api, settings.search),
+        data=data,
         reminders=Reminders(db),
         browser=browser,
         contacts=contacts,

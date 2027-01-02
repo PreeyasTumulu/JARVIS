@@ -59,7 +59,7 @@ RATE = 16_000
 WAKE_TRIES = 5
 # Two voices out of one loudspeaker, equally loud, which no room does to you: about half the calls
 # are lost in the other voice. So this only says whether it works at all, and how often.
-OVER_TRIES, OVER_ENOUGH = 5, 1
+OVER_TRIES, OVER_MOST, OVER_ENOUGH = 5, 10, 1
 # It repeats this, which takes a while, and it does not say its own name.
 LONG_ANSWER = (
     "Remind me in two hours to water the plants in the garden, feed the cat, and bring the "
@@ -548,12 +548,14 @@ class Checks:
 
     def _command(self, tool: str, act: Callable[[], None], timeout: float = 30) -> str:
         before, since = len(self.jarvis.ran()), self.jarvis.here()
+        said = len(self.jarvis.commands())
         act()
         done = time.perf_counter()
         try:
             wait_until(lambda: tool in dict(self.jarvis.ran()[before:]), timeout, f"{tool} to run")
         except Failed as exc:
             heard = re.findall(r"(?:heard|Transcript).*", self.jarvis.text()[since:])
+            heard += [f"understood {text!r}" for text, _ in self.jarvis.commands()[said:]]
             raise Failed(f"{exc}; ran {self.jarvis.ran()[before:]}, log: {heard[:3]}") from None
         return f"{tool} ran {(time.perf_counter() - done) * 1000:.0f} ms after the last word"
 
@@ -641,8 +643,11 @@ class Checks:
 
     def over_its_voice(self) -> str:
         """It hears its name while it speaks (ADR-196)."""
-        waited, missed = [], []
-        for _ in range(OVER_TRIES):
+        waited: list[str] = []
+        missed: list[str] = []
+        for n in range(OVER_MOST):
+            if n >= OVER_TRIES and len(waited) >= OVER_ENOUGH:
+                break
             wait_for_silence(self.jarvis)
             since = self.jarvis.here()
             with held("J"):
@@ -659,7 +664,7 @@ class Checks:
             except Failed:
                 heard = self.jarvis.commands()[before:]
                 missed.append("\n".join([f"heard {heard}", *self._voice_lines(since)]))
-        said = f"{len(waited)} of {OVER_TRIES}, after {', '.join(waited)} ms"
+        said = f"{len(waited)} of {len(waited) + len(missed)}, after {', '.join(waited)} ms"
         check(len(waited) >= OVER_ENOUGH, f"{said}\n" + "\n---\n".join(missed))
         return said
 
@@ -677,6 +682,33 @@ class Checks:
         audio = np.concatenate([silence(2.0), clip, silence(1.0)])
         best = max(detector.score(audio[i : i + 1280]) for i in range(0, len(audio) - 1279, 1280))
         return f"the model alone scores this voice {best:.2f}"
+
+    def better_ear(self) -> str:
+        """Asked for and agreed to by voice, downloaded, used, and taken away again (ADR-203)."""
+        wait_for_silence(self.jarvis)
+        since = self.jarvis.here()
+        self._ask_held("Hear me better.")
+        self.jarvis.wait_for(r"then awaiting_answer", 30, since)
+        time.sleep(0.3)
+        self._command("hear_better", lambda: say("Yes."), 400)
+        why = self.jarvis.trouble("hear_better")
+        check(not why, f"it did not come: {why}")
+        wait_for_silence(self.jarvis)
+        since = self.jarvis.here()
+        kept, tapped = self.command_held(), self.command_tapped()
+        wait_for_silence(self.jarvis)
+        called = self._command("tell_time", lambda: say("Hey Jarvis, what's the date today?"), 15)
+        took = re.findall(r"The quick ear took ([\d.]+) s", self.jarvis.text()[since:])
+        check(took, "the quick ear was never asked")
+        wait_for_silence(self.jarvis)
+        self._command("hear_better", lambda: self._ask_held("Go back to the old hearing."))
+        return f"{kept}; {tapped}; called: {called}; the ear took {', '.join(took[:5])} s"
+
+    @staticmethod
+    def _ask_held(text: str) -> None:
+        with held("J"):
+            time.sleep(0.3)
+            say(text)
 
     def stop_key(self) -> str:
         wait_for_silence(self.jarvis)
@@ -706,18 +738,15 @@ class Checks:
             say(part, after=1.2)
         time.sleep(1)
         tap("N")
-        path = wait_until(
-            lambda: next(
-                (
-                    p
-                    for p in (set(folder.glob("*.md")) - before if folder.exists() else ())
-                    if "still listening" not in p.read_text("utf-8")
-                ),
-                None,
-            ),
-            90,
-            "the finished notes",
-        )
+
+        def finished() -> Path | None:
+            new = set(folder.glob("*.md")) - before if folder.exists() else set()
+            return next((p for p in new if "still listening" not in p.read_text("utf-8")), None)
+
+        try:
+            path = wait_until(finished, 90, "the finished notes")
+        except Failed as exc:
+            raise Failed("\n".join([str(exc), *self._voice_lines(since)])) from exc
         time.sleep(1)
         path = path if path.exists() else max(folder.glob("*.md"), key=lambda p: p.stat().st_mtime)
         text = path.read_text("utf-8")
@@ -973,6 +1002,7 @@ class Checks:
                 self.run("an app opens while you talk", self.app_while_talking)
                 self.run("Hey Jarvis", self.wake_word)
                 self.run("Hey Jarvis while it talks", self.over_its_voice)
+                self.run("the better ear", self.better_ear)
                 self.run("the stop key", self.stop_key)
                 self.run("the notetaker", self.notes)
         finally:

@@ -2,7 +2,8 @@
 
 Every web API Jarvis calls goes through `ApiClient` (see jarvis/adapters/__init__.py). A call
 has a timeout, is tried once more after a timeout or a 502, 503, or 504, and is logged without
-its query string, where some providers want the API key.
+its query string, where some providers want the API key. With `within_s` it has only that long and
+one try, for a caller who has somebody else to ask.
 
 Each provider gets a token bucket (requests per minute) and a circuit breaker. A provider over its
 limit, or one that failed three times in a row, is skipped for a while instead of slowing every
@@ -43,6 +44,8 @@ RATE_PER_MINUTE: dict[str, float] = {
     "frankfurter": 60,
     "er-api": 20,
     "open-meteo": 60,
+    "keenable": 16,  # 1,000 an hour without a key
+    "wikipedia": 20,
 }
 DEFAULT_RATE = 30.0
 FAILURES_TO_OPEN = 3
@@ -233,13 +236,20 @@ class ApiClient:
         url: str,
         params: Mapping[str, Any] | None,
         headers: Mapping[str, str] | None,
+        within_s: float | None = None,
     ) -> httpx.Response:
         """One GET with the retry rule and the error mapping (used inside `call`)."""
         log.info("GET %s %s", provider, redact_url(url))
-        for attempt in range(RETRIES + 1):
-            last = attempt == RETRIES
+        retries = RETRIES if within_s is None else 0
+        for attempt in range(retries + 1):
+            last = attempt == retries
             try:
-                response = await self.http.get(url, params=params, headers=headers)
+                response = await self.http.get(
+                    url,
+                    params=params,
+                    headers=headers,
+                    timeout=httpx.USE_CLIENT_DEFAULT if within_s is None else within_s,
+                )
             except _OFFLINE as exc:
                 raise ProviderError(provider, "could not connect", offline=True) from exc
             except httpx.TimeoutException as exc:
@@ -268,11 +278,12 @@ class ApiClient:
         *,
         params: Mapping[str, Any] | None = None,
         headers: Mapping[str, str] | None = None,
+        within_s: float | None = None,
     ) -> Any:
         """GET a JSON document. Query parameters are never logged, since some carry API keys."""
 
         async def request() -> Any:
-            response = await self._get(provider, url, params, headers)
+            response = await self._get(provider, url, params, headers, within_s)
             try:
                 return response.json()
             except ValueError as exc:

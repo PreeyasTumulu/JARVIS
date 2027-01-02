@@ -7,6 +7,8 @@ groups:
       open my email: open_url url=https://mail.google.com
       open my inbox: open_url url=https://mail.google.com
       check my email: read_mail
+      read my unread emails: read_mail
+      check my new mail: read_mail
       any new emails: read_mail
       open my downloads: open_file path=downloads
       show my downloads: open_file path=downloads
@@ -36,6 +38,11 @@ groups:
       make it louder: set_volume change=10
       it's too loud: set_volume change=-10
       it's too quiet: set_volume change=10
+      i can't hear you: set_volume change=10
+      speak louder: set_volume change=10
+      talk a bit quieter: set_volume change=-10
+      next: media_control action=next
+      skip this one: media_control action=next
       volume to max: set_volume level=100
       full volume: set_volume level=100
       volume to eighty: set_volume level=80
@@ -62,10 +69,14 @@ groups:
       uninstall an app: open_settings page=apps
       lock it: lock_screen
       put the computer to sleep: power action=sleep
+      go to sleep: power action=sleep # "Put the PC to sleep?" is asked first
+      sleep: power action=sleep
       shut down: power action=shut_down
       turn off the computer: power action=shut_down
       restart the pc: power action=restart
       sign out of windows: power action=sign_out
+      sign out: power action=sign_out # and this asks, too
+      log me out: power action=sign_out
       restart in ten minutes: power action=restart in_minutes=10
       shut down in an hour: power action=shut_down in_minutes=60
       shut down the pc at 11 pm: power action=shut_down at="11 pm"
@@ -74,13 +85,16 @@ groups:
       don't let the screen turn off: keep_awake
       keep the screen on: keep_awake
       let the screen turn off again: keep_awake stop=true
-      how much space is left: pc_status
-      is it charging: pc_status
-      how much ram is being used: pc_status
+      how much space is left: pc_status only=disk
+      is it charging: pc_status only=battery
+      how much ram is being used: pc_status only=memory
       time please: tell_time
       what day is it tomorrow: tell_time date=true day=tomorrow
       what day is the 15th: tell_time date=true day="the 15th"
       how many days until christmas: tell_time date=true day=christmas
+      what's the date next friday: tell_time date=true day="next friday"
+      what's the date tomorrow: tell_time date=true day=tomorrow
+      what is the day of the meeting: model
       what time is it in london: tell_time place=london
       what time is it in new york right now: tell_time place="new york"
       how's the weather today: weather day=today
@@ -231,15 +245,20 @@ groups:
       good night: reply
       flip a coin: reply
       roll a dice: reply
+      stop: reply # nothing is being said or done, so there is nothing to look for
+      never mind: reply
+      cancel: reply
+      forget it: reply
+      that's all: reply
+      be quiet: reply
+      how do you spell necessary: reply
+      can you spell accommodation: reply
       pick a number between 1 and 10: reply
   # No rule may take these
   - front: null
     say:
       take out the trash: model # people say it to each other
       empty the bin in the kitchen: model
-      sleep: model # the PC, or the person?
-      go to sleep: model
-      sign out: model # of what?
       close everything: model
       tell ravi where we meet: model
       tell mom to call me: model # the words have to be turned around
@@ -258,7 +277,7 @@ groups:
       remove the app spotify: model
       find my phone in this room: model
       open my music: model # Spotify, or the folder?
-      "remind me to check the oven at 6, 6:15 and 6:30": model
+      "remind me to check the oven at 6, 6:15 and 6:30": set_reminder message="check the oven" at=6
       remind me to watch the 9 o'clock news: model
       set an alarm for sunrise: model
       shut down the kitchen project: model

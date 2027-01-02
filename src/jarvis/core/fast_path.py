@@ -146,6 +146,21 @@ HINDI_OFF = {
     for start in ("stop understanding", "stop listening to", "turn off", "disable", "forget")
     for hindi in _IN_HINDI
 }
+# The old ear writes "air", "year", or "E." for "ear" now and then, and has to be told all the same.
+_EAR = ("hearing", "ear", "ears", "air", "year", "here", "e", "era", "eer", "hear")
+_BETTER_EAR = (*(f"{which} {ear}" for which in ("better", "quick") for ear in _EAR),)
+_BETTER_EAR += ("better speech model",)
+EAR_ON = {
+    f"{start} {ear}"
+    for start in ("use the", "use", "turn on the", "get the", "get", "download the")
+    for ear in _BETTER_EAR
+} | {"hear me better", "listen better", "understand me better", "improve your hearing"}
+EAR_OFF = {
+    f"{start} {ear}"
+    for start in ("stop using the", "turn off the", "forget the", "delete the", "remove the")
+    for ear in _BETTER_EAR
+} | {"go back to whisper", "use whisper alone", "hear me like before", "hear me as before"}
+EAR_OFF |= {f"{start} the old {ear}" for start in ("go back to", "use") for ear in _EAR}
 SHOW_AROUND = {
     f"{start}{end}"
     for start in ("show me around", "introduce yourself", "give me a tour", "show me the tour")
@@ -314,6 +329,8 @@ def exact_call(text: str) -> tuple[str, str] | None:
         return "forget_my_voice", "{}"
     if phrase in HINDI_ON or phrase in HINDI_OFF:
         return "understand_hindi", json.dumps({"on": phrase in HINDI_ON})
+    if phrase in EAR_ON or phrase in EAR_OFF:
+        return "hear_better", json.dumps({"on": phrase in EAR_ON})
     if phrase in LINK_PHONE or phrase in PHONES_LINKED:
         return "link_phone" if phrase in LINK_PHONE else "linked_phones", "{}"
     if phrase in UNLINK_PHONE:

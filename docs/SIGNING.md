@@ -28,7 +28,7 @@ This program does not transfer any information to other networked systems unless
 Right-click the file, Properties, Digital Signatures: the name is "SignPath Foundation". Or in PowerShell:
 
 ```powershell
-Get-AuthenticodeSignature .\JarvisSetup-2.1.0.exe | Format-List Status, SignerCertificate
+Get-AuthenticodeSignature .\JarvisSetup-2.4.0.exe | Format-List Status, SignerCertificate
 ```
 
 If a signed file does something it should not, tell SignPath (support at signpath.io) and this project ([SECURITY.md](../SECURITY.md)).

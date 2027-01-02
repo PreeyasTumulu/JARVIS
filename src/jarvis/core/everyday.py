@@ -19,7 +19,7 @@ from datetime import datetime
 from typing import Any
 
 from jarvis.core.all_day import PHRASES, all_day_call
-from jarvis.core.amounts import clock_words, spoken_minutes, spoken_number
+from jarvis.core.amounts import as_digits, clock_words, spoken_minutes, spoken_number
 from jarvis.core.fast_path import exact_call
 from jarvis.tools.base import ToolError
 from jarvis.tools.data.crypto import COIN_ALIASES
@@ -122,7 +122,7 @@ _EXACT: list[tuple[re.Pattern[str], Call]] = [
          ("arrange_window", {"app": "everything", "place": "minimize"})),
         (r"(?:how much battery (?:do i have|have i got|is|is there)(?: left)?|(?:what's |what is )?"
          r"(?:my |the )?battery(?: level| status| percentage| life)?|how's my battery)",
-         ("pc_status", {})),
+         ("pc_status", {"only": "battery"})),
         (r"(?:what time is it|what's the time|what is the time|tell me the time|the time)",
          ("tell_time", {})),
         # Whisper writes "today" as "to date" now and then. The model then looked for a date on the
@@ -134,8 +134,8 @@ _EXACT: list[tuple[re.Pattern[str], Call]] = [
         (r"(?:read|check|show)(?: me)? my (?:new )?(?:notifications|messages)|(?:are there |do i "
          r"have )?any (?:new |unread )?(?:notifications|messages)", ("read_notifications", {})),
         (r"read(?: out)? (?:my|the) screen(?: to me| out| aloud| out loud)?", ("read_screen", {})),
-        (r"(?:check|read) my (?:e ?mail|mail|inbox)|(?:do i have |is there )?any (?:new |unread )?"
-         r"(?:e ?mails?|mail)", ("read_mail", {})),
+        (r"(?:check|read) my (?:new |unread )?(?:e ?mails?|mails?|inbox)|"
+         r"(?:do i have |is there )?any (?:new |unread )?(?:e ?mails?|mail)", ("read_mail", {})),
         (r"(?:what's|what is|when's|when is) my next (?:meeting|event|call|appointment)",
          ("calendar_events", {"day": "next"})),
         (rf"(?:restart|reboot) {_PC}", ("power", {"action": "restart"})),
@@ -177,7 +177,7 @@ _TABS: list[tuple[re.Pattern[str], str]] = [
 ]  # fmt: skip
 _DAY = r"today|tonight|tomorrow|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day"
 _TIMER = re.compile(
-    r"^(?:(?:set|start)(?: me)? )?(?:a |an )?(?:timer (?:for )?(?P<a>.+)|(?P<b>.+?) timer)$"
+    r"^(?:(?:set|start)(?: me)? )?(?:a |an |the )?(?:timer (?:for )?(?P<a>.+)|(?P<b>.+?) timer)$"
 )
 _WEATHER = re.compile(
     rf"^(?:(?:what's|what is|how's|how is|tell me|check) )?(?:the )?weather(?: like)?"
@@ -273,18 +273,11 @@ def _amount(text: str) -> tuple[float, str] | None:
     """ "$100", "1,500 rupees", or "one hundred dollars" as a number and what it is of."""
     text = text.casefold()
     sign = _SIGNS.get(text[:1])
-    words = text[1:].split() if sign else text.split()
-    for size in range(min(3, len(words)), 0, -1):
-        number = " ".join(words[:size]).replace(",", "")
-        rest = " ".join(words[size:])
-        hundreds = number.endswith(" hundred")
-        value = (
-            float(number)
-            if re.fullmatch(r"\d+(\.\d+)?", number)
-            else spoken_number(number.removesuffix(" hundred"))
-        )
+    words = as_digits((text[1:] if sign else text).replace(",", "")).split()
+    for size in range(min(2, len(words)), 0, -1):  # "half a"
+        value, rest = spoken_number(" ".join(words[:size])), " ".join(words[size:])
         if value is not None and bool(sign) != bool(rest):  # "$100" or "100 dollars", not both
-            return value * (100 if hundreds else 1), sign or rest
+            return value, sign or rest
     return None
 
 

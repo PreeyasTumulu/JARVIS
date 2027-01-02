@@ -133,6 +133,13 @@ def test_status_in_words() -> None:
     )
     assert "battery" not in status_words(Status(None, True, None, 1, 2, 3.0, 4.0))
     assert "charging" in status_words(Status(80, True, None, 1, 2, 3.0, 4.0))
+    assert status_words(Status(80, True, None, 1, 2, 3.0, 4.0), "battery") == (
+        "The battery is at 80 percent, charging."
+    )
+    assert status_words(laptop, "disk").endswith("of disk are free.")
+    assert status_words(Status(None, True, None, 1, 2, 3.0, 4.0), "battery") == (
+        "I see no battery in this PC."
+    )
 
 
 @pytest.mark.parametrize(
@@ -216,9 +223,7 @@ async def test_a_mode_sets_everything_and_ending_it_puts_it_back(
     h = make_app(
         [
             reply("", ("start_mode", {"name": "study mode"})),
-            reply("On."),
             reply("", ("end_mode", {})),
-            reply("Off."),
         ],
         overrides=MODES,
     )

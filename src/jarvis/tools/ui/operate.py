@@ -404,14 +404,15 @@ class Session:
     shown: list[str] = field(default_factory=list)  # the steps that ran, as you see them
     finished: bool = False  # all of it worked, as far as Jarvis can see
     found: str = ""  # what FOUND in the task stands for (core/across.py)
-    before: set[tuple[str, str]] = field(default_factory=set)  # what worked in the part before
+    before: set[tuple[str, str]] = field(default_factory=set)  # what worked in the parts before
     over: list[str] = field(default_factory=list)  # the parts of the task that are behind it
     doubt: bool = False  # one of them only seems to be done
 
     def begin(self, part: str) -> None:
         """The next part, by itself. What the steps before it did stays known."""
         self.task, self.idle, self.seen, self.last, self.repeats = part, "", "", None, 0
-        self.before, self.worked, self.idle_steps = self.worked, set(), set()
+        self.before |= self.worked
+        self.worked, self.idle_steps = set(), set()
 
     @property
     def stands_for(self) -> str:
@@ -658,10 +659,13 @@ async def plan_for(ctx: ToolContext, session: Session, now: At) -> Plan:
         return Plan(deque(clicks), whole=True)
     step = _moved(what, controls) or (_by_rule(what) if now.several else None)
     if step and step.key in session.before and not _AGAIN.match(step.key[1]):
-        return Plan(whole=True)  # the part before did this as well
+        return Plan(whole=True)  # a part before did this as well
     if step and (step.do == "keys" or (await name_there(ctx, app, step.name))[0] is not None):
         return Plan(deque([step]), whole=True)
     plan = await watched(make_plan(ctx, session, await look(ctx, app)), now.watch)
+    while plan.steps and plan.steps[0].do == "click" and plan.steps[0].key in session.before:
+        plan.steps.popleft()  # a second click closes the menu that the part before has opened
+        plan.whole = bool(plan.steps)  # nothing else planned: then it has to look again
     boxes = sum(control.kind == "field" for control in controls) > 1
     return in_your_words(plan, part, boxes=boxes)
 
@@ -923,12 +927,16 @@ def _needless(session: Session, step: Step) -> bool:
 
 async def in_its_menu(ctx: ToolContext, app: str, step: Step, plan: Plan) -> Step:
     """ "Set Bread to important", where Bread is an entry of a list: that is in the menu behind a
-    right click on it."""
+    right click on it. "Set Bread to Done", where Done is another list: it is dragged there."""
     if step.do != "set" or step.value.casefold() in SWITCHES:
         return step
     controls = await read_controls(ctx, await live_window(ctx, app))
     with contextlib.suppress(ToolError):
         if match_control(controls, step.name, app).kind in _ENTRIES:
+            lists = {control.name.casefold() for control in controls if control.kind == "list"}
+            if step.value.casefold().removesuffix(" list") in lists:
+                there = re.sub(r" list$", "", step.value, flags=re.I)
+                return step.model_copy(update={"do": "drag", "to": there, "value": ""})
             plan.steps.appendleft(Step(do="click", target=step.value))
             return step.model_copy(update={"do": "right_click", "value": ""})
     return step

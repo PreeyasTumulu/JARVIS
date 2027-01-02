@@ -1236,3 +1236,41 @@ async def test_a_dialog_that_was_filled_in_is_confirmed(
     )
     assert (desktop.typed, desktop.pressed) == (["Meera"], ["Options", "OK"])
     assert "still open: press its OK or Save" in h.llm.requests[4][-1]["content"]
+
+
+async def test_what_one_part_opened_is_not_closed_by_the_next(
+    make_app: MakeApp, menus: FakeDesktop
+) -> None:
+    """ "Open the Format menu and make the lines wrap": the second plan began with Format again."""
+    h, _ = await several(
+        make_app,
+        "open the Edit menu and insert the time",
+        plan({"do": "click", "target": "Edit"}, {"do": "click", "target": "Time/Date"}),
+    )
+    assert asked_for(h) == ["insert the time"]
+    assert menus.pressed == ["Edit", "Time/Date"]
+
+
+async def test_a_plan_of_only_that_click_is_not_the_end(
+    make_app: MakeApp, menus: FakeDesktop
+) -> None:
+    h, _ = await several(
+        make_app,
+        "press Save and insert the time",
+        plan({"do": "click", "target": "Save"}),
+        step(do="click", target="Edit"),
+        step(do="click", target="Time/Date"),
+        step(do="done", say="It is there."),
+    )
+    assert menus.pressed == ["Save", "Edit", "Time/Date"]
+    assert len(asked_for(h)) == 4
+
+
+async def test_an_entry_goes_to_another_list_by_dragging(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop, Control("list item", "Bread"), Control("list", "Done"))
+    steps = plan({"do": "set", "target": "Bread", "value": "Done list"})
+    await several(make_app, "Bread belongs to the Done list", steps)
+    assert len(desktop.drags) == 1
+    assert desktop.mouse == []

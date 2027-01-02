@@ -120,6 +120,15 @@ Only with the apps you have. None of these asks.
 | 46 | Spotify: "shuffle", "open my liked songs" | each happens |
 | 47 | File Explorer: "new folder", type a name, Enter, "delete this" | the last one asks |
 
+## 9. Better ears (5 minutes, with `git checkout phase/64-better-ears` and `uv sync`)
+
+| # | Do or say | Right when |
+|---|---|---|
+| 48 | First ten commands that Jarvis often gets wrong, and count | that is the number to beat |
+| 49 | "Hear me better", yes to the download (489 MB) | it says when it is done |
+| 50 | The same ten commands | more of them are right, and none feels slower |
+| 51 | The Task Manager, memory of Python | about 1 GB more. Too much? "Go back to the old ear" |
+
 ## Afterwards
 
 Tell Claude the numbers that went wrong, for example "4 and 17 failed", and what you saw. "All fine" is enough when nothing did. Then say whether it may become the release 2.1. What comes after that, step by step, is in [PLAN.md](PLAN.md), section 8.

@@ -162,6 +162,15 @@ def test_called_by_name_it_knows(tmp_path: Path) -> None:
     assert heard.named
 
 
+def test_when_only_whisper_heard_the_name(tmp_path: Path) -> None:
+    """The quick ear writes "Jadis" now and then, and hands-free listening needs the name."""
+    model = FakeModel(("Jarvis, who won the cup?", -0.1, 1.0))
+    ear = Ear("Jadis, who won the cup?")
+    heard = transcriber(model, tmp_path, quick=ear, understood=understood).transcribe(clip(2))
+    assert heard.named
+    assert heard.text == "who won the cup?"
+
+
 async def test_the_rules_say_what_they_know(make_app: MakeApp) -> None:
     agent = make_app().app.agent
     assert await agent.knows("open notepad")

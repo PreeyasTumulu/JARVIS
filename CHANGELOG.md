@@ -8,6 +8,16 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [2.4.0] - 2027-01-02: Phase 64 (not released yet)
+
+Better ears: a second speech model, and the rules as the judge between the two.
+
+### Added
+- **"Hear me better"** (ADR-203) fetches a second ear for English (489 MB, after your yes). Of commands read aloud by people, 93 of 100 are right instead of 87, and with others talking in the background 78 instead of 66 ([benchmark](docs/benchmarks/ears.md)). It takes about 1 GB of memory, so it is off until you ask. "Go back to the old ear" undoes it.
+
+### Changed
+- Large models are written to the disk as they arrive, and no longer held in memory first.
+
 ## [2.3.0] - 2027-01-02: Phase 63 (not released yet)
 
 Your apps, each as well known as Claude's.
@@ -20,6 +30,7 @@ Your apps, each as well known as Claude's.
 
 ### Fixed
 - "Open Google Maps" opened google.com.
+- With the cursor in VS Code's terminal, "make a new file" and most other commands went to the shell.
 - "Read my emails" and "check my unread mail" went to the model.
 
 ## [2.2.0] - 2027-01-02: Phase 62 (not released yet)

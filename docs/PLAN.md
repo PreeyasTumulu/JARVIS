@@ -35,6 +35,7 @@ Cloud assistants can operate a computer faster than Jarvis can. Jarvis's reasons
 | Tried hard (Phase 61) | on `main`; attacked, damaged, and asked in every wording that came to mind; the phone app on seven Android versions in emulators |
 | Sooner (Phase 62) | on `phase/62-sooner`; measured with 481 everyday sentences, 511 recordings of real people, and the tool test on GitHub |
 | Your apps (Phase 63) | on `phase/63-ten-apps`; File Explorer, VS Code, Google Maps, and YouTube's buttons tried in the real ones on GitHub; Word, Excel, PowerPoint, meetings, and Spotify never ([RISKS](RISKS.md) R122) |
+| A second ear (Phase 64) | on `phase/64-better-ears`; measured with 511 recordings of people and nine computer voices, and used by voice on a real Windows machine on GitHub; never with your voice ([RISKS](RISKS.md) R123) |
 | Release 2.0 (Phase 60) | the signing, the site, the script for the video, and the first issues are ready; each waits for a step that only you can do (section 8) |
 | Hindi and Hinglish (Phase 54) | on `main`; measured with three computer voices and recordings of people on GitHub ([benchmark](benchmarks/hindi.md)); needs your voice |
 

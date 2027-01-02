@@ -626,6 +626,7 @@ stateDiagram-v2
 - **App names as heard (Phase 44):** `voice/heard.py` puts "open cloud" right before the router sees it, from `[apps.sounds_like]` (ADR-134). "Send it" ends typing where it can send (`until_sent`).
 - **The notetaker (Phase 40):** `voice/notetaker.py` cuts the microphone's frames and the PC's own sound (`voice/loopback.py`, WASAPI loopback on its own thread) at their pauses, has them transcribed with low priority, and appends the text to a Markdown file. `core/meeting_notes.py` has the local model write the summary and checks it against the transcript (ADR-118).
 - **Endpointing:** Silero VAD probabilities per frame (`voice/vad.py`, the model inside faster-whisper) feed `Endpointer` (`voice/endpoint.py`), which ends the recording after 0.8 s of silence, after 12 s, or if nothing was said within 5 s. A command that needs no model ends after 0.48 s.
+- **Two ears (Phase 64, off until asked for):** `QuickEar` (`voice/quick_ear.py`) is a second speech model for English. `Transcriber.transcribe` asks the quicker of the two first and `Agent.knows` whether any rule reads the text; if none does, the other one listens too. Names, a yes, dictation, and Hindi stay with Whisper (ADR-203).
 - **STT:** faster-whisper `small.en`, on the GPU (`int8_float16`, about 135 ms a command) when the `gpu` extra is installed and on the CPU (`int8`, 8 threads, about 1.4 s) otherwise, falling back to the CPU if CUDA fails (ADR-062); with a short vocabulary hint (app names, and the people you had to do with last). It looks at a 10 s window instead of 30 s and checks an unsure result over the full window (ADR-115). Silent or tiny clips are skipped, and Whisper's typical silence hallucinations ("Thank you.") are dropped.
 - **Names (Phase 52):** `Transcriber` hands each command to `NameBook.settle` (tools/messaging/names.py). It finds where a person is named, puts a learned mishearing right, and otherwise returns the 20 names that sound nearest (`core/sounds.py`). Whisper then listens to the clip again with these in its hint, and `NameBook.decide` puts the name in only when both hearings agree. What stays open is asked by the tool through `who_is_meant`, before the gate's own confirmation. `watch_names` fills the book from WhatsApp's notifications and its open window (ADR-169, ADR-170).
 - **TTS:** Piper (optional extra, GPL-3.0) speaks sentence by sentence, synthesizing the next sentence while the current one plays; stop cuts it within about 50 ms. Windows SAPI is the fallback.
@@ -920,7 +921,7 @@ jarvis/
       system/                 volume, brightness, lock, screenshot, clipboard, timers and reminders,
                               media (play, pause, next, now playing), listening.py (hands_free, ADR-127),
                               voice.py (learn_my_voice, forget_my_voice, ADR-172,
-                              understand_hindi, ADR-173)
+                              understand_hindi, ADR-173, hear_better, ADR-203)
     voice/
       audio.py                microphone stream, player, earcons, device resolution, mic check
       session.py              the voice loop (states, frame routing, turns, confirmations)
@@ -931,7 +932,8 @@ jarvis/
       speaker.py              how a voice sounds, as 256 numbers (ADR-171)
       known_voice.py          the voice Jarvis knows: checking, growing, forgetting (ADR-171)
       my_voice.py             the five sentences (ADR-172)
-      hindi.py                the second ear, and which one to believe (ADR-173)
+      hindi.py                the ear for Hindi, and which one to believe (ADR-173)
+      quick_ear.py            a second ear for English (ADR-203)
       heard.py                app names as speech recognition hears them (ADR-134)
       typing.py               the phrases of typing by voice: "type", "stop typing" (ADR-128)
       notetaker.py            meeting notes from the microphone and the PC (ADR-118)

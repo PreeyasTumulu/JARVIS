@@ -305,7 +305,7 @@ class Transcriber:
             text = clean_transcript(heard) if hindi else self._written(heard, dictation=dictation)
             if whisper_first and quick is not None and quick.on and self._lost(text):
                 first = self._quickly(quick, audio, urgent) if _wanted(stopped) else None
-            if first is not None and self._better(first, text):
+            if first is not None and self._better(first, heard, text):
                 heard, text = first, self._written(first, dictation=False)
             first = heard
         took = int((time.perf_counter() - started) * 1000)
@@ -374,10 +374,17 @@ class Transcriber:
             return False
         return self._understood is None or self._understood(self._written(text, dictation=False))
 
-    def _better(self, first: str, text: str) -> bool:
-        """Whether the quick ear's words are taken and not Whisper's. Whisper's are when a rule
-        knows them; of two texts for the model, the quick ear's has fewer words wrong."""
-        return not parse_yes(first) and not self._needs_names(first) and self._lost(text)
+    def _better(self, first: str, heard: str, text: str) -> bool:
+        """Whether the quick ear's words are taken and not Whisper's, `heard` and then `text`.
+        Whisper's are when a rule knows them, or when only Whisper heard Jarvis called by name; of
+        two texts for the model, the quick ear's has fewer words wrong."""
+        if (
+            parse_yes(first)
+            or self._needs_names(first)
+            or (is_named(heard) and not is_named(first))
+        ):
+            return False
+        return self._lost(text)
 
     def _lost(self, text: str) -> bool:
         """Whether no rule knows what Whisper heard, so that it may be misheard."""

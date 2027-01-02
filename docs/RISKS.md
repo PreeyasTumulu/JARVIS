@@ -597,6 +597,15 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **An app that opened early stays open** when the rest of the sentence turned out to mean something else.
 - **"Show me how" can point at the wrong thing.** It presses nothing, so the worst is a wrong hint.
 
+### R123. The second ear
+
+- **It takes about 1 GB of memory** for as long as Jarvis runs. With 16 GB, a browser, and the language model, that can be too much. "Go back to the old ear" gives it back.
+- **It was measured with recordings and computer voices,** on GitHub's machines ([benchmark](benchmarks/ears.md)). Your voice, your microphone, and your room were not part of it, and neither was a PC with a graphics card, where Whisper goes first.
+- **Seven to twelve of 100 commands are still misheard,** and more than 20 with people talking. What is risky reads back what it understood and asks, as before.
+- **A wrong text that is a command is believed.** When the first ear hears "close this" for "close Chris", a rule knows it, and the second is never asked. That happened in 2 of 100 commands, as often as with Whisper alone.
+- **Not with Hindi.** While "understand Hindi" is on, this ear is left out.
+- **Live words can differ from the final text** in dictation, because they come from two models.
+
 ### R111. The hello and the light
 
 - **For five seconds the screen is dark.** When the program is killed in that time, Windows removes the window with it. When drawing fails, Jarvis takes it away. Neither was seen to go wrong; only the second is tested.

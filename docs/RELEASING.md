@@ -29,6 +29,10 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
+## v2.4.0 (on `phase/64-better-ears`, not merged)
+
+One new package (`onnx-asr`): `uv sync` with your usual extras. Then part 9 of [TESTLIST.md](TESTLIST.md).
+
 ## v2.3.0 (on `phase/63-ten-apps`, not merged)
 
 Nothing to do by hand. Try part 8 of [TESTLIST.md](TESTLIST.md) with the apps you have.

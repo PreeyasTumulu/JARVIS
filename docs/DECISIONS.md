@@ -1596,6 +1596,16 @@ Yours, asked 2026-11-01, all as recommended.
 - **Nothing is claimed that was not seen:** text is typed only after the box for it has opened, and when the window did not change, Jarvis says so.
 - **The ten apps** and how they were chosen: [research/ten-apps-2027-01.md](research/ten-apps-2027-01.md). Training a model with these files was looked at there, and not done: the files are right every time, and the best small model for this was right in 85% after training.
 
+### ADR-203: Two ears for English
+
+- **Context:** Whisper heard 87 of 100 commands right that people had read aloud, and 82 of 100 everyday sentences in nine computer voices, most of them trained on Indian speakers ([benchmark](benchmarks/ears.md)). Every misheard command is one that Jarvis does wrong, asks about, or hands to the slow model. On a PC without a graphics card Whisper is also the longest part of the wait.
+- **Decision:** a second ear, Cohere Transcribe 2.0 Nano (Apache-2.0), and the router's rules as the judge between the two. The quicker one hears the command first: the new one on a processor, Whisper on a graphics card. When a rule knows that text, it is taken and nobody else is asked. When none does, the other ear listens too, and its text is taken if a rule knows that one.
+- **What came of it:** 93 of 100 and 88 of 100 right, and 78 instead of 66 with people talking. In the middle it is quicker than Whisper alone on a processor.
+- **Whisper decides alone** when somebody is named, because only Whisper can be told who you know; for a yes, so that one ear cannot agree to something by mistake; in dictation, where it can be told your words and is as good for Indian English; and while Hindi is on, because the new ear knows none.
+- **For two texts that no rule knows,** the new ear's goes to the model. It has fewer words wrong.
+- **Off until you ask** ("hear me better"), because it is a download of 489 MB and takes about 1 GB of memory all day. "Go back to the old ear" deletes it.
+- **Not taken:** the new ear alone (worse for names and no better in quiet), asking Whisper only when the new ear is unsure (a wrong word often comes with full certainty), and Parakeet and Canary (quicker, and lost when others talk).
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

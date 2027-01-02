@@ -58,6 +58,9 @@ then = "enter"
 | `anywhere` | `true`: also when the app is neither named nor in front |
 | `unless` | words that must not be in `{words}` |
 | `quiet` | `true`: nothing changes in the window, so Jarvis does not look for it |
+| `within` | `true`: also works in the box of `not_in` (below) |
+
+Some apps have a box that keeps most keys for itself, such as the terminal in VS Code. Above the commands, `not_in = "Terminal"` names that box and `leave = "ctrl+1"` is the way out of it, which Jarvis presses first.
 
 A file with the name of one of Jarvis's own takes its place. A file with a mistake is left out, and the log says which line.
 

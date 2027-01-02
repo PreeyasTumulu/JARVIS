@@ -733,18 +733,15 @@ class Checks:
             say(part, after=1.2)
         time.sleep(1)
         tap("N")
-        path = wait_until(
-            lambda: next(
-                (
-                    p
-                    for p in (set(folder.glob("*.md")) - before if folder.exists() else ())
-                    if "still listening" not in p.read_text("utf-8")
-                ),
-                None,
-            ),
-            90,
-            "the finished notes",
-        )
+
+        def finished() -> Path | None:
+            new = set(folder.glob("*.md")) - before if folder.exists() else set()
+            return next((p for p in new if "still listening" not in p.read_text("utf-8")), None)
+
+        try:
+            path = wait_until(finished, 90, "the finished notes")
+        except Failed as exc:
+            raise Failed("\n".join([str(exc), *self._voice_lines(since)])) from exc
         time.sleep(1)
         path = path if path.exists() else max(folder.glob("*.md"), key=lambda p: p.stat().st_mtime)
         text = path.read_text("utf-8")

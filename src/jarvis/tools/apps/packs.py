@@ -62,6 +62,7 @@ class Command(_Strict):
     asks: bool = False  # Jarvis asks first
     anywhere: bool = False  # also when the app is neither named nor in front
     quiet: bool = False  # nothing changes in the window, so that is not checked
+    within: bool = False  # meant for the box that the pack otherwise leaves first (`not_in`)
 
     @model_validator(mode="after")
     def _makes_sense(self) -> Command:
@@ -108,6 +109,8 @@ class Pack(_Strict):
     programs: list[str] = []  # its .exe, without ".exe"
     pages: list[str] = []  # for a site: what stands in the title of its pages
     prefer: str = ""  # of several windows, the one with this in its title ("Meeting")
+    not_in: str = ""  # a box that keeps most keys for itself, by how its name begins ("Terminal")
+    leave: str = ""  # the keys that lead out of it, pressed first
     commands: dict[str, Command]
     yours: bool = False  # from your own folder: then the rules for clicking and typing apply
 
@@ -117,6 +120,13 @@ class Pack(_Strict):
             command.needs_window for command in self.commands.values()
         ):
             raise ValueError("it has keys to press, and no programs or pages to press them in")
+        if bool(self.not_in) != bool(self.leave):
+            raise ValueError("not_in and leave belong together")
+        if self.leave:
+            try:
+                parse_keys(self.leave)
+            except ToolError as exc:
+                raise ValueError(str(exc)) from exc
         return self
 
     def shows(self, exe: str, title: str, *, browser: bool) -> bool:

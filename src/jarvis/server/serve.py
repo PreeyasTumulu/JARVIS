@@ -36,8 +36,9 @@ from jarvis.bridge.service import (
     spoken_question,
     withdraw_address,
 )
-from jarvis.config import PACKAGES, REPO_ROOT, Settings, config_folder
+from jarvis.config import PACKAGES, REPO_ROOT, ConfigError, Settings, config_folder
 from jarvis.console import ConsoleChannel, ConsoleRenderer
+from jarvis.core.background import keep_running, once
 from jarvis.core.channel import FirstAnswerChannel, UserChannel
 from jarvis.core.events import Announcement
 from jarvis.first_start import FirstStart
@@ -72,6 +73,10 @@ OFFER = (
     "Shall we do that now?"
 )
 OFFER_S = 60.0
+REPAIRED = (
+    "My memory on this PC was damaged. I started a new one and copied what I could still read. "
+    "Please look through your reminders."
+)
 OFFERS = 3  # nobody may be there to answer; after a no it never comes again
 OFFERED_VOICE = "voice.offered"
 log = logging.getLogger(__name__)
@@ -103,11 +108,14 @@ def run_serve(
 ) -> int:
     claimed = claim_port(port)
     if claimed is None:
-        console.print(
-            f"[red]Port {port} is in use (is Jarvis already running?). "
-            "Pick another with --port or [server] port in config/local.toml.[/red]"
+        running = ui.running_port(settings.data_dir) == port
+        if running:
+            console.print(f"[yellow]Jarvis is already running, on port {port}.[/yellow]")
+            return 2
+        raise ConfigError(
+            f"Another program uses port {port}. Pick another one with --port, or with\n"
+            "[server]\nport = 8770\nin your settings (config/local.toml)."
         )
-        return 2
 
     voice_channel: VoiceChannel | None = None
     if voice:
@@ -123,9 +131,11 @@ def run_serve(
                 "Install it with: uv sync --extra voice --extra piper[/yellow]"
             )
         except ValueError as exc:
-            console.print(f"[red]{escape(str(exc))}. Fix [voice] in config/local.toml.[/red]")
             claimed.close()
-            return 2
+            file = config_folder() / "local.toml"
+            raise ConfigError(
+                f"{exc}. Fix [voice] in config/local.toml.", file if file.exists() else None
+            ) from exc
 
     hub = WebHub()
     channels: list[UserChannel] = [WebChannel(hub)]
@@ -203,17 +213,17 @@ async def _serve(
         session = voice.session if voice is not None else None
         if notch is not None:
             notch.on_undo(_undo_button(runtime))  # the button's thread hands it to this loop
-            background.append(asyncio.create_task(_show_notch(app, notch, console), name="notch"))
-            background.append(asyncio.create_task(_look_around(runtime, notch), name="around"))
+            background.append(once(_show_notch(app, notch, console), "the notch"))
+            background.append(once(_look_around(runtime, notch), "what the notch shows"))
         await app.start_background(_announcer(runtime, console), _ringer(runtime, console))
-        background.append(asyncio.create_task(_check_model(app, console), name="model-check"))
+        if app.db.recovered_from is not None:
+            background.append(once(_say_repaired(runtime, console), "the repaired memory"))
+        background.append(once(_check_model(app, console), "the model check"))
         # The app list and the MCP servers (Docker) are ready before the first command needs them.
-        background.append(asyncio.create_task(app.services.apps.entries(), name="app-list"))
-        background.append(asyncio.create_task(app.agent.prepare_tools(), name="mcp"))
+        background.append(once(app.services.apps.entries(), "the app list"))
+        background.append(once(app.agent.prepare_tools(), "the MCP servers"))
         if app.services.semantic is not None:
-            background.append(
-                asyncio.create_task(app.services.semantic.warm(), name="semantic-routing")
-            )
+            background.append(once(app.services.semantic.warm(), "the meaning of examples"))
 
         # One token for local clients, published with the port: the bridge hook and API
         # clients read it from the data folder, which only this Windows account can open.
@@ -249,10 +259,10 @@ async def _serve(
         if voice is not None:
             voice.tray = icon
             if not voice_ready:
-                background.append(asyncio.create_task(voice.keep_trying(), name="voice-retry"))
-        background.append(asyncio.create_task(_when_ready(server, console, runtime)))
+                background.append(keep_running(voice.keep_trying, "voice"))
+        background.append(once(_when_ready(server, console, runtime), "the chat window"))
         link = app.services.link = _link_phones(runtime, console, port)
-        background.append(asyncio.create_task(link.start(), name="phone-link-start"))
+        background.append(once(link.start(), "the phone link"))
         await server.serve(sockets=[claimed])
     finally:
         if icon is not None:
@@ -433,6 +443,12 @@ async def _check_model(app: App, console: Console) -> None:
         console.print(f"[yellow]{escape(warning)}[/yellow]")
 
 
+async def _say_repaired(runtime: Runtime, console: Console) -> None:
+    """The database was damaged (storage/db.py). What could not be read is gone, reminders too."""
+    await runtime.app.bus.publish(Announcement(source="jarvis", text=REPAIRED))
+    await _announcer(runtime, console)(REPAIRED)
+
+
 def _undo_button(runtime: Runtime) -> Callable[[str], None]:
     """The notch's Undo button, which is pressed on the window's thread."""
     loop = asyncio.get_running_loop()
@@ -552,7 +568,7 @@ def _first_start(runtime: Runtime) -> FirstStart | None:
     def model_ready() -> None:
         app.agent.warm_up_in_background()
         if app.services.semantic is not None:
-            asyncio.get_running_loop().create_task(app.services.semantic.warm())
+            once(app.services.semantic.warm(), "the meaning of examples")
 
     def talk() -> str:
         cfg = app.settings.voice
@@ -578,12 +594,9 @@ def _link_phones(runtime: Runtime, console: Console, port: int) -> PhoneLink:
     app = runtime.app
     assert app.services.prefs is not None  # set by build_app
     say = _announcer(runtime, console)
-    talking: set[asyncio.Task[None]] = set()
 
     def linked(name: str) -> None:
-        task = asyncio.get_running_loop().create_task(_say_linked(name))
-        talking.add(task)
-        task.add_done_callback(talking.discard)
+        once(_say_linked(name), "saying that a phone is linked")
 
     async def _say_linked(name: str) -> None:
         text = f"{name} is linked."
@@ -617,7 +630,7 @@ def _look_for_updates(runtime: Runtime, icon: Callable[[], Tray | None]) -> asyn
         finally:
             await updates.close()
 
-    return asyncio.create_task(watch(), name="updates")
+    return once(watch(), "updates")
 
 
 async def _update(runtime: Runtime) -> None:

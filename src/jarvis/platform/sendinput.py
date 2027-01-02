@@ -128,7 +128,7 @@ def type_unicode(text: str) -> None:
             _send([_key(vk), _key(vk, flags=KEYEVENTF_KEYUP)])
             time.sleep(CHAR_PAUSE_S)
             continue
-        encoded = char.encode("utf-16-le")
+        encoded = char.encode("utf-16-le", "surrogatepass")
         items = []
         for index in range(0, len(encoded), 2):  # characters outside the BMP are two units
             unit = int.from_bytes(encoded[index : index + 2], "little")

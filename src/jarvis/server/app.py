@@ -33,6 +33,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from jarvis import __version__
 from jarvis.bridge.service import BridgeRequest
+from jarvis.core.plain_text import whole_all
 from jarvis.server import ui
 from jarvis.server.hub import Client
 from jarvis.server.mcp_server import McpGateway, mcp_app
@@ -42,6 +43,7 @@ log = logging.getLogger(__name__)
 
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
 POLICY_VIOLATION = 1008
+TRY_AGAIN_LATER = 1013
 HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "no-store",
@@ -136,8 +138,8 @@ def create_server(
         if runtime.bridge is None:
             return JSONResponse({"error": "the bridge is off"}, status_code=503)
         try:
-            ask = BridgeRequest.parse(await request.json())
-        except (ValueError, json.JSONDecodeError) as exc:
+            ask = BridgeRequest.parse(whole_all(await request.json()))
+        except (ValueError, RecursionError) as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
         return JSONResponse(await runtime.bridge.handle(ask))
 
@@ -167,18 +169,28 @@ async def converse(runtime: Runtime, ws: WebSocket) -> None:
     client = Client(ws.send_text)
     runtime.hub.connect(client)
     client.send(runtime.hello())
-    pump = asyncio.create_task(client.pump(), name="ws-pump")
+
+    async def send_all() -> None:
+        await client.pump()
+        # It fell too far behind, and a page that hears nothing more must not look alive.
+        await ws.close(code=TRY_AGAIN_LATER)
+
+    pump = asyncio.create_task(send_all(), name="ws-pump")
     log.info("API client connected (%d open)", runtime.hub.client_count)
     try:
         while not client.dropped:
-            raw = await ws.receive_text()
             try:
-                message = json.loads(raw)
-            except json.JSONDecodeError:
+                message = whole_all(json.loads(await ws.receive_text()))
+            except (KeyError, ValueError, RecursionError):  # KeyError: bytes instead of text
                 client.send({"type": "error", "message": "Messages must be JSON."})
                 continue
-            if isinstance(message, dict):
+            if not isinstance(message, dict):
+                continue
+            try:
                 await runtime.handle(client, message)
+            except Exception:  # one request that fails must not take the page's line along
+                log.exception("A request of type %r failed", message.get("type"))
+                client.send({"type": "error", "message": "That did not work. The log has more."})
     except WebSocketDisconnect:
         pass
     finally:

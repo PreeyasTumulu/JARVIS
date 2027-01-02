@@ -7,6 +7,7 @@ Tables merge key by key, lists replace. Unknown keys are rejected so typos fail 
 
 from __future__ import annotations
 
+import codecs
 import json
 import logging
 import os
@@ -26,7 +27,11 @@ log = logging.getLogger(__name__)
 
 
 class ConfigError(Exception):
-    """The configuration is missing or invalid."""
+    """The configuration is missing or invalid. `file` is the one to put right, if it is yours."""
+
+    def __init__(self, message: str, file: Path | None = None) -> None:
+        super().__init__(message)
+        self.file = file
 
 
 class _Section(BaseModel):
@@ -703,11 +708,15 @@ def _read_toml(path: Path, *, required: bool) -> dict[str, Any]:
         if required:
             raise ConfigError(f"Config file not found: {path}")
         return {}
+    raw = path.read_bytes()
+    # Notepad can put a mark in front of UTF-8, and PowerShell's ">" writes UTF-16.
+    wide = raw[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
     try:
-        with path.open("rb") as fh:
-            return tomllib.load(fh)
+        return tomllib.loads(raw.decode("utf-16" if wide else "utf-8-sig").replace("\r\n", "\n"))
+    except UnicodeDecodeError as exc:
+        raise ConfigError(f"{path} must be saved as UTF-8 text.", path) from exc
     except tomllib.TOMLDecodeError as exc:
-        raise ConfigError(f"{path} is not valid TOML: {exc}") from exc
+        raise ConfigError(f"{path} has a mistake: {exc}", path) from exc
 
 
 # Settings that no longer exist. An old local.toml that still has them loads, with a note in the
@@ -766,4 +775,19 @@ def load_settings(
     try:
         return Settings.model_validate(data)
     except ValidationError as exc:
-        raise ConfigError(f"Invalid configuration:\n{exc}") from exc
+        mine = config_dir / "local.toml"
+        raise ConfigError(_in_words(exc), mine if mine.exists() else None) from exc
+
+
+def _in_words(exc: ValidationError) -> str:
+    """One line for each mistake, without pydantic's own vocabulary."""
+    lines = []
+    for error in exc.errors():
+        *section, name = [str(part) for part in error["loc"]] or ["the settings"]
+        where = f"[{'.'.join(section)}] {name}" if section else name
+        if error["type"] == "extra_forbidden":
+            lines.append(f"{where}: there is no such setting.")
+        else:
+            given = str(error["input"])[:60]
+            lines.append(f"{where} = {given}: {error['msg'].removeprefix('Value error, ')}.")
+    return "There is a mistake in the settings.\n" + "\n".join(lines)

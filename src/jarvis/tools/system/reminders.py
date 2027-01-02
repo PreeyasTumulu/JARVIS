@@ -22,7 +22,7 @@ import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -40,6 +40,7 @@ log = logging.getLogger(__name__)
 MISSED_AFTER_S = 120  # announced as missed when later than this
 DROP_AFTER_S = 24 * 3600  # marked missed without a word when later than this
 MAX_SLEEP_S = 30.0  # the scheduler re-checks the wall clock at least this often (sleep, DST)
+AGAIN_S = 5.0  # after one that failed, for example because the database was locked
 MAX_TIMER_S = 24 * 3600
 MATCH_SCORE = 80
 SAID_TIMES, SAID_PAUSE_S = 3, 4.0  # how often an alarm is said where nothing can ring
@@ -163,6 +164,15 @@ def parse_at(text: str, now: datetime) -> datetime:
         ) from exc
 
 
+_ADD = (
+    "INSERT INTO reminders (kind, message, due_at, created_at, action_json) VALUES (?, ?, ?, ?, ?)"
+)
+
+
+def _written(action: dict[str, Any] | None) -> str | None:
+    return json.dumps(action) if action else None
+
+
 class ReminderStore:
     def __init__(self, db: Database) -> None:
         self._db = db
@@ -176,11 +186,7 @@ class ReminderStore:
         action: dict[str, Any] | None = None,
     ) -> Reminder:
         with self._db.transaction() as conn:
-            cursor = conn.execute(
-                "INSERT INTO reminders (kind, message, due_at, created_at, action_json) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (kind, message, due_at, now, json.dumps(action) if action else None),
-            )
+            cursor = conn.execute(_ADD, (kind, message, due_at, now, _written(action)))
             reminder_id = int(cursor.lastrowid or 0)
         return Reminder(reminder_id, kind, message, due_at, now, action)
 
@@ -189,22 +195,28 @@ class ReminderStore:
             "SELECT id, kind, message, due_at, created_at, action_json FROM reminders "
             "WHERE status = 'pending' ORDER BY due_at"
         )
-        return [
-            Reminder(
-                id=row[0],
-                kind=row[1],
-                message=row[2],
-                due_at=row[3],
-                created_at=row[4],
-                action=json.loads(row[5]) if row[5] else None,
-            )
-            for row in rows
-        ]
+        found = []
+        for row in rows:
+            try:
+                action = json.loads(row[5]) if row[5] else None
+                found.append(Reminder(row[0], row[1], row[2], row[3], row[4], action))
+            except ValueError:  # one that cannot be read must not stop the others
+                log.warning("Reminder %d cannot be read", row[0])
+        return found
 
-    def finish(self, reminder_id: int, status: str, now: float) -> None:
-        self._db.execute(
-            "UPDATE reminders SET status = ?, fired_at = ? WHERE id = ?", (status, now, reminder_id)
-        )
+    def finish(
+        self, reminder_id: int, status: str, now: float, again: Reminder | None = None
+    ) -> None:
+        """It is over, and `again` is the next one of a reminder that comes back. Both or neither:
+        an error in between would end a daily alarm for good."""
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE reminders SET status = ?, fired_at = ? WHERE id = ?",
+                (status, now, reminder_id),
+            )
+            if again is not None:
+                row = (again.kind, again.message, again.due_at, now, _written(again.action))
+                conn.execute(_ADD, row)
 
 
 class Reminders:
@@ -295,37 +307,43 @@ class ReminderScheduler:
                 reminders.changed.clear()  # before reading, so a new reminder is never missed
                 now = reminders.clock()
                 pending = reminders.pending()
+                waits = [item.due_at - now for item in pending if item.due_at > now]
                 for item in pending:
                     if item.due_at <= now and not (reminders.quiet and item.kind == "reminder"):
-                        await self._fire(item, now)
-                waits = [item.due_at - now for item in pending if item.due_at > now]
+                        try:
+                            await self._fire(item, now)
+                        except Exception:  # the others are still due
+                            log.exception("%s %d failed", item.kind.capitalize(), item.id)
+                            waits.append(AGAIN_S)
                 delay = max(0.05, min([MAX_SLEEP_S, *waits]))
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(reminders.changed.wait(), timeout=delay)
         finally:
             reminders.running = False
 
-    def _again(self, item: Reminder, now: float) -> None:
-        """Add the next one of a reminder that comes back, from now on: what was missed while the
+    def _over(self, item: Reminder, status: str, now: float) -> None:
+        """With the next one of a reminder that comes back, from now on: what was missed while the
         PC was off is not made up for."""
+        again = None
         if item.every is not None:
             after = datetime.fromtimestamp(max(now, item.due_at))
             due = item.every.next(after, item.due.time())
-            self._reminders.add(item.kind, item.message, due.timestamp(), item.action)
+            again = replace(item, due_at=due.timestamp())
+        self._reminders.store.finish(item.id, status, now, again)
+        if again is not None:
+            self._reminders.changed.set()
 
     async def _fire(self, item: Reminder, now: float) -> None:
         late = now - item.due_at
         often = item.every is not None and bool(item.every.minutes)
         if late > DROP_AFTER_S or (often and late > MISSED_AFTER_S):
-            self._reminders.store.finish(item.id, "missed", now)
-            self._again(item, now)
+            self._over(item, "missed", now)
             return
         if item.kind == "app" and (late > MISSED_AFTER_S or self._run_action is None):
             self._reminders.store.finish(item.id, "missed", now)  # never run an action late
             text = item.announcement(late)
         else:
-            self._reminders.store.finish(item.id, "done", now)  # first, so it goes off only once
-            self._again(item, now)
+            self._over(item, "done", now)  # first, so it goes off only once
             text = await self._action(item) if item.kind == "app" else item.announcement(late)
         log.info("%s %d is due", item.kind.capitalize(), item.id)
         if item.kind != "app":

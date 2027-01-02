@@ -52,6 +52,8 @@ from jarvis.tools.base import FINAL  # noqa: E402
 from voice_selftest import sapi_speech, silence  # noqa: E402
 
 user32 = ctypes.windll.user32
+user32.FindWindowW.restype = user32.GetDlgItem.restype = ctypes.c_void_p
+user32.GetDlgItem.argtypes = [ctypes.c_void_p, ctypes.c_int]
 CTRL, ALT, KEY_UP = 0x11, 0x12, 2
 RATE = 16_000
 WAKE_TRIES = 5
@@ -862,6 +864,35 @@ class Checks:
             for process in first:
                 process.kill()
 
+    def mistake_in_the_settings(self) -> str:
+        """From the Start menu there is no console to say it in, so a window has to."""
+        jarvis = Jarvis(self.out / "mistake", default_data_dir() / "models")
+        jarvis.configure("[voice\nfirst_minute = false\n")
+        unseen = subprocess.Popen(
+            [str(Path(sys.executable).with_name("pythonw.exe")), "-m", "jarvis", "serve"],
+            env=jarvis.environment,
+            cwd=ROOT,
+            creationflags=subprocess.DETACHED_PROCESS,
+        )
+        try:
+            window = wait_until(
+                lambda: user32.FindWindowW("#32770", "Jarvis"), 60, "a window that says it"
+            )
+            time.sleep(0.5)
+            self.picture("mistake")
+            words = ctypes.create_unicode_buffer(2000)
+            user32.SendMessageW(user32.GetDlgItem(window, 0xFFFF), 0x000D, len(words), words)
+            check("local.toml" in words.value, f"it does not name the file: {words.value}")
+            check("line 8" in words.value, f"it does not say where: {words.value}")
+            user32.PostMessageW(window, 0x0111, 7, 0)  # the No button
+            code = unseen.wait(20)
+            check(code == 2, f"Jarvis ended with {code}")
+            return " ".join(words.value.split())
+        finally:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(unseen.pid)], capture_output=True, check=False
+            )
+
     def shortcut_key(self) -> str:
         """Windows itself listens for this key, with no Jarvis running."""
 
@@ -907,6 +938,7 @@ class Checks:
         if voice:
             self.run("the first minute", self.first_minute)
         self.run("started twice at once", self.open_twice)
+        self.run("a typing mistake in the settings", self.mistake_in_the_settings)
         if shortcut and self.run("the key that opens Jarvis is set", self.shortcut):
             self.run("the key that opens Jarvis", self.shortcut_key)
         errors = re.findall(r"^.* (?:ERROR|CRITICAL) .*$", self.jarvis.text(), re.M)

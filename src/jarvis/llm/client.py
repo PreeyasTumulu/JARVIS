@@ -11,6 +11,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
 from jarvis.config import ProviderSettings
+from jarvis.core.plain_text import whole_all
 from jarvis.llm.toolcall_parser import parse_text_tool_calls
 from jarvis.llm.types import LLMError, LLMReply, ToolCall
 
@@ -51,7 +52,7 @@ class LLMClient:
     ) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
             "model": self._provider.model,
-            "messages": messages,
+            "messages": whole_all(messages),
             "temperature": self._provider.temperature,
         }
         if self._provider.max_tokens:

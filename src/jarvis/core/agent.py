@@ -59,6 +59,7 @@ from jarvis.core.pipeline import (
     known_to,
     route,
 )
+from jarvis.core.plain_text import printable
 from jarvis.core.prompts import system_prompt
 from jarvis.core.speech import SpeechStream
 from jarvis.core.steps import tell
@@ -514,6 +515,7 @@ class Agent:
         anything went out). Voice, the API, and the CLI share one agent, so turns are
         serialized: a turn that arrives while another runs waits for it.
         """
+        text = printable(text)
         await self._turn_lock.acquire()
         lane = self._front
         lane.turn_id = uuid.uuid4().hex[:12]

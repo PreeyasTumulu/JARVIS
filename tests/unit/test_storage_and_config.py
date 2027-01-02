@@ -153,6 +153,36 @@ def test_unknown_keys_fail_loudly(tmp_path: Path) -> None:
         load_settings(folder, env_file=tmp_path / "none.env")
 
 
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16"])
+def test_settings_as_notepad_and_powershell_save_them(tmp_path: Path, encoding: str) -> None:
+    folder = _config_dir(tmp_path)
+    mine = "[agent]\r\nmax_iterations = 3\r\n"
+    (folder / "local.toml").write_bytes(mine.encode(encoding))
+    assert load_settings(folder, env_file=tmp_path / "none.env").agent.max_iterations == 3
+
+
+@pytest.mark.parametrize(
+    ("mine", "says"),
+    [
+        (b"[agent\n", "local.toml has a mistake"),
+        (b"[agent]\nname = 'caf\xe9'\n", "local.toml must be saved as UTF-8 text."),
+        (b"[agent]\nmax_rounds = 3\n", "[agent] max_rounds: there is no such setting."),
+        (b"[agent]\nmax_iterations = 99\n", "[agent] max_iterations = 99: Input should be less"),
+        (b"[voise]\nx = 1\n", "voise: there is no such setting."),
+    ],
+)
+def test_a_mistake_in_your_settings_says_what_and_where(
+    tmp_path: Path, mine: bytes, says: str
+) -> None:
+    folder = _config_dir(tmp_path)
+    (folder / "local.toml").write_bytes(mine)
+    with pytest.raises(ConfigError) as wrong:
+        load_settings(folder, env_file=tmp_path / "none.env")
+    assert says in str(wrong.value)
+    assert "pydantic" not in str(wrong.value)
+    assert wrong.value.file == folder / "local.toml"
+
+
 def test_settings_of_the_removed_page_and_overlay_still_load(tmp_path: Path) -> None:
     old = '[server]\nopen_browser = false\nport = 9000\n[overlay]\nmode = "edge"\n'
     settings = load_settings(_config_dir(tmp_path, old), env_file=tmp_path / "none.env")
@@ -194,7 +224,8 @@ def _damaged_database(path: Path) -> None:
     db = Database(path)
     Preferences(db).set("whatsapp.web_linked", True)
     rows = [(f"C:/f/{i}.txt", f"{i}.txt", f"{i} txt", 0, 10, 1.0) for i in range(3000)]
-    db.executemany("INSERT INTO file_index VALUES (?, ?, ?, ?, ?, ?)", rows)
+    with db.transaction():
+        db.executemany("INSERT INTO file_index VALUES (?, ?, ?, ?, ?, ?)", rows)
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     db.close()
     data = bytearray(path.read_bytes())

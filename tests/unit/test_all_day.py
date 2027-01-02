@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sqlite3
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -19,10 +20,12 @@ from jarvis.platform import pc
 from jarvis.storage.db import Database
 from jarvis.tools.base import ToolContext
 from jarvis.tools.data.units import unit_of
+from jarvis.tools.system import reminders as reminders_module
 from jarvis.tools.system.reminders import (
     Reminder,
     Reminders,
     ReminderScheduler,
+    ReminderStore,
     match_reminders,
     say_often,
 )
@@ -616,3 +619,36 @@ async def test_the_newest_file_may_be_one_jarvis_never_touches(
     h, folder = downloads
     (folder / "site-recovery-codes.txt").write_text("1234", encoding="utf-8")
     assert "Blocked" in await fails(h, "open_file", path="the last file I downloaded")
+
+
+async def test_one_that_fails_stops_no_other(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(reminders_module, "AGAIN_S", 0.05)
+    clock = Clock()
+    every_day = {"every": Every(days=tuple(range(7))).saved()}
+    async with Scheduled(clock) as running:
+        store, locked = running.reminders.store, 2
+        really = store.finish
+
+        def finish(reminder_id: int, *more: Any) -> None:
+            nonlocal locked
+            if reminder_id == 1 and locked:
+                locked -= 1
+                raise sqlite3.OperationalError("database is locked")
+            really(reminder_id, *more)
+
+        monkeypatch.setattr(store, "finish", finish)
+        running.reminders.add("reminder", "take my pills", clock.now - 1, every_day)
+        running.reminders.add("timer", "pasta", clock.now)
+        await running.until(lambda: len(running.said) == 2)
+        (again,) = running.reminders.pending()  # once, and not once for every try
+    assert running.said == ["Timer done: pasta.", "Reminder: take my pills."]
+    assert again.every == Every(days=tuple(range(7)))
+
+
+async def test_one_that_cannot_be_read_stops_no_other() -> None:
+    db = Database(":memory:")
+    store = ReminderStore(db)
+    store.add("timer", "eggs", 1, 1)
+    store.add("reminder", "call Amma", 2, 1, {"phone": True})
+    db.execute("UPDATE reminders SET action_json = '{half' WHERE message = 'eggs'")
+    assert [item.message for item in store.pending()] == ["call Amma"]

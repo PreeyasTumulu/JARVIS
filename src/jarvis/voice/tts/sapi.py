@@ -11,6 +11,8 @@ import base64
 import contextlib
 import subprocess
 
+from jarvis.core.plain_text import whole
+
 _SCRIPT = (
     "Add-Type -AssemblyName System.Speech; "
     "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
@@ -25,7 +27,7 @@ class SapiTTS:
         self._proc: asyncio.subprocess.Process | None = None
 
     async def speak(self, text: str) -> None:
-        text = text.strip()
+        text = whole(text).strip()
         if not text:
             return
         payload = base64.b64encode(text.encode("utf-8")).decode("ascii")

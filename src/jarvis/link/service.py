@@ -19,6 +19,7 @@ from typing import Any
 import httpx
 import segno
 import uvicorn
+from uvicorn.protocols.http.h11_impl import H11Protocol
 
 from jarvis.app import App
 from jarvis.core.agent import Agent
@@ -40,6 +41,8 @@ TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
 # They talk to whoever sits at the PC.
 ONLY_HERE = frozenset({"ask_user", "speak", "learn_my_voice", "start_notes", "stop_notes"})
 ASKS = "That needs your yes at the PC, so I can't do it from the phone."
+LINES, LINES_EACH = 64, 8  # connections at the same time: all, and from one address
+SILENT_S = 10.0  # without a whole request
 
 
 class LinkError(Exception):
@@ -85,6 +88,41 @@ def on_this_pc(address: str) -> bool:
     with contextlib.suppress(ValueError):
         return ipaddress.ip_address(host).is_loopback
     return host == "localhost"
+
+
+def _address(line: Any) -> str:
+    return str(line.client[0]) if line.client else ""
+
+
+class _Line(H11Protocol):
+    """One connection. Without this, any device in the same Wi-Fi could open all there are, say
+    nothing or half a request on them, and your phone would be turned away for as long as it
+    likes."""
+
+    def connection_made(self, transport: asyncio.Transport) -> None:  # type: ignore[override]
+        super().connection_made(transport)
+        self._idle_since = self.loop.time()
+        self._look = self.loop.call_later(SILENT_S, self._still_talking)
+        same = [one for one in self.connections if _address(one) == _address(self)]
+        if len(same) > LINES_EACH:
+            transport.abort()
+
+    def on_response_complete(self) -> None:
+        super().on_response_complete()
+        self._idle_since = self.loop.time()
+
+    def _still_talking(self) -> None:
+        rest = SILENT_S
+        if self.cycle is None or self.cycle.response_complete:  # nothing is being answered
+            rest = self._idle_since + SILENT_S - self.loop.time()
+            if rest <= 0:
+                self.transport.abort()
+                return
+        self._look = self.loop.call_later(rest, self._still_talking)
+
+    def connection_lost(self, exc: Exception | None) -> None:
+        self._look.cancel()
+        super().connection_lost(exc)
 
 
 class _Server(uvicorn.Server):
@@ -152,13 +190,18 @@ class PhoneLink:
             lifespan="off",
             ssl_certfile=str(self._pem.file),
             ssl_keyfile=str(self._pem.key),
-            limit_concurrency=20,
+            http=_Line,
+            ws="none",
+            limit_concurrency=LINES,
             timeout_keep_alive=10,
         )
         self._server = _Server(config)
         self._task = asyncio.create_task(self._server.serve(sockets=[door]), name="phone-link")
         while not self._server.started and not self._task.done():  # noqa: ASYNC110
             await asyncio.sleep(0.02)
+        if self._task.done():
+            log.error("The phone link did not start", exc_info=self._task.exception())
+            raise LinkError("The phone link did not start. The log has more.")
 
     async def close(self) -> None:
         if self._waiting is not None:

@@ -20,16 +20,20 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from jarvis import __version__
+from jarvis.core.plain_text import whole_all
 from jarvis.link.keys import Phone
 
 log = logging.getLogger(__name__)
 
 MAX_BODY = 256 * 1024
 BODY_S = 20.0  # a stranger cannot keep a request open by sending it slowly
+STILL_THERE_S = 0.5  # how often to look whether the phone still waits for its answer
 MAX_WORDS = 2000  # characters of a question
 MAX_TOKENS = 1000
 Json = dict[str, Any]
@@ -70,22 +74,31 @@ async def _body(request: Request) -> Json | None:
                 data += part
                 if len(data) > MAX_BODY:
                     return None
-        found = json.loads(data)
-    except (TimeoutError, ValueError):
+        found = whole_all(json.loads(data))
+    except (TimeoutError, ValueError, RecursionError):
         return None
     return found if isinstance(found, dict) else None
 
 
-def create_link_server(desk: Desk) -> FastAPI:
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+class _NoBrowsers:
+    """Not with `@app.middleware`: that one hides from a request that the phone hung up."""
 
-    @app.middleware("http")
-    async def no_browsers(request: Request, call_next: Any) -> Response:
-        if request.headers.get("origin") is not None:
-            return _no()
-        response: Response = await call_next(request)
-        response.headers["Cache-Control"] = "no-store"
-        return response
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def unstored(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
+            await send(message)
+
+        from_a_page = scope["type"] == "http" and "origin" in Headers(scope=scope)
+        await (_no() if from_a_page else self._app)(scope, receive, unstored)
+
+
+def create_link_server(desk: Desk) -> FastAPI:
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
+    app.add_middleware(_NoBrowsers)
 
     def phone_of(request: Request) -> Phone | None:
         token = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
@@ -100,10 +113,20 @@ def create_link_server(desk: Desk) -> FastAPI:
         body = await _body(request)
         if body is None:
             return _no(400, "that was not understood")
+        doing = asyncio.ensure_future(work(phone, body))
         try:
-            return JSONResponse(await work(phone, body))
+            while not doing.done():
+                await asyncio.wait({doing}, timeout=STILL_THERE_S)
+                # You pressed Stop on the phone, or asked for something else. There is one graphics
+                # card, and the next question must not wait for an answer that nobody hears.
+                if not doing.done() and await request.is_disconnected():
+                    log.info("The phone hung up before the answer")
+                    return _no(499, "the phone hung up")
+            return JSONResponse(doing.result())
         except NoModel as exc:
             return _no(503, str(exc))
+        finally:
+            doing.cancel()
 
     @app.post("/link")
     async def link(request: Request) -> JSONResponse:
@@ -158,9 +181,10 @@ def create_link_server(desk: Desk) -> FastAPI:
 def only_words(body: Json) -> Json:
     """From what the phone sent, the part that is for the model: text messages and two numbers.
     The model's name, tools, and anything else are this PC's to decide."""
+    sent = body.get("messages")
     messages = [
         {"role": one["role"], "content": str(one.get("content") or "")}
-        for one in body.get("messages") or []
+        for one in (sent if isinstance(sent, list) else [])
         if isinstance(one, dict) and one.get("role") in ("system", "user", "assistant")
     ]
     wanted, warmth = body.get("max_tokens"), body.get("temperature")

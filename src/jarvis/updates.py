@@ -100,6 +100,8 @@ class Updates:
                     self._found()
             except UpdateError as exc:
                 log.info("%s", exc)
+            except Exception:
+                log.exception("Looking for a new version failed")
             await asyncio.sleep(LOOK_AGAIN_S)
 
     async def install(self) -> str:

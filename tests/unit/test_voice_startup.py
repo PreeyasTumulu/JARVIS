@@ -12,6 +12,7 @@ import pytest
 from rich.console import Console
 
 from jarvis.config import VoiceSettings
+from jarvis.core.events import Announcement
 from jarvis.server import serve
 from jarvis.server.hub import WebHub
 from jarvis.server.runtime import Runtime
@@ -294,3 +295,10 @@ async def test_a_voice_that_crashes_in_a_meeting_keeps_the_notes(make_app: MakeA
     await asyncio.wait_for(closed.wait(), timeout=1)
     assert h.app.services.notetaker is None
     await voice.close()
+
+
+async def test_you_hear_about_a_repaired_memory(make_app: MakeApp) -> None:
+    h = make_app()
+    await serve._say_repaired(Runtime(h.app, WebHub()), Console(quiet=True))
+    assert h.tts.spoken == [serve.REPAIRED]
+    assert [e.text for e in h.events if isinstance(e, Announcement)] == [serve.REPAIRED]

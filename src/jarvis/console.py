@@ -28,6 +28,7 @@ from jarvis.core.events import (
     TurnFinished,
     VoiceStateChanged,
 )
+from jarvis.core.plain_text import printable
 
 _YES = {"y", "yes"}
 _STATE_LABELS = {
@@ -35,6 +36,11 @@ _STATE_LABELS = {
     "awaiting_answer": "[bold yellow]waiting for your answer[/bold yellow]",
     "transcribing": "[dim]transcribing[/dim]",
 }
+
+
+def safe(text: str) -> str:
+    """Text from anywhere, printed as it is: no markup, and no codes that steer the terminal."""
+    return escape(printable(text))
 
 
 async def read_line() -> str:
@@ -75,11 +81,11 @@ class ConsoleChannel:
         self._console = console
 
     async def confirm(self, request: ConfirmationRequest) -> bool:
-        body = f"[bold]{escape(request.summary)}[/bold]"
+        body = f"[bold]{safe(request.summary)}[/bold]"
         if request.reason:
-            body += f"\n[dim]{escape(request.reason)}[/dim]"
+            body += f"\n[dim]{safe(request.reason)}[/dim]"
         if request.final:
-            body += f"\n[red]{escape(request.final)}[/red]"
+            body += f"\n[red]{safe(request.final)}[/red]"
         self._console.print(Panel(body, title="Confirm", border_style="yellow", expand=False))
         self._console.print(
             f"[yellow]Allow? y/N ({request.timeout_s:.0f}s to answer)[/yellow] ", end=""
@@ -88,9 +94,9 @@ class ConsoleChannel:
         return answer.strip().casefold() in _YES
 
     async def ask(self, question: str, options: Sequence[str] | None = None) -> str:
-        self._console.print(f"[bold magenta]jarvis asks[/bold magenta] {escape(question)}")
+        self._console.print(f"[bold magenta]jarvis asks[/bold magenta] {safe(question)}")
         for number, option in enumerate(options or [], start=1):
-            self._console.print(f"  {number}. {escape(option)}")
+            self._console.print(f"  {number}. {safe(option)}")
         self._console.print("[magenta]>[/magenta] ", end="")
         answer = (await self._read()).strip()
         if options and answer.isdigit() and 1 <= int(answer) <= len(options):
@@ -119,40 +125,40 @@ class ConsoleRenderer:
         match event:
             case ModelReplied(model=model, latency_ms=ms, tool_calls=calls):
                 detail = f", {calls} tool call(s)" if calls else ""
-                console.print(f"  [dim]{escape(model)} {ms / 1000:.1f}s{detail}[/dim]")
+                console.print(f"  [dim]{safe(model)} {ms / 1000:.1f}s{detail}[/dim]")
             case ToolCallStarted(tool=tool, args=args, risk=risk):
                 console.print(
-                    f"  [cyan]>[/cyan] [bold]{escape(tool)}[/bold]({escape(_short_args(args))})"
+                    f"  [cyan]>[/cyan] [bold]{safe(tool)}[/bold]({safe(_short_args(args))})"
                     f" [dim]{risk}[/dim]"
                 )
             case ToolCallFinished(ok=ok, summary=summary, decision=decision, duration_ms=ms):
                 mark = "[green]ok[/green]" if ok else "[red]x[/red]"
-                console.print(f"    {mark} {escape(summary)} [dim]{decision}, {ms} ms[/dim]")
+                console.print(f"    {mark} {safe(summary)} [dim]{decision}, {ms} ms[/dim]")
             case AssistantMessage(text=text, about=about):
-                which = f"[dim]about {escape(about)}:[/dim] " if about else ""
-                console.print(f"[bold green]jarvis[/bold green] > {which}{escape(text)}")
+                which = f"[dim]about {safe(about)}:[/dim] " if about else ""
+                console.print(f"[bold green]jarvis[/bold green] > {which}{safe(text)}")
             case TasksChanged(tasks=tasks) if tasks:
                 names = "; ".join(task.name for task in tasks)
-                console.print(f"  [dim]in the background: {escape(names)}[/dim]")
+                console.print(f"  [dim]in the background: {safe(names)}[/dim]")
             case ReminderDue(text=text):
-                console.print(f"\n[bold magenta]reminder[/bold magenta] > {escape(text)}")
+                console.print(f"\n[bold magenta]reminder[/bold magenta] > {safe(text)}")
             case Announcement(text=text):
-                console.print(f"\n[bold green]jarvis[/bold green] > {escape(text)}")
+                console.print(f"\n[bold green]jarvis[/bold green] > {safe(text)}")
             case ReadAloud(text=text, at=at, of=of) if text:
-                console.print(f"\n[bold]Say this, {at} of {of}:[/bold] {escape(text)}")
+                console.print(f"\n[bold]Say this, {at} of {of}:[/bold] {safe(text)}")
             case GuideChanged(text=text, at=at, of=of, how=how) if text:
-                words = escape(f'{how} "{text}"')
+                words = safe(f'{how} "{text}"')
                 console.print(f"\n[bold]Try this, {at} of {of}:[/bold] {words}")
             case TurnFinished(status=status, latency_ms=ms, timings=timings) if self._verbose:
                 detail = f" {timings}" if timings else ""
                 console.print(f"  [dim]turn {status} in {ms / 1000:.1f}s{detail}[/dim]")
             case TranscriptHeard(text=text, stt_ms=stt_ms):
                 console.print(
-                    f"[bold cyan]you[/bold cyan] [dim](voice)[/dim] > {escape(text)} "
+                    f"[bold cyan]you[/bold cyan] [dim](voice)[/dim] > {safe(text)} "
                     f"[dim]heard in {stt_ms / 1000:.1f}s[/dim]"
                 )
             case VoiceStateChanged(state=state, detail=detail) if state in _STATE_LABELS:
-                suffix = f" [dim]({escape(detail)})[/dim]" if detail else ""
+                suffix = f" [dim]({safe(detail)})[/dim]" if detail else ""
                 console.print(f"  {_STATE_LABELS[state]}{suffix}")
             case _:
                 pass

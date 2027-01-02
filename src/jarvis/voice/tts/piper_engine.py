@@ -18,6 +18,7 @@ from typing import Any
 
 import numpy as np
 
+from jarvis.core.plain_text import whole
 from jarvis.voice.audio import Audio, AudioPlayer
 from jarvis.voice.models import ensure_piper_voice
 
@@ -70,7 +71,7 @@ class PiperTTS:
         from piper import SynthesisConfig
 
         config = SynthesisConfig(length_scale=1.0 / self._speed)
-        chunks = list(self._voice.synthesize(text, syn_config=config))
+        chunks = list(self._voice.synthesize(whole(text), syn_config=config))
         if not chunks:
             return np.zeros(0, dtype=np.int16), 22_050
         audio = np.concatenate([chunk.audio_int16_array for chunk in chunks]).astype(np.int16)

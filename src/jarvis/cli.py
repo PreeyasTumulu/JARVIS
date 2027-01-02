@@ -7,6 +7,7 @@ import argparse
 import asyncio
 import io
 import json
+import logging
 import os
 import sys
 import time
@@ -21,6 +22,7 @@ from rich.table import Table
 from jarvis import __version__
 from jarvis.config import REPO_ROOT, ConfigError, Settings, load_settings
 from jarvis.logging_setup import setup_logging
+from jarvis.platform import trouble
 from jarvis.storage.db import Database
 from jarvis.storage.repositories import AuditLog
 
@@ -29,6 +31,8 @@ from jarvis.storage.repositories import AuditLog
 if TYPE_CHECKING:
     from jarvis.tools.mcp.hub import McpHub, RemoteTool
     from jarvis.voice.tts.base import TTSEngine
+
+log = logging.getLogger(__name__)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -187,8 +191,26 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    # From the Start menu or at login there is no console, so a window says what went wrong.
+    unseen = sys.stdout is None and args.command in ("serve", "open")
     _utf8_output()
     console = Console()
+    try:
+        return _run(args, console)
+    except ConfigError as exc:
+        console.print(f"[red]{escape(str(exc))}[/red]")
+        if unseen:
+            trouble.show(f"Jarvis could not start.\n\n{exc}", exc.file)
+        return 2
+    except Exception as exc:
+        if not unseen:
+            raise
+        log.critical("Jarvis ended", exc_info=True)
+        trouble.show(f"Jarvis had to stop.\n\n{exc or type(exc).__name__}\n\nThe log has more.")
+        return 1
+
+
+def _run(args: argparse.Namespace, console: Console) -> int:
     if args.command == "version":
         console.print(f"jarvis {__version__}")
         return 0
@@ -198,11 +220,7 @@ def main(argv: list[str] | None = None) -> int:
             "Use `uv run jarvis ...` from the project folder instead (see ADR-019).[/yellow]"
         )
 
-    try:
-        settings = load_settings()
-    except ConfigError as exc:
-        console.print(f"[red]{escape(str(exc))}[/red]")
-        return 2
+    settings = load_settings()
     if args.command == "claude-hook":
         return claude_hook(settings, args.action, console)
     if args.command == "ui":

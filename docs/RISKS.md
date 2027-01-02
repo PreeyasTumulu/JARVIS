@@ -658,3 +658,9 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **Undo is as good as its parts.** A file that somebody moved in between stays where it is, and an app that is opened again does not come back with its old windows.
 - **Not every app says where its text cursor is.** Then the orb stays in the notch while Jarvis types. In a page with zoom or two columns the orb can be a little off. What Jarvis types and clicks does not depend on it.
 - **One screen.** The orb flies on the main screen's scale. A second screen with another scale has not been tried.
+
+### R119. What was attacked, and what was not
+
+- **A program that holds the database for good** keeps Jarvis from starting, after about 22 seconds, with a window that says so.
+- **Who floods the Wi-Fi with connections before the encryption begins** still costs the PC memory for a minute each. The limits count only after that.
+- **The phone fixes of 2.1.0** (a card that stays, no second press, no list of apps) were written after the first run on seven Android versions. Read the result of the "Android" workflow before trusting them.

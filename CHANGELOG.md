@@ -27,6 +27,12 @@ Tried hard: what people really say, in every wording that came to mind.
 - Later commands said "at tomorrow at 9 AM".
 - **A fact you told it was kept in your own words** ("I prefer tea"), which the model could take for its own. It is now kept as a fact about you.
 - "Good morning" ended in two questions at once, and "no thanks" went to the model.
+- **Nothing that is broken keeps Jarvis from starting** (ADR-195): a damaged, cut, or old database, a damaged certificate for phones, or a settings file saved by Windows in its own way.
+- **A mistake in the settings is said in a window** when Jarvis starts without a console. Before, it was simply gone.
+- **One error no longer ends the work beside the commands.** A database that was locked for a moment ended all reminders until the next start, and could end a daily alarm for good.
+- **Saving that failed took everything after it along:** it said "saved", and was gone at the next start.
+- **Anybody in the same Wi-Fi could keep your phone out** with twenty silent connections, and hanging up on the phone left the PC thinking about the old question.
+- On the phone, a card stays for as long as reading it takes, also with the sound off, and a busy app is not pressed twice.
 
 ## [2.0.0] - 2027-01-02: Phase 60
 

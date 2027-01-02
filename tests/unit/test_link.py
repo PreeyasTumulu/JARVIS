@@ -9,11 +9,14 @@ import socket
 import ssl
 from base64 import urlsafe_b64encode
 from collections.abc import AsyncIterator, Callable
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 
 from jarvis.core.fast_path import fast_call
 from jarvis.link import keys
@@ -24,7 +27,7 @@ from jarvis.link.server import MAX_BODY, MAX_TOKENS, only_words
 from jarvis.link.service import ASKS, LinkError, PhoneLink, for_phones, on_this_pc
 from jarvis.tools.base import Risk
 from jarvis.tools.catalog import build_registry
-from tests.conftest import Harness, MakeApp, reply
+from tests.conftest import Hang, Harness, MakeApp, reply
 
 Json = dict[str, Any]
 
@@ -427,3 +430,96 @@ async def test_a_stranger_cannot_hold_the_door(
 )
 def test_an_answer_always_ends(asked: int, given: int) -> None:
     assert only_words({"max_tokens": asked})["max_tokens"] == given
+
+
+@pytest.mark.parametrize(
+    "harm",
+    [
+        lambda crt, key: crt.write_bytes(b""),
+        lambda crt, key: key.write_bytes(key.read_bytes()[:60]),
+        lambda crt, key: crt.write_bytes(bytes(900)),
+        lambda crt, key: key.write_bytes(other_key()),
+    ],
+    ids=["an empty certificate", "half a key", "zeros", "a key of something else"],
+)
+async def test_a_damaged_certificate_is_made_again(
+    make_app: MakeApp, pcs: Callable[[Harness], Pc], harm: Callable[[Path, Path], object]
+) -> None:
+    pc = pcs(make_app())
+    folder = pc.h.app.settings.data_dir
+    before = certificate(folder)
+    assert certificate(folder).pin == before.pin
+    harm(before.file, before.key)
+    await pc.pair()  # the code on the screen has the new one
+    assert certificate(folder).pin != before.pin
+
+
+def other_key() -> bytes:
+    return ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+
+
+async def test_a_link_that_does_not_start_says_so(
+    make_app: MakeApp, pcs: Callable[[Harness], Pc], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pc = pcs(make_app())
+
+    async def serve(self: object, sockets: list[socket.socket]) -> None:
+        sockets[0].close()
+        raise ssl.SSLError("no such cipher")
+
+    monkeypatch.setattr(module._Server, "serve", serve)
+    with pytest.raises(LinkError, match="did not start"):
+        await pc.link.invite()
+    assert not pc.link.listening
+
+
+async def stranger(pc: Pc, says: bytes) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    """Another device in the same Wi-Fi: another address, and no token."""
+    anyone = ssl.create_default_context()
+    anyone.check_hostname, anyone.verify_mode = False, ssl.CERT_NONE
+    port = pc.h.app.settings.link.port
+    line = await asyncio.open_connection("127.0.0.1", port, ssl=anyone, local_addr=("127.0.0.2", 0))
+    line[1].write(says)
+    return line
+
+
+@pytest.mark.parametrize(
+    "says",
+    [b"", b"GET /hello HTTP/1.1\r\nHost: x\r\n", b"GET / HTTP/1.1\r\nHost: x\r\n\r\nGET / HT"],
+    ids=["nothing", "half a request", "one and a half"],
+)
+async def test_nobody_keeps_your_phone_out(
+    make_app: MakeApp, pcs: Callable[[Harness], Pc], monkeypatch: pytest.MonkeyPatch, says: bytes
+) -> None:
+    monkeypatch.setattr(module, "LINES", 9)
+    monkeypatch.setattr(module, "LINES_EACH", 3)
+    monkeypatch.setattr(module, "SILENT_S", 0.4)
+    pc = pcs(make_app())
+    await pc.pair()
+    lines = [await stranger(pc, says) for _ in range(12)]
+    assert (await pc.send("GET", "/hello")).status_code == 200
+    gone = [asyncio.wait_for(reader.read(), 5) for reader, _ in lines]
+    await asyncio.gather(*gone, return_exceptions=True)  # no TimeoutError: the PC hung up
+    assert all(reader.at_eof() or reader.exception() for reader, _ in lines)
+    assert (await pc.send("GET", "/hello")).status_code == 200
+    for _, writer in lines:
+        writer.transport.abort()
+
+
+async def test_hanging_up_stops_the_pc(make_app: MakeApp, pcs: Callable[[Harness], Pc]) -> None:
+    """There is one model, and the next question must not wait for an answer nobody hears."""
+    pc = pcs(make_app([Hang(), reply("Paris.")]))
+    await pc.pair()
+    with pytest.raises(httpx.ReadTimeout):
+        await pc.send("POST", "/ask", json={"text": "tell me a long story"}, timeout=0.5)
+    answer = await pc.send("POST", "/ask", json={"text": "what is the capital of France"})
+    assert answer.json() == {"say": "Paris."}
+
+
+@pytest.mark.parametrize("messages", [5, "hi", {"role": "user"}, [5, {"role": ["user"]}], None])
+def test_messages_that_are_none(messages: Any) -> None:
+    assert only_words({"messages": messages})["messages"] == []

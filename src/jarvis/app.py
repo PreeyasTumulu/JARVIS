@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 
 from jarvis.config import Settings
 from jarvis.core.agent import Agent
+from jarvis.core.background import keep_running
 from jarvis.core.channel import ApprovedChannel, UserChannel
 from jarvis.core.events import Announcement, EventBus
 from jarvis.core.executor import ToolExecutor
@@ -79,9 +80,10 @@ class App:
             await self.bus.publish(Announcement(source="focus", text=text))
             await say(text)
 
-        self.background.append(
-            asyncio.create_task(run_retention(self.db, self.settings.history), name="retention")
-        )
+        def go_on(work: Callable[[], Awaitable[object]], name: str) -> None:
+            self.background.append(keep_running(work, name))
+
+        go_on(lambda: run_retention(self.db, self.settings.history), "old history")
         phone = self.services.phone
         scheduler = ReminderScheduler(
             self.services.reminders,
@@ -92,28 +94,25 @@ class App:
             alert_phone=(lambda text: phone.alert(text, ring=True)) if phone else None,
             ring=ring,
         )
-        self.background.append(asyncio.create_task(scheduler.run(), name="reminders"))
+        go_on(scheduler.run, "reminders")
         services = self.services
-        self.background.append(asyncio.create_task(watch_names(services), name="names"))
+        go_on(lambda: watch_names(services), "names")
         if services.claude is not None:
             # Claude Code runs started by voice report what they do and when they finish.
             async def show_claude(text: str) -> None:
                 await self.bus.publish(Announcement(source="claude", text=text))
 
             services.claude.attach(show_claude, say, lambda: services.quiet_speech)
-        if self.services.focus is not None:
-            self.background.append(
-                asyncio.create_task(self.services.focus.run(say_focus), name="focus")
-            )
+        focus = services.focus
+        if focus is not None:
+            go_on(lambda: focus.run(say_focus), "focus")
         if self.settings.clipboard.history:
-            self.services.clipboard = ClipboardHistory(self.settings.clipboard)
-            self.background.append(
-                asyncio.create_task(self.services.clipboard.run(), name="clipboard")
-            )
+            services.clipboard = ClipboardHistory(self.settings.clipboard)
+            go_on(services.clipboard.run, "the clipboard history")
         settings = self.settings.notifications
         if settings.enabled:
             watcher = NotificationWatcher(self.services.notifications, self.bus, settings.poll_s)
-            self.background.append(asyncio.create_task(watcher.run(), name="notifications"))
+            go_on(watcher.run, "notifications")
 
     async def aclose(self) -> None:
         for task in self.background:

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import secrets
 import time
 from base64 import urlsafe_b64encode
@@ -20,11 +21,14 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from cryptography import x509
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 from jarvis.storage.repositories import Preferences, utc_now
+
+log = logging.getLogger(__name__)
 
 PHONES = "link.phones"
 CODE_S = 300.0  # how long the QR code on the screen is good for
@@ -41,7 +45,7 @@ class Certificate:
 def certificate(folder: Path) -> Certificate:
     """This PC's own, made once. Only your Windows account can read the data folder."""
     file, key_file = folder / "link.crt", folder / "link.key"
-    if not (file.exists() and key_file.exists()):
+    if not (file.exists() and key_file.exists() and _belong(file, key_file)):
         key = ec.generate_private_key(ec.SECP256R1())
         name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Jarvis")])
         now = datetime.now(UTC)
@@ -67,6 +71,19 @@ def certificate(folder: Path) -> Certificate:
     der = x509.load_pem_x509_certificate(file.read_bytes()).public_bytes(serialization.Encoding.DER)
     pin = urlsafe_b64encode(hashlib.sha256(der).digest()).decode().rstrip("=")
     return Certificate(file, key_file, pin)
+
+
+def _belong(file: Path, key_file: Path) -> bool:
+    """Both can be read and are a pair. After a power cut one may be half written, and then no
+    phone could come in, without a word about it."""
+    try:
+        shown = x509.load_pem_x509_certificate(file.read_bytes()).public_key()
+        own = serialization.load_pem_private_key(key_file.read_bytes(), None).public_key()
+        return shown == own
+    except (ValueError, TypeError, UnsupportedAlgorithm):
+        pass
+    log.warning("The certificate for phones was damaged. Linked phones need the code once more.")
+    return False
 
 
 @dataclass(frozen=True)

@@ -1517,6 +1517,15 @@ Yours, asked 2026-11-01, all as recommended.
 - **Not taken, on purpose:** "take out the trash" (people say it to each other), "sign out" (of what?), "sleep", "price of our shares", "tell mom to call me" (the words have to be turned around).
 - **New tools:** `convert_units`, and `empty_recycle_bin`, which always asks and says what goes. Files that look like recovery codes or keys joined the ones Jarvis never opens or reads.
 
+### ADR-195: Broken things, and who attacks
+
+- **Context:** Jarvis was attacked on purpose: odd and huge messages, half characters, 2,000 connections, 60 random damages to the database, a file another program holds, silent connections to the phone link.
+- **With a mistake in the settings Jarvis does not start.** Starting with the defaults would be friendlier, but your settings may have made something stricter, and nobody would notice that it is gone. A window names the file and the line.
+- **The database is mended, not thrown away:** every row that can be read is copied, one by one, and the broken file stays beside it. Indexes are made again once.
+- **A transaction that cannot be saved is rolled back.** It used to stay open, and everything written after it was lost at the end.
+- **Work beside the commands starts again after an error** (`core/background.py`). A reminder that comes back and its next one are saved together or not at all.
+- **The phone link counts its connections:** 64 in all, 8 from one address, and 10 seconds without a whole request ends one. It also notices that the phone hung up, and then stops the model.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

@@ -4,14 +4,18 @@ damaged file (moved aside untouched, readable rows copied into a fresh database)
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
+import stat
 import threading
 import time
 from collections.abc import Iterable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+from jarvis.core.plain_text import whole_all
 
 log = logging.getLogger(__name__)
 
@@ -229,21 +233,25 @@ class Database:
         self.path = path
         self.recovered_from: Path | None = None  # set when a damaged file was moved aside
         self.journal_mode = "memory"
+        self.lock = threading.RLock()
+        self._reindexed = False
         if isinstance(path, Path):
             path.parent.mkdir(parents=True, exist_ok=True)
+            if path.is_file() and not os.access(path, os.W_OK):
+                path.chmod(stat.S_IREAD | stat.S_IWRITE)  # put back from a read-only copy
             if path.exists() and not healthy(path):
                 self.recovered_from = set_aside(path)
-        # Autocommit mode; multi-statement changes use explicit transactions.
-        self.conn = sqlite3.connect(str(path), isolation_level=None, check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
-        self.lock = threading.RLock()
-        if str(path) != ":memory:":
-            self.journal_mode = self._set_journal_mode()
-        self.conn.execute("PRAGMA foreign_keys=ON")
-        self.conn.execute(
-            "PRAGMA secure_delete=ON"
-        )  # deleted text is overwritten, not just unlinked
-        self.migrate()
+        self._open()
+        try:
+            self.migrate()
+        except sqlite3.DatabaseError as exc:
+            if not isinstance(path, Path) or self.recovered_from or _code(exc) not in _NOT_OURS:
+                raise
+            # SQLite can read it, and it is not what Jarvis left there.
+            self.conn.close()
+            self.recovered_from = set_aside(path)
+            self._open()
+            self.migrate()
         if self.recovered_from is not None:
             saved = salvage(self.recovered_from, self)
             log.warning(
@@ -252,6 +260,16 @@ class Database:
                 self.recovered_from,
                 sum(saved.values()),
             )
+
+    def _open(self) -> None:
+        # Autocommit mode; multi-statement changes use explicit transactions.
+        self.conn = sqlite3.connect(str(self.path), isolation_level=None, check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        if str(self.path) != ":memory:":
+            self.journal_mode = self._set_journal_mode()
+        self.conn.execute("PRAGMA foreign_keys=ON")
+        # Deleted text is overwritten, not just unlinked.
+        self.conn.execute("PRAGMA secure_delete=ON")
 
     def _set_journal_mode(self) -> str:
         """WAL where it is safe, the rollback journal where SQLite has the WAL-reset bug.
@@ -299,12 +317,32 @@ class Database:
                     self.conn.execute(f"PRAGMA user_version = {number}")
                 self.conn.execute("COMMIT")
             except BaseException:
-                self.conn.execute("ROLLBACK")
+                self._roll_back()
                 raise
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> list[sqlite3.Row]:
         with self.lock:
-            return self.conn.execute(sql, params).fetchall()
+            try:
+                return self.conn.execute(sql, params).fetchall()
+            except UnicodeEncodeError:  # half an emoji, from a title that Windows cut
+                return self.conn.execute(sql, whole_all(list(params))).fetchall()
+            except sqlite3.DatabaseError as exc:
+                if not self._mended(exc):
+                    raise
+                return self.conn.execute(sql, params).fetchall()
+
+    def _mended(self, exc: sqlite3.DatabaseError) -> bool:
+        """A bad spot that the check at the start does not see: text that is no text any more, or
+        an index without one of its rows, which is made again from the table. Worth one more try."""
+        if "Could not decode" in str(exc):
+            self.conn.text_factory = _readable
+            return True
+        if _code(exc) != sqlite3.SQLITE_CORRUPT or self._reindexed:
+            return False
+        self._reindexed = True
+        log.warning("The database has a bad spot; making its indexes again", exc_info=exc)
+        self.conn.execute("REINDEX")
+        return True
 
     def executemany(self, sql: str, rows: Iterable[Sequence[Any]]) -> None:
         with self.lock:
@@ -312,14 +350,21 @@ class Database:
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
+        """All of it or nothing, also when the saving itself fails: a virus scanner or a backup
+        that reads the file is enough for "database is locked". A transaction left open then takes
+        everything along that is written after it."""
         with self.lock:
-            self.conn.execute("BEGIN")
+            self.conn.execute("BEGIN IMMEDIATE")
             try:
                 yield self.conn
+                self.conn.execute("COMMIT")
             except BaseException:
-                self.conn.execute("ROLLBACK")
+                self._roll_back()
                 raise
-            self.conn.execute("COMMIT")
+
+    def _roll_back(self) -> None:
+        if self.conn.in_transaction:  # SQLite may have done it already, when the disk is full
+            self.conn.execute("ROLLBACK")
 
     def close(self) -> None:
         with self.lock:
@@ -335,7 +380,7 @@ def wal_is_safe(version: tuple[int, int, int]) -> bool:
     )
 
 
-# What is worth copying out of a damaged database. Indexes and the API cache rebuild themselves.
+# What is worth copying out of a damaged database. The rest (REBUILT) comes back by itself.
 SALVAGE_TABLES = (
     "preferences",
     "command_history",
@@ -345,13 +390,27 @@ SALVAGE_TABLES = (
     "contact_aliases",
     "notifications",
     "memories",
+    "cloud_usage",
+    "known_names",
+    "heard_names",
 )
+REBUILT = ("app_index", "file_index", "index_meta", "api_cache", "embeddings")
+# The second when SQLite's own message quotes the damaged part.
+_BROKEN = (sqlite3.DatabaseError, UnicodeDecodeError)
+_NOT_OURS = (sqlite3.SQLITE_ERROR, sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
+def _code(exc: sqlite3.Error) -> int:
+    return int(getattr(exc, "sqlite_errorcode", 0)) & 0xFF
 
 
 def _busy(exc: sqlite3.Error) -> bool:
     """Someone else is using the database right now, and nothing is wrong with it."""
-    code = getattr(exc, "sqlite_errorcode", 0) & 0xFF
-    return code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+    return _code(exc) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
+def _readable(raw: bytes) -> str:
+    return raw.decode("utf-8", "replace")
 
 
 def healthy(path: Path) -> bool:
@@ -366,7 +425,7 @@ def healthy(path: Path) -> bool:
             conn.close()
     except sqlite3.OperationalError as exc:
         return _busy(exc)
-    except sqlite3.DatabaseError:
+    except _BROKEN:
         return False
 
 
@@ -388,9 +447,13 @@ def salvage(broken: Path, db: Database) -> dict[str, int]:
         old = sqlite3.connect(f"file:{broken.as_posix()}?mode=ro", uri=True)
     except sqlite3.DatabaseError:
         return saved
+    old.text_factory = _readable
     try:
+        with suppress(*_BROKEN):
+            old.execute("PRAGMA writable_schema=ON")  # also reads a file that was cut short
         for table in SALVAGE_TABLES:
-            saved[table] = _copy_rows(old, db, table)
+            with db.transaction():  # one write to the disk for each table, not for each row
+                saved[table] = _copy_rows(old, db, table)
     finally:
         old.close()
     return saved
@@ -407,9 +470,9 @@ def _copy_rows(old: sqlite3.Connection, db: Database, table: str) -> int:
             f"VALUES ({', '.join('?' for _ in names)})"
         )
         positions = [i for i, d in enumerate(cursor.description) if d[0] in columns]
-        while rows := cursor.fetchmany(200):
-            db.executemany(insert, [[row[i] for i in positions] for row in rows])
-            copied += len(rows)
-    except sqlite3.DatabaseError as exc:
+        for row in cursor:  # one by one, so that the last good row before a hole is kept too
+            db.execute(insert, [row[i] for i in positions])
+            copied += 1
+    except _BROKEN as exc:
         log.warning("Stopped copying %s after %d rows: %s", table, copied, exc)
     return copied

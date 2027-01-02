@@ -688,6 +688,8 @@ talk_over = false      # do not listen while Jarvis speaks
 head_start = false     # do not open the first app before you have finished
 ```
 
+While you talk over it, Jarvis talks on until it knows that you mean it, and in longer answers it becomes quieter meanwhile.
+
 Talking over Jarvis needs the Piper voice, the wake word or hands-free, and a microphone that Windows clears of the PC's own sound.
 
 **The first start (Phase 55).** Jarvis says hello and shows three things to say, one after the other. Each is ticked off when it has happened. **Skip** ends it. "Show me around" plays it again, and "what can you do" says it in two sentences.

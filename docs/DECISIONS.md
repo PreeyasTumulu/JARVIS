@@ -1368,7 +1368,7 @@ Yours, asked 2026-11-01, all as recommended.
 - **Context:** Jarvis could only be stopped with the key or by its name, because its own voice comes back through the microphone.
 - **My own filter was not good enough.** In a simulation with the laptop's speakers it paused about 28 times a minute for nothing. So it is not in Jarvis.
 - **Windows has one.** A program can ask for a microphone "for speech", and most laptops and headsets take the speakers out of it. Windows also says whether it does. Where it says no, there is no talking over, and the key and "Hey Jarvis" work as before.
-- **It pauses first and decides then.** The voice stops at the first quarter of a second of speech, so that the rest is heard well. "Stop" or something meant for Jarvis ends the answer. Anything else was not for it, and it goes on a little before where it paused. After two pauses for nothing it talks to its end.
+- **It pauses first and decides then** (until Phase 65; ADR-204 turned that around). The voice stops at the first quarter of a second of speech, so that the rest is heard well. "Stop" or something meant for Jarvis ends the answer. Anything else was not for it, and it goes on a little before where it paused. After two pauses for nothing it talks to its end.
 - **Only with Piper,** whose sound Jarvis plays itself and can pause, and only when it listens by itself anyway: with the wake word or hands-free.
 
 ### ADR-178: One request for several apps
@@ -1605,6 +1605,25 @@ Yours, asked 2026-11-01, all as recommended.
 - **For two texts that no rule knows,** the new ear's goes to the model. It has fewer words wrong.
 - **Off until you ask** ("hear me better"), because it is a download of 489 MB and takes about 1 GB of memory all day. "Go back to the old hearing" deletes it.
 - **Not taken:** the new ear alone (worse for names and no better in quiet), asking Whisper only when the new ear is unsure (a wrong word often comes with full certainty), and Parakeet and Canary (quicker, and lost when others talk).
+
+### ADR-204: The voice does not break
+
+- **Context:** reported on 2027-01-02: "open Brave" opened Brave, and the answer broke off in the middle and then went on. Three things in Jarvis can do that, and all three are changed.
+- **Jarvis may take its own echo for a person.** It listens while it speaks (ADR-177), and it paused first and decided then. In hands-free that is the case for every answer. A pause like that sounds exactly like what was reported: half a sentence, about a second of silence, and the rest. Whether it was the cause that evening is not known, because nothing was logged; now it is.
+- **The sound was handed over 50 ms at a time.** Every piece needed its turn in Python, and Python does one thing at a time. Measured with a tone too quiet to hear and the level meter of Windows: no gaps while Jarvis is calm, and between 0.7 and 1.6 s of silence inside a sentence of 1.5 s while eight of its threads are at work, as when an app opens or the PC has just started.
+- **A sentence was split at a colon or a semicolon** and its second half made while the first played. On a busy PC that takes over a second.
+- **Decision:** the voice only stops for what is known to be meant for it. Jarvis decides first and talks on meanwhile. The first 2.4 s always stay as loud as they are; after that it becomes quieter while it listens, not silent, and when it was mistaken twice in a row it leaves even that.
+- **Decision:** Windows gets the whole sentence at once (`waveOut`, in `platform/wave_out.py`) and plays it on a thread of its own. Measured the same way: no gap under any load, each sentence heard to its end, and the first sound 0.2 s sooner (90 instead of 290 ms). It can still be stopped within 20 ms.
+- **Decision:** a sentence is only split after a part of 80 letters, which is over five seconds of speech.
+- **What it costs:** in the first 2.4 s Jarvis talks on at full volume while you say "stop", and ends when it has understood you, about a second later. The key and "Hey Jarvis" stop it at once, as before.
+- **Not taken:** more sound handed over in advance, still in pieces. It took 1.2 s longer to start and stop, and still had gaps.
+- **PortAudio is now only for the microphone** and the list of devices can be read again while Jarvis speaks (ADR-140).
+
+### ADR-205: Jarvis starts Ollama itself
+
+- **Context:** on the laptop it is made for, Ollama is switched off in Windows' startup apps. After a restart Jarvis said "Start Ollama, then try again" in a log that nobody reads, and until then it only knew its fixed commands. That was so at 4 of 9 starts.
+- **Decision:** when the model does not answer at the start, the address is this PC's, and Ollama is installed, Jarvis starts it, waits up to a minute, and loads the model. The first setup did that already.
+- **Not** when Ollama runs and something else is wrong, and not for an address on another PC.
 
 ## Open decisions
 

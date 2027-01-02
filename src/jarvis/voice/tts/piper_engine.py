@@ -1,7 +1,7 @@
 """Piper text to speech (optional extra, GPL-3.0, never bundled; see ADR-006).
 
 Speaks sentence by sentence: the next sentence is synthesized while the current one plays, and
-stop() cuts playback within about 50 ms.
+stop() cuts playback within about 20 ms.
 """
 
 from __future__ import annotations
@@ -24,18 +24,23 @@ from jarvis.voice.models import ensure_piper_voice
 
 log = logging.getLogger(__name__)
 
-_SENTENCE_END = re.compile(r"(?<=[.!?;:])\s+")
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+_PART_END = re.compile(r"(?<=[;:])\s+")
+LONG_PART = 80  # letters, over 5 s of speech
 
 
 def split_sentences(text: str, min_chars: int = 20) -> list[str]:
-    """Split into sentences, merging very short ones so speech does not sound choppy."""
-    pieces = [p.strip() for p in _SENTENCE_END.split(text.strip()) if p.strip()]
+    """Split into sentences, merging very short ones so speech does not sound choppy. Inside a
+    sentence it is only split after a long part: the next has to be ready when that one ends, and
+    on a busy PC that takes over a second."""
     merged: list[str] = []
-    for piece in pieces:
-        if merged and len(merged[-1]) < min_chars:
-            merged[-1] = f"{merged[-1]} {piece}"
-        else:
-            merged.append(piece)
+    for sentence in _SENTENCE_END.split(text.strip()):
+        for number, piece in enumerate(_PART_END.split(sentence)):
+            enough = LONG_PART if number else min_chars
+            if merged and len(merged[-1]) < enough:
+                merged[-1] = f"{merged[-1]} {piece}"
+            elif piece:
+                merged.append(piece)
     return merged
 
 
@@ -144,12 +149,12 @@ class PiperTTS:
                 await maker
         return first
 
-    def pause(self) -> None:
-        """In the middle of a word, until `resume` or `stop`."""
-        self._player.pause()
+    def quieter(self) -> None:
+        """Somebody talks as well. It goes on, more quietly, until `louder` or `stop`."""
+        self._player.quieter()
 
-    def resume(self) -> None:
-        self._player.resume()
+    def louder(self) -> None:
+        self._player.louder()
 
     async def stop(self) -> None:
         self._generation += 1

@@ -11,7 +11,7 @@ on:
       - "src/jarvis/core/open_windows.py"
       - "src/jarvis/tools/ui/**"
       - "src/jarvis/platform/uia.py"
-      # What decides what is done with a sentence, and how the model is asked. (ADR-204)
+      # What decides what is done with a sentence, and how the model is asked. (ADR-206)
       - "config/ollama/**"
       - "src/jarvis/llm/**"
       - "src/jarvis/core/agent.py"

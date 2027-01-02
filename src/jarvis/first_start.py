@@ -135,6 +135,17 @@ class Ollama:
         except (httpx.HTTPError, ValueError, KeyError, TypeError):
             return None
 
+    async def wake(self, http: httpx.AsyncClient) -> set[str] | None:
+        """Its models. It is started first when it is installed and does not run."""
+        names = await self.names(http)
+        if names is None and self.app.exists():
+            await asyncio.to_thread(self.start)
+        deadline = time.monotonic() + STARTS_S
+        while names is None and time.monotonic() < deadline:
+            await asyncio.sleep(1)
+            names = await self.names(http)
+        return names
+
 
 class FirstStart:
     def __init__(
@@ -352,13 +363,7 @@ class FirstStart:
         self._model_ready()
 
     async def _wake_ollama(self) -> set[str]:
-        names = await self.ollama.names(self._http)
-        if names is None and self.ollama.app.exists():
-            await asyncio.to_thread(self.ollama.start)
-        deadline = time.monotonic() + STARTS_S
-        while names is None and time.monotonic() < deadline:
-            await asyncio.sleep(1)
-            names = await self.ollama.names(self._http)
+        names = await self.ollama.wake(self._http)
         if names is None:
             raise SetupError("Ollama does not answer. Start it from the Start menu and try again.")
         return names

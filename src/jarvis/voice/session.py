@@ -62,7 +62,7 @@ from jarvis.voice.known_voice import Heard, KnownVoice
 from jarvis.voice.live import MAYBE_SPEECH, LiveTranscript, SpeechToText, spoken
 from jarvis.voice.phrases import is_stop_command, parse_yes
 from jarvis.voice.stt import Transcript
-from jarvis.voice.talk_over import Pausable, TalkOver, echoes
+from jarvis.voice.talk_over import TalkOver, Voice, echoes
 from jarvis.voice.tts.base import TTSEngine, speak_stream
 from jarvis.voice.typing import starts_typing, until_sent, until_the_end, words_to_type
 
@@ -1503,16 +1503,16 @@ class VoiceSession:
         closed = self._mic_off or self._taking_notes or self._typing is not None or asked
         if self._talk_over is None or closed or not (self._open_ear or self.wake_enabled):
             return
-        if not hasattr(self._tts, "pause") or self._over is not None:
+        if not hasattr(self._tts, "quieter") or self._over is not None:
             return
         self._over = self._spawn(
             self._talk_over.listen(
-                cast(Pausable, self._tts), lambda: LiveTranscript(self._stt), self._meant_over
+                cast(Voice, self._tts), lambda: LiveTranscript(self._stt), self._meant_over
             )
         )
 
     async def _meant_over(self, live: LiveTranscript) -> bool:
-        """Somebody talked while Jarvis did, and it has paused. Whether that was for Jarvis; then
+        """Somebody talked while Jarvis does. Whether that was for Jarvis; then
         this has dealt with it."""
         over = time.perf_counter()
         transcript, heard = await asyncio.gather(self._finished(live), self._whose(live))

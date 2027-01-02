@@ -6,13 +6,10 @@ frees it twice, and Windows ends the whole program. The fake here notices that i
 
 from __future__ import annotations
 
-import asyncio
 import sys
-import threading
 from types import SimpleNamespace
 from typing import Any
 
-import numpy as np
 import pytest
 
 from jarvis.voice import audio
@@ -23,8 +20,6 @@ class FakePortAudio:
         self.open: list[Any] = []
         self.freed_twice = 0
         self.refreshes = 0
-        self.writing = threading.Event()
-        self.carry_on = threading.Event()
         self.refuse_to_start = False
         library = self
 
@@ -40,29 +35,14 @@ class FakePortAudio:
 
             def stop(self) -> None: ...
 
-            def abort(self) -> None: ...
-
-            def write(self, block: Any) -> None:
-                library.writing.set()
-                assert library.carry_on.wait(5)
-
             def close(self) -> None:
                 if self in library.open:
                     library.open.remove(self)
                 else:
                     library.freed_twice += 1
 
-            def __enter__(self) -> Any:
-                self.start()
-                return self
-
-            def __exit__(self, *exc: object) -> None:
-                self.stop()
-                self.close()
-
         self.module = SimpleNamespace(
             InputStream=Stream,
-            OutputStream=Stream,
             _terminate=self.terminate,
             _initialize=lambda: None,
         )
@@ -79,36 +59,18 @@ def library(monkeypatch: pytest.MonkeyPatch) -> FakePortAudio:
     return fake
 
 
-SOUND = np.zeros(100, dtype=np.int16)
-
-
-def speak(library: FakePortAudio) -> threading.Thread:
-    thread = threading.Thread(target=audio.AudioPlayer().play, args=(SOUND, 22_050))
-    thread.start()
-    assert library.writing.wait(5)
-    return thread
-
-
-def test_the_device_list_waits_while_jarvis_speaks(library: FakePortAudio) -> None:
-    speaking = speak(library)
+async def test_the_device_list_waits_while_a_microphone_is_open(library: FakePortAudio) -> None:
+    notes, mic = audio.MicStream(), audio.MicStream()
+    await notes.start()
     assert audio.refresh_devices() is False
-    library.carry_on.set()
-    speaking.join(5)
+    await mic.start()
+    await mic.restart()
+    assert mic.active
+    await mic.stop()
+    await notes.stop()
     assert (library.refreshes, library.freed_twice, library.open) == (0, 0, [])
     assert audio.refresh_devices() is True
     assert library.refreshes == 1
-
-
-async def test_the_microphone_comes_back_while_jarvis_speaks(library: FakePortAudio) -> None:
-    mic = audio.MicStream()
-    await mic.start()
-    speaking = speak(library)
-    await mic.restart()
-    assert mic.active
-    library.carry_on.set()
-    await asyncio.to_thread(speaking.join, 5)
-    await mic.stop()
-    assert (library.freed_twice, library.open) == (0, [])
 
 
 async def test_a_quiet_restart_lists_the_devices_again(library: FakePortAudio) -> None:

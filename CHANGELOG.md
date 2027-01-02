@@ -8,6 +8,14 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [2.5.0] - 2027-01-03: Phase 65 (not released yet)
+
+Finishes what it says and what it does.
+
+### Fixed
+- **The voice broke off in the middle of a sentence** and went on a moment later, most of all after opening an app (ADR-204). It paused as soon as it heard anything, its own echo too; its sound was handed to Windows in pieces that came too late on a busy PC; and a sentence with a colon was made in two halves. Now it only stops for what is meant for it, and Windows gets each sentence as a whole. Answers also begin 0.2 s sooner.
+- **No language model after a restart of the PC** (ADR-205). When Ollama is installed and not running, Jarvis starts it.
+
 ## [2.4.0] - 2027-01-02: Phase 64 (not released yet)
 
 Better ears: a second speech model, and the rules as the judge between the two.

@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import logging
 import threading
+import time
 from typing import Any
 
 import numpy as np
@@ -25,13 +26,14 @@ Audio = npt.NDArray[np.int16]
 
 # PortAudio opens, closes, and lists devices one at a time, and listing the devices again frees
 # every open stream. Closing one of those afterwards frees it twice, which ends the whole program
-# (ADR-140). So Jarvis's streams are opened and closed here, and counted.
+# (ADR-140). So Jarvis's streams are opened and closed here, and counted. What Jarvis says does not
+# go through PortAudio any more (ADR-204).
 _library = threading.Lock()
 _streams: list[Any] = []
 
 
 def _open_stream(kind: str, **settings: Any) -> Any:
-    """A running `InputStream` or `OutputStream`. It ends with `_close_stream`."""
+    """A running `InputStream`. It ends with `_close_stream`."""
     import sounddevice as sd
 
     with _library:
@@ -48,7 +50,7 @@ def _open_stream(kind: str, **settings: Any) -> Any:
 
 def _close_stream(stream: Any) -> None:
     with contextlib.suppress(Exception):
-        stream.stop()  # what was written still plays, so this takes a moment
+        stream.stop()
     with _library:
         with contextlib.suppress(Exception):
             stream.close()
@@ -100,8 +102,7 @@ class MicStream:
         """Reopen a stream that stopped sending audio (sleep and resume, a device change).
 
         PortAudio lists devices once, so the list is refreshed first: a microphone that came
-        back under a new index, or appeared after login, is found again. Not while Jarvis makes a
-        sound; if the microphone needs the new list, the next try has it.
+        back under a new index, or appeared after login, is found again.
         """
         stream, self._stream = self._stream, None
         if stream is not None:
@@ -130,49 +131,56 @@ class MicStream:
         self._queue.put_nowait(frame)
 
 
-REPEATS = 6  # blocks of 50 ms said again after a pause
+LOOK_S = 0.02  # how soon it notices that it should stop, or speak more quietly
+QUIETER = 0.3
+LATE_S = 3.0  # a sound that takes this much longer than it is has lost its speakers
 
 
 class AudioPlayer:
-    """Plays int16 audio in small blocks so it can be stopped almost instantly."""
+    """Plays int16 audio, and can be stopped almost instantly.
+
+    Windows gets the whole sound at once (platform/wave_out.py). However busy Jarvis is, nothing
+    it does can tear a hole in a sentence (ADR-204)."""
 
     def __init__(self) -> None:
         self._stop = threading.Event()
-        self._go = threading.Event()  # not set while it is paused
-        self._go.set()
+        self._quieter = False
         self._lock = threading.Lock()
 
     def play(self, samples: Audio, sample_rate: int) -> bool:
         """Blocking. Returns False if playback was stopped early."""
-        block = max(1, sample_rate // 20)  # 50 ms
+        from jarvis.platform.wave_out import WaveOut
+
+        if not len(samples):
+            return True
         with self._lock:
             self._stop.clear()
-            out = _open_stream("OutputStream", samplerate=sample_rate, channels=1, dtype="int16")
+            late = time.monotonic() + len(samples) / sample_rate + LATE_S
+            sound, quieter = WaveOut(samples, sample_rate), False
             try:
-                start = 0
-                while start < len(samples):
-                    if not self._go.is_set() and not self._stop.is_set():
-                        self._go.wait()
-                        start = max(0, start - REPEATS * block)  # in the middle of a word
-                    if self._stop.is_set():
-                        out.abort()
+                while not sound.done:
+                    if self._quieter is not quieter:
+                        quieter = self._quieter
+                        sound.level(QUIETER if quieter else 1.0)
+                    if self._stop.wait(LOOK_S):
                         return False
-                    out.write(samples[start : start + block])
-                    start += block
+                    if time.monotonic() > late:
+                        log.warning("The speakers took the sound and did not play it to its end")
+                        return True
             finally:
-                _close_stream(out)
+                sound.close()
         return True
 
     def stop(self) -> None:
         self._stop.set()
-        self._go.set()
+        self._quieter = False
 
-    def pause(self) -> None:
-        """Quiet within about 50 ms, and it stays where it is until `resume` or `stop`."""
-        self._go.clear()
+    def quieter(self) -> None:
+        """It goes on, more quietly, until `louder` or `stop`."""
+        self._quieter = True
 
-    def resume(self) -> None:
-        self._go.set()
+    def louder(self) -> None:
+        self._quieter = False
 
 
 def tone(freq_hz: float, ms: int, *, volume: float = 0.2, rate: int = 22_050) -> Audio:

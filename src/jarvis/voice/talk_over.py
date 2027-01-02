@@ -1,9 +1,9 @@
-"""Talking over Jarvis (ADR-177): it hears you while it speaks, pauses, and decides.
+"""Talking over Jarvis (ADR-177, ADR-204): it hears you while it speaks, and decides.
 
 It listens through a microphone that Windows has taken the PC's own sound out of
-(platform/speech_mic.py). When somebody starts to talk, the voice pauses at once, so that the
-rest is heard well. "Stop", or something that was meant for Jarvis, ends the talking. Anything
-else was not for it, and it goes on a little before where it paused.
+(platform/speech_mic.py). "Stop", or something that was meant for Jarvis, ends the talking. Until
+that is clear it talks on without a break, because what it hears can be its own voice. In a longer
+answer it only becomes quieter, so that you are heard better.
 """
 
 from __future__ import annotations
@@ -26,12 +26,14 @@ log = logging.getLogger(__name__)
 
 SETTLES_FRAMES = 6  # half a second in which the echo is learned by whoever takes it out
 SURE = 0.6  # chance of speech; more than usual, for what is left of the echo
-ONSET, OF = 3, 4  # frames with speech before it pauses: a quarter of a second
+ONSET, OF = 3, 4  # frames with speech before it listens closely: a quarter of a second
 LEAD_FRAMES = 8
+EVEN_FRAMES = 30  # the first 2.4 s stay as loud as they are: most answers are over by then
 PAUSE_MS = 500
 LONGEST_S = 6.0
 OWN_WORDS = 85  # per cent alike
-ENOUGH = 2  # pauses for nothing in one answer; then it talks to its end
+ENOUGH = 6  # times for nothing in one answer; then it only talks
+MISTAKEN = 2  # times for nothing in a row; then it no longer becomes quieter
 
 
 def echoes(heard: str, saying: str) -> bool:
@@ -49,10 +51,10 @@ def _record(name: str | None, stop: threading.Event, give: Callable[[Audio], Non
     return record(name, stop, give)
 
 
-class Pausable(Protocol):
-    def pause(self) -> None: ...
+class Voice(Protocol):
+    def quieter(self) -> None: ...
 
-    def resume(self) -> None: ...
+    def louder(self) -> None: ...
 
 
 class Detector(Protocol):
@@ -106,10 +108,11 @@ class TalkOver:
     def __init__(self, mic: SpeechMic, detector: Detector) -> None:
         self._mic = mic
         self._detector = detector
+        self._mistaken = 0  # times for nothing since somebody last meant it
 
     async def listen(
         self,
-        voice: Pausable,
+        voice: Voice,
         recording: Callable[[], Any],
         meant: Callable[[Any], Awaitable[bool]],
     ) -> None:
@@ -119,7 +122,7 @@ class TalkOver:
         live: Any = None
         ends: Endpointer | None = None
         seen = wrong = 0
-        paused = False
+        quiet = False
         await asyncio.to_thread(self._detector.load)
         self._detector.reset()
         frames = self._mic.frames()
@@ -132,8 +135,6 @@ class TalkOver:
                     recent = [one >= SURE for _, one in lead][-OF:]
                     if seen <= SETTLES_FRAMES or not recent[-1] or sum(recent) < ONSET:
                         continue
-                    voice.pause()
-                    paused = True
                     live = recording()
                     ends = Endpointer(
                         FRAME_MS, end_silence_ms=PAUSE_MS, max_ms=int(LONGEST_S * 1000)
@@ -144,6 +145,9 @@ class TalkOver:
                     continue
                 assert ends is not None
                 live.feed(frame, chance)
+                if not quiet and seen > EVEN_FRAMES and self._mistaken < MISTAKEN:
+                    voice.quieter()
+                    quiet = True
                 verdict = ends.feed(chance)
                 if verdict is Endpoint.CONTINUE:
                     continue
@@ -151,11 +155,13 @@ class TalkOver:
                 if verdict is not Endpoint.DONE:
                     said.cancel()  # nobody gives a command that long
                 elif await meant(said):
-                    paused = False  # and it stays quiet
+                    self._mistaken = 0
                     return
-                voice.resume()
-                paused = False
+                voice.louder()
+                quiet = False
                 wrong += 1
+                self._mistaken += 1
+                log.info("Heard %.1f s while it spoke, and it was not for Jarvis", said.seconds)
                 if wrong >= ENOUGH:
                     return
                 lead.clear()
@@ -163,5 +169,5 @@ class TalkOver:
             await frames.aclose()
             if live is not None:
                 live.cancel()
-            if paused:
-                voice.resume()
+            if quiet:
+                voice.louder()

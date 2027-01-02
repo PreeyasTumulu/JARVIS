@@ -101,6 +101,17 @@ def test_split_sentences_merges_short_pieces() -> None:
     assert split_sentences("   ") == []
 
 
+def test_a_sentence_is_only_split_after_a_long_part() -> None:
+    """The next part has to be ready when the one before it ends, also on a busy PC."""
+    short = "In Notepad I wrote your list: milk, eggs and bread; nothing is saved yet."
+    assert split_sentences(short) == [short]
+    long = "I looked at the three flights to Delhi on Friday morning that leave before nine:"
+    assert split_sentences(f"Done. {long} the first is the cheapest.") == [
+        f"Done. {long}",
+        "the first is the cheapest.",
+    ]
+
+
 def test_match_option() -> None:
     options = ["Spotify", "Notepad", "Visual Studio Code"]
     assert match_option("the second one", options) == "Notepad"

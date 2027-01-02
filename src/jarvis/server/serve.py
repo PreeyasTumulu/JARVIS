@@ -12,6 +12,7 @@ import asyncio
 import contextlib
 import faulthandler
 import logging
+import re
 import shutil
 import socket
 import subprocess
@@ -20,6 +21,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
+import httpx
 import uvicorn
 from rich.console import Console
 from rich.markup import escape
@@ -41,9 +43,9 @@ from jarvis.console import ConsoleChannel, ConsoleRenderer
 from jarvis.core.background import keep_running, once
 from jarvis.core.channel import FirstAnswerChannel, UserChannel
 from jarvis.core.events import Announcement
-from jarvis.first_start import FirstStart
+from jarvis.first_start import FirstStart, Ollama
 from jarvis.hello import FirstHello, how_to_talk
-from jarvis.llm.client import LLMClient
+from jarvis.llm.client import LLMClient, ollama_root
 from jarvis.notch.model import NotchModel
 from jarvis.notch.presence import Notch, NotchChannel
 from jarvis.platform.machine import measure
@@ -436,8 +438,13 @@ def _ringer(runtime: Runtime, console: Console) -> Ring:
     return ring
 
 
-async def _check_model(app: App, console: Console) -> None:
+OLLAMA_HERE = re.compile(r"https?://(127\.0\.0\.1|localhost):11434\b")
+
+
+async def _check_model(app: App, console: Console, ollama: Ollama | None = None) -> None:
     warning = await app.llm.check()
+    if warning and await _start_ollama(app, ollama):
+        warning = await app.llm.check()
     if warning:
         log.warning("%s", warning)
         console.print(f"[yellow]{escape(warning)}[/yellow]")
@@ -560,15 +567,33 @@ async def _start_voice(
     return session, hotkeys
 
 
+async def _start_ollama(app: App, ollama: Ollama | None) -> bool:
+    """Whether the language model answers now. Windows does not always start Ollama with the PC,
+    and without it Jarvis only knows its fixed commands (ADR-205)."""
+    url = app.settings.llm.active().base_url
+    ollama = ollama or Ollama(ollama_root(url))
+    if not OLLAMA_HERE.match(url) or not ollama.app.exists():
+        return False
+    async with httpx.AsyncClient() as http:
+        if await ollama.names(http) is not None:
+            return False  # it runs, and something else is wrong
+        log.info("Ollama is not running, so Jarvis starts it")
+        if await ollama.wake(http) is None:
+            return False
+    _model_ready(app)
+    return True
+
+
+def _model_ready(app: App) -> None:
+    app.agent.warm_up_in_background()
+    if app.services.semantic is not None:
+        once(app.services.semantic.warm(), "the meaning of examples")
+
+
 def _first_start(runtime: Runtime) -> FirstStart | None:
     """An installed Jarvis has no models yet, and it asks before it fetches them (ADR-182)."""
     app = runtime.app
     assert app.services.prefs is not None  # set by build_app
-
-    def model_ready() -> None:
-        app.agent.warm_up_in_background()
-        if app.services.semantic is not None:
-            once(app.services.semantic.warm(), "the meaning of examples")
 
     def talk() -> str:
         cfg = app.settings.voice
@@ -579,7 +604,7 @@ def _first_start(runtime: Runtime) -> FirstStart | None:
         app.services.prefs,
         measure(app.settings.data_dir),
         runtime.hub.broadcast,
-        model_ready=model_ready,
+        model_ready=lambda: _model_ready(app),
         talk=talk,
     )
     if isinstance(app.llm, LLMClient):

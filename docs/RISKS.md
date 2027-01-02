@@ -590,7 +590,7 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 
 ### R112. Several things at once
 
-- **Talking over Jarvis has never heard a real person.** What is known: on your laptop Windows says that it takes the speakers out of the microphone for speech. How well it does, with your speakers at your volume, only a try can show. If Jarvis pauses by itself or does not notice you, `[voice] talk_over = false` brings the old behaviour back.
+- **Talking over Jarvis has never heard a real person.** What is known: on your laptop Windows says that it takes the speakers out of the microphone for speech. How well it does, with your speakers at your volume, only a try can show. After a report on 2027-01-02 of a voice that broke off in mid-sentence, Jarvis no longer stops before it knows that somebody means it (ADR-204). The log says each time when it heard something for nothing. If it becomes quieter by itself or does not notice you, `[voice] talk_over = false` turns it off.
 - **It uses a part of Windows that few programs use.** A driver update can change it. Then talking over is off and everything else works.
 - **Tasks across apps are as good as the small model that plans inside each app.** The values that are carried are checked; whether it found the right total is not. The plan is shown before your yes.
 - **A background task and you share one screen.** When it needs the window in front, it takes it. Moving your mouse or typing stops it, as before.

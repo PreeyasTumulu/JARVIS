@@ -608,7 +608,8 @@ stateDiagram-v2
 
   Without a known voice nothing of this runs. When the check fails, only the keys work. It only ever refuses: a voice that matches skips no question of the policy gate.
 - **Lanes (Phase 56):** `core/lanes.py` holds one `Lane` for each running request; `core/agent.py` moves the one in front aside when the next comes. `core/hands.py` lets one turn at a time use the mouse, the keyboard, and the window in front (ADR-176).
-- **Talking over (Phase 56):** `platform/speech_mic.py` opens the microphone Windows makes for speech and says no where the echo would stay in; `voice/talk_over.py` pauses, listens, and decides (ADR-177).
+- **Talking over (Phase 56):** `platform/speech_mic.py` opens the microphone Windows makes for speech and says no where the echo would stay in; `voice/talk_over.py` listens and decides while the voice goes on (ADR-177, ADR-204).
+- **Speaking (Phase 65):** `platform/wave_out.py` gives Windows a whole sentence at once, so nothing Jarvis does meanwhile can tear a hole in it (ADR-204).
 - **Head start (Phase 56):** `core/head_start.py` reads the live words and opens the first app through the policy gate (ADR-179).
 - **Across apps and show me how (Phase 56):** `core/across.py` cuts a request into parts, `tools/ui/across.py` carries them out with `operate_app`'s own code, and `tools/ui/show_how.py` points at the steps of the same plan (ADR-178, ADR-180).
 - **Installer (Phase 57):** `scripts/build_installer.py` packs the tracked files, uv, and four runtime files; `packaging/jarvis.iss` installs them and `packaging/packages.cmd` lets uv fetch Python and the packages. That file next to the program is how Jarvis knows that it was installed (`PACKAGES` in `config.py`) (ADR-181).

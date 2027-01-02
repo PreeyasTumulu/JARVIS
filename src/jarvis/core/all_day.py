@@ -17,7 +17,7 @@ import re
 from datetime import datetime
 from typing import Any
 
-from jarvis.core.amounts import clock_words, spoken_minutes, spoken_number
+from jarvis.core.amounts import as_digits, clock_words, spoken_minutes, spoken_number
 from jarvis.tools.base import ToolError
 from jarvis.tools.calendar.when import PARTS, read_time, split_time
 from jarvis.tools.data.units import unit_of
@@ -431,7 +431,7 @@ def _at(said: str, now: datetime, *, early: bool = False) -> str | None:
 
 def _units(raw: str) -> Call | None:
     """Read as it was said: `plain` drops the point in "5.5 miles"."""
-    said = " ".join(raw.casefold().replace("\u2019", "'").split()).strip(" ?!.,")
+    said = as_digits(" ".join(raw.casefold().replace("\u2019", "'").split()).strip(" ?!.,"))
     tall = _TALL.match(said)
     if tall and (unit := unit_of(tall["to"])) is not None and unit.kind == "length":
         feet = int(tall["ft"]) + float(tall["inch"]) / 12

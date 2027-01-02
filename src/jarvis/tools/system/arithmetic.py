@@ -14,6 +14,7 @@ import operator
 import re
 from collections.abc import Callable
 
+from jarvis.core.amounts import as_digits
 from jarvis.tools.base import Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
 from jarvis.voice.phrases import strip_wake_word
@@ -59,11 +60,17 @@ _MAX_RESULT = 1e100
 
 def spoken_math(text: str) -> str | None:
     """The arithmetic expression in a request, or None if the request is anything else."""
-    phrase = strip_wake_word(text).casefold().strip()
-    phrase = _SUFFIX.sub("", _PREFIX.sub("", phrase, count=1))
+    said = strip_wake_word(text).casefold().strip()
+    phrase = _PREFIX.sub("", said, count=1)
+    asked = phrase != said
+    phrase = _SUFFIX.sub("", phrase)
     phrase = phrase.replace(_TIMES_SIGN, "*").replace(_DIVIDE_SIGN, "/").replace("^", "**")
     phrase = re.sub(r"(?<=\d),(?=\d{3}\b)", "", phrase)  # 1,000
     phrase = re.sub(r"(?<=\d)\s*x\s*(?=[\d(])", "*", phrase)  # 3 x 4
+    digits = as_digits(re.sub(r"\bnegative\b", "minus", phrase))
+    if digits != phrase and not asked and re.fullmatch(r"[\d.]+(?: and [\d.]+)+", digits):
+        return None  # "one and two" alone is an answer to something else
+    phrase = digits
     for pattern, replacement in _WORDS:
         phrase = re.sub(pattern, replacement, phrase)
     phrase = re.sub(r"sqrt\s*([\d.]+)", r"sqrt(\1)", phrase)

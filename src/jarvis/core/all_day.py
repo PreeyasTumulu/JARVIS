@@ -209,7 +209,8 @@ _INDEX = re.compile(
 _NUMBER = r"-?\d[\d,]*(?:\.\d+)?|an?|one|half an?|half|[a-z]+(?:[ -][a-z]+)?"
 _UNIT = r"[a-z\u00b0][\w\u00b0 /.]{0,24}?"
 _UNITS = re.compile(
-    r"^(?:(?:convert|change|turn|what(?:'s| is| are)|how (?:much|many) (?:is|are)|how long is|"
+    r"^(?:(?:convert|calculate|change|turn|what(?:'s| is| are)|how (?:much|many) (?:is|are)|"
+    r"how long is|"
     rf"how far is) )?(?P<n>{_NUMBER})?\s?(?P<from>{_UNIT}) (?:to|in|into|as) (?P<to>{_UNIT})$"
 )
 _HOW_MANY = re.compile(
@@ -431,7 +432,9 @@ def _at(said: str, now: datetime, *, early: bool = False) -> str | None:
 
 def _units(raw: str) -> Call | None:
     """Read as it was said: `plain` drops the point in "5.5 miles"."""
-    said = as_digits(" ".join(raw.casefold().replace("\u2019", "'").split()).strip(" ?!.,"))
+    said = " ".join(raw.casefold().replace("\u2019", "'").split()).strip(" ?!.,")
+    said = as_digits(said.replace("quartz", "quarts"), parts=True)
+    said = re.sub(r"\b(?:minus|negative) (?=\d)", "-", said)
     tall = _TALL.match(said)
     if tall and (unit := unit_of(tall["to"])) is not None and unit.kind == "length":
         feet = int(tall["ft"]) + float(tall["inch"]) / 12

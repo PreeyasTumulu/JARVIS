@@ -18,7 +18,11 @@ _BIG = {
     "thousand": 1e3, "lakh": 1e5, "lakhs": 1e5, "million": 1e6, "crore": 1e7, "crores": 1e7,
     "billion": 1e9,
 }  # fmt: skip
-_BITS = {"half": 0.5, "quarter": 0.25}  # "two and a half"
+_PARTS = {
+    "half": 2, "halves": 2, "third": 3, "quarter": 4, "fourth": 4, "fifth": 5, "sixth": 6,
+    "eighth": 8, "tenth": 10,
+}  # fmt: skip
+_SIGNS = {"\u00bd": "1/2", "\u00bc": "1/4", "\u00be": "3/4", "\u2153": "1/3", "\u2154": "2/3"}
 _PLAIN = re.compile(r"\d+(?:\.\d+)?")
 
 
@@ -38,6 +42,19 @@ def _after_point(words: list[str], at: int) -> tuple[str, int]:
             break
         at += 1
     return found, at
+
+
+def _fraction_at(words: list[str], at: int) -> tuple[float, int] | None:
+    """ "a half", "one third", "three quarters", "2/3" at this word, and the word after it."""
+    written = re.fullmatch(r"([1-9])/([2-9]|10)", words[at]) if at < len(words) else None
+    if written is not None:
+        return int(written[1]) / int(written[2]), at + 1
+    if at + 1 >= len(words):
+        return None
+    over = 1 if words[at] in ("a", "an") else _NUMBERS.get(words[at], 0)
+    over = int(words[at]) if re.fullmatch(r"[1-9]", words[at]) else over
+    part = _PARTS.get(words[at + 1]) or _PARTS.get(words[at + 1].removesuffix("s"))
+    return (over / part, at + 2) if part and 0 < over < part else None
 
 
 def _number_at(words: list[str], start: int) -> tuple[float, int] | None:
@@ -68,7 +85,7 @@ def _number_at(words: list[str], start: int) -> tuple[float, int] | None:
             and (nearest in _NUMBERS or nearest in _TENS or _PLAIN.fullmatch(nearest))
         ):
             pass  # "two hundred and five"
-        elif word == "point" and last != "point":
+        elif (word == "point" or (word == "dot" and last)) and last != "point":
             after, end = _after_point(words, at + 1)
             if not after:
                 break
@@ -79,23 +96,24 @@ def _number_at(words: list[str], start: int) -> tuple[float, int] | None:
     if not last:
         return None
     value = total + (group or 0)
-    if words[at : at + 1] == ["and"]:
-        rest = words[at + 1 : at + 3]
-        if len(rest) == 2 and rest[0] == "a" and rest[1] in _BITS:
-            return value + _BITS[rest[1]], at + 3
-        if rest == ["three", "quarters"]:
-            return value + 0.75, at + 3
-    return value, at
+    more = (
+        at + 1 if words[at : at + 1] == ["and"] else at if "/" in "".join(words[at : at + 1]) else 0
+    )
+    extra = _fraction_at(words, more) if more else None  # "two and a half", "2 1/2"
+    return (value + extra[0], extra[1]) if extra else (value, at)
 
 
-def as_digits(text: str) -> str:
+def as_digits(text: str, *, parts: bool = False) -> str:
     """Every number in words as digits: "five hundred fifty-four times twelve point five" as "554
     times 12.5", "2 and a half lakh" stays what it means. For sums, amounts, and lengths of time.
-    Not for clock times ("six thirty") or for anything that is somebody's words."""
+    Not for clock times ("six thirty") or for anything that is somebody's words. `parts`: "two
+    thirds" and "a half" are numbers too."""
+    for sign, written in _SIGNS.items():
+        text = text.replace(sign, f" {written}")
     words = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", text).split()
     out, at = [], 0
     while at < len(words):
-        found = _number_at(words, at)
+        found = (_fraction_at(words, at) if parts else None) or _number_at(words, at)
         if found is None:
             out.append(words[at])
             at += 1
@@ -127,13 +145,20 @@ _NO_AND = re.compile(r"\b(hours?|hrs?|minutes?|mins?),? (?=\d|an? |half )")
 def spoken_minutes(text: str) -> float | None:
     """ "ten minutes", "an hour and a half", "1 hour and 20 minutes", "2 hours 5 minutes", "an hour
     thirty", "30 seconds" as minutes."""
-    text = as_digits(" ".join(text.casefold().split()).removeprefix("for "))
+    text = " ".join(text.casefold().split()).removeprefix("for ")
+    part = re.fullmatch(r"(?:(half|quarter)|(.+)) of an? (hour|minute)", text)
+    if part:  # "three quarters of an hour"
+        share = as_digits(f"a {part[1]}" if part[1] else part[2], parts=True)
+        if re.fullmatch(r"0\.\d+", share):
+            return round(float(share) * _MINUTES[part[3]], 4)
+    text = re.sub(r"^(?:a |one )?quarter hour$", "15 minutes", as_digits(text))
     text = _NO_AND.sub(r"\1 and ", text)
     text = re.sub(r"(\bhours?|\bhrs?) and (\d+)$", r"\1 and \2 minutes", text)
     extra = 0.0
-    late_half = re.fullmatch(r"(.+ (second|minute|hour)s?) and a half", text)
-    if late_half:
-        text, extra = late_half[1], _MINUTES[late_half[2]] / 2
+    late = re.fullmatch(r"(.+ (second|minute|hour)s?) and (a half|a quarter|three quarters)", text)
+    if late:
+        text = late[1]
+        extra = float(as_digits(late[3], parts=True)) * _MINUTES[late[2]]
     total = 0.0
     for piece in re.split(r"(?<=[a-z]) and (?!a half)|, ", text):
         part = _PART.match(piece)

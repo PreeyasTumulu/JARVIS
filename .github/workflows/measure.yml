@@ -1,11 +1,51 @@
 name: Measure
+
 on:
   push:
     branches: ["measure/speech**"]
+
 permissions:
   contents: read
+
 jobs:
-  called:
+  hear:
+    name: ${{ matrix.source }} ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [real, voices]
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked --extra voice --extra piper
+      - run: uv pip install "onnx-asr==0.14.0" psutil
+      - name: Recordings
+        if: matrix.source == 'nptel' || matrix.source == 'libri'
+        shell: bash
+        run: |
+          mkdir -p rec/${{ matrix.source }}
+          if [ "${{ matrix.source }}" = nptel ]; then url=https://github.com/AI4Bharat/NPTEL2020-Indian-English-Speech-Dataset/releases/download/v0.1/nptel-pure-set.tar.gz; else url=https://www.openslr.org/resources/12/dev-clean.tar.gz; fi
+          curl -sSL --retry 3 "$url" -o r.tgz && tar xzf r.tgz -C rec/${{ matrix.source }} && find rec -type f > all.txt && sed -n 1,5p all.txt && wc -l all.txt
+      - name: Listen
+        env:
+          PYTHONUTF8: "1"
+          PYTHONPATH: measure;scripts
+        shell: bash
+        run: uv run --no-sync python measure/hear.py ${{ matrix.source }} --part ${{ matrix.part }}/4 --out heard-${{ matrix.source }}-${{ matrix.part }}.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: heard-${{ matrix.source }}-${{ matrix.part }}
+          path: heard-*.jsonl
+
+  understood:
+    needs: hear
+    if: always()
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -14,8 +54,15 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked --extra voice --extra piper
-      - run: uv pip install "onnx-asr==0.14.0" psutil
-      - env:
+      - uses: actions/download-artifact@v4
+        with:
+          path: heard
+      - name: Which command
+        env:
           PYTHONUTF8: "1"
-          PYTHONPATH: measure;scripts
-        run: uv run --no-sync python measure/called.py
+          HEARD: heard
+        shell: bash
+        run: |
+          uv run --no-sync python -m pytest -q -s -p no:cacheprovider -p tests.conftest -c pyproject.toml --rootdir=. measure/test_understood.py > out.txt 2>&1 || { tail -n 30 out.txt; tail -n 12 out.txt > result.md; }
+      - run: bash measure/say.sh 15000 result.md gaps.md
+        shell: bash

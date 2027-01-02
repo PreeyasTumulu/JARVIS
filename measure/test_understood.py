@@ -110,7 +110,7 @@ async def test_understood(make_app):
         for name, ask in (("quick then whisper", ruled is None), ("whisper if unsure .1", ruled is None and q["sure"] < -.1), ("whisper if unsure .2", ruled is None and q["sure"] < -.2), ("whisper if unsure .4", ruled is None and q["sure"] < -.4)):
             take = j if ask and whisper is not None else q
             rows.append({**take, "model": name, "ms": q["ms"] + (j["ms"] if ask else 0)})
-        rows.append({**q, "model": "two agree" if ruled == whisper else "two differ"})
+        rows.append({**(q if whisper is None else j), "model": "whisper then quick", "ms": j["ms"] + (q["ms"] if whisper is None else 0)})
     table, gaps, misses = collections.defaultdict(lambda: collections.Counter()), collections.Counter(), collections.defaultdict(list)
     ms = collections.defaultdict(list); who = collections.defaultdict(collections.Counter)
     for r in rows:

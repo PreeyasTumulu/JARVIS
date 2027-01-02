@@ -304,6 +304,30 @@ async def test_no_box_and_nothing_is_typed(
     assert desktop.typed == []
 
 
+@pytest.mark.parametrize(
+    ("command", "first"), [("new_file", [((CTRL,), ord("1"))]), ("new_terminal", [])]
+)
+async def test_out_of_the_terminal_first(
+    app: Harness, desktop: FakeDesktop, command: str, first: list[tuple[tuple[int, ...], int]]
+) -> None:
+    """With the cursor in VS Code's terminal, Ctrl+N went to the shell (seen on 2027-01-02)."""
+    window = in_front(desktop, "VS Code")
+    desktop.field[window.hwnd] = Control("field", "Terminal 1, pwsh")
+    await run(app, "VS Code", command)
+    assert desktop.keys[:-1] == first
+    desktop.keys.clear()
+    desktop.field[window.hwnd] = Control("field", "fruit.py")
+    await run(app, "VS Code", command)
+    assert len(desktop.keys) == 1
+
+
+def test_a_box_to_leave_needs_a_way_out(tmp_path: Path) -> None:
+    path = tmp_path / "editor.toml"
+    path.write_text('not_in = "Terminal"\n' + OWN, encoding="utf-8")
+    with pytest.raises(ValueError, match="belong together"):
+        packs.read_pack(path, yours=True)
+
+
 async def test_never_into_a_password(app: Harness, desktop: FakeDesktop) -> None:
     window = in_front(desktop, "VS Code")
 

@@ -189,7 +189,11 @@ async def _in_window(ctx: ToolContext, pack: Pack, does: Command, words: str) ->
         # it from one to the other. So it is pressed, and nothing is claimed.
         done = f"I pressed {describe(combos)} in {pack.name}, but I can't see what it did."
     before = None if does.quiet or done else await seen.look(ctx, window, read=False)
-    spot = await _spot(window) if does.type and combos else None
+    spot = await _spot(window) if combos and (does.type or pack.leave) else None
+    if spot is not None and pack.leave and not does.within and _begins(spot, [pack.not_in]):
+        await _tap(window, pack.name, parse_keys(pack.leave))
+        await asyncio.sleep(SETTLES_S)
+        spot = await _spot(window)
     await _tap(window, pack.name, combos)
     if does.type:
         if combos:

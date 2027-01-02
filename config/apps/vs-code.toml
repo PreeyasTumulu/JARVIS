@@ -4,16 +4,21 @@
 name = "VS Code"
 also = ["Visual Studio Code", "VSCode", "V S Code", "the editor", "Cursor", "Windsurf", "Antigravity"]
 programs = ["code", "code - insiders", "cursor", "windsurf", "antigravity", "vscodium"]
+# With the cursor in the terminal, most keys go to the shell there. Ctrl+1 goes to the first editor.
+not_in = "Terminal"
+leave = "ctrl+1"
 
 [commands.terminal]
 say = ["(open|show|close|hide|toggle) [the|a] terminal", "terminal"]
 keys = "ctrl+`"
 said = "The terminal."
+within = true
 
 [commands.new_terminal]
 say = ["[open|start] [a] (new|another) terminal"]
 keys = "ctrl+shift+`"
 said = "A new terminal."
+within = true
 
 [commands.go_to_line]
 say = ["(go|jump|take me) to line [number] {n}", "line {n}"]

@@ -28,9 +28,11 @@ from jarvis.app import App, build_app
 from jarvis.config import load_settings
 from jarvis.core.channel import ConfirmationRequest
 from jarvis.platform import sendinput, uia, windows
+from jarvis.platform.browsers import find_program
 from jarvis.platform.com import run_com
 from jarvis.tools.apps.commands import _begins
 from jarvis.tools.apps.vscode import find_code_exe
+from jarvis.tools.web import tabs
 
 ENTER, ESCAPE = 0x0D, 0x1B
 CODE = ("# one", "two = 2", "banana = 3", "four = 4", "five = 5")
@@ -102,7 +104,8 @@ class Check:
         ok = bool(seen) and by == "in_app" and asked == asks
         why = "" if asked == asks else (" it asked" if asked else " it did NOT ask")
         front = next(iter(windows.list_windows()), None)
-        where = "" if ok else f" [by {by}, in front: {front.title if front else '-'}]"
+        spot = await run_com(uia.focused_control, front.hwnd) if front and not ok else None
+        where = "" if ok else f" [by {by}, in front: {front.title if front else '-'}, at {spot}]"
         self.note(ok, sentence, f"{said} ({took:.1f} s){why}{where}")
 
     async def controls(self, hwnd: int) -> list[uia.Control]:
@@ -190,11 +193,21 @@ async def vs_code(check: Check, folder: Path) -> None:
     await check.say("open the terminal", lambda: True)
     await asyncio.sleep(3)
     await check.say("make a new file", lambda: window("Untitled-1", "code"))
-    await check.say("close this file", lambda: window("fruit.py", "code"))
+    await check.say("open the terminal", lambda: True)
+    await asyncio.sleep(2)
+    await check.say("close this file", lambda: window("fruit.py", "code"), asks=True)
     await check.say("run this file", lambda: True, asks=True)
     process.terminate()
     if left := window("fruit.py", "code"):
         windows.close_window(left.hwnd)
+
+
+def use_edge(folder: Path) -> None:
+    """GitHub's machine has browsers and none of them is the default one."""
+    flags = [f"--user-data-dir={folder / 'edge'}", "--no-first-run", "--no-default-browser-check"]
+    command = [str(find_program("msedge") or find_program("chrome")), *flags]
+    tabs.default_browser = lambda: "msedge"  # type: ignore[assignment]
+    tabs.webbrowser.open = lambda url: bool(start([*command, url]))  # type: ignore[assignment]
 
 
 async def google_maps(check: Check) -> None:
@@ -205,7 +218,7 @@ async def google_maps(check: Check) -> None:
 
 async def youtube(check: Check) -> None:
     """Whether its buttons are still called what the file says. Nothing is pressed."""
-    os.startfile(WATCH)
+    await asyncio.to_thread(tabs.webbrowser.open, WATCH)
     opened = await asyncio.to_thread(wait_for, lambda: window("YouTube"), 40)
     pack = check.app.services.packs.named("YouTube")
     assert pack is not None
@@ -230,6 +243,7 @@ async def run(args: argparse.Namespace) -> Check:
     folder = Path(tempfile.mkdtemp(prefix="apps-check-"))
     app = build_app(load_settings(), person)
     check = Check(app, person)
+    use_edge(folder)
     parts = {
         "explorer": lambda: file_explorer(check, folder),
         "code": lambda: vs_code(check, folder),

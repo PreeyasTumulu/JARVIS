@@ -106,6 +106,16 @@ class Ear(Protocol):
     def hear(self, audio: Audio, *, only_if: float = 0.0) -> HindiHeard: ...
 
 
+class Second(Protocol):
+    """Somebody who hears English better and sooner, and cannot be told names
+    (voice/quick_ear.py)."""
+
+    @property
+    def on(self) -> bool: ...
+    def load(self) -> None: ...
+    def hear(self, audio: Audio) -> tuple[str, float]: ...
+
+
 class ShortWindow:
     """Stands in for the model's `encode`, and hands it only the part of the 30 seconds that
     holds the clip. faster-whisper pads every clip to 30 seconds just before this call."""
@@ -166,6 +176,7 @@ class Transcriber:
         fixed: Callable[[str], bool] | None = None,
         heard: Callable[[str], str] | None = None,
         hindi: Ear | None = None,
+        quick: Second | None = None,
     ) -> None:
         self._cfg = cfg
         self._models_dir = models_dir
@@ -176,6 +187,7 @@ class Transcriber:
         self._heard = heard  # puts misheard app names right, in commands only
         self._hindi = hindi  # hears Hindi next to Whisper, in commands only (ADR-173)
         self._beside = ThreadPoolExecutor(1, "hindi")
+        self._quick = quick  # hears commands and live words before Whisper does (ADR-203)
         self._words = tuple(words)  # your own vocabulary, for dictation and notes
         self._window: ShortWindow | None = None
         self._turns = Turns()
@@ -190,11 +202,12 @@ class Transcriber:
         insists on trying the GPU. Either way a GPU that fails (a missing DLL only shows up on the
         first transcription) means the CPU, never no speech at all.
         """
-        if self._hindi is not None:
+        for ear in (self._hindi, self._quick):
             try:
-                self._hindi.load()
-            except Exception:  # English still works
-                log.exception("The Hindi model could not load")
+                if ear is not None:
+                    ear.load()
+            except Exception:  # Whisper still works
+                log.exception("%s could not load", type(ear).__name__)
         with self._lock:
             if self._model is not None:
                 return
@@ -274,6 +287,13 @@ class Transcriber:
         beside = self._beside.submit(self._in_hindi, audio) if listens else None
         samples = audio.astype(np.float32) / 32768.0
         hint = self._hint(dictation)
+        first = None if (dictation and not draft) or listens else self._quickly(audio)
+        if first is not None and (draft or not self._needs_names(first)):
+            by_name = not dictation and is_named(first)
+            text = clean_dictation(first) if dictation else clean_transcript(first)
+            text = text if self._heard is None or dictation else self._heard(text)
+            took = int((time.perf_counter() - started) * 1000)
+            return Transcript(text, audio_ms, took, by_name)
         with self._turns.take(urgent=urgent and not draft):
             began = time.perf_counter()
             text, sure = self._pass(samples, hint, quick=True, beam=1 if draft else None)
@@ -311,6 +331,25 @@ class Transcriber:
         if self._heard is not None and not dictation:
             text = self._heard(text)
         return Transcript(text, audio_ms, int((time.perf_counter() - started) * 1000), by_name)
+
+    def _quickly(self, audio: Audio) -> str | None:
+        """What the quick ear makes of it. None when there is none, or it could make nothing."""
+        if self._quick is None or not self._quick.on:
+            return None
+        try:
+            text, sure = self._quick.hear(audio)
+        except Exception:
+            log.exception("The quick ear could not hear")
+            return None
+        log.debug("The quick ear is %.2f sure", sure)
+        return text or None
+
+    def _needs_names(self, text: str) -> bool:
+        """Whether somebody is named. Whisper can be told who you know, so it hears that one."""
+        if self._people is None or (self._fixed is not None and self._fixed(text)):
+            return False
+        right, near = self._people.settle(text)
+        return right != text or bool(near)
 
     def _in_hindi(self, audio: Audio) -> HindiHeard | None:
         """What the ear for Hindi makes of it. Never a reason for having no text at all."""

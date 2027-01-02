@@ -45,6 +45,34 @@ HINDI_FILES = {  # bytes, SHA-256
 }
 
 
+# Cohere Transcribe 2.0 Nano, Apache-2.0: English, 8-bit weights, 489 MB (ADR-203)
+QUICK_URL = (
+    "https://huggingface.co/istupakov/cohere-transcribe-2.0-nano-onnx/resolve/"
+    "973ca64d832712b3f731cf6c3aa6e36235400fe4/"
+)
+QUICK_FILES = {  # bytes, SHA-256
+    "encoder-model.int8.onnx": (
+        395_566_171,
+        "6dbf416a67c1fd426b4b14af46351da7ab04d6068db56160cd56c5e515dd9534",
+    ),
+    "decoder-model.int8.onnx": (
+        93_081_543,
+        "294c0e8cbedd6e4a1dca5b35fb9a01e76ece91e398ca434f2ac2cbeef1a88598",
+    ),
+    "alignment.json": (
+        527_544,
+        "af2ca2afb9121c20ec68ab6c82aab44f810937f1923c6a45be3977443e9c12b2",
+    ),
+    "vocab.txt": (
+        207_432,
+        "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899",
+    ),
+    "config.json": (
+        503,
+        "eb91ef4310ed2d7d7e3ec712c4c36c8cd5ac4abe832db1d67e0c8b2f3529402e",
+    ),
+}
+
 # What the first start fetches: Whisper small.en, a Piper voice, and the wake word (ADR-182)
 SPEECH_BYTES = 556_000_000
 
@@ -129,16 +157,35 @@ def ensure_speaker_model(models_dir: Path) -> Path:
     return path
 
 
+def _has(folder: Path, files: dict[str, tuple[int, str]]) -> bool:
+    return all(
+        (folder / name).exists() and (folder / name).stat().st_size == size
+        for name, (size, _) in files.items()
+    )
+
+
+def quick_dir(models_dir: Path) -> Path:
+    return models_dir / "quick-ear"
+
+
+def has_quick_ear(models_dir: Path) -> bool:
+    return _has(quick_dir(models_dir), QUICK_FILES)
+
+
+def ensure_quick_ear(models_dir: Path) -> Path:
+    """The quick ear for English, 489 MB in five files, fetched once."""
+    folder = quick_dir(models_dir)
+    for name, (size, digest) in QUICK_FILES.items():
+        _fetch(QUICK_URL + name, folder / name, size, digest)
+    return folder
+
+
 def hindi_dir(models_dir: Path) -> Path:
     return models_dir / "hindi"
 
 
 def has_hindi(models_dir: Path) -> bool:
-    folder = hindi_dir(models_dir)
-    return all(
-        (folder / name).exists() and (folder / name).stat().st_size == size
-        for name, (size, _) in HINDI_FILES.items()
-    )
+    return _has(hindi_dir(models_dir), HINDI_FILES)
 
 
 def ensure_hindi_model(models_dir: Path) -> Path:
@@ -154,11 +201,17 @@ def _fetch(url: str, path: Path, size: int, digest: str) -> None:
     who may give commands."""
     if path.exists() and path.stat().st_size == size:
         return
-    answer = httpx.get(url, follow_redirects=True, timeout=120)
-    answer.raise_for_status()
-    if hashlib.sha256(answer.content).hexdigest() != digest:
-        raise ValueError(f"{path.name} arrived, and it is not the expected file.")
     path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_suffix(".part")
-    part.write_bytes(answer.content)
+    part, known = path.with_name(path.name + ".part"), hashlib.sha256()
+    with (
+        httpx.stream("GET", url, follow_redirects=True, timeout=120) as answer,
+        part.open("wb") as file,
+    ):
+        answer.raise_for_status()
+        for piece in answer.iter_bytes(1 << 20):  # some are too large to hold in memory
+            known.update(piece)
+            file.write(piece)
+    if known.hexdigest() != digest:
+        part.unlink()
+        raise ValueError(f"{path.name} arrived, and it is not the expected file.")
     part.replace(path)

@@ -119,7 +119,7 @@ packages = ["jarvis"]
 
 [[tool.mypy.overrides]]
 module = [
-    "ddgs", "ddgs.*", "faster_whisper", "faster_whisper.*", "onnxruntime", "soundcard", "openwakeword.*", "sounddevice", "piper", "piper.*",
+    "ddgs", "ddgs.*", "faster_whisper", "faster_whisper.*", "onnx_asr", "onnxruntime", "soundcard", "openwakeword.*", "sounddevice", "piper", "piper.*",
     "yfinance", "yfinance.*", "pycaw", "pycaw.*", "comtypes", "comtypes.*", "openpyxl", "openpyxl.*", "win32com", "win32com.*", "pywintypes", "pythoncom", "win32gui", "pystray",
     "pystray.*", "recurring_ical_events", "nvidia",
 ]

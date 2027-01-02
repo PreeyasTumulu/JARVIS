@@ -20,6 +20,7 @@ NOISY_LOGGERS = (
     "htmldate",
     "faster_whisper",  # a line for every look at a recording
     "piper",  # and one for every sound of every word
+    "comtypes",  # and one for every time something of Windows is let go
     "uvicorn",
 )
 

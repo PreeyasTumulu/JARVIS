@@ -145,18 +145,20 @@ class AnyPhoneTest : PhoneTest() {
             "turn on the torch" to "^The torch is on|^This phone has no torch",
             "torch off" to "^The torch is off|^This phone has no torch",
             "set a timer" to "^For how long",
-            "Set a 10-minute timer." to "^Timer set for 10 minutes$none",
+            "Set a 50-minute timer." to "^Timer set for 50 minutes$none", // it must not ring into the test
             "wake me up at half past six" to "^Alarm set for 6:30 AM$none",
             "call Amma" to "^Allow contacts",
             "call 12345" to "^Press call$none",
-            "search for lofi music" to "^Here is what I found$none",
             "navigate to the station" to "^Here is the way$none",
             "open the moon base" to "^I couldn't find an app called",
+            "search for lofi music" to "^Here is what I found$none",
         )) part(said) {
             saying(said, pattern)
             val asks = words().firstOrNull { Regex("^(Complete action|Open with|Open using)").containsMatchIn(it) }
             assertTrue("Android asks which app: $asks", asks == null)
         }
+        // The first search of a new phone takes its time, and would come up over what is asked next.
+        for (i in 1..60) if (words().any { it.contains("lofi", ignoreCase = true) }) break else Thread.sleep(500)
         picture("2-everyday")
         assertTrue("it is still on", JarvisService.running != null)
     }

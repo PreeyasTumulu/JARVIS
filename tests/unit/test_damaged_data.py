@@ -104,7 +104,8 @@ def test_a_database_that_is_not_what_jarvis_left_there(tmp_path: Path) -> None:
     other.execute("CREATE TABLE preferences (something_else TEXT)")
     other.close()
     assert works(path) == (0, True)
-    assert len(list(tmp_path.glob("jarvis.db.corrupt-*"))) == 1
+    moved = [one.name for one in tmp_path.glob("jarvis.db.corrupt-*")]
+    assert len([name for name in moved if not name.endswith(("-wal", "-shm"))]) == 1
 
 
 def test_a_newer_jarvis_was_here(tmp_path: Path, good: bytes) -> None:
@@ -153,6 +154,7 @@ def test_saving_that_fails_takes_nothing_else_along(tmp_path: Path) -> None:
     """A backup or a virus scanner reads the file just when Jarvis saves."""
     path = tmp_path / "jarvis.db"
     db = Database(path)
+    db.conn.execute("PRAGMA journal_mode = DELETE")  # the one where a reader is enough for it
     db.conn.execute("PRAGMA busy_timeout = 50")
     prefs = Preferences(db)
     prefs.set("before", 1)

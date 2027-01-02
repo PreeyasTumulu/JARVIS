@@ -83,10 +83,10 @@ class Session(
             val screen = hands.look()
             // Checked before anything is shown to the model: a banking app's screen stays there.
             screen?.let {
-                val here = Policy.app(it.packageName, it.appName)
+                val here = Policy.app(it)
                 if (here.verdict == Verdict.BLOCK) return Outcome(Outcome.Kind.BLOCKED, here.reason + ".", steps)
             }
-            val seen = screen?.describe() ?: "(Android shows nothing of this screen)"
+            val seen = words(screen)
             val step = Step.parse(brain.reply(RULES, prompt(seen)))
             checkStopped()
             if (step == null) {
@@ -133,10 +133,21 @@ class Session(
             steps++
             if (step is Step.Type) lastTyped = step.text
             log += if (problem == null) words else "$words: failed, $problem"
-            hands.pause(if (step is Step.Wait) WAIT_MILLIS else limits.settleMillis)
+            if (step is Step.Wait) waitFor(seen) else hands.pause(limits.settleMillis)
             talk.show(OrbState.THINKING, task)
         }
         return Outcome(Outcome.Kind.LIMIT, "I stopped after ${count(steps)}, my limit, so it may not be finished.", steps)
+    }
+
+    private fun words(screen: Screen?) = screen?.describe() ?: "(Android shows nothing of this screen)"
+
+    /** Until the screen is another one, so that a slow app costs the model no round. */
+    private fun waitFor(before: String) {
+        repeat(WAITS) {
+            hands.pause(WAIT_MILLIS)
+            checkStopped()
+            if (words(hands.look()) != before) return
+        }
     }
 
     private fun prompt(seen: String): String {
@@ -160,7 +171,8 @@ class Session(
     companion object {
         const val BAD_REPLIES = 2
         const val REPEATS = 2
-        const val WAIT_MILLIS = 1_500L
+        const val WAIT_MILLIS = 500L
+        const val WAITS = 10
 
         internal fun count(n: Int) = "$n step${if (n == 1) "" else "s"}"
 

@@ -74,6 +74,9 @@ object Policy {
         else -> allow
     }
 
+    /** By both of its names: the one below its icon and its maker's. */
+    fun app(screen: Screen): Rating = app(screen.packageName, screen.appName) + app(screen.packageName, screen.madeAs)
+
     /** [ownPackage] is Jarvis itself: it must not press its own buttons or change its settings. */
     fun rate(step: Step, screen: Screen, ownPackage: String = ""): Rating {
         if (step is Step.Open || step is Step.Home || step is Step.Wait || step is Step.Ask ||
@@ -82,7 +85,7 @@ object Policy {
         if (screen.packageName == ownPackage) {
             return Rating(Verdict.BLOCK, "I don't press my own buttons")
         }
-        val here = app(screen.packageName, screen.appName)
+        val here = app(screen)
         if (here.verdict == Verdict.BLOCK) return here
         return when (step) {
             is Step.Tap -> here + press(screen, step.id, "tap")

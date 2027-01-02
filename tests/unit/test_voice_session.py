@@ -307,28 +307,49 @@ async def test_wake_word_with_no_speech_returns_to_idle(make_app: MakeApp) -> No
         await asyncio.gather(runner, return_exceptions=True)
 
 
-async def test_wake_word_is_ignored_while_speaking(make_app: MakeApp) -> None:
-    h = make_app([reply("Talking for a while.")])
+@pytest.mark.parametrize(
+    ("says", "asks", "heard"),
+    [
+        ("It will rain in the evening.", False, True),
+        ("I'm Jarvis. What can I do for you?", False, False),  # its own voice says the name
+        ("Should I send it?", True, False),  # the answer is listened to when it was asked in full
+    ],
+)
+async def test_hey_jarvis_while_it_talks(
+    make_app: MakeApp, says: str, asks: bool, heard: bool
+) -> None:
+    h = make_app()
     tts = BlockingTTS()
-    wake = Scripted([], default=0.99)
-    session, mic, _, _ = make_session(
-        h, FakeSTT("hello"), tts=tts, wake=wake, vad=Scripted([0.9] * 3 + [0.0] * 12)
-    )
+    wake = Scripted([0.0, 0.95])
+    session, mic, _, _ = make_session(h, FakeSTT(), tts=tts, wake=wake, vad=Scripted([]))
     runner = asyncio.create_task(session.run())
     try:
         await until(lambda: mic.active)
-        mic.push(1)
-        await until(lambda: session.state is VoiceState.LISTENING)
-        mic.push(15)
+        talk = asyncio.create_task(session.ask_and_listen(says) if asks else session._speak(says))
         await until(lambda: session.state is VoiceState.SPEAKING)
-        calls_before = wake.calls
-        mic.push(5)
+        mic.push(3)
         await asyncio.sleep(0.1)
-        assert wake.calls == calls_before  # our own voice cannot trigger the wake word
+        assert (session.state is VoiceState.LISTENING, tts.stopped.is_set()) == (heard, heard)
+        assert bool(wake.calls) is heard
     finally:
         await tts.stop()
+        talk.cancel()
         runner.cancel()
-        await asyncio.gather(runner, return_exceptions=True)
+        await asyncio.gather(talk, runner, return_exceptions=True)
+
+
+@pytest.mark.parametrize("talking", [False, True])
+async def test_the_call_belongs_to_the_recording(make_app: MakeApp, talking: bool) -> None:
+    """From where "Hey" began, and with nothing that somebody said before the last pause."""
+    vad = Scripted([0.9, 0.9, 0.0, 0.0, 0.0, 0.0, 0.9, 0.2, 0.9, 0.9])
+    session, *_ = make_session(make_app(), FakeSTT(), wake=Scripted([]), vad=vad)
+    session._before_wake.extend(np.full(FRAME_SAMPLES, i, np.int16) for i in range(10))
+    session._state = VoiceState.SPEAKING if talking else VoiceState.IDLE
+    call, voice = session._said_call()
+    assert call is not None
+    assert call[::FRAME_SAMPLES].tolist() == [5, 6, 7, 8, 9]
+    assert voice is None  # Jarvis knows nobody's voice here
+    assert not session._before_wake
 
 
 ALARM = "It's 7 AM. This is your alarm."

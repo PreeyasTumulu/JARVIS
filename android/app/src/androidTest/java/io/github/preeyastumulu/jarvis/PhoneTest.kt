@@ -50,21 +50,26 @@ abstract class PhoneTest {
     protected val cards = ArrayList<String>()
 
     private fun remember() {
-        val card = drawn().mapNotNull { it.text?.toString() }.filter { it !in listOf("Stop", "Yes", "No") }.joinToString(": ").take(160)
+        val card = drawn().mapNotNull { it.text?.toString() }.filter { it !in listOf("Stop", "Yes", "No") }.joinToString(": ").take(120)
         if (card.isNotEmpty() && card != cards.lastOrNull()) cards += card
     }
 
     protected fun <T : Any> wait(what: String, seconds: Int = 20, look: () -> T?): T {
-        val end = System.currentTimeMillis() + seconds * 1000
+        val began = System.currentTimeMillis()
+        var looked = began
         do {
             look()?.let { return it }
             remember()
-            // The emulator is slow, and Android offers to close whatever did not answer in time.
-            seen().firstOrNull { it.isClickable && it.text?.toString() == "Wait" }?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            Thread.sleep(200)
-        } while (System.currentTimeMillis() < end)
+            // The emulator is slow, and Android offers to close whatever did not answer in time. Not at
+            // once: to read an app that is just starting takes seconds, and a card is gone by then.
+            if (System.currentTimeMillis() - looked > 5000) {
+                seen().firstOrNull { it.isClickable && it.text?.toString() == "Wait" }?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                looked = System.currentTimeMillis()
+            }
+            Thread.sleep(100)
+        } while (System.currentTimeMillis() < began + seconds * 1000)
         picture("failed-" + doing.filter { it.isLetterOrDigit() || it == ' ' }.replace(' ', '-'))
-        throw AssertionError("$what did not happen. On the screen: ${words().take(12)}. Jarvis's card before: ${cards.takeLast(5)}")
+        throw AssertionError("$what did not happen. On the screen: ${words().take(12).map { it.take(40) }}. Jarvis's card before: ${cards.takeLast(6)}")
     }
 
     protected fun press(label: String) = wait("a button \"$label\"") {
@@ -91,10 +96,15 @@ abstract class PhoneTest {
     }
 
     /** Jarvis's own page, whatever was there before. From outside, as your finger does it: a page
-     *  that lies below other apps may not bring itself to the front. */
+     *  that lies below other apps may not bring itself to the front. More than once, because what was
+     *  asked for before may still be on its way and cover it. */
     protected fun front(): MainActivity {
-        shell("am start -n ${app.packageName}/${MainActivity::class.java.name}")
+        var asked = 0L
         return wait("Jarvis's page", 60) {
+            if (System.currentTimeMillis() - asked > 8000) {
+                shell("am start -n ${app.packageName}/${MainActivity::class.java.name}")
+                asked = System.currentTimeMillis()
+            }
             var page: MainActivity? = null
             instrumentation.runOnMainSync {
                 page = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<MainActivity>().firstOrNull()
@@ -108,7 +118,11 @@ abstract class PhoneTest {
         return open()
     }
 
+    /** Off first, as you would do it: a test that begins or ends kills the app, and Android does not
+     *  bind a service again that it saw die. */
     protected fun turnOn() {
+        shell("settings delete secure enabled_accessibility_services")
+        Thread.sleep(1000)
         shell("settings put secure enabled_accessibility_services ${app.packageName}/${app.packageName}.phone.JarvisService")
         shell("settings put secure accessibility_enabled 1")
         wait("the service", 60) { JarvisService.running }

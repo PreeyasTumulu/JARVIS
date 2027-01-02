@@ -261,8 +261,12 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    private fun refresh() {
-        mark(service, JarvisService.running != null, "Jarvis can work on this phone", "1. Turn on Jarvis in Accessibility")
+    private fun refresh(tries: Int = 5) {
+        // Some phones end every app to save the battery. Android then only says that it is on.
+        val lost = JarvisService.running == null && JarvisService.isOn(this)
+        if (lost && tries > 0) service.postDelayed({ if (!isDestroyed) refresh(tries - 1) }, 1000) // or it is just starting
+        val turn = if (lost && tries == 0) "1. Android ended Jarvis. Turn it off and on again" else "1. Turn on Jarvis in Accessibility"
+        mark(service, JarvisService.running != null, "Jarvis can work on this phone", turn)
         mark(microphone, has(Manifest.permission.RECORD_AUDIO), "Jarvis can hear you", "2. Allow the microphone")
         mark(contacts, has(Manifest.permission.READ_CONTACTS), "Jarvis can find people to call", "3. Allow contacts (only for \"call Amma\")")
     }

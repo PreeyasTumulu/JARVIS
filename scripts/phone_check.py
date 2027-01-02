@@ -170,7 +170,21 @@ def errors() -> str:
     return adb("logcat", "-d", "-t", "200", "AndroidRuntime:E", "DEBUG:F", "System.err:W", "*:S")
 
 
+def wifi() -> str:
+    """The phone loads its model over Wi-Fi only. Now and then the emulator starts without."""
+    adb("shell", "svc", "wifi", "enable")
+    for _ in range(60):
+        state = adb("shell", "cmd", "wifi", "status")
+        if "Wifi is connected to" in state:
+            return ""
+        time.sleep(2)
+        adb("shell", "cmd", "wifi", "connect-network", "AndroidWifi", "open")
+    return f"The emulator has no Wi-Fi: {state.strip()[:300]}"
+
+
 def alone(out: Path) -> int:
+    if trouble := wifi():
+        return tell(out, [trouble], good=False)
     said = run("OnAPhoneTest#alone", timeout_s=2000)
     for name in adb("shell", "ls", FILES).split():
         if name.endswith((".jpg", ".txt")):  # not the model
@@ -207,6 +221,9 @@ def everywhere(out: Path) -> int:
     good = "OK (1 test)" in said
     if pc.phone is not None:  # linked, so the rest can be tried whatever else went wrong
         turned_on = f"{APP}/{APP}.phone.JarvisService"
+        # Off first: Android saw the service die with the test, and waits for you to turn it on.
+        adb("shell", "settings", "delete", "secure", "enabled_accessibility_services")
+        time.sleep(2)
         adb("shell", "settings", "put", "secure", "enabled_accessibility_services", turned_on)
         first = alive("turned on", lines)
         adb("shell", "run-as", APP, "kill", "-9", first)

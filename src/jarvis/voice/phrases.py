@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 
+from rapidfuzz.fuzz import ratio
+
 from jarvis.core.hindi_letters import roman
 
 _STOP = {
@@ -65,7 +67,7 @@ _YES = {
     "kar do",
     "bhej do",
 }
-_WAKE_PREFIX = re.compile(r"^(?:(?:hey|hi|ok|okay)\s+)?jarvis\b[\s,.!?]*", re.IGNORECASE)
+_WAKE_PREFIX = re.compile(r"^(?:(?:(?:hey|hi|ok|okay)[\s,]+)?jarvis\b[\s,.!?]*)+", re.IGNORECASE)
 _HALLUCINATIONS = {"", "you", "thank you", "thanks for watching", "bye", "so"}
 
 
@@ -91,6 +93,31 @@ def is_named(text: str) -> bool:
 
 def strip_wake_word(text: str) -> str:
     return _WAKE_PREFIX.sub("", text.strip()).strip()
+
+
+# After something else: "the Jarvis folder" is no call.
+_LATER_CALL = re.compile(r"(?:\b(?:hey|hi|ok|okay|a)[\s,]+|[,.!?]\s*)jarvis\b", re.IGNORECASE)
+CALL_WORDS = 6  # the call is in the first words, after what somebody may have said before it
+LIKE_THE_CALL = 70  # per cent: "hey travis" is 80, "hey play" 44
+
+
+def after_call(text: str) -> str:
+    """What was said after "Hey Jarvis", when the recording surely begins with it. Whisper writes
+    the name in other ways now and then: "Hey, Travis, open Notepad." And what somebody said just
+    before it is not for Jarvis."""
+    ends = [word.end() for word in re.finditer(r"\S+\s*", text)][:CALL_WORDS]
+    if not ends or _WAKE_PREFIX.match(text):
+        return strip_wake_word(text)
+    if later := _LATER_CALL.search(text, 0, ends[-1]):
+        return strip_wake_word(text[later.end() - len("jarvis") :])
+    starts, best, cut = [0, *ends], float(LIKE_THE_CALL), 0
+    for first in range(min(3, len(ends))):
+        for last in range(first, min(first + 3, len(ends))):
+            words = normalize(text[starts[first] : ends[last]])
+            alike = ratio(words, "hey jarvis")
+            if alike > best and "jarvis" not in words.split():
+                best, cut = alike, ends[last]
+    return text[cut:]
 
 
 # What people put around a request to a person, and out of habit to a machine.

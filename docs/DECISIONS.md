@@ -1526,6 +1526,14 @@ Yours, asked 2026-11-01, all as recommended.
 - **Work beside the commands starts again after an error** (`core/background.py`). A reminder that comes back and its next one are saved together or not at all.
 - **The phone link counts its connections:** 64 in all, 8 from one address, and 10 seconds without a whole request ends one. It also notices that the phone hung up, and then stops the model.
 
+### ADR-196: "Hey Jarvis" is part of what you say
+
+- **Context:** on GitHub's Windows machine "Hey Jarvis, what's the date today?" worked five times of five in one run and two times of five in the next. The recording began when the wake word fired, so with the end of "Jarvis" and the listening sound in it, and Whisper made "My current week, what's the date today?" of that.
+- **Decision:** the second before the wake word fired goes in front of the recording. Whisper then hears the whole sentence, and the call is cut off its text, also when it wrote "Hey, Travis".
+- **Measured** with 25 commands and two voices on this laptop: after the wake word alone 8 of 50 came out with a word too many ("Next, open Notepad", "Close, lock the PC"), now none. And it is faster: 0.7 s instead of 1.3 s, because Whisper is sure of itself and does not look twice.
+- **The wake word also works while Jarvis talks.** It was off then, for fear of its own voice. In seven minutes of that voice the score never came to more than 0.1, except where it says "Hey Jarvis" itself. So it is off only for an answer with its name in it, and while Jarvis asks you something.
+- **Not done:** the listening sound comes at once, also into your sentence. With the call in front it does no harm any more, and without it nobody knows that Jarvis heard them.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

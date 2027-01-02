@@ -218,7 +218,11 @@ jobs:
 
       - name: Show what failed
         if: failure()
-        run: python scripts/ci_pictures.py "android ${{ matrix.api }} failed" $(ls phone-check/failed*.jpg | head -n 6)
+        run: python scripts/ci_pictures.py "android ${{ matrix.api }} failed" $(ls phone-check/failed*.jpg | head -n 3)
+
+      - name: Show what else failed
+        if: failure()
+        run: python scripts/ci_pictures.py "android ${{ matrix.api }} failed too" $(ls phone-check/failed*.jpg | tail -n +4 | head -n 3)
 
       - name: Upload the pictures
         if: always()

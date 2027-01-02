@@ -32,6 +32,8 @@ Tried hard: what people really say, in every wording that came to mind.
 - **One error no longer ends the work beside the commands.** A database that was locked for a moment ended all reminders until the next start, and could end a daily alarm for good.
 - **Saving that failed took everything after it along:** it said "saved", and was gone at the next start.
 - **Anybody in the same Wi-Fi could keep your phone out** with twenty silent connections, and hanging up on the phone left the PC thinking about the old question.
+- **What you say right after "Hey Jarvis" is understood better, and in half the time** (ADR-196): 0.7 s instead of 1.3 s. Before, the end of the name was now and then taken for a word.
+- **"Hey Jarvis" works while Jarvis is talking.** It stops and listens.
 - On the phone, a card stays for as long as reading it takes, also with the sound off, and a busy app is not pressed twice.
 
 ## [2.0.0] - 2027-01-02: Phase 60

@@ -2,6 +2,8 @@ package io.github.preeyastumulu.jarvis.phone
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Path
@@ -10,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -69,7 +72,7 @@ class JarvisService : AccessibilityService(), Overlay.Events {
         store = Store(this)
         apps = Apps(this)
         actions = Actions(this, apps)
-        eyes = Eyes(this)
+        eyes = Eyes(this, apps)
         ownFile = OwnFile(this, store)
         overlay.attach()
         running = this
@@ -281,8 +284,19 @@ class JarvisService : AccessibilityService(), Overlay.Events {
             val app = apps.find(name) ?: return "no app called $name is installed"
             val rating = Policy.app(app.packageName, app.name)
             if (rating.verdict == Verdict.BLOCK) return rating.reason
-            return if (apps.open(app)) null else "it would not open"
+            val before = inFront()
+            if (!apps.open(app)) return "it would not open"
+            // A slow phone takes its time, and a look at the old screen only costs the model a round.
+            val until = SystemClock.uptimeMillis() + OPEN_MILLIS
+            while (!mine.isStopped && SystemClock.uptimeMillis() < until) {
+                val now = inFront()
+                if (now == app.packageName || (now != null && before != null && now != before)) break
+                pause(100)
+            }
+            return null
         }
+
+        private fun inFront() = rootInActiveWindow?.packageName?.toString()
 
         private fun fresh(id: Int): AccessibilityNodeInfo? = eyes.node(id)?.takeIf { it.refresh() && it.isVisibleToUser }
 
@@ -387,6 +401,13 @@ class JarvisService : AccessibilityService(), Overlay.Events {
         /** Android waits five seconds for an app to answer. */
         private const val SLOW_MILLIS = 4_500L
         private const val SETTLE_MILLIS = 500L
+        private const val OPEN_MILLIS = 8_000L
+
+        /** You turned it on, whether or not Android keeps it running. */
+        fun isOn(context: Context): Boolean {
+            val on = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+            return on.split(':').any { ComponentName.unflattenFromString(it) == ComponentName(context, JarvisService::class.java) }
+        }
 
         /** The running service, or null while it is turned off. */
         @Volatile

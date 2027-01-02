@@ -12,7 +12,7 @@ from jarvis.platform.hotkeys import parse_hotkey
 from jarvis.voice.audio import rms, tone
 from jarvis.voice.channel import match_option
 from jarvis.voice.endpoint import Endpoint, Endpointer
-from jarvis.voice.phrases import clean_transcript, is_stop_command, parse_yes
+from jarvis.voice.phrases import after_call, clean_transcript, is_stop_command, parse_yes
 from jarvis.voice.tts.piper_engine import split_sentences
 
 
@@ -50,10 +50,33 @@ def test_only_clear_yes_confirms(text: str, expected: bool) -> None:
     assert parse_yes(text) is expected
 
 
+@pytest.mark.parametrize(
+    ("heard", "rest"),
+    [
+        ("Hey, Travis, open Notepad.", "open Notepad."),
+        ("Hey Charvis what time is it?", "what time is it?"),
+        ("and then, hey Jarvis, what time is it?", "what time is it?"),
+        ("So he told me. A Jarvis. Next song.", "Next song."),
+        ("Jarvis! Jarvis, stop.", "stop."),
+        ("Hey, Jarvis, hey Jarvis, next song.", "next song."),
+        ("Hey Jarvis", ""),
+        ("Open Notepad.", "Open Notepad."),  # no name at all: nothing of it may be lost
+        ("Open the Jarvis folder.", "Open the Jarvis folder."),
+        ("Hey, play some music.", "Hey, play some music."),
+        ("Message Karthik that Travis is late.", "Message Karthik that Travis is late."),
+        ("Tell me who wrote the book about Jarvis", "Tell me who wrote the book about Jarvis"),
+        ("", ""),
+    ],
+)
+def test_what_follows_the_call(heard: str, rest: str) -> None:
+    assert after_call(heard) == rest
+
+
 def test_clean_transcript() -> None:
     assert clean_transcript(" Thank you. ") == ""
     assert clean_transcript("Hey Jarvis, open notepad.") == "open notepad."
     assert clean_transcript("Jarvis what time is it") == "what time is it"
+    assert clean_transcript("Hey, Jarvis, what time is it?") == "what time is it?"
 
 
 def test_endpointer_detects_end_of_speech() -> None:

@@ -17,12 +17,13 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 import numpy as np
 
 from jarvis.voice.audio import FRAME_MS, Audio
+from jarvis.voice.phrases import after_call
 from jarvis.voice.stt import Transcript
 
 log = logging.getLogger(__name__)
@@ -83,12 +84,17 @@ class LiveTranscript:
         stt: SpeechToText,
         *,
         dictation: bool = False,
+        call: Audio | None = None,
         on_draft: TextHandler | None = None,
         on_settled: TextHandler | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._stt = stt
         self._dictation = dictation
+        # The "Hey Jarvis" before this recording. Without it, the recording begins with the end of
+        # the name, and Whisper makes a word of that ("Next, open Notepad") or has to look twice
+        # (ADR-196).
+        self._call = call
         self._on_draft = on_draft  # words so far, only to show
         self._on_settled = on_settled  # what you said up to this pause
         self._clock = clock
@@ -281,7 +287,9 @@ class LiveTranscript:
         begin = self._start
         if self._speech_start is not None:  # not the silence before you started
             begin = max(begin, self._speech_start - _frames(LEAD_IN_MS))
-        audio = np.concatenate(self._frames[begin : job.end])
+        called = self._call is not None and self._start == 0
+        before = [self._call] if called and self._call is not None else []
+        audio = np.concatenate([*before, *self._frames[begin : job.end]])
         began = self._clock()
         if job.draft:
             self._draft_end = job.end
@@ -298,6 +306,8 @@ class LiveTranscript:
             )
         if self._gone:
             return
+        if called and not result.named:
+            result = replace(result, text=after_call(result.text))
         took = self._clock() - began
         self._draft_due = self._clock() + max(DRAFT_EVERY_S, took * DRAFT_BACKOFF)
         if job.draft:

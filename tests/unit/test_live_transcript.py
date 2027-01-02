@@ -70,6 +70,23 @@ async def say(recording: LiveTranscript, chance: float, seconds: float) -> None:
     await idle(recording)
 
 
+async def test_the_call_comes_first_and_only_once() -> None:
+    heard: list[Any] = []
+
+    class Ear(CountingSTT):
+        def transcribe(self, audio: Any, **options: Any) -> Transcript:
+            heard.append(audio)
+            return Transcript(("Hey, Travis, " if audio[0] == 7 else "") + "open it.", 1000, 1)
+
+    recording = LiveTranscript(Ear(), call=np.full(3 * FRAME_SAMPLES, 7, np.int16))
+    await say(recording, TALK, live.KEEP_AFTER_S + 1)
+    await say(recording, QUIET, 1)
+    await say(recording, TALK, 1)
+    assert (await recording.finish()).text == "open it. open it."
+    assert [int((audio == 7).sum()) // FRAME_SAMPLES for audio in heard] == [3, 0]
+    assert recording.seconds == pytest.approx(live.KEEP_AFTER_S + 3, abs=0.2)  # without the call
+
+
 async def test_the_text_is_ready_when_you_let_go_after_a_pause() -> None:
     stt = CountingSTT()
     recording = LiveTranscript(stt)

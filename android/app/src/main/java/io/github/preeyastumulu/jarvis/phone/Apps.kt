@@ -15,6 +15,7 @@ class Apps(private val context: Context) {
     /** [english]: on a phone in Hindi, "Settings" is called something else, and people say both. */
     data class Entry(val name: String, val packageName: String, val english: String = name)
 
+    @Volatile
     private var known: List<Entry> = emptyList()
     private var readAt = 0L
 
@@ -49,6 +50,13 @@ class Apps(private val context: Context) {
     }
 
     fun names(): List<String> = installed().flatMap { listOf(it.name, it.english) }.distinct()
+
+    /** What it is called below its icon, which is the name you know. Nothing when a package has several
+     *  icons, such as the phone and its contacts. */
+    fun nameOf(packageName: String): String? {
+        fun names(of: List<Entry>) = of.filter { it.packageName == packageName }.map { it.name }.distinct()
+        return names(known).ifEmpty { names(installed()) }.singleOrNull()
+    }
 
     /** The app that is called exactly this. */
     fun named(said: String): Entry? {

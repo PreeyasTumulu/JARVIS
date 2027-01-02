@@ -13,7 +13,7 @@ Things that are unreliable, fragile, or risky, written down before building so t
 | R5 | WhatsApp automation breaks or risks the account | Medium | High | You accepted the risk (ADR-037); read back and explicit yes on every send, low volume, WhatsApp's own click-to-chat links, selectors in one file, desktop fallback, never two sends | 6 |
 | R6 | UI automation is flaky on some apps | High | Medium | Prefer CLI adapters, UIA only where needed, paced typing read back afterwards, focus checked before every burst, clear failure messages | 6 |
 | R7 | Prompt injection from web pages, files, or notifications | Medium | High | Untrusted-data wrapping, policy gate in code, confirmations cannot be answered by tool content | All |
-| R8 | Wake word false triggers, especially from Jarvis's own voice | Medium | Low | Pause wake word while speaking, threshold tuning, push-to-talk as the reliable path | 2 |
+| R8 | Wake word false triggers, especially from Jarvis's own voice | Low | Low | No wake word while Jarvis says its own name (ADR-196), threshold tuning, push-to-talk as the reliable path | 2, 61 |
 | R9 | Unofficial data sources (yfinance, ddgs) change or rate limit | High | Low | Provider fallback chains, caching, circuit breakers | 1, 4 |
 | R10 | Other websites talking to the local UI | Low | High | 127.0.0.1 bind, Origin check, per-launch token, Host check, no framing (ADR-035); verified against the running server | 5 |
 | R11 | A stuck Windows call cannot be cancelled instantly | Medium | Low | Cooperative cancellation, per-tool timeouts, work isolated on worker threads | 1, 6 |
@@ -117,7 +117,7 @@ What is not covered: an injected instruction can still trigger `safe` actions th
 
 ### R8. Audio
 
-- No acoustic echo cancellation is planned, so Jarvis's own voice can trigger the wake word. Wake word detection pauses while it speaks. Barge-in uses the push-to-talk hotkey. Phase 23 found that neither Pipecat nor LiveKit documents echo cancellation for laptop speakers either, so voice barge-in stays an open problem across the field, not only here.
+- Jarvis's own voice can trigger the wake word when it says its own name, so the wake word is off for such an answer (ADR-196). Over other answers it is heard when you are about as loud as the speakers: 75 of 100 calls at the same loudness, 95 when you are 5 dB louder, 30 when you are 5 dB quieter (synthetic voices, mixed on the computer). Where Windows takes the echo out (ADR-177), the voice pauses for you first. Phase 23 found that neither Pipecat nor LiveKit documents echo cancellation for laptop speakers either, so voice barge-in stays an open problem across the field, not only here.
 - Whisper `small.en` handles Indian English well in general, but names of people and Indian companies may be misheard. Contact and ticker aliases help, and a multilingual model is a config option.
 - Phase 2 was verified with synthesized speech (Windows SAPI voice) through the real models, not with a person talking into the laptop's microphone. Real-room accuracy, wake word false triggers, and the 0.8 s end-of-speech pause need your testing and probably some tuning (`wake_threshold`, `vad_threshold`, `end_silence_ms`).
 - On this laptop the Windows default input is AudioRelay's virtual microphone, which is silent unless the phone app streams to it, and the ASUS noise-cancelling input was also silent during setup. `config/local.toml` points Jarvis at the Realtek array. Jarvis checks the level at startup and warns about a silent device.

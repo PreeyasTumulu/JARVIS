@@ -15,6 +15,7 @@ from jarvis.voice.addressee import Verdict
 from jarvis.voice.audio import FRAME_SAMPLES, Audio, AudioPlayer
 from jarvis.voice.known_voice import Heard
 from jarvis.voice.session import VoiceState
+from jarvis.voice.stt import Transcript
 from jarvis.voice.talk_over import SETTLES_FRAMES, SpeechMic, TalkOver, echoes
 from tests.conftest import FakeTTS, MakeApp
 from tests.unit.test_voice_session import FakeSTT, Scripted, make_session, until
@@ -174,6 +175,28 @@ async def test_only_your_voice_gives_it_something_to_do(make_app: MakeApp, you: 
     speaks(session)
     await until(lambda: len(tts.spoken) == 2 if you else tts.log == ["pause", "resume"])
     await session.stop()
+
+
+async def test_only_called_by_its_name_it_listens(make_app: MakeApp) -> None:
+    class OnlyTheName(FakeSTT):
+        def transcribe(self, audio: Any, **_: Any) -> Transcript:
+            return Transcript("", 1000, 5, named=True)
+
+    tts = Player()
+    vad = Scripted([0.0] * SETTLES_FRAMES + WORDS + PAUSE)
+    session, *_ = make_session(
+        make_app(),
+        OnlyTheName(),
+        tts=tts,
+        vad=Scripted([]),
+        wake=Scripted([]),
+        talk_over=TalkOver(heard_from(SETTLES_FRAMES + 16), vad),
+    )
+    talk = asyncio.create_task(session._speak(STORY))
+    await until(lambda: session.state is VoiceState.LISTENING)
+    assert tts.log == ["pause", "stop"]
+    await talk
+    assert session.state is VoiceState.LISTENING
 
 
 async def test_with_the_wake_word_it_has_to_be_called(make_app: MakeApp) -> None:

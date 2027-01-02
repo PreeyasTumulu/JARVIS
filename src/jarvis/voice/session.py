@@ -59,7 +59,7 @@ from jarvis.voice.audio import FRAME_MS, SAMPLE_RATE, Audio
 from jarvis.voice.dictation import DictationError
 from jarvis.voice.endpoint import Endpoint, Endpointer
 from jarvis.voice.known_voice import Heard, KnownVoice
-from jarvis.voice.live import LiveTranscript, SpeechToText, spoken
+from jarvis.voice.live import MAYBE_SPEECH, LiveTranscript, SpeechToText, spoken
 from jarvis.voice.phrases import is_stop_command, parse_yes
 from jarvis.voice.stt import Transcript
 from jarvis.voice.talk_over import Pausable, TalkOver, echoes
@@ -69,7 +69,7 @@ from jarvis.voice.typing import starts_typing, until_sent, until_the_end, words_
 log = logging.getLogger(__name__)
 
 WAKE_COOLDOWN_S = 1.5  # ignore the wake word right after it fired
-ECHO_TAIL_S = 0.4  # ignore the wake word right after Jarvis stops speaking
+ECHO_TAIL_S = 0.4  # ignore the wake word right after Jarvis said its own name
 MIC_STALL_S = 3.0  # an open microphone that sends nothing this long has died; reopen it
 MIC_RETRY_S = 5.0  # wait between attempts while the microphone cannot be reopened
 LOCK_CHECK_S = 1.0  # how often to ask Windows whether the PC is locked
@@ -90,6 +90,9 @@ OTHER_MIC_CHECK_S = 3.0  # how often to look whether the app still listens
 TYPING_QUIET_S = 20.0  # typing by voice ends by itself, or it would type the next visitor
 TYPING_PIECE_S = 60.0
 CALL_FRAMES = 16  # "Hey Jarvis" is in what came just before the wake word fired
+CALL_ALONE = 10  # and in no more than this, when Jarvis itself was talking
+CALL_GAP = 2  # frames without a voice that are a pause before it, and not a part of it
+NEARLY = 0.1  # a score the wake word has only when something sounded like it
 NOT_YOU = "That didn't sound like you. Hold the talk key and say it again."
 LEVEL_GAIN = 2.3  # quiet speech is about 0.02 RMS and loud speech about 0.2
 
@@ -840,21 +843,33 @@ class VoiceSession:
                 log.info("Wake word detected (%.2f)", score)
                 self._wake.reset()
                 self._wake_quiet_until = time.monotonic() + WAKE_COOLDOWN_S
-                call = self._spoken_call()
+                call, voice = self._said_call()
                 await self._interrupt()
-                await self._start_listening()
-                self._call = call
+                await self._start_listening(call=call)
+                self._call = voice
+            elif score >= NEARLY:
+                log.debug("Nearly the wake word (%.2f)", score)
         else:
             self._before_wake.clear()
 
-    def _spoken_call(self) -> Audio | None:
-        """The "Hey Jarvis" itself: a second more of your voice to know you by."""
-        frames = list(self._before_wake)
+    def _said_call(self) -> tuple[Audio | None, Audio | None]:
+        """The "Hey Jarvis" itself: as it was said, for Whisper, and a second more of your voice to
+        know you by. Not that when Jarvis was talking as well: its voice is in there, too."""
+        over = self._state is VoiceState.SPEAKING
+        frames = list(self._before_wake)[-CALL_ALONE if over else 0 :]
         self._before_wake.clear()
-        if not self.knows_you or self._vad is None:
-            return None
+        if self._vad is None:
+            return None, None
         self._vad.reset()
-        return spoken(frames, [self._vad.probability(frame) for frame in frames])
+        chances = [self._vad.probability(frame) for frame in frames]
+        voice = spoken(frames, chances) if self.knows_you and not over else None
+        begin = len(frames)
+        for index in range(len(frames) - 1, -1, -1):  # back to the pause before it
+            if chances[index] >= MAYBE_SPEECH:
+                begin = index
+            elif begin - index > CALL_GAP:
+                break
+        return np.concatenate(frames[max(0, begin - 1) :]), voice
 
     # Hands-free
 
@@ -1149,21 +1164,33 @@ class VoiceSession:
     def _wake_armed(self) -> bool:
         if self._loading or time.monotonic() < self._wake_quiet_until:
             return False
+        if self._state is VoiceState.SPEAKING:
+            asked = self._pending_answer is not None and not self._pending_answer.done()
+            return not asked and not self._says_its_name
         return self._state in (VoiceState.IDLE, VoiceState.THINKING)
 
-    async def _start_listening(self, *, after_speaking: bool = False) -> None:
+    @property
+    def _says_its_name(self) -> bool:
+        """Only then can Jarvis's own voice call it: in seven minutes of it without the name, the
+        wake word never came to more than 0.1 (ADR-196)."""
+        return "jarvis" in self._saying.casefold()
+
+    async def _start_listening(
+        self, *, after_speaking: bool = False, call: Audio | None = None
+    ) -> None:
         """Listen until the speaker pauses.
 
         After the wake word this starts at once, so "Hey Jarvis, open Notepad" works in one
-        breath. After Jarvis has asked something it starts after the beep, because the end of its
-        own voice is still in the room."""
+        breath, and the `call` itself belongs to what Whisper hears. After Jarvis has asked
+        something it starts after the beep, because the end of its own voice is still in the
+        room."""
         if after_speaking:
             await self._cues.listening()
             self._mic.drain()  # drop audio recorded while the cue played
         else:
             self._spawn(self._cues.listening())
         await self._open_mic()  # for a question it may be closed
-        self._begin_capture(Capture.ENDPOINT)
+        self._begin_capture(Capture.ENDPOINT, call)
         self._listen_for_the_end()
         await self._set_state(VoiceState.LISTENING, "speak now")
 
@@ -1208,7 +1235,7 @@ class VoiceSession:
             log.info("Hands-free dictation ended by itself after %.0f s", live.seconds)
             await self._finish_dictation()
 
-    def _begin_capture(self, mode: Capture) -> None:
+    def _begin_capture(self, mode: Capture, call: Audio | None = None) -> None:
         self._drop_capture()
         self._capture = mode
         self._capture_id += 1
@@ -1251,6 +1278,7 @@ class VoiceSession:
         self._live = live = LiveTranscript(
             self._stt,
             dictation=dictating,
+            call=call,
             on_draft=draft if shown else None,
             on_settled=None if dictating else settled,
         )
@@ -1483,8 +1511,15 @@ class VoiceSession:
         over = time.perf_counter()
         transcript, heard = await asyncio.gather(self._finished(live), self._whose(live))
         text = transcript.text
-        if self._state is not VoiceState.SPEAKING or not text:
+        if self._state is not VoiceState.SPEAKING:
             return False
+        if not text:
+            if not transcript.named or self._says_its_name or not (heard is None or heard.you):
+                return False
+            self._over = None  # only "Hey Jarvis": now it listens to you
+            await self._interrupt()
+            await self._start_listening()
+            return True
         if echoes(text, self._saying) and not (heard is not None and heard.you):
             return False
         if is_stop_command(text):  # anybody may stop it
@@ -1512,9 +1547,10 @@ class VoiceSession:
         if self._over is not None:
             self._over.cancel()
             self._over = None
-        self._wake_quiet_until = max(self._wake_quiet_until, time.monotonic() + ECHO_TAIL_S)
-        if self._wake is not None:
-            self._wake.reset()
+        if self._says_its_name:
+            self._wake_quiet_until = max(self._wake_quiet_until, time.monotonic() + ECHO_TAIL_S)
+            if self._wake is not None:
+                self._wake.reset()
         if self._state is VoiceState.SPEAKING and previous is not VoiceState.SPEAKING:
             await self._set_state(previous)
 
@@ -1530,6 +1566,8 @@ class VoiceSession:
     # Helpers
 
     async def _set_state(self, state: VoiceState, detail: str = "") -> None:
+        if state is not self._state:
+            log.debug("Voice: %s, then %s", self._state, state)
         self._state = state
         if self._capture is Capture.OVERHEARD and state not in NOT_IN_THE_WAY:
             self._drop_capture()  # Jarvis talks, or a key was pressed: that comes first

@@ -8,7 +8,7 @@ import io.github.preeyastumulu.jarvis.core.Item
 import io.github.preeyastumulu.jarvis.core.Screen
 
 /** Turns Android's tree of controls into the short list the model is shown. */
-class Eyes(private val context: Context) {
+class Eyes(private val context: Context, private val apps: Apps) {
     private var nodes: Map<Int, AccessibilityNodeInfo> = emptyMap()
 
     /** The real control behind an item of the last screen that was read. */
@@ -20,10 +20,12 @@ class Eyes(private val context: Context) {
         walk(root, 0, found, items)
         nodes = found
         val packageName = root.packageName?.toString().orEmpty()
-        return Screen(packageName, appName(packageName), items)
+        val name = appName(packageName)
+        return Screen(packageName, apps.nameOf(packageName) ?: name, items, name)
     }
 
-    fun appName(packageName: String): String = try {
+    /** What its maker calls it. Some say nothing, and then it is the package's name. */
+    private fun appName(packageName: String): String = try {
         val info = context.packageManager.getApplicationInfo(packageName, 0)
         context.packageManager.getApplicationLabel(info).toString()
     } catch (_: PackageManager.NameNotFoundException) {

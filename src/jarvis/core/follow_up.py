@@ -1039,6 +1039,9 @@ async def standing(text: str, told: Standing, known: Known) -> Meant | None:
     if do_this is not None:
         call = await known.command(told.in_your_words(do_this))
         return Meant(calls=(call,), always=True) if call else Meant(request=do_this, always=True)
+    gone = told.to_forget(raw)
+    if gone is not None:
+        return do(("forget", {"what": gone}), sure=False)
     if _THIS_BROWSER.search(raw):
         front = await known.front()
         if front is not None and front.browser:

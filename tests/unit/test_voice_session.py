@@ -1033,7 +1033,7 @@ async def test_notes_keep_the_microphone_open_and_share_it(make_app: MakeApp) ->
     await until(lambda: session.state is VoiceState.LISTENING)
     mic.push(6)
     await until(lambda: mic.queue.empty())
-    await asyncio.sleep(0.31)  # held, not tapped
+    await asyncio.sleep(0.4)  # held, not tapped (a wait can be 15 ms short on Windows)
     session.on_hotkey("dictate", "up")
     await until(lambda: typed.inserted == ["Hello."])
     assert notes.frames == 5

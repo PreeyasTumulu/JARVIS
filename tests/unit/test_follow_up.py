@@ -581,6 +581,28 @@ async def test_words_of_your_own_for_several_steps(
     assert await h.app.agent.is_command("work time")
 
 
+@pytest.mark.parametrize(
+    "said", ["forget movie time", "Forget what movie time means.", "forget when I say movie time"]
+)
+async def test_words_of_your_own_are_forgotten_by_rule(
+    make_app: MakeApp, launched: list[Any], said: str
+) -> None:
+    channel = FakeChannel()
+    h = make_app(channel=channel)
+    kept = "when I say work time, open calculator"
+    await say(h, "when I say movie time, open spotify and open notepad", kept, said)
+    assert [request.tool for request in channel.requests] == ["forget"]
+    assert [m.text for m in h.app.services.memory.all()] == [kept]
+    assert h.llm.requests == []
+    assert launched == []
+
+
+async def test_forgetting_something_else_is_left_to_the_model(make_app: MakeApp) -> None:
+    h = make_app()
+    await say(h, "when I say movie time, open spotify", "forget my manager")
+    assert len(h.llm.requests) == 1
+
+
 async def test_a_no_ends_the_steps_of_your_own_words(
     make_app: MakeApp, launched: list[Any]
 ) -> None:

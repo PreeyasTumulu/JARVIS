@@ -19,6 +19,7 @@ Better ears: a second speech model, and the rules as the judge between the two.
 
 ### Changed
 - Words of your own can stand for several steps: "when I say work time, open Notepad and play some music". Only one step went the quick way before, and the model had to read the rest. Each step still asks when it would ask by itself, and your no ends the rest.
+- "Forget movie time" ends such words by rule. It asks first, as before.
 - Large models are written to the disk as they arrive, and no longer held in memory first.
 
 ## [2.3.0] - 2027-01-02: Phase 63 (not released yet)

@@ -26,6 +26,7 @@ from jarvis.link.keys import Invitation, Phone, certificate
 from jarvis.link.server import create_link_server
 
 APP = "io.github.preeyastumulu.jarvis"
+SERVICE = f"{APP}/{APP}.phone.JarvisService"
 FILES = f"/sdcard/Android/data/{APP}/files"
 PC_FROM_EMULATOR = "10.0.2.2"
 PORT = 8766
@@ -151,11 +152,18 @@ def finger(told: list[tuple[str, Any]]) -> None:
 
 def off() -> None:
     """Jarvis is off, and Android knows it. A test kills the app when it begins and when it ends. If
-    Android was just turning its service on, Android 10 waits for it for ever, and only this way of
-    ending an app makes it stop waiting."""
-    adb("shell", "settings", "delete", "secure", "enabled_accessibility_services")
-    adb("shell", "am", "force-stop", APP)
-    time.sleep(2)
+    Android was just turning its service on, Android 10 waits for it for ever. It only stops waiting
+    when the app is ended this way while the service is still on, so that comes first."""
+    for _ in range(3):
+        adb("shell", "am", "force-stop", APP)
+        time.sleep(1)
+        adb("shell", "settings", "delete", "secure", "enabled_accessibility_services")
+        time.sleep(2)
+        waits = re.findall(r"Binding services:(.*)", adb("shell", "dumpsys", "accessibility"))
+        if not any(APP in line for line in waits):
+            return
+        adb("shell", "settings", "put", "secure", "enabled_accessibility_services", SERVICE)
+        time.sleep(1)
 
 
 def run(test: str, *more: str, timeout_s: float) -> str:
@@ -230,9 +238,8 @@ def everywhere(out: Path) -> int:
     lines = [brief(said), "", notes.read_text("utf-8") if notes.exists() else "no notes"]
     good = "OK (1 test)" in said
     if pc.phone is not None:  # linked, so the rest can be tried whatever else went wrong
-        turned_on = f"{APP}/{APP}.phone.JarvisService"
         off()
-        adb("shell", "settings", "put", "secure", "enabled_accessibility_services", turned_on)
+        adb("shell", "settings", "put", "secure", "enabled_accessibility_services", SERVICE)
         first = alive("turned on", lines)
         for signal in ("-9", "-15"):  # Android 12 and 13 do not let a shell send the first one
             if first and first in adb("shell", "pidof", APP).split():

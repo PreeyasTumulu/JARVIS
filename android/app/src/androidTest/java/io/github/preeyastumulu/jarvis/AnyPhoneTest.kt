@@ -174,7 +174,13 @@ class AnyPhoneTest : PhoneTest() {
         say("go home")
         wait("the home screen") { if (inFront("launcher")) true else null }
         var began = System.currentTimeMillis()
-        say("open Settings")
+        // More than once: the Google app of a new phone can still be busy with the search before, and
+        // then it comes up over whatever was opened meanwhile.
+        for (time in 1..3) {
+            say("open Settings")
+            for (i in 1..40) if (inFront("com.android.settings")) break else Thread.sleep(250)
+            if (inFront("com.android.settings")) break else notes += "open Settings: covered by another app, time $time"
+        }
         wait("Settings") { if (inFront("com.android.settings")) true else null }
         notes += "open Settings: there after ${System.currentTimeMillis() - began} ms"
         say("go back")

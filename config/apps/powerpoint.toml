@@ -1,0 +1,101 @@
+# Microsoft PowerPoint. Keys: support.microsoft.com, "Use keyboard shortcuts to create / deliver
+# PowerPoint presentations".
+name = "PowerPoint"
+also = ["Power Point", "Microsoft PowerPoint", "PPT", "the presentation", "the slides", "the slide show", "the slideshow"]
+programs = ["powerpnt"]
+prefer = "Slide Show"
+
+[commands.start_show]
+say = ["(start|begin|play|run) (the|my|this) (presentation|slide show|slideshow|show|slides)", "(start|begin) presenting", "present (this|it|the slides)", "present [from the (start|beginning)]", "slide show"]
+keys = "f5"
+said = "Your presentation starts."
+
+[commands.start_from_here]
+say = ["(start|present|begin|play|continue) [the] [presentation|slide show|show] from (here|this slide|the current slide)", "present this slide"]
+keys = "shift+f5"
+said = "From this slide."
+
+[commands.end_show]
+say = ["(end|stop|exit|leave|close|finish) [the|my] (presentation|slide show|slideshow|show)", "(stop|end|finish) presenting"]
+keys = "esc"
+said = "The slide show is over."
+
+[commands.next_slide]
+say = ["[go to the] next [slide]", "(go|move) (on|forward) [one slide|a slide]", "next slide please"]
+keys = "pagedown"
+said = "Next slide."
+
+[commands.previous_slide]
+say = ["[go [back] to the] previous [slide]", "(go|move) back [one slide|a slide]", "[go back to the] last slide before this", "back one slide", "slide back"]
+keys = "pageup"
+said = "The slide before."
+
+[commands.first_slide]
+say = ["[go [back] to the] first slide", "(go|back) to the (start|beginning) [of the presentation]"]
+keys = "home"
+said = "The first slide."
+
+[commands.last_slide]
+say = ["[go to the] last slide", "(go|jump) to the end [of the presentation]"]
+keys = "end"
+said = "The last slide."
+
+[commands.go_to_slide]
+say = ["(go|jump|skip|take me|back) to slide [number] {n}", "[show] slide [number] {n}"]
+keys = "{n}, enter"
+said = "Slide {n}."
+
+[commands.black_screen]
+say = ["(black|blank) [out] [the] screen", "(make|turn) the screen black", "black screen", "(show|bring back) the (slide|slides) again"]
+keys = "b"
+said = "Done. Say it again to switch back."
+
+[commands.white_screen]
+say = ["white screen", "(make|turn) the screen white"]
+keys = "w"
+said = "A white screen. Say it again to switch back."
+
+[commands.laser_pointer]
+say = ["(turn on|turn off|use|show|hide) the laser [pointer]", "laser pointer"]
+keys = "ctrl+l"
+said = "The laser pointer is switched."
+
+[commands.new_slide]
+say = ["(add|insert|make|create) (a|another|one more) [new] slide", "new slide"]
+keys = "ctrl+m"
+said = "A new slide."
+
+[commands.duplicate_slide]
+say = ["(duplicate|copy) (this|the) slide", "make a copy of (this|the) slide"]
+keys = "ctrl+shift+d"
+said = "A copy of the slide."
+
+[commands.bold]
+say = ["[make] (this|it|that) [text] bold", "bold [this|it|that]"]
+keys = "ctrl+b"
+said = "Bold."
+
+[commands.align_center]
+say = ["(center|centre) (this|it|that|the text)", "align [this|it|the text] [to the] (center|centre)"]
+keys = "ctrl+e"
+said = "Centred."
+
+[commands.bigger_text]
+say = ["[make] (this|the|it) [text|font] (bigger|larger)", "(bigger|larger) (text|font)", "increase [the] (font|text) [size]"]
+keys = "ctrl+shift+."
+said = "Bigger."
+
+[commands.smaller_text]
+say = ["[make] (this|the|it) [text|font] smaller", "smaller (text|font)", "(decrease|reduce) [the] (font|text) [size]"]
+keys = "ctrl+shift+,"
+said = "Smaller."
+
+[commands.group]
+say = ["group (these|this|them) [together]"]
+keys = "ctrl+g"
+said = "Grouped."
+
+[commands.comment]
+say = ["(add|insert|write|leave|make) a comment", "new comment"]
+keys = "ctrl+alt+m"
+said = "A comment. Say what it should say."

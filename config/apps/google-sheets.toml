@@ -1,0 +1,75 @@
+# Google Sheets. Keys: support.google.com/docs/answer/181110. sheets.new is Google's own address.
+name = "Google Sheets"
+also = ["Google Sheet", "the Google Sheet"]
+pages = ["Google Sheets"]
+
+[commands.new_spreadsheet]
+say = ["[open|start|create|make] [a|another] [new|blank] google (sheet|sheets|spreadsheet)", "[open|start|create|make] [a] new (sheet|spreadsheet) (in|on) google [sheets]"]
+open = "https://sheets.new"
+anywhere = true
+said = "A new Google Sheet."
+
+[commands.bold]
+say = ["[make] (this|it|that|these) [cell|cells|text|row|column] bold", "bold [this|it|that|these cells]"]
+keys = "ctrl+b"
+said = "Bold."
+
+[commands.as_currency]
+say = ["format (this|these|it|them) [cells] as (currency|money)", "[make] (this|these|it) [cells] [into] currency"]
+keys = "ctrl+shift+4"
+said = "As money."
+
+[commands.as_percent]
+say = ["format (this|these|it|them) [cells] as [a] (percentage|percent|percentages)", "[make] (this|these|it) [cells] [into] [a] (percentage|percentages|percent)"]
+keys = "ctrl+shift+5"
+said = "As a percentage."
+
+[commands.as_date]
+say = ["format (this|these|it|them) [cells] as [a] (date|dates)"]
+keys = "ctrl+shift+3"
+said = "As dates."
+
+[commands.todays_date]
+say = ["(insert|add|put in) (today's|the) date", "(insert|add) today's date here"]
+keys = "ctrl+;"
+said = "Today's date."
+
+[commands.next_sheet]
+say = ["[go to the] next sheet"]
+keys = "ctrl+shift+pagedown"
+said = "The next sheet."
+
+[commands.previous_sheet]
+say = ["[go [back] to the] previous sheet"]
+keys = "ctrl+shift+pageup"
+said = "The sheet before."
+
+[commands.new_sheet]
+say = ["(add|insert|make|create) (a|another) [new] (sheet|worksheet)", "new (sheet|worksheet)"]
+keys = "shift+f11"
+said = "A new sheet."
+
+[commands.fill_down]
+say = ["fill [this|it] down", "copy (this|it) down"]
+keys = "ctrl+d"
+said = "Filled down."
+
+[commands.fill_right]
+say = ["fill [this|it] [to the] right"]
+keys = "ctrl+r"
+said = "Filled to the right."
+
+[commands.select_row]
+say = ["select (this|the|the whole|the entire) row"]
+keys = "shift+space"
+said = "The row."
+
+[commands.select_column]
+say = ["select (this|the|the whole|the entire) column"]
+keys = "ctrl+space"
+said = "The column."
+
+[commands.replace_words]
+say = ["(open|show) [the] find and replace", "find and replace"]
+keys = "ctrl+h"
+said = "Here is find and replace."

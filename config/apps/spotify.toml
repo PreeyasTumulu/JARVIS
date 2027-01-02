@@ -1,0 +1,64 @@
+# The Spotify app, next to Jarvis's own tools for playing, pausing, and skipping. Keys:
+# support.spotify.com, "Keyboard shortcuts".
+name = "Spotify"
+programs = ["spotify"]
+
+[commands.shuffle]
+say = ["shuffle", "[turn] (on|off) shuffle", "turn shuffle (on|off)", "shuffle (this|my music|the playlist|the songs|these songs)", "(play|start) on shuffle"]
+keys = "ctrl+s"
+said = "Shuffle is switched."
+
+[commands.repeat]
+say = ["repeat", "[turn] (on|off) repeat", "turn repeat (on|off)", "repeat (this|the song|this song|the playlist|this playlist)", "(loop|play) (this|this song|it) (again and again|on repeat|on a loop)", "loop (this|this song|it)"]
+keys = "ctrl+r"
+said = "Repeat is switched to the next kind."
+
+[commands.like]
+say = ["like (this|the) (song|track)", "(add|save) (this|the) (song|track) to my (library|liked songs|favorites|favourites)", "save this song"]
+keys = "alt+shift+b"
+said = "It is in your library."
+
+[commands.queue]
+say = ["[open|show] [me] [the|my] queue", "what's (next|coming up) [in the queue]"]
+keys = "alt+shift+q"
+said = "The queue."
+
+[commands.home]
+say = ["(go|back) [to] (home|the home page|the start page)", "spotify home"]
+keys = "alt+shift+h"
+said = "Spotify's start page."
+
+[commands.liked_songs]
+say = ["[open|show] [me] my liked songs", "[open|show] [me] my (favorites|favourites|favorite songs|favourite songs)"]
+keys = "alt+shift+s"
+said = "The songs you like."
+
+[commands.playlists]
+say = ["[open|show] [me] my [spotify] playlists"]
+keys = "alt+shift+1"
+said = "Your playlists."
+
+[commands.now_playing]
+say = ["(show|open) [me] (the song|what's playing) [view]", "now playing view"]
+keys = "alt+shift+j"
+said = "What is playing."
+
+[commands.made_for_you]
+say = ["[open|show] [me] made for you", "[open|show] [me] my mixes"]
+keys = "alt+shift+m"
+said = "Made for you."
+
+[commands.new_releases]
+say = ["[open|show] [me] [the] new releases", "what's new (in music|on spotify)"]
+keys = "alt+shift+n"
+said = "What is new."
+
+[commands.charts]
+say = ["[open|show] [me] the charts"]
+keys = "alt+shift+c"
+said = "The charts."
+
+[commands.search_box]
+say = ["search", "(open|go to) [the] search"]
+keys = "ctrl+k"
+said = "What are you looking for?"

@@ -1,0 +1,98 @@
+# YouTube in a browser, next to Jarvis's own tools for playing, pausing, and skipping. Keys:
+# support.google.com/youtube/answer/7631406.
+name = "YouTube"
+also = ["You Tube", "YT"]
+pages = ["YouTube"]
+
+[commands.like]
+say = ["like (this|the) video", "like this [one]", "give (this|it|the video) a (like|thumbs up)", "thumbs up"]
+press = ["like this video", "I like this"]
+already = "You like it already."
+said = "Liked."
+
+[commands.subscribe]
+say = ["subscribe [to (this|the) channel]", "subscribe to (this|them)"]
+press = ["Subscribe to", "Subscribe"]
+there = ["current setting is", "Subscribed"]
+already = "You are subscribed already."
+said = "Subscribed."
+
+[commands.save_for_later]
+say = ["save (this|the) video [to a playlist]", "add (this|the) video to a playlist"]
+press = ["Save to playlist", "Save"]
+said = "Choose the playlist."
+
+[commands.share]
+say = ["share (this|the) video"]
+press = ["Share"]
+said = "Here is the link to share."
+
+[commands.next_video]
+say = ["[play the] next video", "skip (this|the) video", "next one"]
+keys = "shift+n"
+said = "The next video."
+
+[commands.previous_video]
+say = ["[play the] previous video", "[go back to] the video before", "last video"]
+keys = "shift+p"
+said = "The video before."
+
+[commands.skip_ad]
+say = ["skip (the|this) (ad|add|advert|advertisement)", "skip ad"]
+press = ["Skip ad", "Skip ads", "Skip"]
+said = "Skipped."
+
+[commands.miniplayer]
+say = ["(mini player|miniplayer)", "(open|show|use) the (mini player|miniplayer)", "make the video small"]
+keys = "i"
+said = "The small player."
+
+[commands.next_chapter]
+say = ["[go to the] next chapter", "skip (this|the) chapter"]
+keys = "ctrl+right"
+said = "The next chapter."
+
+[commands.previous_chapter]
+say = ["[go [back] to the] previous chapter"]
+keys = "ctrl+left"
+said = "The chapter before."
+
+[commands.comments]
+say = ["(show|read|go to|scroll to) [me] the comments", "comments"]
+keys = "pagedown"
+said = "The comments are below the video."
+
+[commands.subscriptions]
+say = ["[open|show] [me] my [youtube] subscriptions", "what's new from my subscriptions", "[open|show] [me] my subscription feed"]
+open = "https://www.youtube.com/feed/subscriptions"
+anywhere = true
+said = "Your subscriptions."
+
+[commands.history]
+say = ["[open|show] [me] my (youtube|watch) history", "[open|show] [me] the videos I watched"]
+open = "https://www.youtube.com/feed/history"
+anywhere = true
+said = "What you watched."
+
+[commands.watch_later]
+say = ["[open|show] [me] my watch later [list|playlist|videos]", "[open|show] watch later"]
+open = "https://www.youtube.com/playlist?list=WL"
+anywhere = true
+said = "Your list for later."
+
+[commands.liked_videos]
+say = ["[open|show] [me] my liked videos", "[open|show] [me] the videos I liked"]
+open = "https://www.youtube.com/playlist?list=LL"
+anywhere = true
+said = "The videos you like."
+
+[commands.playlists]
+say = ["[open|show] [me] my (youtube playlists|youtube library)"]
+open = "https://www.youtube.com/feed/playlists"
+anywhere = true
+said = "Your playlists."
+
+[commands.trending]
+say = ["[open|show] [me] what's trending [on youtube]", "[open|show] [me] trending videos"]
+open = "https://www.youtube.com/feed/trending"
+said = "What is popular now."

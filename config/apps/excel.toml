@@ -1,0 +1,122 @@
+# Microsoft Excel, next to Jarvis's own Excel tools (totals, sorting, charts, rows). Keys:
+# support.microsoft.com, "Keyboard shortcuts in Excel".
+name = "Excel"
+also = ["Microsoft Excel", "MS Excel", "the spreadsheet", "the workbook"]
+programs = ["excel"]
+
+[commands.bold]
+say = ["[make] (this|it|that|these) [cell|cells|text|row|column] bold", "bold [this|it|that|these cells]"]
+keys = "ctrl+b"
+said = "Bold."
+
+[commands.as_currency]
+say = ["format (this|these|it|them) [cells] as (currency|money)", "[make] (this|these|it) [cells] [into] currency", "(show|use) currency [format]"]
+keys = "ctrl+shift+4"
+said = "As money."
+
+[commands.as_percent]
+say = ["format (this|these|it|them) [cells] as [a] (percentage|percent|percentages)", "[make] (this|these|it) [cells] [into] [a] (percentage|percentages|percent)"]
+keys = "ctrl+shift+5"
+said = "As a percentage."
+
+[commands.as_date]
+say = ["format (this|these|it|them) [cells] as [a] (date|dates)"]
+keys = "ctrl+shift+3"
+said = "As dates."
+
+[commands.auto_sum]
+say = ["(auto sum|autosum)", "(add|insert) (a|the) (sum|total) here", "sum (this|these|it) [up]"]
+keys = "alt+="
+said = "I put the sum there. Press Enter when it has the right cells."
+
+[commands.filter]
+say = ["(add|turn on|turn off|remove|show|insert) [a|the] (filter|filters)", "filter (this|the table|these)"]
+keys = "ctrl+shift+l"
+said = "The filters are switched."
+
+[commands.make_table]
+say = ["[make|turn|format] (this|it|these) (into|as) a table", "(make|create|insert) a table [here|from this]"]
+keys = "ctrl+t"
+said = "Here is the box for the table."
+
+[commands.todays_date]
+say = ["(insert|add|put in) (today's|the) date", "(insert|add) today's date here"]
+keys = "ctrl+;"
+said = "Today's date."
+
+[commands.go_to_cell]
+say = ["(go|jump|take me) to cell {words}", "select cell {words}"]
+keys = "ctrl+g"
+type = "{words}"
+then = "enter"
+said = "Cell {words}."
+
+[commands.next_sheet]
+say = ["[go to the] next (sheet|tab)"]
+keys = "ctrl+pagedown"
+said = "The next sheet."
+
+[commands.previous_sheet]
+say = ["[go [back] to the] previous (sheet|tab)"]
+keys = "ctrl+pageup"
+said = "The sheet before."
+
+[commands.new_sheet]
+say = ["(add|insert|make|create) (a|another) [new] (sheet|worksheet)", "new (sheet|worksheet)"]
+keys = "shift+f11"
+said = "A new sheet."
+
+[commands.new_line_in_cell]
+say = ["new line in (this|the) cell", "line break in (this|the) cell"]
+keys = "alt+enter"
+said = "A new line in the cell."
+
+[commands.edit_cell]
+say = ["edit (this|the) cell"]
+keys = "f2"
+said = "You can change the cell."
+
+[commands.fill_down]
+say = ["fill [this|it] down", "copy (this|it) down"]
+keys = "ctrl+d"
+said = "Filled down."
+
+[commands.fill_right]
+say = ["fill [this|it] [to the] right"]
+keys = "ctrl+r"
+said = "Filled to the right."
+
+[commands.select_row]
+say = ["select (this|the|the whole|the entire) row"]
+keys = "shift+space"
+said = "The row."
+
+[commands.select_column]
+say = ["select (this|the|the whole|the entire) column"]
+keys = "ctrl+space"
+said = "The column."
+
+[commands.show_formulas]
+say = ["(show|hide) [the|all] formulas"]
+keys = "ctrl+`"
+said = "The formulas are switched."
+
+[commands.end_of_data]
+say = ["(go|jump) to the (last cell|end of the data|end)"]
+keys = "ctrl+end"
+said = "The last cell."
+
+[commands.start_of_sheet]
+say = ["(go|jump) to the (first cell|start of the sheet|top left)"]
+keys = "ctrl+home"
+said = "The first cell."
+
+[commands.replace_words]
+say = ["(open|show) [the] find and replace", "find and replace"]
+keys = "ctrl+h"
+said = "Here is find and replace."
+
+[commands.new_workbook]
+say = ["[open|start|create|make] a (new|blank|new blank) (workbook|file|spreadsheet)", "new workbook"]
+keys = "ctrl+n"
+said = "A new workbook."

@@ -150,6 +150,15 @@ def plain(text: str) -> str:
     return _POLITE_END.sub("", words) or words
 
 
+def bare(text: str) -> str:
+    """`plain`, but with its capital letters and the marks inside it, for what is typed or looked
+    for as you said it."""
+    words = polite_start(strip_wake_word(" ".join(text.replace(chr(0x2019), "'").split())))
+    while (less := _POLITE_END.sub("", words.rstrip(" ,.!?"))) != words:
+        words = less
+    return words
+
+
 def is_stop_command(text: str) -> bool:
     words = normalize(strip_wake_word(text)).removesuffix(" please").removeprefix("please ")
     return words in _STOP or words.removeprefix("jarvis ") in _STOP

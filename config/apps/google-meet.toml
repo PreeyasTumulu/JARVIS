@@ -1,0 +1,93 @@
+# Google Meet in a browser. Keys: support.google.com/a/users/answer/9896256. meet.new is Google's
+# own address. The buttons say what a click would do, so they also tell how it is now.
+name = "Google Meet"
+also = ["Meet", "the meeting", "the call", "the video call", "meeting", "call", "video call"]
+pages = ["Meet", "Google Meet"]
+
+[commands.new_meeting]
+say = ["(start|open|make|create|begin) [a|an] [new|instant] [google] (meet|google meeting) [call|link|meeting]", "new google (meet|meeting)"]
+open = "https://meet.new"
+anywhere = true
+said = "A new meeting. Send the link to whoever should come."
+
+[commands.mute]
+say = ["mute (me|myself|my mic|my microphone|the mic)", "turn off (my|the) (mic|microphone)", "turn my (mic|microphone) off"]
+press = ["Turn off microphone"]
+there = ["Turn on microphone"]
+already = "You are muted already."
+keys = "ctrl+d"
+anywhere = true
+said = "You are muted."
+
+[commands.unmute]
+say = ["unmute (me|myself|my mic|my microphone|the mic)", "unmute", "turn on (my|the) (mic|microphone)", "turn my (mic|microphone) on"]
+press = ["Turn on microphone"]
+there = ["Turn off microphone"]
+already = "Your microphone is on already."
+keys = "ctrl+d"
+anywhere = true
+said = "They can hear you."
+
+[commands.camera_off]
+say = ["turn off (my|the) (camera|video)", "turn my (camera|video) off", "(camera|video) off", "(hide|stop) my (video|camera)"]
+press = ["Turn off camera"]
+there = ["Turn on camera"]
+already = "Your camera is off already."
+keys = "ctrl+e"
+anywhere = true
+said = "Your camera is off."
+
+[commands.camera_on]
+say = ["turn on (my|the) (camera|video)", "turn my (camera|video) on", "(camera|video) on", "(show|start) my (video|camera)"]
+press = ["Turn on camera"]
+there = ["Turn off camera"]
+already = "Your camera is on already."
+keys = "ctrl+e"
+anywhere = true
+said = "They can see you."
+
+[commands.raise_hand]
+say = ["raise (my|the) hand", "hand up", "put my hand up"]
+press = ["Raise hand"]
+there = ["Lower hand"]
+already = "Your hand is up already."
+keys = "ctrl+alt+h"
+anywhere = true
+said = "Your hand is up."
+
+[commands.lower_hand]
+say = ["(lower|put down) (my|the) hand", "hand down", "put my hand down"]
+press = ["Lower hand"]
+there = ["Raise hand"]
+already = "Your hand is down."
+keys = "ctrl+alt+h"
+anywhere = true
+said = "Your hand is down."
+
+[commands.chat]
+say = ["(open|show|close|hide) the [meeting] chat", "meeting chat"]
+press = ["Chat with everyone"]
+keys = "ctrl+alt+c"
+said = "The chat."
+
+[commands.people]
+say = ["(who's|who is) (here|in the meeting|in the call|in this meeting)", "(open|show|close|hide) [me] the (people|participants|attendees)", "participants"]
+press = ["People"]
+keys = "ctrl+alt+p"
+said = "The people in the meeting."
+
+[commands.captions]
+say = ["(turn on|turn off|show|hide) [the] (captions|subtitles)", "(captions|subtitles) (on|off)", "captions"]
+press = ["Turn on captions", "Turn off captions"]
+keys = "c"
+said = "The captions are switched."
+
+[commands.share_screen]
+say = ["share my screen", "(present|share) (my|the) screen", "(start|begin) (sharing|screen sharing|presenting)"]
+press = ["Share screen", "Present now"]
+said = "Choose what they should see."
+
+[commands.leave]
+say = ["leave [the|this] (meeting|call|meet)", "(end|hang up) [the|this] (meeting|call)", "hang up"]
+press = ["Leave call"]
+said = "You left the meeting."

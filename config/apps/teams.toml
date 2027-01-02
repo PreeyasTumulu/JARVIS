@@ -1,0 +1,99 @@
+# Microsoft Teams. Keys: support.microsoft.com, "Keyboard shortcuts for Microsoft Teams".
+name = "Microsoft Teams"
+also = ["Teams", "MS Teams", "the meeting", "the call", "the video call", "meeting", "call", "video call"]
+programs = ["ms-teams", "teams"]
+prefer = "Meeting"
+
+[commands.mute]
+say = ["mute (me|myself|my mic|my microphone|the mic)", "turn off (my|the) (mic|microphone)", "turn my (mic|microphone) off"]
+press = ["Mute mic", "Mute"]
+there = ["Unmute mic", "Unmute"]
+already = "You are muted already."
+keys = "ctrl+shift+m"
+anywhere = true
+said = "You are muted."
+
+[commands.unmute]
+say = ["unmute (me|myself|my mic|my microphone|the mic)", "unmute", "turn on (my|the) (mic|microphone)", "turn my (mic|microphone) on"]
+press = ["Unmute mic", "Unmute"]
+there = ["Mute mic", "Mute"]
+already = "Your microphone is on already."
+keys = "ctrl+shift+m"
+anywhere = true
+said = "They can hear you."
+
+[commands.camera_off]
+say = ["turn off (my|the) (camera|video)", "turn my (camera|video) off", "(camera|video) off", "(hide|stop) my (video|camera)"]
+press = ["Turn camera off"]
+there = ["Turn camera on"]
+already = "Your camera is off already."
+keys = "ctrl+shift+o"
+anywhere = true
+said = "Your camera is off."
+
+[commands.camera_on]
+say = ["turn on (my|the) (camera|video)", "turn my (camera|video) on", "(camera|video) on", "(show|start) my (video|camera)"]
+press = ["Turn camera on"]
+there = ["Turn camera off"]
+already = "Your camera is on already."
+keys = "ctrl+shift+o"
+anywhere = true
+said = "They can see you."
+
+[commands.raise_hand]
+say = ["raise (my|the) hand", "hand up", "put my hand up"]
+press = ["Raise your hand", "Raise"]
+there = ["Lower your hand", "Lower"]
+already = "Your hand is up already."
+keys = "ctrl+shift+k"
+anywhere = true
+said = "Your hand is up."
+
+[commands.lower_hand]
+say = ["(lower|put down) (my|the) hand", "hand down", "put my hand down"]
+press = ["Lower your hand", "Lower"]
+there = ["Raise your hand", "Raise"]
+already = "Your hand is down."
+keys = "ctrl+shift+k"
+anywhere = true
+said = "Your hand is down."
+
+[commands.chat]
+say = ["(open|show|close|hide) the [meeting] chat", "meeting chat"]
+press = ["Chat"]
+said = "The chat."
+
+[commands.people]
+say = ["(who's|who is) (here|in the meeting|in the call|in this meeting)", "(open|show|close|hide) [me] the (people|participants|attendees)", "participants"]
+press = ["People"]
+said = "The people in the meeting."
+
+[commands.share_screen]
+say = ["share my screen", "(present|share) (my|the) screen", "(start|begin) (sharing|screen sharing|presenting)"]
+press = ["Share"]
+keys = "ctrl+shift+e"
+said = "Choose what they should see."
+
+[commands.leave]
+say = ["leave [the|this] (meeting|call)", "(end|hang up) [the|this] (meeting|call)", "hang up"]
+press = ["Leave", "Hang up"]
+keys = "ctrl+shift+h"
+said = "You left the meeting."
+
+[commands.new_chat]
+say = ["[start|open] [a] new chat"]
+keys = "ctrl+n"
+said = "A new chat. Say who it is for."
+
+[commands.go_to_chat]
+say = ["(go|switch) to [the] chat with {words}", "open [the] chat with {words}"]
+keys = "ctrl+g"
+type = "{words}"
+said = "Choose {words} in the list."
+
+[commands.search]
+say = ["search for {words}", "search teams for {words}"]
+keys = "ctrl+e"
+type = "{words}"
+then = "enter"
+said = "Looking for {words}."

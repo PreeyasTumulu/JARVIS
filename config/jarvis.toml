@@ -168,8 +168,11 @@ read_max_mb = 25             # larger files are not read
 everything = "auto"          # use Everything (voidtools es.exe) for search if installed
 
 [search]
+# Asked in this order until one has results. keenable: a search service for assistants, no
+# account needed. ddgs: reads the pages of DuckDuckGo, Yahoo, Brave, and others. wikipedia.
+engines = ["keenable", "ddgs", "wikipedia"]
 max_results = 5
-region = "us-en"
+region = "us-en"             # for ddgs
 
 [web]
 fetch_max_chars = 6000       # page text the model gets to see

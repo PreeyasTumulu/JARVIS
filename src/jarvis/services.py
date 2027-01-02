@@ -36,7 +36,7 @@ from jarvis.tools.system.clipboard import ClipboardHistory
 from jarvis.tools.system.focus import Focus
 from jarvis.tools.system.modes import Modes
 from jarvis.tools.system.reminders import Reminders
-from jarvis.tools.web.search import DuckDuckGoSearch, SearchBackend
+from jarvis.tools.web.search import SearchBackend, WebSearch
 from jarvis.voice.tts.base import TTSEngine
 from jarvis.voice.tts.factory import build_tts
 
@@ -135,6 +135,7 @@ class Services:
 def build_services(settings: Settings, db: Database) -> Services:
     browser = BrowserManager(settings)
     contacts = ContactBook(db, settings.contacts)
+    data = DataHub(db, settings)
     return Services(
         tts=build_tts(settings),
         apps=AppIndex(
@@ -145,8 +146,8 @@ def build_services(settings: Settings, db: Database) -> Services:
             store=AppStore(db),
         ),
         files=FileIndex.from_settings(db, settings.files),
-        search=DuckDuckGoSearch(region=settings.search.region),
-        data=DataHub(db, settings),
+        search=WebSearch(data.api, settings.search),
+        data=data,
         reminders=Reminders(db),
         browser=browser,
         contacts=contacts,

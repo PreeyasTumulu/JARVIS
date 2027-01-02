@@ -51,6 +51,7 @@ from jarvis.voice.loopback import SystemAudio
 from jarvis.voice.models import ensure_piper_voice, ensure_wake_models
 from jarvis.voice.my_voice import MyVoice
 from jarvis.voice.notetaker import NoteTaker
+from jarvis.voice.quick_ear import QuickEar
 from jarvis.voice.session import VoiceSession, VoiceState
 from jarvis.voice.stt import Transcriber
 from jarvis.voice.talk_over import SpeechMic, TalkOver
@@ -139,7 +140,16 @@ def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> Voice
     def known(text: str) -> bool:
         return fixed_phrase(text) or session.own_words(text)
 
-    hindi = HindiEar(settings.models_dir)
+    def understood(text: str) -> bool:
+        """Asked by the thread that listens; the rules live on the event loop."""
+        if session.loop is None:
+            return True
+        try:
+            return asyncio.run_coroutine_threadsafe(app.agent.knows(text), session.loop).result(1)
+        except (TimeoutError, RuntimeError):  # busy, or about to stop: then it is as it is
+            return True
+
+    hindi, quick = HindiEar(settings.models_dir), QuickEar(settings.models_dir)
     stt = Transcriber(
         cfg,
         settings.models_dir,
@@ -148,8 +158,10 @@ def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> Voice
         fixed=known,
         heard=app_names(settings.apps.sounds_like),
         hindi=hindi,
+        quick=quick,
+        understood=understood,
     )
-    app.services.hindi = hindi
+    app.services.hindi, app.services.quick_ear = hindi, quick
     wake = wake_detector(settings) if wake_enabled else None
     voice = KnownVoice(settings.data_dir / "voice", settings.models_dir)
     session = VoiceSession(

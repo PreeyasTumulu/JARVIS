@@ -1834,6 +1834,7 @@ voice = [
     { name = "faster-whisper" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "onnx-asr" },
     { name = "openwakeword" },
     { name = "soundcard", marker = "sys_platform == 'win32'" },
     { name = "sounddevice" },
@@ -1866,6 +1867,7 @@ requires-dist = [
     { name = "numpy", marker = "extra == 'voice'", specifier = ">=2.4.6" },
     { name = "nvidia-cublas-cu12", marker = "extra == 'gpu'", specifier = ">=12.4" },
     { name = "nvidia-cudnn-cu12", marker = "extra == 'gpu'", specifier = ">=9.1" },
+    { name = "onnx-asr", marker = "extra == 'voice'", specifier = ">=0.14.0" },
     { name = "openai", specifier = ">=1.50" },
     { name = "openpyxl", specifier = ">=3.1" },
     { name = "openwakeword", marker = "extra == 'voice'", specifier = ">=0.6.0" },
@@ -3192,6 +3194,19 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/33/17/2bb072de0b990303c985f26869fd47bb179024a051f47e7f9d208eb92f8e/oauthlib-4.0.1.tar.gz", hash = "sha256:3d73febdb6faa00f277c81fb04be7b7586fb96fc3b7f0b9c772dada69a25ede7", size = 191219, upload-time = "2026-10-31T09:52:58.008Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/df/ef/3b8adde1b32a6f540758bff734d3442c621734c83708e5f02b0ba2f43b84/oauthlib-4.0.1-py3-none-any.whl", hash = "sha256:498a298876e996301950a5b053d12c31628bb7b895db03666430c69ce182eb61", size = 161934, upload-time = "2026-10-31T09:52:56.206Z" },
+]
+
+[[package]]
+name = "onnx-asr"
+version = "0.14.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a3/6d/2760e81bf94709d230469f7e1e80fb8aafeeb213d7749975fc14f10a6220/onnx_asr-0.14.0.tar.gz", hash = "sha256:92739a7e2d48e27443bfe8d6eb2d308e0beea842ee32baf342fa22c11921b5d0", size = 197761, upload-time = "2026-12-31T03:40:14.916Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/13/4f/b5b687b402677d905257f4bf316547f371bf288806779d074a72bf1062f9/onnx_asr-0.14.0-py3-none-any.whl", hash = "sha256:0441036e95fba0daaee9b2e647ef80f002c2da5da1fdd57f5de10bad2ac64100", size = 388585, upload-time = "2026-12-31T03:40:13.233Z" },
 ]
 
 [[package]]

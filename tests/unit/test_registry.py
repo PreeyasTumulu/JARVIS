@@ -125,7 +125,7 @@ ALL_TOOLS = {
     "clipboard_history", "clipboard_restore", "clipboard_forget",
     "focus_start", "focus_end", "focus_status", "calculate",
     "speak", "ask_user", "hands_free", "learn_my_voice", "forget_my_voice", "improve_prompt",
-    "understand_hindi", "show_around", "list_tasks", "stop_task",
+    "understand_hindi", "hear_better", "show_around", "list_tasks", "stop_task",
     "check_for_update", "update_jarvis", "link_phone", "linked_phones", "unlink_phone",
     "set_wireless", "set_microphone", "take_photo", "show_lyrics",
     "convert_units", "empty_recycle_bin",

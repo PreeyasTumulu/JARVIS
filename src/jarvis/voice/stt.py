@@ -18,7 +18,7 @@ import os
 import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -29,7 +29,7 @@ from jarvis.config import VoiceSettings
 from jarvis.voice.audio import SAMPLE_RATE, Audio, rms
 from jarvis.voice.hindi import MAYBE_HINDI, HindiHeard, hindi_said
 from jarvis.voice.models import whisper_dir
-from jarvis.voice.phrases import clean_dictation, clean_transcript, is_named
+from jarvis.voice.phrases import clean_dictation, clean_transcript, is_named, parse_yes
 
 log = logging.getLogger(__name__)
 
@@ -130,6 +130,11 @@ class ShortWindow:
         return self._encode(features)
 
 
+def _wanted(stopped: Callable[[], bool] | None) -> bool:
+    """Whether anybody still waits for the text: a second look can take seconds."""
+    return stopped is None or stopped()
+
+
 def _in_commands(names: Sequence[str]) -> str:
     """Names as part of commands. After a bare list of them, Whisper took the whole of "call
     Karthik" for a name, "Kolkartik"."""
@@ -177,6 +182,7 @@ class Transcriber:
         heard: Callable[[str], str] | None = None,
         hindi: Ear | None = None,
         quick: Second | None = None,
+        understood: Callable[[str], bool] | None = None,
     ) -> None:
         self._cfg = cfg
         self._models_dir = models_dir
@@ -188,9 +194,10 @@ class Transcriber:
         self._hindi = hindi  # hears Hindi next to Whisper, in commands only (ADR-173)
         self._beside = ThreadPoolExecutor(1, "hindi")
         self._quick = quick  # hears commands and live words before Whisper does (ADR-203)
+        self._understood = understood  # whether a rule knows what to do with a text
         self._words = tuple(words)  # your own vocabulary, for dictation and notes
         self._window: ShortWindow | None = None
-        self._turns = Turns()
+        self._turns, self._quick_turns = Turns(), Turns()
         self.look_s = 0.0  # what a quick look took lately; live words keep out of its way
         self.device = "cpu"  # where the model ended up after load()
         self._model_device = "cpu"
@@ -284,16 +291,39 @@ class Transcriber:
         self.load()
         started = time.perf_counter()
         listens = self._hindi is not None and self._hindi.on and not (dictation or draft)
-        beside = self._beside.submit(self._in_hindi, audio) if listens else None
+        quick = None if (dictation and not draft) or listens else self._quick
+        # The quicker of the two goes first. On a graphics card that is Whisper.
+        whisper_first = self.device != "cpu" and not draft
+        first = None if whisper_first else self._quickly(quick, audio, urgent and not draft)
+        if first is not None and (draft or self._enough(first) or not _wanted(stopped)):
+            text = self._written(first, dictation=dictation)
+        else:
+            beside = self._beside.submit(self._in_hindi, audio) if listens else None
+            heard, hindi = self._with_whisper(
+                audio, beside, dictation=dictation, draft=draft, urgent=urgent, stopped=stopped
+            )
+            text = clean_transcript(heard) if hindi else self._written(heard, dictation=dictation)
+            if whisper_first and quick is not None and quick.on and self._lost(text):
+                first = self._quickly(quick, audio, urgent) if _wanted(stopped) else None
+            if first is not None and self._better(first, text):
+                heard, text = first, self._written(first, dictation=False)
+            first = heard
+        took = int((time.perf_counter() - started) * 1000)
+        return Transcript(text, audio_ms, took, not dictation and is_named(first))
+
+    def _with_whisper(
+        self,
+        audio: Audio,
+        beside: Future[HindiHeard | None] | None,
+        *,
+        dictation: bool,
+        draft: bool,
+        urgent: bool,
+        stopped: Callable[[], bool] | None,
+    ) -> tuple[str, bool]:
+        """(what Whisper makes of it, whether that was Hindi after all)."""
         samples = audio.astype(np.float32) / 32768.0
         hint = self._hint(dictation)
-        first = None if (dictation and not draft) or listens else self._quickly(audio)
-        if first is not None and (draft or not self._needs_names(first)):
-            by_name = not dictation and is_named(first)
-            text = clean_dictation(first) if dictation else clean_transcript(first)
-            text = text if self._heard is None or dictation else self._heard(text)
-            took = int((time.perf_counter() - started) * 1000)
-            return Transcript(text, audio_ms, took, by_name)
         with self._turns.take(urgent=urgent and not draft):
             began = time.perf_counter()
             text, sure = self._pass(samples, hint, quick=True, beam=1 if draft else None)
@@ -302,10 +332,9 @@ class Transcriber:
             known = not dictation and sure > FAIRLY_SURE and self._fixed and self._fixed(text)
             heard_too = beside.result() if beside is not None and not known else None
             if heard_too is not None and (said := hindi_said(heard_too, sure)):
-                took = int((time.perf_counter() - started) * 1000)
-                return Transcript(clean_transcript(said), audio_ms, took, is_named(said))
+                return said, True
             again = not draft and sure < unsure and not known and self._window is not None
-            again = again and (stopped is None or stopped())
+            again = again and _wanted(stopped)
             named = False
             if self._people is not None and not (dictation or draft or known):
                 heard = self._not_repeated(text, sure, samples)
@@ -318,7 +347,7 @@ class Transcriber:
                     text = self._names_right(text, samples, stopped)[0]
         log.debug(
             "Looked at %.1f s in %.2f s, sure %.2f%s%s",
-            audio_ms / 1000,
+            len(audio) / SAMPLE_RATE,
             self.look_s,
             sure,
             ", for show" if draft else "",
@@ -326,22 +355,49 @@ class Transcriber:
             if again
             else "",
         )
-        by_name = not dictation and is_named(text)
-        text = clean_dictation(text) if dictation else clean_transcript(text)
-        if self._heard is not None and not dictation:
-            text = self._heard(text)
-        return Transcript(text, audio_ms, int((time.perf_counter() - started) * 1000), by_name)
+        return text, False
 
-    def _quickly(self, audio: Audio) -> str | None:
+    def _written(self, text: str, *, dictation: bool) -> str:
+        if dictation:
+            return clean_dictation(text)
+        text = clean_transcript(text)
+        return self._heard(text) if self._heard is not None else text
+
+    def _enough(self, text: str) -> bool:
+        """Whether what the quick ear heard is taken as it is. Not with somebody's name in it, and
+        not when no rule knows it, because then it may be misheard. And a yes needs both ears."""
+        if parse_yes(text):
+            return False
+        if self._fixed is not None and self._fixed(text):
+            return True
+        if self._needs_names(text):
+            return False
+        return self._understood is None or self._understood(self._written(text, dictation=False))
+
+    def _better(self, first: str, text: str) -> bool:
+        """Whether the quick ear's words are taken and not Whisper's. Whisper's are when a rule
+        knows them; of two texts for the model, the quick ear's has fewer words wrong."""
+        return not parse_yes(first) and not self._needs_names(first) and self._lost(text)
+
+    def _lost(self, text: str) -> bool:
+        """Whether no rule knows what Whisper heard, so that it may be misheard."""
+        if self._understood is None or parse_yes(text) or self._needs_names(text):
+            return False
+        return not self._understood(text)
+
+    def _quickly(self, ear: Second | None, audio: Audio, urgent: bool) -> str | None:
         """What the quick ear makes of it. None when there is none, or it could make nothing."""
-        if self._quick is None or not self._quick.on:
+        if ear is None or not ear.on:
             return None
-        try:
-            text, sure = self._quick.hear(audio)
-        except Exception:
-            log.exception("The quick ear could not hear")
-            return None
-        log.debug("The quick ear is %.2f sure", sure)
+        with self._quick_turns.take(urgent=urgent):
+            began = time.perf_counter()
+            try:
+                text, sure = ear.hear(audio)
+            except Exception:
+                log.exception("The quick ear could not hear")
+                return None
+            self.look_s = time.perf_counter() - began
+        log.debug("The quick ear took %.2f s, sure %.2f", self.look_s, sure)
         return text or None
 
     def _needs_names(self, text: str) -> bool:
@@ -381,7 +437,7 @@ class Transcriber:
         (ADR-169)."""
         assert self._people is not None
         right, near = self._people.settle(text)
-        if not near or not (stopped is None or stopped()):
+        if not near or not _wanted(stopped):
             return right, right != text
         began = time.perf_counter()
         hint = _clip(f"{self._cfg.stt_hint} {_in_commands(near)}")

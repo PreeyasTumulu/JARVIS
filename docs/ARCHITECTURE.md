@@ -413,6 +413,7 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `list_tasks()`, `stop_task(which)` | 56 | safe | private |
 | `show_around(hello)` | 55 | safe | private |
 | `understand_hindi(on)` | 54 | confirm for the download of 32 MB, otherwise safe | private |
+| `hear_better(on)` | 64 | confirm for the download of 489 MB, otherwise safe | private |
 | `improve_prompt()` | 43 | safe, blocked where typing is; the local model writes it | private |
 | `start_notes(title?)`, `stop_notes()` | 40 | safe; always shown while it listens | private |
 | `meeting_notes(which?, about?, show?)` | 40 | safe; the summary, or the lines about a topic | private, untrusted |

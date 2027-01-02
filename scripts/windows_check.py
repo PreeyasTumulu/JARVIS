@@ -678,6 +678,33 @@ class Checks:
         best = max(detector.score(audio[i : i + 1280]) for i in range(0, len(audio) - 1279, 1280))
         return f"the model alone scores this voice {best:.2f}"
 
+    def better_ear(self) -> str:
+        """Asked for and agreed to by voice, downloaded, used, and taken away again (ADR-203)."""
+        wait_for_silence(self.jarvis)
+        since = self.jarvis.here()
+        self._ask_held("Hear me better.")
+        self.jarvis.wait_for(r"then awaiting_answer", 30, since)
+        time.sleep(0.3)
+        self._command("hear_better", lambda: say("Yes."), 400)
+        why = self.jarvis.trouble("hear_better")
+        check(not why, f"it did not come: {why}")
+        wait_for_silence(self.jarvis)
+        since = self.jarvis.here()
+        kept, tapped = self.command_held(), self.command_tapped()
+        wait_for_silence(self.jarvis)
+        called = self._command("tell_time", lambda: say("Hey Jarvis, what's the date today?"), 15)
+        took = re.findall(r"The quick ear took ([\d.]+) s", self.jarvis.text()[since:])
+        check(took, "the quick ear was never asked")
+        wait_for_silence(self.jarvis)
+        self._command("hear_better", lambda: self._ask_held("Go back to the old ear."))
+        return f"{kept}; {tapped}; called: {called}; the ear took {', '.join(took[:5])} s"
+
+    @staticmethod
+    def _ask_held(text: str) -> None:
+        with held("J"):
+            time.sleep(0.3)
+            say(text)
+
     def stop_key(self) -> str:
         wait_for_silence(self.jarvis)
         since = self.jarvis.here()
@@ -973,6 +1000,7 @@ class Checks:
                 self.run("an app opens while you talk", self.app_while_talking)
                 self.run("Hey Jarvis", self.wake_word)
                 self.run("Hey Jarvis while it talks", self.over_its_voice)
+                self.run("the better ear", self.better_ear)
                 self.run("the stop key", self.stop_key)
                 self.run("the notetaker", self.notes)
         finally:

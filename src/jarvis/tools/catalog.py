@@ -95,7 +95,12 @@ from jarvis.tools.system.reminders import (
 from jarvis.tools.system.switches import set_microphone, set_wireless, take_photo
 from jarvis.tools.system.tasks import list_tasks, stop_task
 from jarvis.tools.system.update import check_for_update, update_jarvis
-from jarvis.tools.system.voice import forget_my_voice, learn_my_voice, understand_hindi
+from jarvis.tools.system.voice import (
+    forget_my_voice,
+    hear_better,
+    learn_my_voice,
+    understand_hindi,
+)
 from jarvis.tools.ui.across import work_across_apps
 from jarvis.tools.ui.operate import operate_app
 from jarvis.tools.ui.show_how import show_me_how
@@ -184,6 +189,7 @@ def build_registry() -> Registry:
             learn_my_voice,
             forget_my_voice,
             understand_hindi,
+            hear_better,
             ai_news,
             web_search,
             search_site,

@@ -54,6 +54,7 @@ if TYPE_CHECKING:
     from jarvis.voice.hindi import HindiEar
     from jarvis.voice.my_voice import MyVoice
     from jarvis.voice.notetaker import NoteTaker
+    from jarvis.voice.quick_ear import QuickEar
 
 
 class Pointing(Protocol):
@@ -107,6 +108,7 @@ class Services:
     # Turns hands-free listening on or off, while voice runs (ADR-127).
     set_hands_free: Callable[[bool], Awaitable[None]] | None = None
     hindi: HindiEar | None = None  # hears Hindi, while voice runs and it is on (ADR-173)
+    quick_ear: QuickEar | None = None  # hears English before Whisper does (ADR-203)
     updates: Updates | None = None  # new versions, when Jarvis was installed (ADR-183)
     hello: FirstHello | None = None  # the greeting and the three things to try (ADR-175)
     my_voice: MyVoice | None = None  # learning how you sound, while voice runs (ADR-172)

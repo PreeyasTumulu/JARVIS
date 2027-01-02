@@ -344,6 +344,11 @@ class Agent:
             return False  # without a name it is small talk, or a question for the rest
         return not has_more_to_come(routed.name, json.loads(routed.arguments or "{}"))
 
+    async def knows(self, text: str) -> bool:
+        """Whether a rule reads this. What none does may be misheard, so a second ear listens to
+        it before the model gets it (ADR-203)."""
+        return await self._routed(await self.in_english(text) or text) is not None
+
     async def is_command(self, text: str) -> bool:
         """Whether this is a whole command that needs no model, also one that ends in your own
         words. Hands-free listening asks once you have finished speaking (ADR-127). What is a

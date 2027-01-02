@@ -32,7 +32,7 @@ DOES = frozenset(
         "set_microphone", "set_reminder", "set_theme", "set_timer", "set_volume", "set_wireless",
         "sheet_chart", "sheet_highlight", "sheet_sort", "show_around", "show_lyrics",
         "show_me_how", "sort_files", "start_mode", "start_notes", "stop_notes", "stop_task",
-        "take_note", "take_photo", "understand_hindi", "undo_files", "undo_sheet",
+        "take_note", "take_photo", "understand_hindi", "hear_better", "undo_files", "undo_sheet",
         "unlink_phone", "update_jarvis", "video_control", "whatsapp_learn_names",
         "whatsapp_reply", "work_across_apps",
     }

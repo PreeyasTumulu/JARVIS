@@ -433,8 +433,10 @@ def _at(said: str, now: datetime, *, early: bool = False) -> str | None:
 def _units(raw: str) -> Call | None:
     """Read as it was said: `plain` drops the point in "5.5 miles"."""
     said = " ".join(raw.casefold().replace("\u2019", "'").split()).strip(" ?!.,")
-    said = as_digits(said.replace("quartz", "quarts"), parts=True)
+    said = re.sub(r"(?<!a )\bhalf of an? ", "a half ", said.replace("quartz", "quarts"))
+    said = as_digits(said, parts=True)
     said = re.sub(r"\b(?:minus|negative) (?=\d)", "-", said)
+    said = re.sub(r"(?<=\d) of an? (?=[a-z])", " ", said)  # "two thirds of a cup"
     tall = _TALL.match(said)
     if tall and (unit := unit_of(tall["to"])) is not None and unit.kind == "length":
         feet = int(tall["ft"]) + float(tall["inch"]) / 12

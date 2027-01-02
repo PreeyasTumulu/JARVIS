@@ -33,6 +33,7 @@ Cloud assistants can operate a computer faster than Jarvis can. Jarvis's reasons
 | Your phone linked to the PC (Phase 58) | on `main`; linked, asked, and used in an Android 14 emulator; never on a real phone |
 | The first hello and the light around the screen (Phase 55) | on `main`; looked at picture by picture, and started as a new user on GitHub's Windows machines; you have not seen it yet |
 | Tried hard (Phase 61) | on `main`; attacked, damaged, and asked in every wording that came to mind; the phone app on seven Android versions in emulators |
+| Sooner (Phase 62) | on `phase/62-sooner`; measured with 481 everyday sentences, 511 recordings of real people, and the tool test on GitHub |
 | Release 2.0 (Phase 60) | the signing, the site, the script for the video, and the first issues are ready; each waits for a step that only you can do (section 8) |
 | Hindi and Hinglish (Phase 54) | on `main`; measured with three computer voices and recordings of people on GitHub ([benchmark](benchmarks/hindi.md)); needs your voice |
 

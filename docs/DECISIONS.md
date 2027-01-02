@@ -1572,12 +1572,19 @@ Yours, asked 2026-11-01, all as recommended.
 
 ### ADR-200: Questions for the web, and words that need no tool
 
-- **Context:** of 481 everyday sentences, 133 needed the model. Some went wrong before it had read them: "who won the match yesterday" was offered only the tools for your own history, "define photosynthesis" sixteen tools with the search for files among them, and "never mind" about twenty.
+- **Context:** of 481 everyday sentences, 133 needed the model (112 after this decision). Some went wrong before it had read them: "who won the match yesterday" was offered only the tools for your own history, "define photosynthesis" sixteen tools with the search for files among them, and "never mind" about twenty.
 - **Searched for at once, in your own words** (`core/look_up.py`): what you want looked up ("google ...", "search the web for ...", "look up ..."), and facts that change or that a small model makes up: who holds an office, who won, scores, ages, prices, release dates, news about something. The model then only words the answer, and is given no tools for that, so nothing on a page can ask for one.
 - **Never searched for,** unless you say "google" or "the web": what is about you, the PC, or a file, and somebody who is in your contacts or in what Jarvis remembers for you. With hands-free on, such a question is no command either: people ask each other who won.
 - **No tools for words and made-up texts:** "what does ubiquitous mean", "how do you say hello in French", "tell me a story". None could help, and without them the answer comes sooner.
 - **"Stop", "never mind", "that's all"** with nothing to stop are answered with "Okay.", and "how do you spell necessary" with its letters.
 - **Cost:** a question that the model might have answered by itself waits half a second for the web. In return the answer does not come from a memory that ends years ago.
+
+### ADR-201: One reader for numbers, as words and as digits
+
+- **Context:** 511 recordings of 11 and more real people (the public set "Timers and Such") were heard by five speech models, and then read by Jarvis's rules. 138 of their sentences were heard rightly and still went to the language model: "set the timer for 2 hours 1 minute", "convert two-thirds of a cup to milliliters", "calculate 26 degrees Celsius in Fahrenheit". Whisper also writes numbers sometimes as words and sometimes as digits.
+- **Decision:** `as_digits` in `core/amounts.py` turns every number in words into digits before sums, units, money, and lengths of time are read: "five hundred fifty-four", "two and a half lakh", "seventy-one dot eighty-two", "2 and 3 quarters". A part alone ("half", "two thirds") is a number only where an amount is asked for, so "the first half of the file" stays words.
+- **Result:** all 138 are understood without the language model.
+- **Not for** clock times ("six thirty" is not 36) and for what somebody else is to read: a message or a note keeps your words.
 
 ## Open decisions
 

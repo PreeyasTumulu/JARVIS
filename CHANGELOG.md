@@ -8,6 +8,24 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [2.2.0] - 2027-01-02: Phase 62 (not released yet)
+
+Sooner: fewer rounds of the model, better searches, and a model that has read its rules.
+
+### Added
+- **Questions for the web are searched for at once** (ADR-200): "who won the match yesterday", "google best laptops for students", "what's the price of a PlayStation". Before, the model first had to choose a tool.
+- **A better search** (ADR-199): Keenable first, then the old one, then Wikipedia. With 16 questions it found the answer 16 times in 0.4 s; the old one 13 times in 3.3 s. Change the order or leave one out with `engines` in the settings.
+- **Numbers in words** (ADR-201): "five hundred fifty-four times twelve point five", "two thirds of a cup", "half of 50", "an hour and a quarter".
+- **A setting `reasoning`** for a model of your own that thinks before it answers.
+
+### Changed
+- **The turn ends when the work is done** (ADR-198). The model used to put "Timer set for ten minutes." into words of its own, which took two to four seconds more.
+- **No tools for words and made-up texts** ("what does ubiquitous mean", "tell me a story"): the answer comes sooner.
+
+### Fixed
+- **The model never saw Jarvis's rules when it was offered tools** (ADR-197). Hermes 3 brings a template along that shows one or the other. It now reads both, and orders hidden in a web page were followed 0 times of 8 instead of 5. Your model is mended at the next start, without a download.
+- "Stop", "never mind", and "that's all" with nothing to stop went to the model.
+
 ## [2.1.0] - 2027-01-02: Phase 61 (not released yet)
 
 Tried hard: what people really say, in every wording that came to mind.

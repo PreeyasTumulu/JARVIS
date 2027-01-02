@@ -122,6 +122,9 @@ def test_sums_in_words(said: str, value: float | None) -> None:
         ("convert minus 40 celsius to fahrenheit", -40, "celsius", "fahrenheit"),
         ("calculate -152 degrees Fahrenheit in Kelvin", -152, "degrees fahrenheit", "kelvin"),
         ("convert a quarter pint to teaspoons", 0.25, "pint", "teaspoons"),
+        ("what is two thirds of a cup in milliliters", 2 / 3, "cup", "milliliters"),
+        ("how many seconds are in half an hour", 0.5, "hour", "seconds"),
+        ("what is half of a mile in meters", 0.5, "mile", "meters"),
     ],
 )
 def test_parts_of_a_unit(said: str, amount: float, one: str, other: str) -> None:

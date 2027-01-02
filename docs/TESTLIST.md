@@ -94,6 +94,16 @@ The app: on GitHub under **Actions**, **Android**, the newest run of `main`, **A
 | 32 | The installer: **Actions**, **Installer**, the newest run of `main`, **Artifacts**, `installer`, the file without 99 in its name. Open it there, **More info**, **Run anyway**. You only watch | "Hey Jarvis, what time is it" works within 15 minutes, without your help |
 | 33 | Remove it in Windows Settings, Apps | it is gone, and it asked about what it remembers |
 
+## 7. Sooner (5 minutes, with `git checkout phase/62-sooner`)
+
+| # | Do or say | Right when |
+|---|---|---|
+| 34 | "Set a timer for two minutes and then tell me a joke" | the timer is said at once, and the joke comes |
+| 35 | "Who won the match yesterday", "what's the price of a PlayStation 5" | a short answer with where it comes from, sooner than before |
+| 36 | "What is two thirds of a cup in milliliters", "five hundred fifty-four times twelve point five" | 157.7 or so, and 6,925 |
+| 37 | "What does ubiquitous mean" | the answer begins within two seconds |
+| 38 | "Never mind", with nothing going on | "Okay.", at once |
+
 ## Afterwards
 
 Tell Claude the numbers that went wrong, for example "4 and 17 failed", and what you saw. "All fine" is enough when nothing did. Then say whether it may become the release 2.1. What comes after that, step by step, is in [PLAN.md](PLAN.md), section 8.

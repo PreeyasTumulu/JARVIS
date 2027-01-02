@@ -72,6 +72,14 @@ class SessionTest {
     }
 
     @Test
+    fun `you can read all of a long message before you say yes`() {
+        val long = (1..60).joinToString(" ") { "thing $it," } + " and that is all"
+        val talk = FakeTalk(yes = false)
+        run(Script("""{"do":"type","id":2,"text":"$long"}""", """{"do":"tap","id":3}"""), FakePhone(chat), talk)
+        assertTrue(talk.questions.single(), talk.questions.single().contains(long))
+    }
+
+    @Test
     fun `a no means it is not done`() {
         val phone = FakePhone(chat)
         val out = run(Script("""{"do":"tap","id":3}"""), phone, FakeTalk(yes = false))

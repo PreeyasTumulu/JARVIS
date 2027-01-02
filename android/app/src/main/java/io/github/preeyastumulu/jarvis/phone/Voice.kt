@@ -11,6 +11,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.util.Log
 import java.util.Locale
 
 /** Listens for one sentence. On the phone itself when Android can (12 and later). Main thread. */
@@ -37,14 +38,20 @@ class Ears(private val context: Context) {
             heard.failed("This phone has no speech recognition. Type in the Jarvis app instead.")
             return
         }
-        val made = if (onDevice && Build.VERSION.SDK_INT >= 31) {
-            SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-        } else {
-            SpeechRecognizer.createSpeechRecognizer(context)
+        try {
+            val made = if (onDevice && Build.VERSION.SDK_INT >= 31) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(context)
+            }
+            recognizer = made
+            made.setRecognitionListener(Bridge(heard, onDevice))
+            made.startListening(wanted())
+        } catch (e: RuntimeException) { // the phone's own recognizer is somebody else's program
+            Log.w("Jarvis", "listening did not start", e)
+            stop()
+            heard.failed("Speech recognition did not start. Try again, or type in the Jarvis app.")
         }
-        recognizer = made
-        made.setRecognitionListener(Bridge(heard, onDevice))
-        made.startListening(wanted())
     }
 
     private fun wanted() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -92,6 +99,8 @@ class Ears(private val context: Context) {
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> if (canFetchPack) "I can't hear you with no network yet. Get the speech pack in the Jarvis app."
                         else "Speech recognition needs the internet on this phone."
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Allow the microphone in the Jarvis app first."
+                    SpeechRecognizer.ERROR_AUDIO -> "I can't get at the microphone. Is another app using it?"
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "The phone is still listening for something else. Try again."
                     else -> "Speech recognition stopped (error $error)."
                 },
             )

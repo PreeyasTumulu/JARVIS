@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import io.github.preeyastumulu.jarvis.core.OrbState
 import kotlin.math.hypot
@@ -36,14 +37,15 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
     private val windows = service.getSystemService(AccessibilityService.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
     private val orb = OrbView(service)
-    private val orbPlace = params(dp(60f), dp(60f), touchable = true).apply {
+    private val orbPlace = params(dp(ORB), dp(ORB), touchable = true).apply {
         gravity = Gravity.TOP or Gravity.END
         x = dp(10f)
         y = dp(220f)
         flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
     }
-    private val label: TextView = Look.text(service, 12f, Look.QUIET, strong = true)
-    private val words: TextView = Look.text(service, 16f, Look.INK).apply { maxLines = 6 }
+    private val label: TextView = Look.text(service, LABEL, Look.QUIET, strong = true)
+    private val words: TextView = Look.text(service, WORDS, Look.INK)
+    private val page = Page()
     private val buttons = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL }
     private val card = Card()
     private var cardShown = false
@@ -57,7 +59,21 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
     fun attach() {
         orb.contentDescription = "Jarvis. Tap to talk, hold to open the app."
         orb.setOnTouchListener(Drag())
+        orb.setOnClickListener { events.orbTapped() } // from TalkBack and the like; a finger goes through Drag
+        orb.setOnLongClickListener { events.orbHeld(); true }
         windows.addView(orb, orbPlace)
+    }
+
+    /** You turned the phone, or chose other sizes in Android's settings. */
+    fun adapt() {
+        label.textSize = LABEL
+        words.textSize = WORDS
+        orbPlace.width = dp(ORB)
+        orbPlace.height = dp(ORB)
+        val screen = service.resources.displayMetrics
+        orbPlace.x = orbPlace.x.coerceIn(0, maxOf(0, screen.widthPixels - dp(ORB)))
+        orbPlace.y = orbPlace.y.coerceIn(0, maxOf(0, screen.heightPixels - dp(ORB)))
+        windows.updateViewLayout(orb, orbPlace)
     }
 
     fun detach() {
@@ -99,6 +115,7 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
         label.text = title
         label.visibility = if (title.isEmpty()) View.GONE else View.VISIBLE
         words.text = text
+        page.scrollTo(0, 0)
         buttons.removeAllViews()
         for ((i, view) in row.withIndex()) {
             buttons.addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -144,6 +161,17 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
         main.postDelayed({ if (SystemClock.uptimeMillis() - ownTouch > 250) events.touchedOutside() }, 80)
     }
 
+    /** As tall as its words, up to a third of the screen, and then it scrolls. Nothing you are asked
+     *  to approve is ever cut off, also in large letters and sideways. */
+    private inner class Page : ScrollView(service) {
+        init {
+            isScrollbarFadingEnabled = false // so that you see there is more
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(resources.displayMetrics.heightPixels / 3, MeasureSpec.AT_MOST))
+    }
+
     private inner class Card : LinearLayout(service) {
         init {
             orientation = VERTICAL
@@ -152,7 +180,8 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
                 background = Look.shape(service, Look.PANEL, 24f, Look.EDGE)
                 setPadding(dp(20f), dp(16f), dp(20f), dp(16f))
                 addView(label)
-                addView(words, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2f) })
+                page.addView(words, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                addView(page, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2f) })
                 addView(buttons, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12f) })
             }
             setPadding(dp(12f), 0, dp(12f), 0)
@@ -260,6 +289,9 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
     companion object {
         const val ARM_MILLIS = 600L
         const val POINT_MILLIS = 380L
+        private const val ORB = 60f
+        private const val LABEL = 12f
+        private const val WORDS = 16f
         private val HIDE = Any()
     }
 }

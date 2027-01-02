@@ -154,7 +154,7 @@ class Session(
             lastTyped.isNotEmpty() && Regex("(?i)send|post|share|reply|comment|submit|भेज").containsMatchIn(base) -> lastTyped
             else -> return base
         }
-        return "$base\n\u201C${message.oneLine(160)}\u201D"
+        return "$base\n\u201C${message.oneLine(2_000)}\u201D" // all of it: you are asked about these words
     }
 
     companion object {

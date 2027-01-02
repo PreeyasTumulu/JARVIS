@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- An app for Jarvis to work in. It is part of the test and never of the real app. -->
+        <activity
+            android:name="io.github.preeyastumulu.jarvis.TryChat"
+            android:exported="true"
+            android:label="Try Chat">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

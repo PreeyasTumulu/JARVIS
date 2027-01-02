@@ -48,7 +48,9 @@ object Policy {
         "com.android.vending", // the Play Store can buy and install
     )
     private val blockedNames = Regex(
-        "(?i)\\b(bank|banking|upi|wallet|authenticator|password|passwords|bitcoin|crypto|demat|trading|kyc)\\b",
+        "(?i)\\b(bank|banking|upi|wallet|authenticator|password|passwords|bitcoin|crypto|demat|trading|kyc|" +
+            "g?pay|phonepe|paytm|bhim|payzapp|mobikwik|freecharge|bharatpe|cred|yono|imobile|groww|kite|upstox|" +
+            "angel one|indmoney|binance|coinbase|coindcx|wazirx|paypal|digilocker|m?aadhaar)\\b|बैंक|वॉलेट|पासवर्ड",
     )
 
     /** Words on a control that mean something leaves the phone, costs money, or is lost. */

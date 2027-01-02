@@ -3,6 +3,7 @@ package io.github.preeyastumulu.jarvis.phone
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Path
 import android.os.Build
 import android.os.Bundle
@@ -75,6 +76,11 @@ class JarvisService : AccessibilityService(), Overlay.Events {
 
     /** Nothing: Jarvis looks when a task needs it and does not follow what you do. */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (running === this) overlay.adapt()
+    }
 
     /** Android asks for quiet, not for an end to the task. */
     override fun onInterrupt() {
@@ -155,13 +161,12 @@ class JarvisService : AccessibilityService(), Overlay.Events {
 
     /** A command from your voice or from the app's text box. Main thread. */
     fun command(text: String) {
+        if (session is Question) leave() // you went on to something else
         if (session != null) return
-        val quick = Quick.parse(text)
-        if (quick != null) {
-            val say = actions.run(quick)
-            if (say.isEmpty()) overlay.show(OrbState.IDLE, "", null) else reply(OrbState.SPEAKING, say)
-            return
-        }
+        val app = if (text.trim().count { it == ' ' } < 3) apps.named(text) else null // "WhatsApp" alone opens it
+        val quick = if (app != null) Quick.OpenApp(app.name) else Quick.parse(text)
+        // "Open my last photo" and "start recording" are no apps: what can work with the screen does those.
+        if (quick != null && !(quick is Quick.OpenApp && apps.find(quick.name) == null)) return atOnce(quick)
         val pc = store.link?.let { link -> Pc(link) { moved -> if (store.link != null) store.link = moved } }
         val own = own()
         val question = if (pc == null && own == null) null else ForPc.parse(text, apps.names())
@@ -171,9 +176,12 @@ class JarvisService : AccessibilityService(), Overlay.Events {
             return begin(Question(question, pc, own, ForPc.named(text)))
         }
         val endpoint = store.endpoint
-        val problem = endpoint.problem()
-        if (pc == null && own == null && problem != null) return reply(OrbState.ERROR, "Link your PC in the Jarvis app first. $problem")
-        val far: Brain? = pc ?: ChatBrain(endpoint, store.apiKey).takeIf { own == null || (store.hasEndpoint && problem == null) }
+        val problem = if (store.hasEndpoint) endpoint.problem() else "" // what it shows before you choose is an example
+        if (pc == null && own == null && problem != null) {
+            if (quick != null) return atOnce(quick)
+            return reply(OrbState.ERROR, "Link your PC in the Jarvis app first. $problem".trim())
+        }
+        val far: Brain? = pc ?: ChatBrain(endpoint, store.apiKey).takeIf { problem == null }
         val phone = Phone()
         val card = Card()
         val brain = when {
@@ -185,6 +193,11 @@ class JarvisService : AccessibilityService(), Overlay.Events {
         phone.mine = made
         card.mine = made
         begin(made)
+    }
+
+    private fun atOnce(quick: Quick) {
+        val say = actions.run(quick)
+        if (say.isEmpty()) overlay.show(OrbState.IDLE, "", null) else reply(OrbState.SPEAKING, say)
     }
 
     /** The phone's own model, when you have it. */
@@ -214,24 +227,28 @@ class JarvisService : AccessibilityService(), Overlay.Events {
     }
 
     private fun halt(why: String) {
-        val ending = session ?: return
-        ending.stop(why)
-        waiting?.cancel()
-        ownModel?.stop()
-        worker?.interrupt()
-        // Said at once. The thread may still be waiting for the model's answer; when that comes,
-        // the session sees that it was stopped and ends without another step.
-        session = null
-        worker = null
+        if (session == null) return
+        leave(why)
         ears.stop()
         listening = false
         reply(OrbState.SPEAKING, "$why I stopped.")
     }
 
+    private fun leave(why: String = "You asked for something else.") {
+        session?.stop(why)
+        waiting?.cancel()
+        ownModel?.stop()
+        worker?.interrupt()
+        // At once. The thread may still be waiting for the model's answer; when that comes, the
+        // session sees that it was stopped and ends without another step.
+        session = null
+        worker = null
+    }
+
     private fun reply(state: OrbState, text: String) {
         val aloud = store.speak && mouth.say(text)
-        val read = (text.length * 60L).coerceIn(3_000, 12_000)
-        overlay.show(state, "Jarvis", text, hideAfter = if (aloud) 30_000 else read)
+        val read = (text.length * 60L).coerceIn(3_000, 90_000)
+        overlay.show(state, "Jarvis", text, hideAfter = if (aloud) 30_000 + 2 * read else read)
     }
 
     // The session's hands: these run on its own thread

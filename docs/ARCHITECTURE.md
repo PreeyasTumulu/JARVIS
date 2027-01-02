@@ -529,7 +529,7 @@ cloud = ["groq", "openrouter"]      # tried in order, then local
 escalate = "auto"                   # or "explicit", or "never"
 ```
 
-Ollama's OpenAI-compatible endpoint does not accept a context length per request, so Jarvis ships a Modelfile (`num_ctx`, low temperature) and creates a local alias model from it. See SETUP.md.
+Ollama's OpenAI-compatible endpoint does not accept a context length per request, so Jarvis ships a Modelfile (`num_ctx`, low temperature, for Hermes also a template that shows the model the rules and the tools, ADR-197) and creates a local alias model from it. See SETUP.md.
 
 ### 7.2 Routing rules
 

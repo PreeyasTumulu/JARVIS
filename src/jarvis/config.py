@@ -65,6 +65,9 @@ class ProviderSettings(_Section):
     # Ollama only: how long the model stays loaded after a request. "-1" keeps it loaded while
     # Jarvis runs (released when Jarvis stops), "30m" for 30 minutes. Empty: the server's default.
     keep_alive: str = ""
+    # For a model that thinks before it answers: "none" switches that off where the server can do
+    # it (Ollama can), the others say how much. Empty: the server's default.
+    reasoning: Literal["", "none", "low", "medium", "high"] = ""
 
     def api_key(self) -> str:
         """Return the API key from the environment, or a placeholder for keyless servers."""

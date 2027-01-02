@@ -58,7 +58,7 @@ ollama create jarvis-hermes3-3b -f config/ollama/hermes3-3b.Modelfile
 ollama run jarvis-hermes3 "Say hi in five words."
 ```
 
-The Modelfiles set the context window (`num_ctx 8192`). Ollama's OpenAI-compatible endpoint ignores context length sent by clients, so it has to be set on the model. `ollama show jarvis-hermes3` should list `tools` under capabilities.
+The Modelfiles set the context window (`num_ctx 8192`), and the ones for Hermes a template that gives it Jarvis's rules together with the tools (ADR-197). Ollama's OpenAI-compatible endpoint ignores context length sent by clients, so it has to be set on the model. `ollama show jarvis-hermes3` should list `tools` under capabilities.
 
 To switch Jarvis to the 3B model, set `model = "jarvis-hermes3-3b"` under `[llm.providers.local]` in `config/local.toml`, or try it for one session with `uv run jarvis chat --model jarvis-hermes3-3b`.
 

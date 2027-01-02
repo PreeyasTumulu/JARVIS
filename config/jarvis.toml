@@ -20,6 +20,7 @@ model = "jarvis-hermes3"     # created from config/ollama/hermes3-8b.Modelfile
 temperature = 0.2
 timeout_s = 120
 keep_alive = "-1"            # loaded when Jarvis starts, kept while it runs (a cold load is ~15 s)
+# reasoning = "none"         # for another model that thinks before it answers: a voice can't wait
 
 # Free cloud models for heavy questions that touch only public data (ADR-045). Private content
 # (files, messages, notifications, clipboard, screen, memory) never goes to them.

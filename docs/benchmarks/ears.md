@@ -19,24 +19,25 @@ Whisper `small.en` was the only ear for English. The question was whether anothe
 | | Right command | Words wrong | Middle time | Slowest in 20 |
 |---|---|---|---|---|
 | **People, 511 clips** | | | | |
-| Whisper alone | 86.7% | 5.9% | 709 ms | 3,347 ms |
-| The new ear alone | 90.6% | 4.0% | 515 ms | 946 ms |
-| **The new ear, and Whisper when no rule knows it** | **92.6%** | 3.6% | 525 ms | 1,413 ms |
-| Whisper, and the new ear when no rule knows it | @R1 | @R2 | @R3 | @R4 |
+| Whisper alone | 86.9% | 5.8% | 399 ms | 1,768 ms |
+| The new ear alone | 90.6% | 4.0% | 278 ms | 407 ms |
+| **The new ear, and Whisper when no rule knows it** | **92.8%** | 3.6% | 282 ms | 753 ms |
+| Whisper, and the new ear when no rule knows it | 93.0% | 4.3% | 409 ms | 1,847 ms |
 | **Everyday sentences, quiet, 300 with a rule** | | | | |
-| Whisper alone | 82.3% | 7.9% | 387 ms | |
-| The new ear alone | 81.7% | 7.6% | 209 ms | |
-| **Both, new ear first** | **88.0%** | 6.2% | 398 ms | |
-| Both, Whisper first | @Q1 | @Q2 | @Q3 | @Q4 |
+| Whisper alone | 81.7% | 8.6% | 681 ms | 3,198 ms |
+| The new ear alone | 82.0% | 7.1% | 289 ms | 431 ms |
+| **Both, new ear first** | **87.7%** | 5.7% | 412 ms | 3,382 ms |
+| Both, Whisper first | 87.7% | 6.1% | 717 ms | 3,465 ms |
 | **The same with people talking** | | | | |
-| Whisper alone | 65.7% | 20.6% | 743 ms | |
-| The new ear alone | 71.7% | 18.2% | 211 ms | |
-| **Both, new ear first** | **78.0%** | 16.3% | 448 ms | |
-| Both, Whisper first | @P1 | @P2 | @P3 | @P4 |
+| Whisper alone | 64.7% | 22.9% | 976 ms | 3,945 ms |
+| The new ear alone | 67.7% | 21.5% | 301 ms | 444 ms |
+| **Both, new ear first** | **77.3%** | 18.7% | 614 ms | 3,716 ms |
+| Both, Whisper first | 76.3% | 18.1% | 1,196 ms | 4,142 ms |
 
 - **The gain is in asking twice.** Each ear alone is wrong about other sentences than the other one, and a rule that knows a sentence is a good judge of which of them heard it right.
-- **Asking Whisper only when the new ear is unsure** was tried with three limits and is worse: 84.3% in quiet instead of 88.0%. A wrong word often comes with full certainty.
-- **Of 181 sentences that no rule knows,** a rule took 1 in quiet and 2 with people talking after all. So the second opinion hardly ever turns a question into a command.
+- **Who goes first** makes no difference to what is right, only to the time. So on a PC without a graphics card the new ear goes first, and with one, where Whisper needs about 135 ms, Whisper does.
+- **Asking Whisper only when the new ear is unsure** was tried with three limits and is worse: at best 84.7% in quiet instead of 87.7%. A wrong word often comes with full certainty.
+- **The price:** of 181 sentences that no rule knows, a rule took 1 in quiet after all, and 10 with people talking (4 with Whisper alone). So next to other people a question becomes a command a little more often. What sends, deletes, or buys still asks first.
 - **When both are wrong** it is mostly one short word: a number, or the first word of the sentence.
 
 ## Names

@@ -25,15 +25,16 @@ Cloud assistants can operate a computer faster than Jarvis can. Jarvis's reasons
 | Looks whether a step worked, switches, lists, right click, drag (Phase 47) | 30 of 30 tasks done on GitHub's Windows machines, 12 of 20 that nothing was tuned to; works in your Notepad, Calculator, and Settings |
 | Everyday work: files, Excel, new emails, calendar events (Phase 48) | files and Excel tried on real files and in the real Excel; a new email and a new event work with your own account (your test of 2026-12-30) |
 | The living notch (Phase 49) | every movement looked at picture by picture and measured on your laptop, in windows outside the screen; you have seen it, and it was fine (your test of 2026-12-30) |
-| Your names (Phase 52) | on its branch; measured with two computer voices and 40 Indian names ([benchmark](benchmarks/names.md)); needs your own names in your voice |
-| Your voice (Phase 53) | on its branch; measured with recordings of real people on GitHub and with two computer voices on your laptop ([benchmark](benchmarks/voice-check.md)); needs you and a second person |
-| Several things at once (Phase 56) | on its branch; tested with programs that stand in for the apps and the microphone, and pointed at a menu on GitHub's Windows machines; never tried with a real voice |
-| An installer, a first start, updates (Phase 57) | on its branch; installed, used, updated, and removed on GitHub's Windows machines; never on a PC with a graphics card or by a stranger |
-| Music, downloads, files, and switches in the notch; the phone offline (Phase 59) | on its branch; a file dragged, a copy, a download, and music tried on GitHub's Windows machines, the phone in an emulator in airplane mode; never on your PC or a real phone |
-| Your phone linked to the PC (Phase 58) | on its branch; linked, asked, and used in an Android 14 emulator; never on a real phone |
-| The first hello and the light around the screen (Phase 55) | on its branch; looked at picture by picture, and started as a new user on GitHub's Windows machines; you have not seen it yet |
+| Your names (Phase 52) | on `main`; measured with two computer voices and 40 Indian names ([benchmark](benchmarks/names.md)); needs your own names in your voice |
+| Your voice (Phase 53) | on `main`; measured with recordings of real people on GitHub and with two computer voices on your laptop ([benchmark](benchmarks/voice-check.md)); needs you and a second person |
+| Several things at once (Phase 56) | on `main`; tested with programs that stand in for the apps and the microphone, and pointed at a menu on GitHub's Windows machines; never tried with a real voice |
+| An installer, a first start, updates (Phase 57) | on `main`; installed, used, updated, and removed on GitHub's Windows machines; never on a PC with a graphics card or by a stranger |
+| Music, downloads, files, and switches in the notch; the phone offline (Phase 59) | on `main`; a file dragged, a copy, a download, and music tried on GitHub's Windows machines, the phone in an emulator in airplane mode; never on your PC or a real phone |
+| Your phone linked to the PC (Phase 58) | on `main`; linked, asked, and used in an Android 14 emulator; never on a real phone |
+| The first hello and the light around the screen (Phase 55) | on `main`; looked at picture by picture, and started as a new user on GitHub's Windows machines; you have not seen it yet |
+| Tried hard (Phase 61) | on `main`; attacked, damaged, and asked in every wording that came to mind; the phone app on seven Android versions in emulators |
 | Release 2.0 (Phase 60) | the signing, the site, the script for the video, and the first issues are ready; each waits for a step that only you can do (section 8) |
-| Hindi and Hinglish (Phase 54) | on its branch; measured with three computer voices and recordings of people on GitHub ([benchmark](benchmarks/hindi.md)); needs your voice |
+| Hindi and Hinglish (Phase 54) | on `main`; measured with three computer voices and recordings of people on GitHub ([benchmark](benchmarks/hindi.md)); needs your voice |
 
 ## 3. What Skydive does, and Jarvis's answer
 

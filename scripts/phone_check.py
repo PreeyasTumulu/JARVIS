@@ -226,7 +226,8 @@ def everywhere(out: Path) -> int:
         time.sleep(2)
         adb("shell", "settings", "put", "secure", "enabled_accessibility_services", turned_on)
         first = alive("turned on", lines)
-        adb("shell", "run-as", APP, "kill", "-9", first)
+        if first and (said := adb("shell", "run-as", APP, "kill", "-9", first).strip()):
+            lines.append(f"ending it: {said[:200]}")
         second = alive("ended by Android", lines, other_than=first)
         adb("reboot")
         adb("wait-for-device")
@@ -243,13 +244,14 @@ def alive(why: str, lines: list[str], other_than: str = "", seconds: int = 90) -
     """Jarvis's process, once it is there and Android has bound its service."""
     began = time.monotonic()
     while time.monotonic() - began < seconds:
-        pid = adb("shell", "pidof", APP).strip()
+        there = adb("shell", "pidof", APP).split()
         state = adb("shell", "dumpsys", "accessibility")
-        if pid.isdigit() and pid != other_than and "Service[label=Jarvis" in state:
+        new = [pid for pid in there if pid.isdigit() and pid != other_than]
+        if new and "Service[label=Jarvis" in state:
             lines.append(f"{why}: there after {time.monotonic() - began:.0f} s")
-            return pid
+            return new[0]
         time.sleep(1)
-    lines.append(f"{why}: not there after {seconds} s")
+    lines.append(f"{why}: not there after {seconds} s. Running: {there}, before: {other_than}")
     lines += re.findall(r".*[Ss]ervices:.*", adb("shell", "dumpsys", "accessibility"))[:6]
     return ""
 

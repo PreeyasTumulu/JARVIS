@@ -1517,6 +1517,17 @@ Yours, asked 2026-11-01, all as recommended.
 - **Not taken, on purpose:** "take out the trash" (people say it to each other), "sign out" (of what?), "sleep", "price of our shares", "tell mom to call me" (the words have to be turned around).
 - **New tools:** `convert_units`, and `empty_recycle_bin`, which always asks and says what goes. Files that look like recovery codes or keys joined the ones Jarvis never opens or reads.
 
+### ADR-194: The phone app on seven Android versions, and in awkward places
+
+- **Context:** the app says it runs from Android 8 on, and had run on one: an emulator with Android 14, upright, with letters in their normal size, and everything allowed.
+- **Decision:** GitHub runs it on Android 8, 10, 12, 13, 16, 17 (whose memory has pages of 16 KB), and on a tablet with 15, whenever the app changes. Each goes through the first start with nothing allowed, no PC yet, 17 everyday commands, going places, linking, sending a message in large letters, sideways, and on a small screen, a PC that does not answer, goes away, and comes back, and then Android ending the app and a restart.
+- **What you are asked about can be read, whatever it is.** A long message was cut after 160 characters, and in large letters the buttons were pushed off the screen. The card now takes up to a third of the screen and scrolls, and shows up to 2,000 characters.
+- **A yes needs the right app.** A question names an app by what stands below its icon, and the safety rules look at that name and at its maker's. More than twenty further payment, bank, and trading apps are among those Jarvis never works in.
+- **Everyday commands need no model and no PC:** times in every wording ("half past six", "7 in the evening"), the battery, louder and quieter, mute, and a short answer to "set a timer" that says what is missing. Where two apps can do it and you never chose, the one that came with the phone does it, because nobody is there to press a button in Android's list.
+- **A busy app is not pressed twice.** Android stops waiting for its answer after a few seconds, but the app still gets the press, and a second one could send a message twice.
+- **"Wait" waits for a change** and not for a fixed time, so a slow app costs the model no round. And the card with an answer stays as long as reading it takes, at least six seconds, also when the sound is off.
+- **When Android has ended Jarvis, its page says so** and what to do: turn it off and on again in Accessibility. An app may not do that for itself.
+
 ### ADR-195: Broken things, and who attacks
 
 - **Context:** Jarvis was attacked on purpose: odd and huge messages, half characters, 2,000 connections, 60 random damages to the database, a file another program holds, silent connections to the phone link.

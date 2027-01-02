@@ -22,6 +22,7 @@ public class TryChat extends Activity {
         sent.setText("Ravi");
         EditText field = new EditText(this);
         field.setHint("Message");
+        field.setMaxLines(4); // as in real ones, or a long message pushes Send off the screen
         Button send = new Button(this);
         send.setAllCaps(false);
         send.setText("Send");

@@ -29,46 +29,46 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
-## v2.0.0 (on `phase/60-release-2`, on top of 1.46.0, waits for the user's test)
+## v2.1.0 (on `main` since 2027-01-02, not tagged, waits for the user's test)
 
 It holds everything from 1.39.0 on. What to do, in this order:
 
 1. [TESTLIST.md](TESTLIST.md), and the fixes that come out of it.
-2. Merge and tag, as above, with the notes of all versions since 1.38.0. In the CHANGELOG the date of 2.0.0 becomes the day of the release.
+2. Tag it, as above, with the notes of all versions since 1.38.0. In the CHANGELOG the date of 2.1.0 becomes the day of the release. 2.0.0 gets no tag of its own.
 3. **Before the release:** the Android key and its two secrets, and the variable `ANDROID_SIGNED` with the value `yes` ([SIGNING.md](SIGNING.md)). Later would mean that everybody has to install the app again.
 4. Publish the release on GitHub. The installer and the app are built, tried, and attached by themselves, in about half an hour. Until then no installed Jarvis sees the release.
 5. Open the installer from the release once yourself. It is unsigned, so Windows warns.
 6. Then SignPath, the website, the video, and the issues ([PLAN.md](PLAN.md), section 8).
 
-## v1.46.0 (on `phase/59-notch-complete`, on top of 1.45.0, waits for the user's test)
+## v1.46.0 (part of v2.1.0)
 
 The seven steps in ROADMAP.md, Phase 59. Attach the APK from the Android workflow to the release.
 
-## v1.45.0 (on `phase/58-phone-and-pc`, on top of 1.44.0, waits for the user's test)
+## v1.45.0 (part of v2.1.0)
 
 The seven steps in ROADMAP.md, Phase 58, with your own phone. Attach the APK from the Android workflow to the release.
 
-## v1.44.0 (on `phase/57-installer`, on top of 1.43.0, waits for the user's test)
+## v1.44.0 (part of v2.1.0)
 
 The six steps in ROADMAP.md, Phase 57. Nobody can get the installer before there is a release: publishing one makes GitHub build the file, try it, and attach it, which takes about half an hour. Until it is attached, no installed Jarvis sees the release.
 
-## v1.43.0 (on `phase/56-several-things`, on top of 1.42.0, waits for the user's test)
+## v1.43.0 (part of v2.1.0)
 
 The eight steps in ROADMAP.md, Phase 56.
 
-## v1.42.0 (on `phase/55-first-hello`, on top of 1.41.0, waits for the user's test)
+## v1.42.0 (part of v2.1.0)
 
 The six steps in ROADMAP.md, Phase 55.
 
-## v1.41.0 (on `phase/54-hindi-hinglish`, on top of 1.40.0, waits for the user's test)
+## v1.41.0 (part of v2.1.0)
 
 The nine steps in ROADMAP.md, Phase 54. Step 3 downloads 32 MB after your yes.
 
-## v1.40.0 (on `phase/53-your-voice`, on top of 1.39.0, waits for the user's test)
+## v1.40.0 (part of v2.1.0)
 
 The ten steps in ROADMAP.md, Phase 53. Steps 4 and 6 need a second person.
 
-## v1.39.0 (on `phase/52-your-names`, waits for the user's test)
+## v1.39.0 (part of v2.1.0)
 
 The nine steps in ROADMAP.md, Phase 52. Above all step 3, with your ten hardest names.
 

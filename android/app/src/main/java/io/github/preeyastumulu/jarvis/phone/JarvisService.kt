@@ -227,7 +227,7 @@ class JarvisService : AccessibilityService(), Overlay.Events {
         session = null
         worker = null
         val good = out.kind in setOf(Outcome.Kind.DONE, Outcome.Kind.STOPPED, Outcome.Kind.REFUSED)
-        reply(if (good) OrbState.SPEAKING else OrbState.ERROR, out.say)
+        reply(if (good) OrbState.SPEAKING else OrbState.ERROR, out.say, least = 6_000) // you may have looked away
     }
 
     private fun halt(why: String) {
@@ -249,9 +249,9 @@ class JarvisService : AccessibilityService(), Overlay.Events {
         worker = null
     }
 
-    private fun reply(state: OrbState, text: String) {
+    private fun reply(state: OrbState, text: String, least: Long = 3_000) {
         val aloud = store.speak && mouth.say(text)
-        val read = (text.length * 60L).coerceIn(3_000, 90_000)
+        val read = (text.length * 60L).coerceIn(least, 90_000)
         readUntil = SystemClock.uptimeMillis() + read
         overlay.show(state, "Jarvis", text, hideAfter = if (aloud) 30_000 + 2 * read else read)
     }

@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.UiAutomation
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.util.Base64
 import android.view.accessibility.AccessibilityNodeInfo
@@ -49,9 +50,21 @@ abstract class PhoneTest {
     /** Everything that was on Jarvis's card, in order: it tells what went wrong long before. */
     protected val cards = ArrayList<String>()
 
+    /** How many cards there were when you spoke last. */
+    private var before = 0
+
     private fun remember() {
-        val card = drawn().mapNotNull { it.text?.toString() }.filter { it !in listOf("Stop", "Yes", "No") }.joinToString(": ").take(120)
+        val card = drawn().mapNotNull { it.text?.toString() }.filter { it !in listOf("Stop", "Yes", "No") }.joinToString(": ")
         if (card.isNotEmpty() && card != cards.lastOrNull()) cards += card
+    }
+
+    /** What Jarvis says or said since you spoke: a short answer can come and go between two looks. */
+    protected fun answers() = drawn().mapNotNull { it.text?.toString() } + cards.drop(before).map { it.substringAfter(": ") }
+
+    /** What keeps the app from answering, or nothing when it waits for you. */
+    private fun busy(): String {
+        val at = Looper.getMainLooper().thread.stackTrace
+        return if (at.isEmpty() || at[0].methodName == "nativePollOnce") "" else " Jarvis is busy with: ${at.take(14).joinToString(" < ")}"
     }
 
     protected fun <T : Any> wait(what: String, seconds: Int = 20, look: () -> T?): T {
@@ -69,7 +82,7 @@ abstract class PhoneTest {
             Thread.sleep(100)
         } while (System.currentTimeMillis() < began + seconds * 1000)
         picture("failed-" + doing.filter { it.isLetterOrDigit() || it == ' ' }.replace(' ', '-'))
-        throw AssertionError("$what did not happen. On the screen: ${words().take(12).map { it.take(40) }}. Jarvis's card before: ${cards.takeLast(6)}")
+        throw AssertionError("$what did not happen. On the screen: ${words().take(12).map { it.take(40) }}. Jarvis's card before: ${cards.takeLast(6).map { it.take(120) }}${busy()}")
     }
 
     protected fun press(label: String) = wait("a button \"$label\"") {
@@ -83,7 +96,10 @@ abstract class PhoneTest {
         File(app.getExternalFilesDir(null), "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
     }
 
-    protected fun say(text: String) = instrumentation.runOnMainSync { JarvisService.running!!.command(text) }
+    protected fun say(text: String) {
+        before = cards.size
+        instrumentation.runOnMainSync { JarvisService.running!!.command(text) }
+    }
 
     protected fun home() = ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
 
@@ -102,7 +118,7 @@ abstract class PhoneTest {
         var asked = 0L
         return wait("Jarvis's page", 60) {
             if (System.currentTimeMillis() - asked > 8000) {
-                shell("am start -n ${app.packageName}/${MainActivity::class.java.name}")
+                ask()
                 asked = System.currentTimeMillis()
             }
             var page: MainActivity? = null
@@ -113,26 +129,41 @@ abstract class PhoneTest {
         }
     }
 
+    private fun ask() = shell("am start -n ${app.packageName}/${MainActivity::class.java.name}")
+
     protected fun start(): MainActivity {
         for (one in listOf("CAMERA", "RECORD_AUDIO", "READ_CONTACTS")) shell("pm grant ${app.packageName} android.permission.$one")
         return open()
     }
 
     /** Off first, as you would do it: a test that begins or ends kills the app, and Android does not
-     *  bind a service again that it saw die. */
+     *  bind a service again that it saw die. Android 10 now and then needs it twice. */
     protected fun turnOn() {
-        shell("settings delete secure enabled_accessibility_services")
-        Thread.sleep(1000)
-        shell("settings put secure enabled_accessibility_services ${app.packageName}/${app.packageName}.phone.JarvisService")
-        shell("settings put secure accessibility_enabled 1")
-        wait("the service", 60) { JarvisService.running }
+        var asked = 0L
+        wait("the service", 120) {
+            if (System.currentTimeMillis() - asked > 30_000) {
+                shell("settings delete secure enabled_accessibility_services")
+                Thread.sleep(2000)
+                shell("settings put secure enabled_accessibility_services ${app.packageName}/${app.packageName}.phone.JarvisService")
+                shell("settings put secure accessibility_enabled 1")
+                asked = System.currentTimeMillis()
+            }
+            JarvisService.running
+        }
         home()
     }
 
     /** What the camera gives back when it has read the code, and your yes. */
     protected fun link(page: MainActivity) {
         instrumentation.runOnMainSync { page.invited(code) }
-        wait("the question") { words().firstOrNull { it.startsWith("Link with") && it.endsWith("?") } }
+        var asked = System.currentTimeMillis()
+        wait("the question", 60) {
+            if (System.currentTimeMillis() - asked > 8000) { // the home screen came late and covers it
+                ask()
+                asked = System.currentTimeMillis()
+            }
+            words().firstOrNull { it.startsWith("Link with") && it.endsWith("?") }
+        }
         press("Link")
         wait("the link") { Store(app).link }
         wait("its answer") { words().firstOrNull { it.contains("answers. Questions go there") } }

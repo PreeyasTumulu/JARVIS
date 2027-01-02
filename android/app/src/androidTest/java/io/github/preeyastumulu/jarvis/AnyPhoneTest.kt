@@ -49,7 +49,7 @@ class AnyPhoneTest : PhoneTest() {
     }
 
     private fun reply(pattern: String, seconds: Int = 20) =
-        wait("a reply like \"$pattern\"", seconds) { drawn().mapNotNull { it.text?.toString() }.firstOrNull { Regex(pattern).containsMatchIn(it) } }
+        wait("a reply like \"$pattern\"", seconds) { answers().firstOrNull { Regex(pattern).containsMatchIn(it) } }
 
     private fun saying(text: String, pattern: String, seconds: Int = 20): String {
         val began = System.currentTimeMillis()
@@ -158,7 +158,9 @@ class AnyPhoneTest : PhoneTest() {
             assertTrue("Android asks which app: $asks", asks == null)
         }
         // The first search of a new phone takes its time, and would come up over what is asked next.
-        for (i in 1..60) if (words().any { it.contains("lofi", ignoreCase = true) }) break else Thread.sleep(500)
+        if (answers().none { it.startsWith("There is no app") }) {
+            for (i in 1..180) if (words().any { it.contains("lofi", ignoreCase = true) }) break else Thread.sleep(500)
+        }
         picture("2-everyday")
         assertTrue("it is still on", JarvisService.running != null)
     }
@@ -171,6 +173,9 @@ class AnyPhoneTest : PhoneTest() {
         wait("Settings") { if (inFront("com.android.settings")) true else null }
         notes += "open Settings: there after ${System.currentTimeMillis() - began} ms"
         say("go back")
+        // Nobody says two things in the same instant, and on a slow phone the first comes second.
+        wait("the way back") { if (inFront("com.android.settings")) null else true }
+        Thread.sleep(1000)
         say("show notifications")
         wait("the notifications") { ui.windows.mapNotNull { it.root }.firstOrNull { it.packageName == "com.android.systemui" && box(it).height() > 600 } }
         say("go back")
@@ -260,8 +265,10 @@ class AnyPhoneTest : PhoneTest() {
         saying("volume 20", "^Volume at 20 percent")
         wait("the PC again", 120) {
             say("what is twelve times twelve")
-            Thread.sleep(6000)
-            drawn().firstOrNull { it.text?.contains("144") == true }
+            (1..40).firstNotNullOfOrNull {
+                Thread.sleep(150)
+                drawn().firstOrNull { it.text?.contains("144") == true }
+            }
         }
         notes += "the PC came back, and so did its answers"
     }

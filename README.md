@@ -22,7 +22,7 @@ Say "Hey Jarvis" (or type), and a local LLM plans the request, calls typed tools
 
 Everything that was new before is in the [changelog](CHANGELOG.md).
 
-> **Status:** Phases 0 to 51 are on `main`, tagged v1.38.0, and passed [a short test by hand](docs/HANDTESTS.md). Phases 52 to 60, which are version 2.0, are on their branches until they are [tested by hand](docs/TESTLIST.md). They work on real Windows desktops and an Android emulator in CI; a real phone, a stranger's PC, and a second voice in the room are still to come. The chat window in the GIF above is the real interface: `jarvis ui` opens it, and `jarvis chat` works in a terminal. What comes next is in [docs/PLAN.md](docs/PLAN.md).
+> **Status:** Phases 0 to 51 are on `main`, tagged v1.38.0, and passed [a short test by hand](docs/HANDTESTS.md). Phases 52 to 61, which are version 2.1, are on `main` too, without a tag until they are [tested by hand](docs/TESTLIST.md). They work on real Windows desktops and on emulators from Android 8 to 17 in CI; a real phone, a stranger's PC, and a second voice in the room are still to come. The chat window in the GIF above is the real interface: `jarvis ui` opens it, and `jarvis chat` works in a terminal. What comes next is in [docs/PLAN.md](docs/PLAN.md).
 
 ## What you can say
 

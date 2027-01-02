@@ -8,7 +8,7 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
-## [2.1.0] - 2027-01-02: Phase 61
+## [2.1.0] - 2027-01-02: Phase 61 (not released yet)
 
 Tried hard: what people really say, in every wording that came to mind.
 
@@ -19,6 +19,8 @@ Tried hard: what people really say, in every wording that came to mind.
 - **"Tell Ravi I'm late"** and "did Ravi reply".
 - **A short question for what you left out:** "set a timer": "For how long?"
 - **"Empty the recycle bin"**, which says how much goes and always asks.
+- **The phone does more by itself** (ADR-194): times in every wording, "what's my battery", "louder", "mute", and it says what is missing in "set a timer".
+- **GitHub tries the phone app on seven versions,** from Android 8 to 17 and on a tablet: in large letters, sideways, on a small screen, with a PC that goes away, and after a restart.
 
 ### Fixed
 - **Spoken times were read wrongly:** "half past six tomorrow" was nine, "7 in the morning" was nine, "twenty to eight" was eight. One reader now does all of them, and says when it does not know.
@@ -35,8 +37,12 @@ Tried hard: what people really say, in every wording that came to mind.
 - **What you say right after "Hey Jarvis" is understood better, and in half the time** (ADR-196): 0.7 s instead of 1.3 s. Before, the end of the name was now and then taken for a word.
 - **"Hey Jarvis" works while Jarvis is talking.** It stops and listens.
 - On the phone, a card stays for as long as reading it takes, also with the sound off, and a busy app is not pressed twice.
+- **A long message was cut in the question before it is sent,** and with large letters the buttons were off the screen. Now it scrolls, and you see all of it (ADR-194).
+- **More than twenty further payment, bank, and trading apps** are among those Jarvis never works in on the phone.
+- The phone waited a fixed time for a slow app and asked the model again. Now it waits until something has changed.
+- When Android ended Jarvis, its page said that all was well. Now it says what to do.
 
-## [2.0.0] - 2027-01-02: Phase 60
+## [2.0.0] - 2027-01-02: Phase 60 (not released yet)
 
 Ready for people who do not know it yet.
 

@@ -663,4 +663,12 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 
 - **A program that holds the database for good** keeps Jarvis from starting, after about 22 seconds, with a window that says so.
 - **Who floods the Wi-Fi with connections before the encryption begins** still costs the PC memory for a minute each. The limits count only after that.
-- **The phone fixes of 2.1.0** (a card that stays, no second press, no list of apps) were written after the first run on seven Android versions. Read the result of the "Android" workflow before trusting them.
+
+### R120. Old phones, new phones, and tablets
+
+- **Everything was tried in emulators.** Makers such as Xiaomi, Oppo, Vivo, and Samsung change Android: they end apps to save the battery, and hide switches. None of that was seen. On such a phone, allow Jarvis to run in the background.
+- **When Android ends Jarvis, only you can turn it on again,** in Accessibility. Its page says so. On Android 10 that now and then needed two tries in the emulator.
+- **Android 8 has no screenshot and no lock for an app.** Jarvis says so.
+- **"Wake me at 7 tomorrow"** before 7 in the morning: a clock app takes only the next 7:00, which is today. Jarvis opens the clock instead and says why.
+- **A card covers the lowest part of the screen** while it is there. On a tablet it is as wide as the screen.
+- **On a slow phone two commands within the same second** can arrive in the other order, such as "go back" and "show notifications".

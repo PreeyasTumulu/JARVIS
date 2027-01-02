@@ -1,6 +1,6 @@
-# The test list: Phases 52 to 60
+# The test list: Phases 52 to 61
 
-One list for nine phases, about 75 minutes, in five parts that need not be on the same day. It has only what a machine cannot check: your voice, your names, your phone, and whether you like what you see. Everything else was tried on GitHub's Windows machines, in an Android emulator, and with computer voices ([HANDTESTS.md](HANDTESTS.md)). The longer lists for single phases are in [ROADMAP.md](ROADMAP.md).
+One list for ten phases, about 80 minutes, in five parts that need not be on the same day. It has only what a machine cannot check: your voice, your names, your phone, and whether you like what you see. Everything else was tried on GitHub's Windows machines, in an Android emulator, and with computer voices ([HANDTESTS.md](HANDTESTS.md)). The longer lists for single phases are in [ROADMAP.md](ROADMAP.md).
 
 The list before this one, Phases 44 to 51, passed on 2026-12-30.
 
@@ -8,21 +8,21 @@ The list before this one, Phases 44 to 51, passed on 2026-12-30.
 
 1. **Have this list on your phone** or on paper.
 2. Choose **Quit Jarvis** in the tray menu, and start Ollama.
-3. In the project folder. The last branch holds all nine phases:
+3. In the project folder. `main` holds all ten phases:
 
    ```powershell
-   git fetch
+   git checkout main
    ```
 
    ```powershell
-   git checkout phase/60-release-2
+   git pull
    ```
 
    ```powershell
    uv run jarvis serve --tray --wake
    ```
 
-To go back to what you had: quit Jarvis, and `git checkout main`.
+To go back to what you had: quit Jarvis, and `git checkout v1.38.0`.
 
 **When something goes wrong,** write down the number and what happened, and go on. Do not repeat it more than twice.
 
@@ -59,6 +59,9 @@ To go back to what you had: quit Jarvis, and `git checkout main`.
 | 17 | Hold the key and say slowly "open Notepad and write that the meeting moved to Friday" | Notepad is there before you have finished |
 | 18 | A number in Excel under the word Total. "Copy the total from Excel and write it in Notepad" | you see the parts, say yes once, and it is the right number |
 | 19 | "Where is the File menu in Notepad" | the orb goes there and presses nothing |
+| 19a | "Open Notepad and mute the sound", then "unmute" | both happen, in one go |
+| 19b | "Wake me up in two minutes". When it rings: "stop the alarm" | it rings until you say so |
+| 19c | "What can you do", and say "Hey Jarvis" while it talks | it stops and listens |
 
 ## 4. The notch (10 minutes)
 
@@ -73,7 +76,7 @@ To go back to what you had: quit Jarvis, and `git checkout main`.
 
 ## 5. Your phone (20 minutes)
 
-The app: on GitHub under **Actions**, **Android**, the newest run of `phase/60-release-2`, **Artifacts**, `jarvis-android`. Open it on the phone and turn Jarvis on in Accessibility ([android/README.md](../android/README.md)).
+The app: on GitHub under **Actions**, **Android**, the newest run of `main`, **Artifacts**, `jarvis-android`. Open it on the phone and turn Jarvis on in Accessibility ([android/README.md](../android/README.md)).
 
 | # | Do or say | Right when |
 |---|---|---|
@@ -88,11 +91,11 @@ The app: on GitHub under **Actions**, **Android**, the newest run of `phase/60-r
 
 | # | Do or say | Right when |
 |---|---|---|
-| 32 | The installer: **Actions**, **Installer**, the newest run of `phase/60-release-2`, **Artifacts**, `installer`, the file without 99 in its name. Open it there, **More info**, **Run anyway**. You only watch | "Hey Jarvis, what time is it" works within 15 minutes, without your help |
+| 32 | The installer: **Actions**, **Installer**, the newest run of `main`, **Artifacts**, `installer`, the file without 99 in its name. Open it there, **More info**, **Run anyway**. You only watch | "Hey Jarvis, what time is it" works within 15 minutes, without your help |
 | 33 | Remove it in Windows Settings, Apps | it is gone, and it asked about what it remembers |
 
 ## Afterwards
 
-Tell Claude the numbers that went wrong, for example "4 and 17 failed", and what you saw. "All fine" is enough when nothing did. Then say whether all of it may go to `main` and become 2.0. What comes after that, step by step, is in [PLAN.md](PLAN.md), section 8.
+Tell Claude the numbers that went wrong, for example "4 and 17 failed", and what you saw. "All fine" is enough when nothing did. Then say whether it may become the release 2.1. What comes after that, step by step, is in [PLAN.md](PLAN.md), section 8.
 
 **Not on this list,** because only time shows it: whether Jarvis ever does something nobody asked for, in a normal day with "start listening" on. Leave it on for a day, and count.

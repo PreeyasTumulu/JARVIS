@@ -51,16 +51,16 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 42 | A made-up name never hides notifications | On `main` | v1.29.0 |
 | 43 | Hands-free, browser tabs, windows in front | On `main`, works with synthetic voices and in first real use; needs the eight steps with your voice | v1.30.0 |
 | 44 to 51 | Your apps, your browser, what you mean, seeing what it did, everyday work, the living notch, the notch works with you, Claude by voice | On `main`; the user's short test passed ([TESTLIST.md](TESTLIST.md)) | v1.31.0 to v1.38.0 |
-| 52 | Your names: Indian names understood, asked about when unsure, and remembered | On `phase/52-your-names`; measured with two computer voices, needs your own names in your voice | v1.39.0 |
-| 53 | Your voice: five sentences, then hands-free and a spoken yes only for you | On `phase/53-your-voice`; measured with recordings of real people, needs you and a second person | v1.40.0 |
-| 54 | Hindi and Hinglish: typed and spoken commands, a second small ear | On `phase/54-hindi-hinglish`; measured with computer voices and recordings of people, needs your voice | v1.41.0 |
-| 55 | The first hello, and light around the screen while Jarvis listens | On `phase/55-first-hello`; needs your eyes | v1.42.0 |
-| 56 | Several things at once: the background, talking over, several apps, show me how | On `phase/56-several-things`; needs your voice and your apps | v1.43.0 |
-| 57 | An installer, a first start that picks the models, updates | On `phase/57-installer`; needs a PC that is not yours | v1.44.0 |
-| 58 | The phone linked to the PC with a code | On `phase/58-phone-and-pc`; needs your phone | v1.45.0 |
-| 59 | Music, downloads, files, and switches in the notch; the phone with no network | On `phase/59-notch-complete`; needs your test | v1.46.0 |
-| 60 | Release 2.0: signing, a website, the video's script, first issues | On `phase/60-release-2`; each part waits for a step of yours ([PLAN.md](PLAN.md), section 8) | v2.0.0 |
-| 61 | Tested hard: two commands in one sentence, everyday commands without the model, one reader for spoken times | On `phase/61-tested-hard` | v2.1.0 |
+| 52 | Your names: Indian names understood, asked about when unsure, and remembered | On `main`; measured with two computer voices, needs your own names in your voice | v1.39.0 |
+| 53 | Your voice: five sentences, then hands-free and a spoken yes only for you | On `main`; measured with recordings of real people, needs you and a second person | v1.40.0 |
+| 54 | Hindi and Hinglish: typed and spoken commands, a second small ear | On `main`; measured with computer voices and recordings of people, needs your voice | v1.41.0 |
+| 55 | The first hello, and light around the screen while Jarvis listens | On `main`; needs your eyes | v1.42.0 |
+| 56 | Several things at once: the background, talking over, several apps, show me how | On `main`; needs your voice and your apps | v1.43.0 |
+| 57 | An installer, a first start that picks the models, updates | On `main`; needs a PC that is not yours | v1.44.0 |
+| 58 | The phone linked to the PC with a code | On `main`; needs your phone | v1.45.0 |
+| 59 | Music, downloads, files, and switches in the notch; the phone with no network | On `main`; needs your test | v1.46.0 |
+| 60 | Release 2.0: signing, a website, the video's script, first issues | On `main`; each part waits for a step of yours ([PLAN.md](PLAN.md), section 8) | v2.0.0 |
+| 61 | Tested hard: two commands in one sentence, everyday commands without the model, one reader for spoken times | On `main`; needs your test | v2.1.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 

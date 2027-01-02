@@ -1,0 +1,114 @@
+# Gmail in a browser, next to Jarvis's own tools for reading and writing mail. Its keys only work
+# when they are turned on in its settings, so this uses addresses and the names of its buttons.
+# What can be searched for: support.google.com/mail/answer/7190.
+name = "Gmail"
+also = ["Google Mail", "my mail", "my inbox", "my email"]
+pages = ["Gmail"]
+
+[commands.inbox]
+say = ["[go [back]] to [the|my] inbox", "[open|show] [me] my gmail inbox"]
+open = "https://mail.google.com/mail/u/0/#inbox"
+said = "Your inbox."
+
+[commands.sent]
+say = ["[open|show] [me] [my] sent (mail|mails|email|emails|messages)", "[open|show] [me] the (mail|mails|email|emails) I sent", "sent mail"]
+open = "https://mail.google.com/mail/u/0/#sent"
+anywhere = true
+said = "What you sent."
+
+[commands.drafts]
+say = ["[open|show] [me] my drafts", "[open|show] [me] my (email|mail) drafts", "drafts"]
+open = "https://mail.google.com/mail/u/0/#drafts"
+anywhere = true
+said = "Your drafts."
+
+[commands.starred]
+say = ["[open|show] [me] [my|the] starred (mail|mails|email|emails|messages)"]
+open = "https://mail.google.com/mail/u/0/#starred"
+anywhere = true
+said = "The starred ones."
+
+[commands.spam]
+say = ["[open|show] [me] [my|the] spam [folder]", "check [my|the] spam [folder]"]
+open = "https://mail.google.com/mail/u/0/#spam"
+anywhere = true
+said = "The spam folder."
+
+[commands.bin]
+say = ["[open|show] [me] [my|the] (deleted (mail|mails|email|emails)|(mail|email|gmail) (trash|bin))"]
+open = "https://mail.google.com/mail/u/0/#trash"
+anywhere = true
+said = "The deleted ones."
+
+[commands.all_mail]
+say = ["[open|show] [me] all [my|the] (mail|mails|email|emails)", "[open|show] [me] archived (mail|mails|email|emails)"]
+open = "https://mail.google.com/mail/u/0/#all"
+anywhere = true
+said = "All your mail."
+
+[commands.unread]
+say = ["[open|show] [me] [only] [my|the] unread (mail|mails|email|emails|messages)", "only [show] unread"]
+open = "https://mail.google.com/mail/u/0/#search/is%3Aunread"
+said = "The unread ones."
+
+[commands.with_files]
+say = ["[open|show|find] [me] [my|the] (mail|mails|email|emails) with (attachments|files|an attachment)"]
+open = "https://mail.google.com/mail/u/0/#search/has%3Aattachment"
+anywhere = true
+said = "Mail with files."
+
+[commands.search]
+say = ["search [my|the] (mail|mails|email|emails|inbox) for {words}", "find [me] [the|an|all] (mail|mails|email|emails) (about|with|for) {words}", "look for {words} in my (mail|mails|email|emails|inbox)"]
+open = "https://mail.google.com/mail/u/0/#search/{words}"
+anywhere = true
+said = "Mail about {words}."
+
+[commands.search_from]
+say = ["find [me] [the|an|all] (mail|mails|email|emails) from {words}", "[open|show] [me] [the|all] (mail|mails|email|emails) from {words}"]
+open = "https://mail.google.com/mail/u/0/#search/from%3A({words})"
+anywhere = true
+said = "Mail from {words}."
+
+[commands.unread_from]
+say = ["(open|show) [me] [the|all|my] (unread|new) (mail|mails|email|emails) from {words}"]
+open = "https://mail.google.com/mail/u/0/#search/is%3Aunread+from%3A({words})"
+anywhere = true
+said = "Unread mail from {words}."
+
+[commands.archive]
+say = ["archive [this|it|the] [mail|email|message]"]
+press = ["Archive"]
+said = "Archived."
+
+[commands.mark_unread]
+say = ["mark [this|it|the] [mail|email|message] [as] unread"]
+press = ["Mark as unread"]
+said = "Marked as unread."
+
+[commands.star]
+say = ["star (this|it|the) [mail|email|message]"]
+press = ["Not starred"]
+there = ["Starred"]
+already = "It has a star already."
+said = "It has a star."
+
+[commands.snooze]
+say = ["snooze (this|it|the) [mail|email|message]"]
+press = ["Snooze"]
+said = "Until when? Choose it in the list."
+
+[commands.report_spam]
+say = ["(report|mark) (this|it|the) [mail|email|message] as spam", "this is spam", "report spam"]
+press = ["Report spam"]
+asks = true
+said = "Reported as spam."
+
+[commands.older]
+say = ["[show] [the] older (mail|mails|email|emails|ones)", "next (mail|email)", "older"]
+press = ["Older"]
+said = "The older ones."
+
+[commands.newer]
+say = ["[show] [the] newer (mail|mails|email|emails|ones)", "previous (mail|email)", "newer"]
+press = ["Newer"]
+said = "The newer ones."

@@ -72,6 +72,7 @@ from jarvis.core.watching import play_call, player_call, search_here_call, tab_c
 from jarvis.core.writing import event_call, mail_call
 from jarvis.platform import windows as win
 from jarvis.services import Services
+from jarvis.tools.apps.commands import call_of, pick
 from jarvis.tools.apps.front import CHAT_TITLE, has_tabs, in_front, runs_alone
 from jarvis.tools.apps.index import AppEntry
 from jarvis.tools.office.calculator import calculator_in_front, can_show
@@ -93,7 +94,7 @@ log = logging.getLogger(__name__)
 
 AGENT = "agent"
 CLOUD = "cloud"  # recorded as handled_by when a cloud model answered the agent stage
-FAST_STAGES = ("exact_phrase", "arithmetic", "follow_up", "template")
+FAST_STAGES = ("in_app", "exact_phrase", "arithmetic", "follow_up", "template")
 # These can go on ("note that ..."), so a pause may only be you thinking of the next word.
 OPEN_ENDED = frozenset(
     {
@@ -110,6 +111,7 @@ OPEN_ENDED = frozenset(
         "whatsapp_open",  # "open the chat with Ravi ... and say I'm late"
         "claude_new",
         "work_across_apps",
+        "app_command",  # "go to line forty ... two"
         "click",  # "click reply ... all"
         "set_reminder",
         "set_timer",  # "an hour ... and ten minutes"
@@ -631,7 +633,26 @@ def _for_another_server(request: RouteRequest) -> bool:
     return any(tool.route is not None and tool.route.search(words) for tool in request.registry)
 
 
+async def in_app(request: RouteRequest) -> tuple[str, str] | None:
+    """A command of the app you are in or name, as its pack has it (ADR-202). It comes first: "mute
+    me" is for the meeting while there is one, and "next slide" for the show."""
+    hits = request.services.packs.meant(request.text)
+    if not hits or _for_another_server(request):
+        return None
+    hit = await pick(hits)
+    if hit is None or (hit.pack.name == "Gmail" and hit.does.anywhere and _mail_elsewhere(request)):
+        return None
+    return as_json(call_of(hit))
+
+
+def _mail_elsewhere(request: RouteRequest) -> bool:
+    """Your mail is known to be with somebody else than Google."""
+    _, _, where = request.services.mail.address.rpartition("@")
+    return _MAIL_PAGES.get(where.casefold(), _GMAIL) != _GMAIL
+
+
 STAGES: dict[str, StageFn] = {
+    "in_app": in_app,
     "exact_phrase": exact_phrase,
     "arithmetic": arithmetic,
     "follow_up": meant,
@@ -640,7 +661,7 @@ STAGES: dict[str, StageFn] = {
 
 
 # What a sentence means by itself, whatever was said before it.
-ALONE = ("exact_phrase", "arithmetic", "template")
+ALONE = ("in_app", "exact_phrase", "arithmetic", "template")
 
 
 class Reader:

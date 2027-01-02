@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from jarvis.tools.apps.commands import app_command
 from jarvis.tools.apps.docker import docker_list, docker_logs, docker_start, docker_stop
 from jarvis.tools.apps.docker_run import docker_run_code
 from jarvis.tools.apps.docker_up import docker_up
@@ -149,6 +150,7 @@ def build_registry() -> Registry:
             undo_files,
             empty_recycle_bin,
             vscode_open,
+            app_command,
             docker_list,
             docker_logs,
             docker_start,

@@ -1,0 +1,117 @@
+# The Zoom app in a meeting. Keys: washington.edu, "Zoom shortcuts", and Zoom's own list. The names
+# of the buttons say how it is now.
+name = "Zoom"
+also = ["Zoom meeting", "the meeting", "the call", "the video call", "meeting", "call", "video call"]
+programs = ["zoom"]
+prefer = "Meeting"
+
+[commands.new_meeting]
+say = ["(start|open|make|create|begin) [a] [new|instant] zoom [meeting|call]", "new zoom (meeting|call)"]
+open = "https://zoom.us/start/videomeeting"
+anywhere = true
+said = "Zoom starts a meeting."
+
+[commands.join]
+say = ["join a zoom (meeting|call)", "join a zoom"]
+open = "https://zoom.us/join"
+anywhere = true
+said = "Type the number of the meeting there."
+
+[commands.mute]
+say = ["mute (me|myself|my mic|my microphone|the mic)", "turn off (my|the) (mic|microphone)", "turn my (mic|microphone) off"]
+press = ["Mute"]
+there = ["Unmute"]
+already = "You are muted already."
+keys = "alt+a"
+anywhere = true
+said = "You are muted."
+
+[commands.unmute]
+say = ["unmute (me|myself|my mic|my microphone|the mic)", "unmute", "turn on (my|the) (mic|microphone)", "turn my (mic|microphone) on"]
+press = ["Unmute"]
+there = ["Mute"]
+already = "Your microphone is on already."
+keys = "alt+a"
+anywhere = true
+said = "They can hear you."
+
+[commands.camera_off]
+say = ["turn off (my|the) (camera|video)", "turn my (camera|video) off", "(camera|video) off", "(hide|stop) my (video|camera)"]
+press = ["Stop video"]
+there = ["Start video"]
+already = "Your camera is off already."
+keys = "alt+v"
+anywhere = true
+said = "Your camera is off."
+
+[commands.camera_on]
+say = ["turn on (my|the) (camera|video)", "turn my (camera|video) on", "(camera|video) on", "(show|start) my (video|camera)"]
+press = ["Start video"]
+there = ["Stop video"]
+already = "Your camera is on already."
+keys = "alt+v"
+anywhere = true
+said = "They can see you."
+
+[commands.raise_hand]
+say = ["raise (my|the) hand", "hand up", "put my hand up"]
+press = ["Raise hand"]
+there = ["Lower hand"]
+already = "Your hand is up already."
+keys = "alt+y"
+anywhere = true
+said = "Your hand is up."
+
+[commands.lower_hand]
+say = ["(lower|put down) (my|the) hand", "hand down", "put my hand down"]
+press = ["Lower hand"]
+there = ["Raise hand"]
+already = "Your hand is down."
+keys = "alt+y"
+anywhere = true
+said = "Your hand is down."
+
+[commands.chat]
+say = ["(open|show|close|hide) the [meeting] chat", "meeting chat"]
+keys = "alt+h"
+said = "The chat."
+
+[commands.people]
+say = ["(who's|who is) (here|in the meeting|in the call|in this meeting)", "(open|show|close|hide) [me] the (people|participants|attendees)", "participants"]
+keys = "alt+u"
+said = "The people in the meeting."
+
+[commands.speaker_view]
+say = ["(speaker|active speaker) view", "(switch|go) to (speaker|active speaker) view"]
+keys = "alt+f1"
+said = "Whoever speaks is large."
+
+[commands.gallery_view]
+say = ["gallery view", "(switch|go) to gallery view", "show everyone"]
+keys = "alt+f2"
+said = "Everybody at once."
+
+[commands.share_screen]
+say = ["share my screen", "(present|share) (my|the) screen", "(start|begin) (sharing|screen sharing|presenting)"]
+press = ["Share Screen", "Share"]
+keys = "alt+s"
+there = ["Stop Share"]
+already = "You are sharing already."
+said = "Choose what they should see."
+
+[commands.record]
+say = ["(start|stop) (recording|the recording)", "record (this|the) (meeting|call)"]
+keys = "alt+r"
+asks = true
+said = "The recording is switched. Everybody in the meeting sees that."
+
+[commands.copy_link]
+say = ["copy the (meeting|invite|invitation) link", "copy the link (to|of) (this|the) meeting"]
+keys = "alt+shift+i"
+quiet = true
+said = "The link is copied."
+
+[commands.leave]
+say = ["leave [the|this] (meeting|call)", "(end|hang up) [the|this] (meeting|call)", "hang up"]
+keys = "alt+q"
+said = "Zoom asks whether you want to leave."

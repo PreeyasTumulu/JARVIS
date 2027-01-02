@@ -104,6 +104,22 @@ The app: on GitHub under **Actions**, **Android**, the newest run of `main`, **A
 | 37 | "What does ubiquitous mean" | the answer begins within two seconds |
 | 38 | "Never mind", with nothing going on | "Okay.", at once |
 
+## 8. Your apps (10 minutes, with `git checkout phase/63-ten-apps`)
+
+Only with the apps you have. None of these asks.
+
+| # | Do or say | Right when |
+|---|---|---|
+| 39 | Word, with a new document: type a line, mark it, "make this bold", "heading one" | both happen |
+| 40 | PowerPoint with any slides: "start the slideshow", "next slide", "black screen", "end the slideshow" | each happens |
+| 41 | Excel: a few numbers below each other, the cursor under them, "sum these" | the sum is offered; Enter takes it |
+| 42 | A meeting of your own in Meet, Zoom, or Teams, then another window in front: "mute me", "unmute me" | the meeting's button changes, and Jarvis says how it is now |
+| 43 | VS Code: "go to line 20", "comment this out", "search the project for import" | each happens |
+| 44 | "Directions from Hyderabad to Warangal" | Google Maps with the way |
+| 45 | YouTube with a video: "like this video", and once more | liked, then "You like it already" or so |
+| 46 | Spotify: "shuffle", "open my liked songs" | each happens |
+| 47 | File Explorer: "new folder", type a name, Enter, "delete this" | the last one asks |
+
 ## Afterwards
 
 Tell Claude the numbers that went wrong, for example "4 and 17 failed", and what you saw. "All fine" is enough when nothing did. Then say whether it may become the release 2.1. What comes after that, step by step, is in [PLAN.md](PLAN.md), section 8.

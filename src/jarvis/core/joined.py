@@ -38,7 +38,8 @@ _ASKS = re.compile(
     r"remind|schedule|add|create|book|cancel|delete|remove|rename|copy|paste|cut|save|undo|redo|"
     r"select|click|tap|press|scroll|go|search|google|look|find|check|show|read|translate|"
     r"remember|forget|focus|zoom|connect|disconnect|enable|disable|increase|decrease|raise|lower|"
-    r"dim|sort|highlight|give|tell|help|let|"
+    r"dim|sort|highlight|give|tell|help|let|bold|italici[sz]e|underline|cent(?:er|re)|align|format|"
+    r"insert|archive|navigate|"
     r"summari[sz]e|explain|convert|calculate|download|upload|print|share|"
     r"what|what's|whats|when|when's|where|where's|who|who's|why|how|how's|which|is|are|do|does|did"
     r")\b",
@@ -97,7 +98,7 @@ ANSWERS = frozenset(
     }
 )  # fmt: skip
 # These are about the window in front, whichever that is by then.
-ON_SCREEN = frozenset({"operate_app", "set_control"})
+ON_SCREEN = frozenset({"operate_app", "set_control", "app_command"})
 _STAYS_OPEN = {"set_timer", "set_reminder", "add_event", "make_folder"}  # "... and call it Pasta"
 # An app, a site, and a time are no words of yours: nothing that follows belongs to them.
 _NAMED = frozenset({"app", "browser", "site", "start", "end", "at", "when", "day"})

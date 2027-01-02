@@ -76,10 +76,11 @@ from jarvis.llm.router import Router
 from jarvis.llm.types import ChatModel, LLMError, ToolCall
 from jarvis.services import Services
 from jarvis.storage.repositories import HistoryLog
+from jarvis.tools.apps.commands import in_front_pack, listing
 from jarvis.tools.base import ContextFlags, Sensitivity, ToolContext
 from jarvis.tools.mcp.tools import register_all
 from jarvis.tools.recall import FORGET_HISTORY, after_turn, relevant_memories
-from jarvis.tools.registry import Registry
+from jarvis.tools.registry import Registry, Tool
 from jarvis.tools.web.addresses import SITES
 from jarvis.voice.phrases import plain, polite_start, strip_wake_word
 
@@ -87,6 +88,8 @@ log = logging.getLogger(__name__)
 
 FAST_PATH = "fast path"  # the model name recorded for a turn no model answered
 BRIEFING_OFFER = "By the way, would you like your morning briefing?"
+# The model gets the commands of the app in front together with these.
+IN_A_WINDOW = frozenset({"operate_app", "press_keys", "click"})
 _POINTS_BACK = re.compile(r"\b(he|she|they|him|her|them|his|their)\b")
 OFFERED_KEY = "briefing.offered_on"  # the day the briefing was last offered
 PATIENCE_S = 2.5  # a task that is over this soon is waited for, and does not step aside
@@ -779,7 +782,19 @@ class Agent:
             if meant:
                 log.info("Routed by meaning to %s", ", ".join(meant))
         chosen = select_tools(request, self.registry, meant, self._recent_tools())
-        return [tool.schema() for tool in chosen]
+        return [tool.schema() for tool in await self._with_its_app(request, chosen)]
+
+    async def _with_its_app(self, request: str, chosen: list[Tool]) -> list[Tool]:
+        """The commands of the app that is named, or of the one in front when the model may work in
+        a window anyway. Only of that one, by name: all of them are more than it can read."""
+        rest = [tool for tool in chosen if tool.name != "app_command"]
+        tool, packs = self.registry.get("app_command"), self.services.packs
+        if tool is None or not chosen:
+            return rest
+        pack = packs.mentioned(request)
+        if pack is None and IN_A_WINDOW & {tool.name for tool in chosen}:
+            pack = await in_front_pack(packs)
+        return [*rest, listing(tool, pack)] if pack is not None else rest
 
     def _recent_tools(self) -> list[str]:
         """The tools of the request before this one: first those it used, then those it could

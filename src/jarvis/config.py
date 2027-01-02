@@ -104,7 +104,10 @@ class RouterSettings(_Section):
     cooldown_s: float = Field(default=300, gt=0)  # a provider that failed is skipped this long
     # The stages a request passes through, in order, until one handles it (ADR-083). Every
     # stage but "agent" answers without a model; "agent" must come last.
-    pipeline: list[Literal["exact_phrase", "arithmetic", "follow_up", "template", "agent"]] = [
+    pipeline: list[
+        Literal["in_app", "exact_phrase", "arithmetic", "follow_up", "template", "agent"]
+    ] = [
+        "in_app",
         "exact_phrase",
         "arithmetic",
         "follow_up",

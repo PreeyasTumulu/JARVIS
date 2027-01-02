@@ -8,6 +8,20 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [2.3.0] - 2027-01-02: Phase 63 (not released yet)
+
+Your apps, each as well known as Claude's.
+
+### Added
+- **About 300 commands inside fifteen apps** (ADR-202), all without the language model: Word, Excel, PowerPoint, Google Docs, Sheets, Slides, Meet, and Maps, YouTube, Gmail, Zoom, Teams, Spotify, VS Code (and Cursor, Windsurf, Antigravity), and File Explorer. "Make this bold", "go to slide 7", "mute me" from behind another window, "directions from home to the airport", "search the project for login", "new folder".
+- **Teach Jarvis an app yourself,** with a small file and no code ([APPS.md](docs/APPS.md)).
+- **Training examples** from the same files, for who wants to teach a small model (`scripts/app_examples.py`).
+- "Save" and "save my work" press Ctrl+S.
+
+### Fixed
+- "Open Google Maps" opened google.com.
+- "Read my emails" and "check my unread mail" went to the model.
+
 ## [2.2.0] - 2027-01-02: Phase 62 (not released yet)
 
 Sooner: fewer rounds of the model, better searches, and a model that has read its rules.

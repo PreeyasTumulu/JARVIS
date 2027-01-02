@@ -1,0 +1,51 @@
+name: Apps check
+
+# What the app files say, tried in the real File Explorer, VS Code, and Google Maps, on a Windows
+# desktop nobody works on (Phase 63, ADR-202).
+on:
+  push:
+    branches: ["phase/**"]
+    paths:
+      - "config/apps/**"
+      - "src/jarvis/tools/apps/commands.py"
+      - "src/jarvis/tools/apps/packs.py"
+      - "scripts/apps_check.py"
+      - ".github/workflows/apps-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apps:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: VS Code
+        run: choco install vscode -y --no-progress
+
+      - name: Use them
+        env:
+          PYTHONUTF8: "1"
+        run: uv run --no-sync python scripts/apps_check.py --out results/apps.md
+
+      # Reading the log needs a sign-in, a notice does not.
+      - name: Show the result
+        if: always()
+        shell: bash
+        run: |
+          text=$(head -c 3900 results/apps.md | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Apps::$text"

@@ -1,0 +1,127 @@
+# Google Maps, by its addresses: developers.google.com/maps/documentation/urls. Google is told the
+# place you ask for, as it is when you type it there. Your own place is up to your browser.
+name = "Google Maps"
+also = ["Maps", "the map", "G Maps"]
+pages = ["Google Maps"]
+
+[commands.directions_between]
+say = ["[show|give|get] [me] [the] (directions|route|way) from {words}", "how (do I|do you|can I|to) (get|go|drive|travel) from {words}", "how far is it from {words}"]
+unless = ["com", "page", "this", "it"]
+open = "https://www.google.com/maps/search/?api=1&query=from%20{words}"
+anywhere = true
+said = "Here is the way from {words}."
+
+[commands.transit]
+say = ["how (do I|can I|to) (get|go|travel) to {words} by (bus|train|metro|public transport)", "(bus|train|metro|public transport) [directions|route] to {words}", "[show|give|get] [me] [the] (directions|route|way) to {words} by (bus|train|metro|public transport)"]
+open = "https://www.google.com/maps/dir/?api=1&destination={words}&travelmode=transit"
+anywhere = true
+said = "Here is the way to {words} by public transport."
+
+[commands.walking]
+say = ["how (do I|can I|to) walk to {words}", "how (do I|can I|to) (get|go) to {words} (on foot|by foot|walking)", "walking (directions|route) to {words}"]
+open = "https://www.google.com/maps/dir/?api=1&destination={words}&travelmode=walking"
+anywhere = true
+said = "Here is the way to {words} on foot."
+
+[commands.two_wheeler]
+say = ["how (do I|can I|to) (get|go) to {words} by (bike|motorbike|two wheeler|scooter)", "(bike|two wheeler) (directions|route) to {words}"]
+open = "https://www.google.com/maps/dir/?api=1&destination={words}&travelmode=two-wheeler"
+anywhere = true
+said = "Here is the way to {words} by two wheeler."
+
+[commands.directions]
+say = ["[show|give|get] [me] [the] (directions|route) to {words}", "show me the way to {words}", "how (do I|can I) (get|drive|travel) to {words}", "navigate [me] to {words}", "how far is {words} from here", "how long does it take to (get|go|drive|travel) to {words}", "how far is it to {words}"]
+unless = ["sleep", "know", "settings", "setting", "page", "menu", "screen", "folder", "file", "com", "website", "site", "app", "tab", "level", "top", "bottom", "end", "next", "previous", "stop", "work", "here", "bed", "this", "it", "line", "slide", "chat"]
+open = "https://www.google.com/maps/dir/?api=1&destination={words}"
+anywhere = true
+said = "Here is the way to {words}."
+
+[commands.near_me]
+say = ["(find|show|search|search for|look for) [me] [the|a|some|any|nearest|closest|nearby|the nearest|the closest] {words} (near me|nearby|near here|around here|close to me|around me)", "(where is|where's) the (nearest|closest) {words}", "(find|show) [me] the (nearest|closest) {words}"]
+unless = ["maps", "map", "google", "youtube", "amazon", "flipkart", "wikipedia", "traffic", "file", "files", "phone", "window", "weather", "news", "devices", "device"]
+open = "https://www.google.com/maps/search/?api=1&query={words}%20near%20me"
+anywhere = true
+said = "Here is what the map has for {words}."
+
+[commands.food_near_me]
+say = ["[the] [nearest|closest|best|good] (restaurants|restaurant|places to eat|food places|food) (near me|nearby|near here|around here|close to me|around me)", "(are there|is there) [any|a|an|some] [good] (restaurants|restaurant|places to eat|food places|food) (near me|nearby|near here|around here|close to me|around me)"]
+open = "https://www.google.com/maps/search/?api=1&query=restaurants%20near%20me"
+anywhere = true
+said = "Here is what the map has."
+
+[commands.cafes_near_me]
+say = ["[the] [nearest|closest|best|good] (cafes|cafe|coffee shops|coffee shop|coffee) (near me|nearby|near here|around here|close to me|around me)", "(are there|is there) [any|a|an|some] [good] (cafes|cafe|coffee shops|coffee shop|coffee) (near me|nearby|near here|around here|close to me|around me)"]
+open = "https://www.google.com/maps/search/?api=1&query=cafes%20near%20me"
+anywhere = true
+said = "Here is what the map has."
+
+[commands.fuel_near_me]
+say = ["[the] [nearest|closest|best|good] (petrol pumps|petrol pump|petrol bunks|petrol bunk|gas stations|gas station) (near me|nearby|near here|around here|close to me|around me)", "(are there|is there) [any|a|an|some] [good] (petrol pumps|petrol pump|petrol bunks|petrol bunk|gas stations|gas station) (near me|nearby|near here|around here|close to me|around me)"]
+open = "https://www.google.com/maps/search/?api=1&query=petrol%20pumps%20near%20me"
+anywhere = true
+said = "Here is what the map has."
+
+[commands.cash_near_me]
+say = ["[the] [nearest|closest|best|good] (atms|atm|cash machines|cash machine|banks|bank) (near me|nearby|near here|around here|close to me|around me)", "(are there|is there) [any|a|an|some] [good] (atms|atm|cash machines|cash machine|banks|bank) (near me|nearby|near here|around here|close to me|around me)"]
+open = "https://www.google.com/maps/search/?api=1&query=atm%20near%20me"
+anywhere = true
+said = "Here is what the map has."
+
+[commands.medicine_near_me]
+say = ["[the] [nearest|closest|best|good] (pharmacies|pharmacy|medical shops|medical shop|chemists|chemist|medical stores|medical store) (near me|nearby|near here|around here|close to me|around me)", "(are there|is there) [any|a|an|some] [good] (pharmacies|pharmacy|medical shops|medical shop|chemists|chemist|medical stores|medical store) (near me|nearby|near here|around here|close to me|around me)"]
+open = "https://www.google.com/maps/search/?api=1&query=pharmacy%20near%20me"
+anywhere = true
+said = "Here is what the map has."
+
+[commands.doctors_near_me]
+say = ["[the] [nearest|closest|best|good] (hospitals|hospital|clinics|clinic|doctors|doctor) (near me|nearby|near here|around here|close to me|around me)", "(are there|is there) [any|a|an|some] [good] (hospitals|hospital|clinics|clinic|doctors|doctor) (near me|nearby|near here|around here|close to me|around me)"]
+open = "https://www.google.com/maps/search/?api=1&query=hospitals%20near%20me"
+anywhere = true
+said = "Here is what the map has."
+
+[commands.hotels_near_me]
+say = ["[the] [nearest|closest|best|good] (hotels|hotel|hostels|hostel) (near me|nearby|near here|around here|close to me|around me)", "(are there|is there) [any|a|an|some] [good] (hotels|hotel|hostels|hostel) (near me|nearby|near here|around here|close to me|around me)"]
+open = "https://www.google.com/maps/search/?api=1&query=hotels%20near%20me"
+anywhere = true
+said = "Here is what the map has."
+
+[commands.parking_near_me]
+say = ["[the] [nearest|closest|best|good] (parking|car parks|car park) (near me|nearby|near here|around here|close to me|around me)", "(are there|is there) [any|a|an|some] [good] (parking|car parks|car park) (near me|nearby|near here|around here|close to me|around me)"]
+open = "https://www.google.com/maps/search/?api=1&query=parking%20near%20me"
+anywhere = true
+said = "Here is what the map has."
+
+[commands.gyms_near_me]
+say = ["[the] [nearest|closest|best|good] (gyms|gym) (near me|nearby|near here|around here|close to me|around me)", "(are there|is there) [any|a|an|some] [good] (gyms|gym) (near me|nearby|near here|around here|close to me|around me)"]
+open = "https://www.google.com/maps/search/?api=1&query=gyms%20near%20me"
+anywhere = true
+said = "Here is what the map has."
+
+[commands.supermarkets_near_me]
+say = ["[the] [nearest|closest|best|good] (supermarkets|supermarket|grocery stores|grocery store|groceries) (near me|nearby|near here|around here|close to me|around me)", "(are there|is there) [any|a|an|some] [good] (supermarkets|supermarket|grocery stores|grocery store|groceries) (near me|nearby|near here|around here|close to me|around me)"]
+open = "https://www.google.com/maps/search/?api=1&query=supermarkets%20near%20me"
+anywhere = true
+said = "Here is what the map has."
+
+[commands.on_the_map]
+say = ["[show|find] [me] {words} on [the|a|google] (map|maps)", "where is {words} on [the|a|google] (map|maps)"]
+open = "https://www.google.com/maps/search/?api=1&query={words}"
+anywhere = true
+said = "Here is {words} on the map."
+
+[commands.traffic]
+say = ["[show|check] [me] [the] traffic [near me|around here|on the map|right now|now]", "how's the traffic [right now|now|near me|around here]", "how is the traffic [right now|now|near me|around here]"]
+open = "https://www.google.com/maps/@?api=1&map_action=map&layer=traffic"
+anywhere = true
+said = "Here is the traffic."
+
+[commands.satellite]
+say = ["(satellite view|show the satellite view|switch to satellite [view])"]
+open = "https://www.google.com/maps/@?api=1&map_action=map&basemap=satellite"
+said = "From above."
+
+[commands.here]
+say = ["show me where I am [on the map]", "where am I [on the map]", "open the map"]
+open = "https://www.google.com/maps"
+anywhere = true
+said = "Here is the map. The round button at the bottom right shows where you are."

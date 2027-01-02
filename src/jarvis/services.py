@@ -19,6 +19,8 @@ from jarvis.storage.db import Database
 from jarvis.storage.repositories import HistoryLog, Preferences
 from jarvis.tools.apps.allowed import AllowedApps
 from jarvis.tools.apps.index import AppIndex, AppStore
+from jarvis.tools.apps.packs import Packs
+from jarvis.tools.apps.packs import load as load_packs
 from jarvis.tools.browser.session import BrowserManager
 from jarvis.tools.calendar.feed import Calendar
 from jarvis.tools.data.hub import DataHub
@@ -111,6 +113,7 @@ class Services:
     # The videos of the page the last one was picked from, for "no, the second one" (ADR-148).
     videos: list[str] = field(default_factory=list)
     dropped: Dropped = field(default_factory=Dropped)  # the file dropped on the notch (ADR-185)
+    packs: Packs = field(default_factory=load_packs)  # what single apps can do (ADR-202)
     awake: KeepAwake = field(default_factory=KeepAwake)
     hands: Hands = field(default_factory=Hands)  # whose turn it is to click and type (ADR-176)
     background: Callable[[], list[Lane]] = list  # requests that go on beside what you say now
@@ -137,6 +140,7 @@ def build_services(settings: Settings, db: Database) -> Services:
     contacts = ContactBook(db, settings.contacts)
     data = DataHub(db, settings)
     return Services(
+        packs=load_packs(settings.data_dir / "apps"),
         tts=build_tts(settings),
         apps=AppIndex(
             aliases=settings.apps.aliases,

@@ -48,8 +48,13 @@ class AnyPhoneTest : PhoneTest() {
         Thread.sleep(2000)
     }
 
-    private fun reply(pattern: String, seconds: Int = 20) =
-        wait("a reply like \"$pattern\"", seconds) { answers().firstOrNull { Regex(pattern).containsMatchIn(it) } }
+    private fun reply(pattern: String, seconds: Int = 20): String {
+        val shape = Regex(pattern)
+        return wait("a reply like \"$pattern\"", seconds) {
+            answers().firstOrNull(shape::containsMatchIn)
+                ?: unseen().firstOrNull(shape::containsMatchIn)?.also { notes += "said, but its card was not seen: ${it.take(60)}" }
+        }
+    }
 
     private fun saying(text: String, pattern: String, seconds: Int = 20): String {
         val began = System.currentTimeMillis()

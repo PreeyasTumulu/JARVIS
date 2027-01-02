@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime
 
 import numpy as np
@@ -17,6 +17,7 @@ from jarvis.config import Settings
 from jarvis.console import ConsoleChannel, ConsoleRenderer
 from jarvis.core.channel import FirstAnswerChannel
 from jarvis.core.everyday import fixed_phrase
+from jarvis.core.head_start import HeadStart
 from jarvis.core.meeting_notes import Line, Notes, write_notes
 from jarvis.platform import volume
 from jarvis.platform.com import run_com
@@ -25,9 +26,12 @@ from jarvis.platform.known_folders import expand_folder
 from jarvis.platform.windows import session_locked
 from jarvis.tools.meetings import meetings_folder
 from jarvis.tools.notes import write_note
+from jarvis.voice import wake_training
 from jarvis.voice.addressee import Addressee
 from jarvis.voice.audio import (
+    FRAME_SAMPLES,
     SILENT_RMS,
+    Audio,
     AudioPlayer,
     Earcons,
     MicStream,
@@ -40,17 +44,21 @@ from jarvis.voice.channel import VoiceChannel
 from jarvis.voice.claude_mic import ClaudeMic
 from jarvis.voice.dictation import Inserter
 from jarvis.voice.heard import app_names
+from jarvis.voice.hindi import HindiEar
+from jarvis.voice.known_voice import KnownVoice
+from jarvis.voice.live import spoken
 from jarvis.voice.loopback import SystemAudio
 from jarvis.voice.models import ensure_piper_voice, ensure_wake_models
+from jarvis.voice.my_voice import MyVoice
 from jarvis.voice.notetaker import NoteTaker
 from jarvis.voice.session import VoiceSession, VoiceState
 from jarvis.voice.stt import Transcriber
+from jarvis.voice.talk_over import SpeechMic, TalkOver
 from jarvis.voice.vad import SpeechDetector
 from jarvis.voice.wake import WakeWordDetector
 
 SECTIONS = {"dictate": "dictation", "notes": "notes"}  # where a hotkey is set
 PLAYING_PEAK = 0.005  # a silent PC reads 0; a quiet passage in a film about 0.01
-MAX_NAMES = 25  # contacts Whisper is told about; more would crowd out the command words
 
 
 log = logging.getLogger(__name__)
@@ -82,7 +90,7 @@ def run_voice(settings: Settings, console: Console, *, wake: bool, verbose: bool
             loading = runner.get_loop().create_task(load_models(session, settings, console))
             loading.add_done_callback(_report_loading(console))
             _print_banner(console, settings, wake_enabled)
-            runner.run(app.start_background(session.announce))
+            runner.run(app.start_background(session.announce, session.ring))
             runner.run(session.run())
         except KeyboardInterrupt:
             pass
@@ -128,18 +136,22 @@ def wake_detector(settings: Settings) -> WakeWordDetector:
 def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> VoiceSession:
     cfg = settings.voice
 
-    def names() -> list[str]:
-        """People you may name in a command. Whisper runs here, so they stay here."""
-        return [contact.name for contact in app.services.contacts.all()][:MAX_NAMES]
+    def known(text: str) -> bool:
+        return fixed_phrase(text) or session.own_words(text)
 
+    hindi = HindiEar(settings.models_dir)
     stt = Transcriber(
         cfg,
         settings.models_dir,
-        names=names,
+        people=app.services.names,  # Whisper runs here, so they stay here
         words=settings.dictation.words,
-        fixed=fixed_phrase,
+        fixed=known,
         heard=app_names(settings.apps.sounds_like),
+        hindi=hindi,
     )
+    app.services.hindi = hindi
+    wake = wake_detector(settings) if wake_enabled else None
+    voice = KnownVoice(settings.data_dir / "voice", settings.models_dir)
     session = VoiceSession(
         agent=app.agent,
         bus=app.bus,
@@ -148,7 +160,7 @@ def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> Voice
         stt=stt,
         tts=app.services.tts,
         cues=Earcons(AudioPlayer(), enabled=cfg.earcons),
-        wake=wake_detector(settings) if wake_enabled else None,
+        wake=wake,
         vad=SpeechDetector(),
         dictation=(
             Inserter(settings.dictation, settings.safety) if settings.dictation.enabled else None
@@ -166,12 +178,52 @@ def create_session(settings: Settings, app: App, *, wake_enabled: bool) -> Voice
         ),
         hands_free=cfg.hands_free,
         pc_plays=pc_plays,
+        voice=voice,
+        talk_over=(
+            TalkOver(SpeechMic(cfg.input_device), SpeechDetector()) if cfg.talk_over else None
+        ),
+        head_start=HeadStart(app.agent) if cfg.head_start else None,
     )
     app.services.set_hands_free = session.set_hands_free
+    app.services.my_voice = MyVoice(
+        session,
+        voice,
+        app.bus.publish,
+        teach_wake_word=None if wake is None else lambda said: _teach(settings, wake, voice, said),
+        aloud=not settings.notch.enabled,
+    )
     notes = create_notetaker(settings, app, session, stt)
     app.services.notetaker = notes
     session.attach_notes(notes)
     return session
+
+
+def _teach(
+    settings: Settings, wake: WakeWordDetector, voice: KnownVoice, said: Sequence[Audio]
+) -> None:
+    """Blocking, some seconds. The wake word learns from the five sentences, and from recordings
+    of `jarvis voice --train-wake` when they are of the same person."""
+    began = time.perf_counter()
+    called, other = wake_training.from_sentences(said)
+    folder = wake_training.training_dir(settings.data_dir)
+    detector = SpeechDetector()
+    for clip in wake_training.load_wavs(folder / "positive"):
+        detector.reset()
+        frames = [clip[i : i + FRAME_SAMPLES] for i in range(0, len(clip), FRAME_SAMPLES)][:-1]
+        if voice.check(spoken(frames, [detector.probability(frame) for frame in frames])).you:
+            called.append(clip)
+    other += wake_training.load_wavs(folder / "negative")
+    better = wake_training.train_or_keep(
+        settings.models_dir, settings.voice.wake_word, called, other
+    )
+    if better:
+        wake.reload()
+    log.info(
+        "Wake word: %s from %d recordings in %.0f s",
+        "learned your voice" if better else "stays as it was, nothing better came",
+        len(called),
+        time.perf_counter() - began,
+    )
 
 
 async def pc_plays() -> bool:
@@ -407,8 +459,7 @@ def train_wake(settings: Settings, console: Console) -> int:
     """Record your voice and train the wake word verifier (ADR-064)."""
     import sounddevice as sd
 
-    from jarvis.voice import wake_training as training
-
+    training = wake_training
     cfg = settings.voice
     index = resolve_input_device(cfg.input_device)
     folder = training.training_dir(settings.data_dir)

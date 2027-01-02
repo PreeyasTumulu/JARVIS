@@ -12,6 +12,7 @@ on:
       - "src/jarvis/platform/**"
       - "src/jarvis/server/serve.py"
       - "scripts/windows_check.py"
+      - "scripts/around_check.py"
       - ".github/workflows/windows-check.yml"
   workflow_dispatch:
 
@@ -62,3 +63,35 @@ jobs:
             check-results/*.txt
             check-results/jarvis/console.txt
             check-results/jarvis/data/logs/
+
+  around:
+    name: What goes on around the notch
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: A sound card whose speakers are its microphone
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+
+      - name: Install
+        run: uv sync --locked --extra voice --extra piper
+
+      - name: Use it
+        run: uv run --no-sync python scripts/around_check.py --out around-results
+
+      - name: Show the pictures
+        if: always()
+        shell: bash
+        run: uv run --no-sync python scripts/ci_pictures.py around $(ls around-results/*.png)
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: around
+          path: around-results/

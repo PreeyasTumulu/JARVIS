@@ -14,6 +14,7 @@ from jarvis.voice import live
 from jarvis.voice.audio import FRAME_MS, FRAME_SAMPLES
 from jarvis.voice.live import LiveTranscript
 from jarvis.voice.stt import Transcript
+from tests.unit.test_voice_session import until
 
 TALK, QUIET, MURMUR = 0.9, 0.02, 0.35
 
@@ -26,6 +27,7 @@ class CountingSTT:
         self.drafts = 0
         self.ending = ending
         self.gate: threading.Event | None = None
+        self.waiting = False  # a job that cannot go on before the test does
 
     def load(self) -> None: ...
 
@@ -33,7 +35,9 @@ class CountingSTT:
         self, audio: Any, *, dictation: bool = False, draft: bool = False, **_: Any
     ) -> Transcript:
         if self.gate is not None:
+            self.waiting = True
             assert self.gate.wait(timeout=5)
+            self.waiting = False
         frames = len(audio) // FRAME_SAMPLES
         spoken = int((audio[::FRAME_SAMPLES] == 1000).sum())
         if draft:
@@ -48,8 +52,15 @@ def frame(chance: float) -> Any:
 
 
 async def idle(recording: LiveTranscript) -> None:
-    for _ in range(20):
-        await asyncio.sleep(0.002)
+    """Until it has done all it can with what it has heard, however busy the computer is."""
+    async with asyncio.timeout(20):
+        while True:
+            await asyncio.sleep(0.002)
+            worker = recording._worker
+            if worker is None or worker.done() or not recording._news.is_set():
+                return
+            if getattr(recording._stt, "waiting", False):
+                return
 
 
 async def say(recording: LiveTranscript, chance: float, seconds: float) -> None:
@@ -57,6 +68,23 @@ async def say(recording: LiveTranscript, chance: float, seconds: float) -> None:
         recording.feed(frame(chance), chance)
         await asyncio.sleep(0)
     await idle(recording)
+
+
+async def test_the_call_comes_first_and_only_once() -> None:
+    heard: list[Any] = []
+
+    class Ear(CountingSTT):
+        def transcribe(self, audio: Any, **options: Any) -> Transcript:
+            heard.append(audio)
+            return Transcript(("Hey, Travis, " if audio[0] == 7 else "") + "open it.", 1000, 1)
+
+    recording = LiveTranscript(Ear(), call=np.full(3 * FRAME_SAMPLES, 7, np.int16))
+    await say(recording, TALK, live.KEEP_AFTER_S + 1)
+    await say(recording, QUIET, 1)
+    await say(recording, TALK, 1)
+    assert (await recording.finish()).text == "open it. open it."
+    assert [int((audio == 7).sum()) // FRAME_SAMPLES for audio in heard] == [3, 0]
+    assert recording.seconds == pytest.approx(live.KEEP_AFTER_S + 3, abs=0.2)  # without the call
 
 
 async def test_the_text_is_ready_when_you_let_go_after_a_pause() -> None:
@@ -259,35 +287,44 @@ class Unsure(CountingSTT):
         draft: bool = False,
         stopped: Callable[[], bool] | None = None,
     ) -> Transcript:
+        self.waiting = True
         self.stopped.append(None if stopped is None else stopped())
+        self.waiting = False
         return super().transcribe(audio, dictation=dictation, draft=draft)
+
+
+def told_by_frames(stt: Unsure) -> LiveTranscript:
+    """A recording whose clock is what you said so far, and not how busy this computer is."""
+    recording = LiveTranscript(stt)
+    recording._clock = lambda: recording.seconds
+    return recording
 
 
 async def test_the_end_of_the_name_does_not_keep_the_command_waiting() -> None:
     """ "Hey Jarvis, what's the date?" can start with the last bit of "Jarvis", a short pause,
     and then the command. A careful pass over that bit took three seconds."""
     stt = Unsure()
-    recording = LiveTranscript(stt)
+    recording = told_by_frames(stt)
     await say(recording, TALK, 0.16)
     await say(recording, QUIET, 0.4)
     await say(recording, TALK, 0.8)
-    assert stt.stopped == [False]
+    await until(lambda: stt.stopped == [False])
     assert (await recording.finish()).text == "S12."
     assert stt.stopped == [False, True]
 
 
 async def test_a_real_stop_gets_its_careful_pass_before_the_recording_ends() -> None:
     stt = Unsure()
-    recording = LiveTranscript(stt)
+    recording = told_by_frames(stt)
     await say(recording, TALK, 0.8)
     await say(recording, QUIET, 0.64)
+    await until(lambda: recording.settled_text == "S10.")
     assert stt.stopped == [True]
-    assert recording.settled_text == "S10."
 
 
 async def test_letting_go_of_the_key_ends_the_wait() -> None:
     stt = Unsure()
-    recording = LiveTranscript(stt)
+    recording = told_by_frames(stt)
     await say(recording, TALK, 0.8)
     await say(recording, QUIET, 0.24)  # still waiting to see whether you go on
     assert stt.stopped == []

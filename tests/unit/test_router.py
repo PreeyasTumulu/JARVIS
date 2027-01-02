@@ -33,6 +33,7 @@ class FakeCloud(FakeLLM):
         tools: list[dict[str, Any]] | None = None,
         *,
         max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> LLMReply:
         answer = await super().complete(messages, tools)
         return dataclasses.replace(answer, model=self.name)
@@ -174,6 +175,17 @@ async def test_when_every_cloud_fails_the_local_model_answers(make_app: MakeApp)
     h = make_app([reply("Local answer.")], cloud={"groq": groq})
     result = await h.app.agent.run_turn(HEAVY)
     assert (result.text, result.model) == ("Local answer.", "fake-model")
+
+
+async def test_without_a_key_the_local_model_answers(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h = make_app([reply("A local answer.")])
+    assert h.app.router is not None
+    h.app.settings.router.cloud = ["groq"]
+    monkeypatch.delenv(h.app.settings.llm.providers["groq"].api_key_env, raising=False)
+    assert h.app.router.available() == []
+    assert (await h.app.agent.run_turn(HEAVY)).text == "A local answer."
 
 
 async def test_the_daily_cap_keeps_inside_the_free_tier(make_app: MakeApp) -> None:

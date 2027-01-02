@@ -130,11 +130,16 @@ class MicStream:
         self._queue.put_nowait(frame)
 
 
+REPEATS = 6  # blocks of 50 ms said again after a pause
+
+
 class AudioPlayer:
     """Plays int16 audio in small blocks so it can be stopped almost instantly."""
 
     def __init__(self) -> None:
         self._stop = threading.Event()
+        self._go = threading.Event()  # not set while it is paused
+        self._go.set()
         self._lock = threading.Lock()
 
     def play(self, samples: Audio, sample_rate: int) -> bool:
@@ -144,17 +149,30 @@ class AudioPlayer:
             self._stop.clear()
             out = _open_stream("OutputStream", samplerate=sample_rate, channels=1, dtype="int16")
             try:
-                for start in range(0, len(samples), block):
+                start = 0
+                while start < len(samples):
+                    if not self._go.is_set() and not self._stop.is_set():
+                        self._go.wait()
+                        start = max(0, start - REPEATS * block)  # in the middle of a word
                     if self._stop.is_set():
                         out.abort()
                         return False
                     out.write(samples[start : start + block])
+                    start += block
             finally:
                 _close_stream(out)
         return True
 
     def stop(self) -> None:
         self._stop.set()
+        self._go.set()
+
+    def pause(self) -> None:
+        """Quiet within about 50 ms, and it stays where it is until `resume` or `stop`."""
+        self._go.clear()
+
+    def resume(self) -> None:
+        self._go.set()
 
 
 def tone(freq_hz: float, ms: int, *, volume: float = 0.2, rate: int = 22_050) -> Audio:
@@ -180,6 +198,9 @@ class Earcons:
         self._enabled = enabled
         self._listen = np.concatenate([tone(660, 70), tone(880, 90)])
         self._done = np.concatenate([tone(880, 60), tone(587, 90)])
+        two = np.concatenate([tone(784, 160, volume=0.35), tone(1047, 240, volume=0.35)])
+        rest = np.zeros(int(self.RATE * 0.16), np.int16)
+        self._alarm = np.concatenate([two, rest, two, rest, two])
 
     async def listening(self) -> None:
         await self._play(self._listen)
@@ -187,8 +208,11 @@ class Earcons:
     async def cancelled(self) -> None:
         await self._play(self._done)
 
-    async def _play(self, samples: Audio) -> None:
-        if self._enabled:
+    async def alarm(self) -> None:
+        await self._play(self._alarm, always=True)
+
+    async def _play(self, samples: Audio, *, always: bool = False) -> None:
+        if self._enabled or always:
             try:
                 await asyncio.to_thread(self._player.play, samples, self.RATE)
             except Exception:
@@ -251,6 +275,17 @@ def list_input_devices() -> list[tuple[int, str, bool]]:
         if device["max_input_channels"] > 0
         and apis[device["hostapi"]]["name"] == PREFERRED_HOST_API
     ]
+
+
+def has_microphone() -> bool:
+    """Whether Windows has any at the moment. Not being able to tell counts as yes: then opening it
+    says what is wrong."""
+    import sounddevice as sd
+
+    try:
+        return any(device["max_input_channels"] > 0 for device in sd.query_devices())
+    except Exception:
+        return True
 
 
 def resolve_input_device(spec: str | int | None) -> int | None:

@@ -20,11 +20,15 @@ from jarvis.core.events import (
     ConfirmationResolved,
     DictationDraft,
     Event,
+    GuideChanged,
     HandsFreeChanged,
     NotesChanged,
     NotificationsArrived,
+    ReadAloud,
     ReminderDue,
     StepsChanged,
+    Task,
+    TasksChanged,
     ToolCallFinished,
     ToolCallStarted,
     TranscriptHeard,
@@ -34,6 +38,7 @@ from jarvis.core.events import (
     VoiceLevel,
     VoiceStateChanged,
 )
+from jarvis.core.hindi_letters import roman
 from jarvis.notch.icons import TOOL_ICONS
 
 ARM_S = 0.6  # a card's buttons ignore clicks this long, so a click meant for the app below
@@ -43,10 +48,14 @@ HOLD_YES_S = 1.05  # how long the button of something final is held (ADR-164)
 DRAIN_S = 0.4  # let go early and it empties, this fast from full
 HOLD_FRAME_S = 0.1  # a picture that came late must not count as a second of holding
 WHEEL_AFTER_S = 0.35  # a job that is over sooner only says how it went
-UNDO_S = 6.0  # the Undo button stays at least this long
+UNDO_S = 6.0  # the Undo button, and any other offer, stays at least this long
 NOTICE_S = 7.0
 TIMER_SHOWN_S = 3600.0  # timers ending within this long get a bubble
+EVENT_SHOWN_S = 600.0  # and an appointment that begins within this long
+TITLE_S = 6.0  # a new song says its name this long, then only the bars go on
+PAUSED_S = 20.0  # a paused song stays this long, to be started again with a click
 MAX_BUBBLES = 3
+MAX_NEWS = 3
 ICON_S = 0.8  # a picture stays at least this long, however fast the tool was
 CHECK_S = 0.8  # and then a check mark when it worked
 NEWS_ICON_S = 2.0
@@ -54,6 +63,8 @@ GATHER_S = 1.6  # what you said stays readable this long and a little more for e
 # the panel closes around the orb until there is something to say
 MAX_TEXT = 220
 MAX_STEP = 60
+MAX_TAG = 18  # the small name over a number in a bubble
+MAX_SONG = 60
 LATEST_TEXT = 120
 LOCKED_TEXT = "Unlock to see it."
 
@@ -77,6 +88,7 @@ TOOL_WORDS = {
     "open_app": "Opening the app",
     "close_app": "Closing the app",
     "operate_app": "Working in the app",
+    "work_across_apps": "Working in your apps",
     "send_whatsapp": "Sending the message",
     "play_spotify": "Finding the music",
     "type_text": "Typing",
@@ -97,17 +109,25 @@ class Button:
 
 
 UNDO = Button("undo", "Undo", beside=True)
+SKIP = Button("skip", "Skip", beside=True)
+SHOW = Button("show", "Show", beside=True)  # a file, in its folder
+JOIN = Button("join", "Join", primary=True, beside=True)  # a meeting
+Offer = tuple[Button, str]  # a button, and what it is about: a turn, a file, a link
+PRESSED = "bubble"  # a click on a bubble, which is not a button
 
 
 @dataclass(frozen=True)
 class Bubble:
-    """Something that runs beside everything else: a timer, or the notetaker."""
+    """Something that runs beside everything else: a timer, the notetaker, the music."""
 
     id: str
-    kind: str  # timer or notes
+    kind: str  # timer, notes, task, song, job, event, or mic
     label: str
-    left_s: float  # for the notetaker, how long it has been listening
-    share: float = 1.0  # 1 at the start, 0 when it is over
+    left_s: float  # for the notetaker and a task in the background, how long it has been going on
+    share: float = 1.0  # 1 at the start, 0 when it is over; for a job, how much is done
+    text: str = ""  # the song or its line; how far a job is that has no share
+    press: bool = False  # a click on it does something
+    going: bool = True  # False for a song that is paused
 
 
 @dataclass(frozen=True)
@@ -152,18 +172,67 @@ class Timer:
     due_at: float
 
 
+@dataclass(frozen=True)
+class Song:
+    title: str
+    artist: str = ""
+    playing: bool = True
+    began: float = 0.0  # the time of day at which its first second was played
+    lines: tuple[tuple[float, str], ...] = ()  # its words, and at which second each is sung
+
+
+@dataclass(frozen=True)
+class Job:
+    """A download, a copy, or an installation that somebody else does."""
+
+    id: str
+    name: str
+    share: float | None = None  # 0 to 1, when that is known
+    detail: str = ""  # otherwise what there is to say, such as "42 MB"
+
+
+@dataclass(frozen=True)
+class Appointment:
+    title: str
+    start: float  # time of day
+    link: str = ""  # of its video call
+
+
+@dataclass(frozen=True)
+class Around:
+    """What goes on around Jarvis (around.py)."""
+
+    song: Song | None = None
+    jobs: tuple[Job, ...] = ()
+    event: Appointment | None = None
+    mic_off: bool = False
+
+
+@dataclass(frozen=True)
+class _News:
+    label: str
+    text: str
+    icon: str = ""
+    offer: Offer | None = None
+
+
 def tool_words(name: str) -> str:
     return TOOL_WORDS.get(name) or name.replace("_", " ").capitalize()
 
 
+def _flat(text: str) -> str:
+    """One line, in letters that the notch's font has: a Hindi song title is shown as it sounds."""
+    return " ".join(roman(text).split())
+
+
 def clip(text: str, limit: int = MAX_TEXT) -> str:
-    flat = " ".join(text.split())
+    flat = _flat(text)
     return flat if len(flat) <= limit else flat[: limit - 3].rstrip() + "..."
 
 
 def latest(text: str, limit: int = LATEST_TEXT) -> str:
     """The end of a text that keeps growing: what you are saying now, not how you began."""
-    flat = " ".join(text.split())
+    flat = _flat(text)
     return flat if len(flat) <= limit else "..." + flat[-limit:].split(" ", 1)[-1]
 
 
@@ -219,6 +288,8 @@ class NotchModel:
         self._level = 0.0
         self._voice = "idle"
         self._turn: str | None = None
+        self._tasks: tuple[tuple[Task, float], ...] = ()  # in the background, and since when
+        self._news: list[_News] = []  # what they found, until there is room for it
         self._cards: list[_Card] = []
         self._timers: tuple[Timer, ...] = ()
         self._notes_since: float | None = None  # the notetaker is listening
@@ -229,7 +300,13 @@ class NotchModel:
         self._at = 0
         self._steps_since = 0.0
         self._job_since: float | None = None  # when this request's first tool started
-        self._undo = ""  # the turn that the Undo button on screen takes back
+        self._read = ReadAloud("", 0, 0)  # the sentence you are to say
+        self._guide = GuideChanged("", 0, 0, "")  # what to try in the first minute
+        self._guide_at = 0.0
+        self._offer: Offer | None = None  # the button beside what it says
+        self._around = Around()
+        self._song_at = self._song_was = 0.0  # the song began, and was last heard
+        self._dropping = False  # files are held over the notch
         self._shown_at = 0.0
 
     # In: events
@@ -246,7 +323,7 @@ class NotchModel:
             self._icons = []
         if state not in ("tool", "thinking"):
             self._steps = ()
-        self._undo = ""
+        self._offer = None
         self._shown_at = self._clock()
         self._state = state
         self._label = label or LABELS.get(state, "Jarvis")
@@ -255,10 +332,15 @@ class NotchModel:
 
     def _hide(self) -> None:
         self._state, self._label, self._text, self._until = "idle", "", "", 0.0
-        self._icons, self._steps, self._undo = [], (), ""
+        self._icons, self._steps, self._offer = [], (), None
 
     def _apply(self, event: Event, now: float) -> None:
+        if getattr(event, "turn_id", None) in {task.turn_id for task, _ in self._tasks}:
+            self._apply_aside(event, now)
+            return
         match event:
+            case TasksChanged(tasks=tasks):
+                self._tasks = tuple((task, now - task.seconds) for task in tasks)
             case VoiceLevel(level=level):
                 self._level = min(1.0, max(0.0, level))
             case VoiceStateChanged(state=state):
@@ -305,17 +387,7 @@ class NotchModel:
                     until = max(until, now)
                     self._icons = [(icon, until), ("check", until + CHECK_S)]
             case ConfirmationRequested(request=request):
-                self._cards.append(
-                    _Card(
-                        id=request.request_id,
-                        text=clip(request.summary),
-                        reason=clip(request.final or request.reason or "", 90),
-                        buttons=(yes_button(request), Button("no", "No")),
-                        asked_at=now,
-                        seen_at=now,
-                        timeout_s=request.timeout_s,
-                    )
-                )
+                self._ask(request, now)
             case ConfirmationResolved(request_id=request_id):
                 self._drop(request_id)
             case AssistantMessage(turn_id=turn, text=text, can_undo=can_undo):
@@ -325,7 +397,7 @@ class NotchModel:
                     label = all_done(len(self._steps), now - (self._job_since or now))
                 stay = max(hold_s(text), UNDO_S) if can_undo else hold_s(text)
                 self._show(state, text, label, hold=stay)
-                self._undo = turn if can_undo else ""
+                self._offer = (UNDO, turn) if can_undo else None
             case TurnFinished(status=status):
                 self._turn, self._calls = None, []
                 if status == "cancelled":
@@ -345,11 +417,52 @@ class NotchModel:
             case HandsFreeChanged(active=active):
                 text = 'Just say it. "Stop listening" ends it.' if active else ""
                 self._show("done", text, f"Hands-free {'on' if active else 'off'}", hold=3.0)
+            case ReadAloud():
+                self._read = event
+            case GuideChanged():
+                self._guide, self._guide_at = event, now
             case NotificationsArrived(count=count, apps=apps):
                 if self._turn is None and self._voice == "idle":
                     names = ", ".join(apps[:3])
                     self._show("done", f"{count} new from {names}", "Notifications", hold=4.0)
                     self._icons = [("bell", now + NEWS_ICON_S)]
+
+    def _apply_aside(self, event: Event, now: float) -> None:
+        """From a task in the background. Only its questions and its answer are for you, and the
+        answer waits until nothing else is going on."""
+        match event:
+            case ConfirmationRequested(request=request):
+                self._ask(request, now)
+            case ConfirmationResolved(request_id=request_id):
+                self._drop(request_id)
+            case AssistantMessage(text=text, about=about):
+                self._add_news(_News(clip(about, MAX_STEP) or "Jarvis", text))
+
+    def _add_news(self, news: _News) -> None:
+        self._news = [*self._news, news][-MAX_NEWS:]
+
+    def _next_news(self, now: float) -> None:
+        over = self._until is not None and now >= self._until
+        free = self._turn is None and self._voice in ("idle", "muted")
+        if self._news and free and (over or self._state == "idle"):
+            news = self._news.pop(0)
+            stay = max(hold_s(news.text), UNDO_S) if news.offer else hold_s(news.text)
+            self._show("done", news.text, news.label, hold=stay)
+            self._offer = news.offer
+            self._icons = [(news.icon, now + NEWS_ICON_S)] if news.icon else []
+
+    def _ask(self, request: ConfirmationRequest, now: float) -> None:
+        self._cards.append(
+            _Card(
+                id=request.request_id,
+                text=clip(request.summary),
+                reason=clip(request.final or request.reason or "", 90),
+                buttons=(yes_button(request), Button("no", "No")),
+                asked_at=now,
+                seen_at=now,
+                timeout_s=request.timeout_s,
+            )
+        )
 
     def _voice_state(self, state: str) -> None:
         self._voice = state
@@ -365,7 +478,7 @@ class NotchModel:
             self._level = 0.0
             if self._state in ("speaking", "done", "error"):
                 # Said aloud already: leave soon after.
-                self._until = self._clock() + (UNDO_S if self._undo else 2.0)
+                self._until = self._clock() + (UNDO_S if self._offer else 2.0)
                 if self._state == "speaking":
                     self._state = "done"
             elif self._turn is None:
@@ -404,22 +517,47 @@ class NotchModel:
         with self._lock:
             self._timers = tuple(sorted(timers, key=lambda timer: timer.due_at))
 
+    def set_around(self, around: Around) -> None:
+        with self._lock:
+            now, before = self._clock(), self._around.song
+            song, self._around = around.song, around
+            if song is not None:
+                if before is None or (song.title, song.artist) != (before.title, before.artist):
+                    self._song_at = self._song_was = now
+                if song.playing:
+                    self._song_was = now
+
+    def tell(self, label: str, text: str, icon: str = "", offer: Offer | None = None) -> None:
+        """Say something when nothing else is going on, with one thing to do about it."""
+        with self._lock:
+            self._add_news(_News(label, text, icon, offer))
+
+    def drop_here(self, here: bool) -> None:
+        """Files are being dragged over the notch, or no longer."""
+        with self._lock:
+            self._dropping = here
+
     # Out
 
     def pressed(self, button_id: str) -> tuple[str, str] | None:
         """A click on a button: (card id, button id), or None when it does not count (nothing is
         asked, the PC is locked, the card has only just appeared, or the button wants to be held).
-        For Undo it is the turn's id."""
+        For a button beside the text it is what that is about, for a bubble its id."""
         with self._lock:
             now = self._clock()
             if self._locked():
                 return None
+            if button_id.startswith(f"{PRESSED}:"):
+                return button_id.split(":", 1)[1], PRESSED
             if not self._cards:
-                turn = self._undo
-                if button_id != UNDO.id or not turn or now - self._shown_at < ARM_S:
+                if button_id == SKIP.id:
+                    fits = self._guide.text and now - self._guide_at >= ARM_S
+                    return ("guide", button_id) if fits else None
+                offer = self._offer
+                if offer is None or button_id != offer[0].id or now - self._shown_at < ARM_S:
                     return None
-                self._undo = ""  # once
-                return turn, button_id
+                self._offer = None  # once
+                return offer[1], button_id
             card = self._cards[0]
             if now - card.seen_at < ARM_S:
                 return None
@@ -448,15 +586,15 @@ class NotchModel:
     def stay(self) -> None:
         """The mouse is on the notch: it does not leave under your hand."""
         with self._lock:
-            if self._undo and self._until is not None:
+            if self._offer and self._until is not None:
                 self._until = max(self._until, self._clock() + 1.5)
 
     def view(self, wall: float) -> View:
         """What to draw now. `wall` is the time of day in seconds, which timers are due by."""
         now = self._clock()
         with self._lock:
-            bubbles = self._bubbles(wall)
             locked = self._locked()
+            bubbles = self._bubbles(wall, locked)
             if self._cards:
                 card = self._cards[0]
                 share = None
@@ -475,20 +613,50 @@ class NotchModel:
                 )
                 # No buttons while locked: nobody at the keyboard has proved who they are.
                 return replace(view, label="", text=LOCKED_TEXT, buttons=()) if locked else view
+            if self._dropping and not locked:
+                return View(
+                    "listening",
+                    "Drop it here",
+                    "Then choose what I should do with it.",
+                    icon="folder",
+                    bubbles=bubbles,
+                    visible=True,
+                )
+            if self._read.text and not locked:
+                hears = self._voice in ("listening", "awaiting_answer")
+                return View(
+                    state="listening" if hears else "thinking",
+                    label=f"Say this, {self._read.at} of {self._read.of}",
+                    text=self._read.text,
+                    level=self._level if hears else 0.0,
+                    bubbles=bubbles,
+                    visible=True,
+                )
+            self._next_news(now)
             showing = self._until is None or now < self._until
+            resting = not showing or (self._state == "idle" and not self._text)
+            if self._guide.text and resting and self._voice in ("idle", "muted") and not locked:
+                return View(
+                    label=f"{self._guide.how} ({self._guide.at} of {self._guide.of})",
+                    text=f'"{self._guide.text}"',
+                    buttons=(SKIP,),
+                    armed=now - self._guide_at >= ARM_S,
+                    bubbles=bubbles,
+                    visible=True,
+                )
             label, text = self._label, self._text
             waited = now - self._thinking_since
             if self._state == "thinking" and waited > GATHER_S + len(text) * HOLD_PER_CHAR_S:
                 label = text = ""
             wheel = len(self._steps) > 1 and now - self._steps_since >= WHEEL_AFTER_S
             wheel = wheel and showing and not locked and self._state in ("tool", "thinking")
-            undo = bool(self._undo) and showing and not locked
+            offer = self._offer if showing and not locked else None
             view = View(
                 state=self._state if showing else "idle",
                 label=label if showing and not wheel else "",
                 text=text if showing and not wheel else "",
-                buttons=(UNDO,) if undo else (),
-                armed=undo and now - self._shown_at >= ARM_S,
+                buttons=(offer[0],) if offer else (),
+                armed=offer is not None and now - self._shown_at >= ARM_S,
                 steps=self._steps if wheel else (),
                 at=self._at if wheel else 0,
                 level=self._level if self._state in ("listening", "speaking") else 0.0,
@@ -508,13 +676,20 @@ class NotchModel:
                 return icon
         return ""
 
-    def _bubbles(self, wall: float) -> tuple[Bubble, ...]:
-        found = []
+    def _bubbles(self, wall: float, locked: bool) -> tuple[Bubble, ...]:
+        found, around = [], self._around
         if self._notes_since is not None:
             # Before any timer, and whatever the settings say: a microphone that is taking notes
             # is always shown.
             heard = max(0.0, wall - self._notes_since)
             found.append(Bubble("notes", "notes", "Taking notes", heard))
+        if around.mic_off:
+            found.append(Bubble("mic", "mic", "Microphone off", 0, press=True))
+        event = around.event
+        if event is not None and not locked and 0 < event.start - wall <= EVENT_SHOWN_S:
+            left = event.start - wall
+            tag, call = clip(event.title, MAX_TAG), bool(event.link)
+            found.append(Bubble("event", "event", tag, left, left / EVENT_SHOWN_S, press=call))
         for timer in self._timers if self._show_timers else ():
             left = timer.due_at - wall
             if 0 < left <= TIMER_SHOWN_S:
@@ -522,4 +697,25 @@ class NotchModel:
                 key = f"timer {timer.started_at} {timer.due_at} {timer.label}"
                 label = clip(timer.label, 24)
                 found.append(Bubble(key, "timer", label, left, min(1.0, left / whole)))
+        now = self._clock()
+        for task, since in self._tasks:
+            found.append(Bubble(f"task {task.turn_id}", "task", task.name, now - since))
+        for job in around.jobs:
+            name = "File" if locked else clip(job.name, MAX_TAG)
+            detail = job.detail if job.share is None else ""
+            found.append(Bubble(f"job {job.id}", "job", name, wall, job.share or 0.0, detail))
+        song = around.song
+        if song is not None and not locked and now - self._song_was < PAUSED_S:
+            words = clip(self._sung(song, wall, now), MAX_SONG)
+            going = song.playing
+            found.append(Bubble("song", "song", "Music", wall, text=words, press=True, going=going))
         return tuple(found[:MAX_BUBBLES])
+
+    def _sung(self, song: Song, wall: float, now: float) -> str:
+        """Its name while it is new, then the line that is being sung."""
+        if now - self._song_at < TITLE_S:
+            return f"{song.title} - {song.artist}" if song.artist else song.title
+        if not song.playing:
+            return ""
+        at = wall - song.began
+        return next((line for second, line in reversed(song.lines) if second <= at), "")

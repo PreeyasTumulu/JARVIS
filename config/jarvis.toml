@@ -147,7 +147,8 @@ allowed_folders = ["{documents}", "{desktop}", "{downloads}"]
 blocked_patterns = [
     ".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "*.kdbx", "*.ppk",
     "id_rsa*", "id_ed25519*", "id_ecdsa*", ".git-credentials", ".netrc", ".npmrc", ".pypirc",
-    "*credential*", "*secret*", "*password*", "*.wallet",
+    "*credential*", "*secret*", "*password*", "*passcode*", "*.wallet", "*private*key*",
+    "*recovery*code*", "*backup*code*", "*recovery*key*", "*seed*phrase*", "*2fa*", "*bitlocker*",
 ]
 blocked_extensions = [".reg"]  # opening a .reg file edits the registry
 # Opening these runs a program, so it asks first.
@@ -234,6 +235,8 @@ navigation_timeout_s = 30
 [contacts]
 default_country_code = ""    # for numbers saved without one, for example "91"; set it in local.toml
 match_threshold = 85         # 0 to 100, how close a spoken name must be to a contact or alias
+learn_names = true           # listen for the names WhatsApp shows, and remember which name you meant;
+                             # they stay on this PC. "jarvis names" shows and deletes them
 
 [whatsapp]
 # "auto": WhatsApp Web in its own profile (link it once: uv run jarvis whatsapp login), or the
@@ -259,6 +262,17 @@ audit_keep_days = 365        # the audit log; 0 keeps it forever
 port = 8765                  # the local API on 127.0.0.1 (never reachable from the network)
 speak_replies = false        # also say the answers to commands sent through the local API
 
+[link]
+# Your phone uses this PC's model and memory, at home and away (docs/SETUP.md, "Link your phone").
+# Nothing listens until you say "link my phone" and a phone uses the code on the screen.
+enabled = true
+port = 8766                  # encrypted, and only for phones you linked
+
+[updates]
+# An installed Jarvis asks GitHub once a day for the newest version. It sends nothing about you or
+# this PC, and it installs nothing without your yes.
+check = true
+
 [notch]
 # The panel at the top of the screen: what Jarvis hears and does, and Yes and No buttons.
 enabled = true
@@ -267,6 +281,10 @@ hide_from_capture = true     # not in screenshots, recordings, or screen sharing
 hide_in_fullscreen = true    # over a game or a presentation, only questions appear
 lip = true                   # a small lip at the edge of the screen while Jarvis waits
 motion = "windows"           # "windows" follows its Animation effects switch; "full" or "calm"
+music = true                 # what is playing, in a bubble; a click pauses it
+progress = true              # downloads, and copies and installers that show a percentage
+calendar = true              # an appointment that begins within ten minutes, with a Join button
+drop_files = true            # drop a file on it to sum it up or send it to your phone
 graphics = true              # drawn on the graphics chip; false if a driver makes trouble
 fps = 0                      # 0 follows your screen
 scale = 0                    # 0 follows Windows' display scaling; 1.25 makes it bigger

@@ -64,8 +64,8 @@ _IN_CALENDAR = re.compile(
 )
 _PUT = re.compile(r"^(?:add|put|create|make|schedule|enter|note)\s+(?:(?:an?|the)\s+)?(.+)$", re.I)
 _CALLED = re.compile(
-    r"^(?:new\s+)?(?:calendar\s+)?(?:event|entry|appointment|meeting)\s+"
-    r"(?:called|named|titled|for)\s+",
+    r"^(?:new\s+)?(?:(?:calendar\s+)?(?:event|entry|appointment|meeting)"
+    r"(?:\s+(?:called|named|titled|for)\s+|\s*:\s*)|calendar\s+(?:event|entry|appointment)\s+)",
     re.I,
 )
 _WHERE = re.compile(r"\s+(?:at|in)\s+(?P<place>(?:the\s+)?[A-Za-z][\w'&. -]{2,40})$")
@@ -151,7 +151,7 @@ def _added(said: str) -> Call | None:
         title, when = split_when(what[: where.start()])
     if not (DAY.search(when) or FROM.search(when)) or _OTHER_DAY.search(title):
         return None  # no day and no time, or one that a rule cannot read: for the model
-    title = re.sub(r"\s+for$", "", _CALLED.sub("", title).strip(" ,"), flags=re.I)
+    title = re.sub(r"\s+for$", "", _CALLED.sub("", title).strip(" ,:-"), flags=re.I)
     where = where or _WHERE.search(title)
     place = where["place"] if where else ""
     title = title.removesuffix(where[0]) if where else title

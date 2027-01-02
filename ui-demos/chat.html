@@ -1159,6 +1159,16 @@ const Kit = (() => {
       }
     }
 
+    // Requests that go on in the background while you ask for something else.
+    let turn = null;
+    const working = document.createElement("p");
+    working.className = "msg jarvis thinking";
+    function showTasks(tasks) {
+      working.textContent = `In the background: ${tasks.map((task) => task.name).join("; ")}`;
+      if (tasks.length) thread.append(working); else working.remove();
+    }
+    const aside = (m) => turn !== null && m.turn_id !== turn;
+
     function handle(m) {
       switch (m.type) {
         case "hello":
@@ -1172,8 +1182,14 @@ const Kit = (() => {
           if (!thread.children.length) setEmpty(true);
           for (const item of m.open || []) handle(item);
           agent = m.busy ? "thinking" : "idle";
+          turn = null;
+          showTasks((m.tasks || []).map((name) => ({ name, turn_id: "" })));
+          break;
+        case "tasks_changed": // what goes on in the background
+          showTasks(m.tasks);
           break;
         case "turn_started":
+          turn = m.turn_id;
           agent = "thinking";
           replied = false;
           if (echo !== null && m.text === echo) echo = null;
@@ -1183,6 +1199,7 @@ const Kit = (() => {
           thinking = jarvis("Thinking", "thinking");
           break;
         case "agent_state_changed":
+          if (aside(m)) break;
           agent = m.state;
           if (thinking && m.state === "running_tool") thinking.firstChild.textContent = "Working on it";
           break;
@@ -1205,10 +1222,14 @@ const Kit = (() => {
         case "confirmation_resolved": settleCard(m.request_id, SAID[m.decision] || "Answered."); break;
         case "question": question(m); break;
         case "question_closed": settleCard(m.question_id, "Answered."); if (askingId === m.question_id) askingId = null; break;
-        case "assistant_message": replied = true; reply(m.text); break;
+        case "assistant_message":
+          if (m.about) { reveal(jarvis(`About "${m.about}": ${m.text}`), 1); break; }
+          replied = true; reply(m.text);
+          break;
         case "reminder_due": case "announcement": reply(m.text); break;
         case "apps": apps.show(m); break;
         case "turn_finished":
+          if (aside(m)) break;
           agent = "idle";
           stopThinking();
           if (m.status === "cancelled") { if (!replied) reveal(jarvis("Stopped."), 1); }

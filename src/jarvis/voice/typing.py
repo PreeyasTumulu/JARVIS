@@ -34,9 +34,10 @@ _END = re.compile(
 _WORDS = re.compile(r"^type(?: out)?[\s,:]+(?!of\b)(?P<words>\S.*)$", re.I | re.S)
 
 # "Type that" means something said before, and "type a poem about rain" wants one written. Both
-# are for the model, not for the keyboard.
+# are for the model, not for the keyboard. So is "type milk in the search box", which names a place.
 _NOT_LITERAL = re.compile(
-    r"^(?:(?:that|it|this|these|those|them)(?: again| out| down)?|"
+    r"^(?:(?:that|it|this|these|those|them)(?: again| out| down)?(?: (?:in|into|on) .{2,40})?|"
+    r".+ (?:in|into) (?:the |that |this )?(?:[\w'-]+ ){0,3}(?:box|field|bar|form|cell|column)|"
     r"the (?:answer|result|reply|summary|translation|same)\b.*|"
     r"(?:a|an|some|the|my)\b.{0,30}\b(?:poem|story|e-?mail|letter|essay|paragraph|article|summary|"
     r"list|message|reply|note|joke|report|speech|code|script|function|program)\b.*)[\s.!?]*$",

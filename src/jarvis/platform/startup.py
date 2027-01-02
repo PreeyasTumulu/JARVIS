@@ -16,7 +16,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from jarvis.config import REPO_ROOT
+from jarvis.config import PACKAGES, REPO_ROOT
 from jarvis.platform.known_folders import known_folder
 
 SHORTCUT = "Jarvis.lnk"
@@ -67,7 +67,7 @@ def start_detached(launch: Launcher) -> None:
 
 
 def launcher(project: Path = REPO_ROOT, args: str = SERVE_ARGS, hotkey: str = "") -> Launcher:
-    uvw = shutil.which("uvw")
+    uvw = None if PACKAGES.exists() else shutil.which("uvw")  # the installer looks after packages
     if uvw:
         arguments = f'run --project "{project}" --extra voice --extra piper pythonw {args}'
         return Launcher(uvw, arguments, str(project), hotkey)

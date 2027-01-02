@@ -1,0 +1,80 @@
+name: Hindi
+
+# Does Jarvis hear Hindi and Hinglish commands, and does it leave English alone? Computer voices and
+# recordings of people from open collections, which are fetched here and never on the user's PC
+# (ADR-173, docs/benchmarks/hindi.md).
+on:
+  push:
+    branches: ["phase/**"]
+    paths:
+      - "scripts/benchmark_hindi.py"
+      - "src/jarvis/core/hindi_letters.py"
+      - "src/jarvis/core/hinglish.py"
+      - "src/jarvis/core/hinglish_heard.py"
+      - "src/jarvis/voice/hindi.py"
+      - "tests/fixtures/hindi.yaml"
+      - ".github/workflows/hindi.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hindi:
+    name: Two ears
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked --extra voice --extra piper
+
+      - name: Fetch the recordings
+        shell: bash
+        run: |
+          get() { # a cut connection goes on where it was
+            mkdir -p "people/$1"
+            for try in 1 2 3 4 5 6; do
+              curl -fsSL -C - -o "$1.tgz" "$2" && tar -xzf "$1.tgz" -C "people/$1" && return
+              sleep 8
+            done
+            echo "::warning::no recordings for $1"
+          }
+          fleurs=https://huggingface.co/datasets/google/fleurs/resolve/main/data
+          get hindi $fleurs/hi_in/audio/test.tar.gz &
+          get english $fleurs/en_us/audio/dev.tar.gz &
+          get hinglish https://openslr.trmal.net/resources/104/Hindi-English_test.tar.gz &
+          get indian https://github.com/AI4Bharat/NPTEL2020-Indian-English-Speech-Dataset/releases/download/v0.1/nptel-pure-set.tar.gz &
+          wait
+
+      - name: Listen
+        env:
+          PYTHONUTF8: "1"
+        shell: bash
+        run: |
+          uv run --no-sync python scripts/benchmark_hindi.py --hindi people/hindi \
+            --english people/english --hinglish people/hinglish --indian-english people/indian \
+            --out result.md 2> error.txt || {
+            tail -n 12 error.txt
+            exit 1
+          }
+
+      # Reading the log needs a sign-in, a notice does not.
+      - name: Say it
+        if: always()
+        shell: bash
+        run: |
+          { cat result.md || tail -n 12 error.txt; } | head -c 36000 | split -C 3800 - part.
+          for part in part.*; do
+            text=$(sed 's/%/%25/g' "$part" | awk '{printf "%s%%0A", $0}')
+            echo "::notice title=Hindi $part::$text"
+          done

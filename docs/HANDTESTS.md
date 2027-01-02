@@ -18,6 +18,141 @@ Run by the user on 2026-12-30 with version 1.38.0, by voice, in their own apps a
 
 What this list left out is named at the end of each phase below, under "Still open".
 
+## Phase 60: release 2.0
+
+Run on 2027-01-02, on the laptop and on GitHub.
+
+| # | What | Result |
+|---|---|---|
+| 60.1 | Llama 3.2 3B, which a PC without a good graphics card gets, on ten ordinary questions | **failed** at first: it asked you your own question and waited two minutes, told a joke twice, said "I sent a message to your sister" after it had only spoken, and answered "There are four results" after a search. Now each question is answered, in 0.4 to 4 s on the laptop's graphics card. "Give me three ideas for dinner" still gets a question back, which is allowed |
+| 60.2 | the first app of a longer request, on a slow PC | **failed** at first on GitHub's machine: Calculator opened after the sentence. One look at the words is enough now once four more follow |
+| 60.3 | the link to the phone, read again as somebody who wants in | three weak places closed (ADR-190) |
+| 60.4 | the phone's own taps | **failed** at first: "You touched the screen. I stopped.", on a phone that nobody touched. Android reports every tap of a helper app as a touch, so each task would have ended at its first tap, and no test had one. A touch counts now when it comes from a touchscreen; the emulator is tapped by Jarvis, which goes on, and by a finger, which stops it |
+| 60.5 | the website, at the widths of a phone, a tablet, and a PC | works. It is not published |
+
+**Still open:** everything in [TESTLIST.md](TESTLIST.md), a signed installer and a signed app, and somebody other than you installing it.
+
+## Phase 59: the notch complete, the phone alone
+
+Run on 2027-01-02 on GitHub: a Windows desktop with sound, and an Android 14 phone in an emulator.
+
+| # | What | Result |
+|---|---|---|
+| 59.1 | music from Edge | the song and the singer in the bubble, 3 s after it began |
+| 59.2 | a download in Edge | **failed** at first: the folder gives the old size of a file that is being written. Now 5 MB to 29 MB, then the file's name |
+| 59.3 | Explorer copies a big file | followed from 29 to 100 percent |
+| 59.4 | a file dragged from Explorer onto the notch | **failed** at first: Windows hides the picture of the file on the way, and the notch took that for the end. It stays open now |
+| 59.5 | the microphone off and on | shown, and back |
+| 59.6 | a phone in airplane mode with Gemma 4 E2B, 2.5 GB | "The capital of France is Paris" after 27 s, the next answer after 10 s. The emulator has no graphics chip, so a phone is faster |
+| 59.7 | "where do I live", to that phone | "Only your PC knows that, and I can't reach it now", at once |
+| 59.8 | "open Settings and tell me which Android version this phone has", to that phone | **not done**: since 60.4 it goes on after its own taps, but it took the phone app for Settings, tapped five things there, and stopped with "I kept trying the same thing and nothing changed." Opening one app and answering a question work; a task of several steps needs the PC |
+
+**Still open:** Wi-Fi, Bluetooth, and a photo on a PC that has them, lyrics on a real song, and a real phone.
+
+## Phase 58: your phone and your PC
+
+Run on 2027-01-02 on GitHub: an Android 14 phone in an emulator, with the real server, certificate, and code. The answers, the one remembered fact, and the model's two steps behind them were made up, so this shows the link and the phone's hands, not what your model makes of a task.
+
+| # | What | Result |
+|---|---|---|
+| 58.1 | link with the code, and the phone's question | linked; nothing was kept before the yes. The picture for the camera was not scanned, its content was handed over |
+| 58.2 | "what is twelve times twelve" on the phone | the PC was asked, and its answer was on the phone |
+| 58.3 | "show me how much storage is left" on the phone | Settings opened and the end was told, in the steps the PC gave. What the PC remembers went with the task |
+| 58.4 | "End the link" on the phone | ended there, and the PC was told |
+| 58.5 | "Hey Jarvis" in the Windows check | **failed** at first, 2 or 3 of 5: a second, slow look at Jarvis's own words took 2.5 s of the processor. Now 5 of 5, after about 0.8 s |
+
+**Still open:** a real phone and its camera, your own Wi-Fi, and Tailscale away from home.
+
+## Phase 57: the installer
+
+Run on 2027-01-02 on GitHub, on a Windows that had never seen Jarvis, with 16 GB of memory and no graphics card. The times are from its start.
+
+| # | What | Result |
+|---|---|---|
+| 57.1 | `JarvisSetup`, 14 MB | installed after 1.2 min, with its own Python, without an administrator |
+| 57.2 | the first start | offers the small model for this PC and asks before it fetches anything |
+| 57.3 | hears and speaks | after 1.6 min. It told the time at 1.7 min, before there was a language model |
+| 57.4 | everything fetched: speech, Ollama, and the small model | after 4 to 5 min, on GitHub's fast line. 5 GB take about 15 min at 50 Mbit/s |
+| 57.5 | a public question without a key for a cloud model | **failed** at first: "Something went wrong on my side." |
+| 57.6 | a question on a PC without a microphone | **failed** at first: "Stopped.", because the voice started again every ten seconds |
+| 57.7 | the small model's first answer | **failed** at first, and the check did not see it: see 60.1 |
+| 57.8 | an update while it runs | 9 to 16 s, settings and models kept |
+| 57.9 | removed in Windows Settings | gone, except your settings and what it remembers |
+
+**Still open:** a PC that belongs to somebody else, with its virus scanner and its SmartScreen.
+
+## Phase 56: several things at once
+
+Run on 2027-01-02 on GitHub's Windows desktop, with the speakers played into the microphone.
+
+| # | What | Result |
+|---|---|---|
+| 56.1 | "open Calculator and ..." | open after 4.4 to 6.5 s of a sentence of 9.8 s. On a slow machine after it: see 60.2 |
+| 56.2 | "where is the ... menu in Notepad" | the orb points at it, 7 to 8 s after the last word. No click is made |
+| 56.3 | a question typed while the microphone goes away | **failed** at first: the voice took the answer down with it |
+| 56.4 | three tasks in the background, one stopped by name; talking over Jarvis; one request for two apps | only in unit tests with pretend apps |
+
+**Still open:** 56.4 with your voice and your apps, and talking over Jarvis without headphones.
+
+## Phase 55: the first hello
+
+Run on 2027-01-02 on GitHub's Windows desktop, as somebody who has never started Jarvis.
+
+| # | What | Result |
+|---|---|---|
+| 55.1 | the hello | 5.5 s, dark all over, and gone afterwards |
+| 55.2 | the first of the three things, said aloud | done and ticked off 22 to 25 s after the hello began. In one run of Phase 59 the second thing did not appear within 30 s. Three later runs took 23 to 28 s. The reason for the one is not known |
+
+**Still open:** a person who does not know Jarvis, with a clock, and the light around the screen while you talk, over your own windows.
+
+## Phase 54: Hindi and Hinglish
+
+Run on 2027-01-02 on GitHub, with three Hindi computer voices and with recordings of people. The numbers are in [benchmarks/hindi.md](benchmarks/hindi.md).
+
+| # | What | Result |
+|---|---|---|
+| 54.1 | 99 everyday commands, three voices | 251 of 297 done as said, 6 taken for something else, 40 not understood |
+| 54.2 | 45 sentences that nothing was tuned to, three voices | 97 of 135 on the first try; 119 of 135 in new recordings after the misses were looked at |
+| 54.3 | English commands read by Hindi voices | **failed** at first: 86 of 150 were taken for Hindi, because the model's own certainty decided. Now 3 to 6 of 150 |
+| 54.4 | people reading English, and Indian English from lectures | 14 of 366 pieces are taken for Hindi, and one of them became a command, which asks first |
+| 54.5 | "laptop band karo" | **failed** at first: it muted the sound. Now it asks whether to shut down |
+| 54.6 | time | about 340 ms on a processor, next to Whisper |
+
+**Still open:** a real person. Nobody has said one of these commands to a real microphone, and the download has not been made on your laptop.
+
+## Phase 53: your voice
+
+Run on 2026-12-30: with recordings of real people on GitHub, and on the laptop with Windows' two Indian English voices in a scratch data folder. The numbers are in [benchmarks/voice-check.md](benchmarks/voice-check.md).
+
+| # | What | Result |
+|---|---|---|
+| 53.1 | telling people apart: 40 English readers, 20 Telugu men, 24 Telugu women | **failed** at first: the limits came from the English readers, and 9 to 27 of 100 sentences of other Telugu speakers got through. Now 1 to 5 of 100, and at most 3 of 100 of your own are turned away in quiet |
+| 53.2 | the single word "yes", 60 people | 12 of 100 own ones are asked for again, 1 of 100 others counts. With the first five sentences it was 19 of 100, so the fifth one now says "yes" three times |
+| 53.3 | five sentences, eight commands of each voice, and a yes of each, both ways round | the right voice: 16 of 16 done. The other one: 0 of 16, and its yes did not count |
+| 53.4 | the wake word learns from four sentences | "Hey Jarvis" in Heera's voice caught 10 of 10 times instead of 4 |
+| 53.5 | the user's own old wake word recordings, only scores printed | none would have been turned away |
+| 53.6 | time and memory | 23 ms for a second of speech, about 70 MB |
+
+**Still open:** your voice over a day, a second person in the room, and music or television in the background. Nobody has read the five sentences from the real notch yet.
+
+## Phase 52: your names
+
+Run on 2026-12-30 on the laptop, with Windows' two Indian English voices and made-up chats, and once on the user's real WhatsApp, where only counts were printed.
+
+| # | What | Result |
+|---|---|---|
+| 52.1 | 40 Indian names, two voices, 184 chats, the person in the list | 65 of 80 right at once, 11 more after one question, 4 asked about somebody else, no wrong chat. Before this phase: 38 at once, 2 after a question, 1 wrong. The aim was 70 at once |
+| 52.2 | the same with 530 chats and surnames | 60 at once, 10 more after one question, 9 asked about somebody else, 1 not found, no wrong chat |
+| 52.3 | ordinary commands and dictation, with and without names | 45 of 60 commands exact with names and 44 without; dictation 20 of 20 both ways |
+| 52.4 | the names on the real WhatsApp's screen, without touching it | 21 chats read in 0.4 s, 18 names kept |
+| 52.5 | "learn my WhatsApp names" on the real WhatsApp | **failed** at first: it went through 21 chats and called that all. WhatsApp says its list is 70,000 pixels tall, so the mouse wheel turned far below the screen. Now 669 chats in 37 s, 531 names, 92 of them in other letters than Latin. The same chat was open afterwards, and the list was at its top again |
+| 52.6 | names that Whisper repeated from its hint | **failed** at first: "Aishwarya" for "Abhishek", "Lakshmi" for "Vaishnavi". Such a name is checked by a listen without names now |
+| 52.7 | "message mom", with no Mom in the list | **failed** at first: Mohan. A short name has to sound the same now |
+
+The model's choice of tools on 153 sentences was 136 right (135 before this phase).
+
+**Still open:** your own voice and your own names. No chat was opened on the real WhatsApp, and nothing was sent.
+
 ## Phase 51: Claude by voice
 
 Run on 2026-12-30 on the user's own Claude (version 20.10192), without printing a title, and with scripted copies of its two layouts in the tests.

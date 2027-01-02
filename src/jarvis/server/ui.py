@@ -29,6 +29,8 @@ from jarvis.platform.browsers import default_browser, find_brave
 log = logging.getLogger(__name__)
 
 PAGE = Path(__file__).with_name("ui") / "chat.html"
+SETUP_PAGE = PAGE.with_name("setup.html")  # instead of it, at the first start (ADR-182)
+PHONE_PAGE = PAGE.with_name("phone.html")  # the QR code that links a phone (ADR-184)
 LIVE_MARKER = "<!-- jarvis:live -->"
 WINDOW_SIZE = "480,800"
 EDGE = Path("Microsoft") / "Edge" / "Application" / "msedge.exe"
@@ -62,14 +64,14 @@ def url(port: int) -> str:
     return f"http://127.0.0.1:{port}/"
 
 
-def page(port: int, ui_token: str) -> tuple[str, str]:
+def page(port: int, ui_token: str, file: Path = PAGE) -> tuple[str, str]:
     """The page with the live connection details, and the Content-Security-Policy to send."""
     nonce = secrets.token_urlsafe(16)
-    html = PAGE.read_text(encoding="utf-8")
+    html = file.read_text(encoding="utf-8")
     live = json.dumps({"port": port, "token": ui_token})
     meta = f"<meta name=\"jarvis-live\" content='{live}'>"
     if LIVE_MARKER not in html:
-        raise RuntimeError("the chat page has no live marker")
+        raise RuntimeError(f"{file.name} has no live marker")
     html = html.replace(LIVE_MARKER, meta, 1).replace("<script>", f'<script nonce="{nonce}">')
     sockets = " ".join(f"ws://{origin.removeprefix('http://')}" for origin in sorted(origins(port)))
     policy = "; ".join(
@@ -123,9 +125,9 @@ def running_port(data_dir: Path) -> int | None:
         return None
 
 
-def open_window(port: int) -> str:
-    """Open the chat window; which browser showed it."""
-    target = url(port)
+def open_window(port: int, path: str = "") -> str:
+    """Open the chat window, or another page of Jarvis; which browser showed it."""
+    target = url(port) + path
     command = browser_command(target)
     if command is None:
         webbrowser.open(target)

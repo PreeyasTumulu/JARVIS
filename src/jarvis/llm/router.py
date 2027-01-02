@@ -185,6 +185,7 @@ class Router:
         from jarvis.llm.client import LLMClient
 
         try:
+            provider.api_key()  # the client itself only looks when it is first asked something
             client = LLMClient(provider)
         except ConfigError:
             log.info("No API key for %s in .env, so it is not used", name)

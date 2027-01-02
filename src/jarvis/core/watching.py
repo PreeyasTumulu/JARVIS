@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import re
 
-from jarvis.core.everyday import BROWSER, Call, search_call, spoken_minutes, spoken_number
+from jarvis.core.amounts import spoken_minutes, spoken_number
+from jarvis.core.everyday import BROWSER, Call, search_call
 from jarvis.tools.naming import spoken_position
 from jarvis.tools.web.addresses import SEARCHED, site_address
 

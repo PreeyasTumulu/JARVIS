@@ -1,11 +1,14 @@
 """Configuration: committed defaults, local overrides, and secrets from .env.
 
-Load order (later wins): config/jarvis.toml, config/local.toml, explicit overrides.
+Load order (later wins): config/jarvis.toml, config/machine.toml (what the first start picked for
+this PC), config/local.toml, explicit overrides.
 Tables merge key by key, lists replace. Unknown keys are rejected so typos fail loudly.
 """
 
 from __future__ import annotations
 
+import codecs
+import json
 import logging
 import os
 import tomllib
@@ -18,11 +21,17 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from jarvis.tools.base import Risk, Sensitivity
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+PACKAGES = REPO_ROOT / "packages.cmd"  # only an installed Jarvis has it (ADR-181)
+MACHINE = "machine.toml"
 log = logging.getLogger(__name__)
 
 
 class ConfigError(Exception):
-    """The configuration is missing or invalid."""
+    """The configuration is missing or invalid. `file` is the one to put right, if it is yours."""
+
+    def __init__(self, message: str, file: Path | None = None) -> None:
+        super().__init__(message)
+        self.file = file
 
 
 class _Section(BaseModel):
@@ -226,6 +235,7 @@ class ContactsSettings(_Section):
     # Numbers saved without a country code get this one, for example "91" for India.
     default_country_code: str = Field(default="", pattern=r"^\d{0,3}$")
     match_threshold: float = Field(default=85, ge=0, le=100)
+    learn_names: bool = True  # the chat names WhatsApp shows, and names it misheard (ADR-169)
 
 
 class WhatsAppSettings(_Section):
@@ -258,6 +268,14 @@ class ServerSettings(_Section):
     speak_replies: bool = False  # also say the answers to commands sent through the local API
 
 
+class LinkSettings(_Section):
+    """Your phone, linked to this PC (ADR-184). Nothing listens until you show the QR code, or a
+    phone is linked."""
+
+    enabled: bool = True
+    port: int = Field(default=8766, ge=1024, le=65535)  # a second one, encrypted, for your phones
+
+
 class ModeSettings(_Section):
     """Several things set at once by one phrase, such as "start study mode" (ADR-112)."""
 
@@ -282,6 +300,11 @@ class NotchSettings(_Section):
     lip: bool = True  # a small lip stays at the edge of the screen while Jarvis waits
     motion: Literal["windows", "full", "calm"] = "windows"  # follows Windows' animation switch
     graphics: bool = True  # draw on the graphics chip; off is plainer and needs no driver
+    edge_light: bool = True  # light around the screen while Jarvis listens; needs `graphics`
+    music: bool = True  # what is playing, in a bubble; a click pauses it
+    progress: bool = True  # downloads, and copies and installers that show a percentage
+    calendar: bool = True  # an appointment that begins within ten minutes
+    drop_files: bool = True  # files dropped on the notch can be summed up or sent to the phone
     fps: int = Field(default=0, ge=0, le=240)  # 0 follows the screen
     scale: float = Field(default=0, ge=0, le=4)  # 0 follows Windows' display scaling
 
@@ -339,6 +362,8 @@ class TTSSettings(_Section):
 
 class VoiceSettings(_Section):
     input_device: str | int | None = None  # None means the Windows default microphone
+    # The first time: say hello, show three things to try, offer to learn your voice (ADR-175).
+    first_minute: bool = True
     ptt_hotkey: str = "ctrl+alt+j"
     stop_hotkey: str = "ctrl+alt+x"
     stt_model: str = "small.en"
@@ -363,6 +388,10 @@ class VoiceSettings(_Section):
     # Hands-free: act on commands said without a key or "Hey Jarvis" (ADR-127). This is how it
     # starts; "start listening", "stop listening", and the tray switch it while Jarvis runs.
     hands_free: bool = False
+    # Hear you while Jarvis speaks, where Windows takes its voice out of the microphone (ADR-177).
+    talk_over: bool = True
+    # "Open Notepad and write ...": Notepad opens while you are still talking (ADR-179).
+    head_start: bool = True
     follow_up_s: float = Field(default=10, ge=0, le=60)  # your next words may go on from the answer
     vad_threshold: float = Field(default=0.5, gt=0, lt=1)
     end_silence_ms: int = Field(default=800, ge=200)
@@ -577,6 +606,12 @@ class BriefingSettings(_Section):
     offer_until_hour: int = Field(default=12, ge=1, le=24)
 
 
+class UpdateSettings(_Section):
+    """An installed Jarvis asks GitHub once a day for the newest version (ADR-183)."""
+
+    check: bool = True
+
+
 class DictationSettings(_Section):
     """Hold a hotkey, speak, and the text is inserted at the cursor (ADR-054)."""
 
@@ -630,6 +665,7 @@ class Settings(_Section):
     briefing: BriefingSettings = BriefingSettings()
     history: HistorySettings = HistorySettings()
     server: ServerSettings = ServerSettings()
+    link: LinkSettings = LinkSettings()
     notch: NotchSettings = NotchSettings()
     modes: dict[str, ModeSettings] = Field(default_factory=dict)
     bridge: BridgeSettings = BridgeSettings()
@@ -639,6 +675,7 @@ class Settings(_Section):
     tts: TTSSettings = TTSSettings()
     voice: VoiceSettings = VoiceSettings()
     dictation: DictationSettings = DictationSettings()
+    updates: UpdateSettings = UpdateSettings()
     data_dir: Path = Field(default_factory=default_data_dir)
 
     @property
@@ -671,11 +708,15 @@ def _read_toml(path: Path, *, required: bool) -> dict[str, Any]:
         if required:
             raise ConfigError(f"Config file not found: {path}")
         return {}
+    raw = path.read_bytes()
+    # Notepad can put a mark in front of UTF-8, and PowerShell's ">" writes UTF-16.
+    wide = raw[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
     try:
-        with path.open("rb") as fh:
-            return tomllib.load(fh)
+        return tomllib.loads(raw.decode("utf-16" if wide else "utf-8-sig").replace("\r\n", "\n"))
+    except UnicodeDecodeError as exc:
+        raise ConfigError(f"{path} must be saved as UTF-8 text.", path) from exc
     except tomllib.TOMLDecodeError as exc:
-        raise ConfigError(f"{path} is not valid TOML: {exc}") from exc
+        raise ConfigError(f"{path} has a mistake: {exc}", path) from exc
 
 
 # Settings that no longer exist. An old local.toml that still has them loads, with a note in the
@@ -699,6 +740,19 @@ def _drop_retired(data: dict[str, Any]) -> None:
                 log.info("Ignoring the retired setting %s.%s in the config", section, key)
 
 
+def config_folder() -> Path:
+    return Path(os.environ.get("JARVIS_CONFIG_DIR", REPO_ROOT / "config"))
+
+
+def save_model(provider: str, model: str) -> None:
+    """Keep the language model that the first start picked for this PC."""
+    (config_folder() / MACHINE).write_text(
+        "# Written by the first start of Jarvis. Your own settings go in local.toml, which wins.\n"
+        f"[llm.providers.{provider}]\nmodel = {json.dumps(model)}\n",
+        encoding="utf-8",
+    )
+
+
 def load_settings(
     config_dir: Path | None = None,
     *,
@@ -707,12 +761,13 @@ def load_settings(
     overrides: dict[str, Any] | None = None,
 ) -> Settings:
     """Load and validate settings. Raises ConfigError with a readable message."""
-    config_dir = config_dir or Path(os.environ.get("JARVIS_CONFIG_DIR", REPO_ROOT / "config"))
+    config_dir = config_dir or config_folder()
     load_dotenv(env_file or REPO_ROOT / ".env", override=False)
 
     data = _read_toml(config_dir / "jarvis.toml", required=True)
     if include_local:
-        data = deep_merge(data, _read_toml(config_dir / "local.toml", required=False))
+        for name in (MACHINE, "local.toml"):
+            data = deep_merge(data, _read_toml(config_dir / name, required=False))
     if overrides:
         data = deep_merge(data, overrides)
     _drop_retired(data)
@@ -720,4 +775,19 @@ def load_settings(
     try:
         return Settings.model_validate(data)
     except ValidationError as exc:
-        raise ConfigError(f"Invalid configuration:\n{exc}") from exc
+        mine = config_dir / "local.toml"
+        raise ConfigError(_in_words(exc), mine if mine.exists() else None) from exc
+
+
+def _in_words(exc: ValidationError) -> str:
+    """One line for each mistake, without pydantic's own vocabulary."""
+    lines = []
+    for error in exc.errors():
+        *section, name = [str(part) for part in error["loc"]] or ["the settings"]
+        where = f"[{'.'.join(section)}] {name}" if section else name
+        if error["type"] == "extra_forbidden":
+            lines.append(f"{where}: there is no such setting.")
+        else:
+            given = str(error["input"])[:60]
+            lines.append(f"{where} = {given}: {error['msg'].removeprefix('Value error, ')}.")
+    return "There is a mistake in the settings.\n" + "\n".join(lines)

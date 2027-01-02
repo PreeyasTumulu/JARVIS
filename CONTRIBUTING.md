@@ -49,6 +49,10 @@ Hand tests (see [docs/HANDTESTS.md](docs/HANDTESTS.md)): `uv run python scripts/
 - **No personal data** in the repository: no home folder paths, home network addresses, real phone numbers, real email addresses, device names, or keys, even from a live test. Use made-up values (`+91 98765 43210`, `ravi@work.example`, `192.168.1.x`, `Test Phone`). `scripts/check_personal.py` enforces the checkable part.
 - **UI demos** in `ui-demos/` share `_kit.js`; after editing it run `uv run python scripts/build_ui_demos.py`, and `scripts/capture_ui_demos.py` and `scripts/make_demo_gif.py` remake the screenshots and the README GIF.
 
+## Where to begin
+
+[docs/FIRST_ISSUES.md](docs/FIRST_ISSUES.md) has six small things that are really missing, each with the files and with when it is done. None of them needs a graphics card, a microphone, or a model.
+
 ## Pull requests
 
 Small and focused, with tests. Say what you changed, why, and how you tested it (unit tests, the e2e suite, a live run on Windows). Screenshots or a short clip help for anything you can see or hear.

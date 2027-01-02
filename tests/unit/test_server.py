@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import sqlite3
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -17,7 +19,7 @@ from jarvis.core.channel import FirstAnswerChannel
 from jarvis.core.events import ToolCallStarted
 from jarvis.server.app import create_server
 from jarvis.server.hub import WebChannel, WebHub, event_message
-from jarvis.server.runtime import BUSY, Runtime
+from jarvis.server.runtime import Runtime
 from tests.conftest import Hang, Harness, MakeApp, reply
 
 TOKEN = "per-launch-token"
@@ -154,17 +156,24 @@ def test_a_new_tab_sees_the_open_card_and_can_answer(make_app: MakeApp, launched
     assert [entry.name for entry in launched] == ["Spotify"]
 
 
-def test_stop_button_cancels_and_busy_is_refused(make_app: MakeApp) -> None:
+def test_the_next_command_runs_beside_a_slow_one_and_stop_cancels(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("jarvis.core.agent.PATIENCE_S", 0.05)
     with served(make_app, [Hang()]) as (client, h), tab(client) as ws:
         ws.receive_json()
         ws.send_json({"type": "command", "text": "think hard"})
         until(ws, "turn_started")
-        ws.send_json({"type": "command", "text": "and another thing"})
-        assert until(ws, "error")[-1]["message"] == BUSY
+        ws.send_json({"type": "command", "text": "tell me a joke"})
+        assert [task["name"] for task in until(ws, "tasks_changed")[-1]["tasks"]] == ["think hard"]
+        assert until(ws, "turn_finished")[-1]["status"] == "ok"
+        with tab(client) as other:
+            assert other.receive_json()["tasks"] == ["think hard"]
         ws.send_json({"type": "stop"})
         finished = until(ws, "turn_finished")[-1]
+        assert until(ws, "tasks_changed")[-1]["tasks"] == []
     assert finished["status"] == "cancelled"
-    assert len(h.app.history.recent()) == 1
+    assert len(h.app.history.recent()) == 2
 
 
 def test_questions_are_answered_from_the_page(make_app: MakeApp) -> None:
@@ -213,6 +222,101 @@ def test_audit_mic_and_bad_requests(make_app: MakeApp) -> None:
         assert until(ws, "error")[-1]["message"] == "Messages must be JSON."
         ws.send_json({"type": "format_disk"})
         assert "Unknown request" in until(ws, "error")[-1]["message"]
+
+
+NESTED = "[" * 200_000
+ODD = [
+    NESTED,
+    '{"type": ' + "9" * 5000 + "}",
+    "null",
+    "[1, 2]",
+    "",
+    '{"type": ["command"]}',
+    '{"type": "command", "text": {"a": 1}}',
+    '{"type": "confirm", "request_id": 5, "approved": true}',
+    '{"type": "answer", "question_id": null, "text": null}',
+    '{"type": "contact_add", "name": {"a": 1}, "phone": [1], "aliases": [[1], {"b": 2}]}',
+    '{"type": "contact_add", "name": "A", "phone": "1", "aliases": "abc"}',
+    '{"type": "contact_remove", "id": {"x": 1}}',
+    '{"type": "contact_import", "text": ["BEGIN:VCARD"]}',
+    '{"type": "app_allow", "name": {"a": 1}, "what": ["open"], "on": "yes"}',
+    '{"type": "phone_remove", "id": ["1"]}',
+    '{"type": "setup", "start": {"a": 1}}',
+    json.dumps({"type": "command", "text": "x" * 3_000_000}),
+]
+
+
+@pytest.mark.parametrize("raw", ODD, ids=range(len(ODD)))
+def test_no_message_ends_the_connection(make_app: MakeApp, raw: str) -> None:
+    with served(make_app, [reply("ok")] * 2) as (client, _), tab(client) as ws:
+        ws.receive_json()
+        ws.send_text(raw)
+        ws.send_json({"type": "audit"})
+        assert until(ws, "audit")[-1]["rows"] == []
+
+
+def test_bytes_are_refused_and_the_connection_stays(make_app: MakeApp) -> None:
+    with served(make_app) as (client, _), tab(client) as ws:
+        ws.receive_json()
+        ws.send_bytes(b"\x00\xff")
+        assert until(ws, "error")[-1]["message"] == "Messages must be JSON."
+        ws.send_json({"type": "audit"})
+        until(ws, "audit")
+
+
+def test_a_request_that_fails_leaves_the_connection_open(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(self: Runtime) -> None:
+        raise sqlite3.OperationalError("database is locked")
+
+    with served(make_app) as (client, _), tab(client) as ws:
+        until(ws, "hello")
+        monkeypatch.setattr(Runtime, "contacts_message", broken)
+        ws.send_json({"type": "contacts"})
+        assert until(ws, "error")[-1]["message"] == "That did not work. The log has more."
+        ws.send_json({"type": "command", "text": "what is 12 times 12"})
+        assert "144" in str(until(ws, "turn_finished"))
+
+
+def test_a_client_that_fell_behind_is_cut_off_so_it_connects_again(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hub = WebHub()
+    monkeypatch.setattr("jarvis.server.hub.MAX_QUEUE", 5)
+    app = create_server(Runtime(make_app().app, hub), token=TOKEN, hosts=HOSTS)
+    with TestClient(app) as client, tab(client) as ws:
+        ws.receive_json()
+        assert client.portal is not None
+        client.portal.call(lambda: [hub.broadcast({"type": "note"}) for _ in range(20)])
+        with pytest.raises(WebSocketDisconnect) as gone:
+            until(ws, "never")
+    assert gone.value.code == 1013
+    assert hub.client_count == 0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "say hello \\ud83d",
+        "open \\u0000 the door",
+        "\\u001b[31mhello",
+        "\\u202ehello",
+        "?!.,;:",
+        "'; DROP TABLE command_history; --",
+        "%s %d %(a)s {0} ${1}",
+        "a" * 2000,
+        "a" + "\\u0301" * 1500,
+    ],
+)
+def test_any_text_gets_an_answer_and_is_remembered(make_app: MakeApp, text: str) -> None:
+    with served(make_app, [reply("ok")] * 2) as (client, h), tab(client) as ws:
+        ws.receive_json()
+        ws.send_text('{"type": "command", "text": "' + text + '"}')
+        assert until(ws, "turn_finished")[-1]["status"] == "ok"
+        ws.send_json({"type": "audit"})
+        until(ws, "audit")
+        assert len(h.app.history.recent()) == 1
 
 
 def test_events_keep_their_fields() -> None:

@@ -51,6 +51,16 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 42 | A made-up name never hides notifications | On `main` | v1.29.0 |
 | 43 | Hands-free, browser tabs, windows in front | On `main`, works with synthetic voices and in first real use; needs the eight steps with your voice | v1.30.0 |
 | 44 to 51 | Your apps, your browser, what you mean, seeing what it did, everyday work, the living notch, the notch works with you, Claude by voice | On `main`; the user's short test passed ([TESTLIST.md](TESTLIST.md)) | v1.31.0 to v1.38.0 |
+| 52 | Your names: Indian names understood, asked about when unsure, and remembered | On `main`; measured with two computer voices, needs your own names in your voice | v1.39.0 |
+| 53 | Your voice: five sentences, then hands-free and a spoken yes only for you | On `main`; measured with recordings of real people, needs you and a second person | v1.40.0 |
+| 54 | Hindi and Hinglish: typed and spoken commands, a second small ear | On `main`; measured with computer voices and recordings of people, needs your voice | v1.41.0 |
+| 55 | The first hello, and light around the screen while Jarvis listens | On `main`; needs your eyes | v1.42.0 |
+| 56 | Several things at once: the background, talking over, several apps, show me how | On `main`; needs your voice and your apps | v1.43.0 |
+| 57 | An installer, a first start that picks the models, updates | On `main`; needs a PC that is not yours | v1.44.0 |
+| 58 | The phone linked to the PC with a code | On `main`; needs your phone | v1.45.0 |
+| 59 | Music, downloads, files, and switches in the notch; the phone with no network | On `main`; needs your test | v1.46.0 |
+| 60 | Release 2.0: signing, a website, the video's script, first issues | On `main`; each part waits for a step of yours ([PLAN.md](PLAN.md), section 8) | v2.0.0 |
+| 61 | Tested hard: two commands in one sentence, everyday commands without the model, one reader for spoken times | On `main`; needs your test | v2.1.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 
@@ -1438,7 +1448,7 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 
 **Scope:** an engine that draws on the graphics chip, with two fallbacks; springs for every movement; up to three timers and the notetaker as drops; 26 pictures made of the orb's dots; buttons that react; Windows' animation switch.
 
-**Not in it:** the orb that leaves to do something, live steps, and hold to say yes (Phase 50); light around the screen and the first hello (Phase 52); the chat window and the phone, which look as before.
+**Not in it:** the orb that leaves to do something, live steps, and hold to say yes (Phase 50); light around the screen and the first hello (Phase 55); the chat window and the phone, which look as before.
 
 **Test it**
 
@@ -1461,7 +1471,7 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 
 **Scope:** the orb flies to what Jarvis presses and rides along with what it types; the steps of a job as they happen, from four sources; an Undo button for a whole request; a button that has to be held for what cannot be undone, in the notch and in the chat window; `[safety] hold_to_confirm`.
 
-**Not in it:** light around the screen and the first hello (Phase 52); steps in the chat window and on the phone; undo for a task in an app.
+**Not in it:** light around the screen and the first hello (Phase 55); steps in the chat window and on the phone; undo for a task in an app.
 
 **Test it**
 
@@ -1505,6 +1515,119 @@ On the real YouTube, on GitHub's Windows machine: choosing a video by its place,
 
 **Exit criteria:** the eleven steps work on the user's own Claude.
 
+## Phase 52: Your names
+
+**Goal:** you say an Indian name the way you say it, and Jarvis means the right person (ADR-169, ADR-170). Asked for on 2026-12-30, as the first of three: your names, your voice (Phase 53), Hindi and Hinglish commands (Phase 54). What Wispr Flow and Siri do, and why Jarvis missed these names, is in [research/voice-and-names-2026-12.md](research/voice-and-names-2026-12.md).
+
+**Scope:** names from WhatsApp and from your contacts; matching by sound; a second listen with the nearest names in mind; "Did you mean Karthik?", and your answer is remembered; "learn my WhatsApp names"; `jarvis names`. It works for WhatsApp, calls, email, and notifications, and dictation knows the people you had to do with last.
+
+**Not in it:** your voice itself (Phase 53), commands in Hindi (Phase 54), and learning from a word that you correct in a dictated text. Wispr Flow does that last one by reading the text box again afterwards.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git fetch`, `git checkout phase/52-your-names`, start Ollama, and `uv run jarvis serve --tray --wake`.
+2. Open WhatsApp and say "learn my WhatsApp names". The list of chats scrolls to its end and back, and nothing is opened. Do not use the mouse meanwhile. Jarvis says how many names it knows.
+3. Your ten hardest names, one after the other: "open the chat with ...". For each one: did it open at once, did it ask the right name, or did it go wrong?
+4. When it asks "Did you mean ...?", say "yes". Then say the same sentence again. It must open without asking.
+5. Once, when it asks: say "no", and then the right name.
+6. "Send a message to ..., I am testing Jarvis", with a hard name. It reads the name and the words back. Say "no".
+7. Dictate a sentence with one of these names in it.
+8. Ten ordinary commands, such as "open Notepad" and "volume thirty". They must be as fast and as right as before.
+9. `uv run jarvis names` shows what it knows and what it learned. Forget one with `uv run jarvis names forget "..."`.
+
+**Measured:** see HANDTESTS.md, Phase 52, and [benchmarks/names.md](benchmarks/names.md).
+
+**Exit criteria:** eight of your ten hardest names open or are asked about rightly, all ten do after one answer, and no wrong chat opens.
+
+## Phase 53: Your voice
+
+**Goal:** Jarvis knows whose voice it hears (ADR-171, ADR-172). You read five sentences once, as with Siri. After that, without a key, it listens only to you. Asked for on 2026-12-30, as the second of three.
+
+**Scope:** "learn my voice", offered at the first start and in the tray menu; hands-free, "Hey Jarvis", corrections, and typing by voice only for you; a spoken yes only from you; it goes on learning; the wake word learns from the same sentences; "forget my voice".
+
+**Not in it:** understanding your accent better. The five sentences tell Jarvis who speaks, not what is said ([research](research/voice-and-names-2026-12.md)). For that there are the names (Phase 52) and Hindi and Hinglish (Phase 54). It is a filter and not a lock: see R109.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git fetch`, `git checkout phase/53-your-voice`, start Ollama, and `uv run jarvis serve --tray --wake`.
+2. Jarvis offers to learn your voice. Say or press "Yes". It fetches one file of 26.5 MB, once. Read the five sentences from the notch, one after each beep, the way you normally talk. If it does not offer it, say "learn my voice".
+3. Say "start listening", and then ten ordinary commands without a key, some short ("next song") and some long. Count how often it does nothing.
+4. Now a second person: ten commands without a key, and three beginning with "Hey Jarvis". Count how often Jarvis does one. After "Hey Jarvis" the notch must say that it did not sound like you.
+5. "Open a new tab in Brave", then "close this tab". It asks. Say only "yes".
+6. The same once more, and the second person says "yes", twice. Jarvis must ask again, and then name the screen, and the tab must stay open. Then you say "close this tab" again, and the second person says "no": that counts.
+7. The second person holds the talk key and says "what time is it". That works.
+8. Say a command from the other end of the room, and one with music on.
+9. Say "Hey Jarvis" ten times over the day. It must hear you at least as well as before.
+10. "Forget my voice" asks first and must be held. Do this last, or say no.
+
+**Measured:** see HANDTESTS.md, Phase 53, and [benchmarks/voice-check.md](benchmarks/voice-check.md).
+
+**Exit criteria:** a second person's "open Notepad" does nothing, and you are not turned away more than once in twenty.
+
+## Phase 54: Hindi and Hinglish
+
+**Goal:** you say a command in Hindi, or in Hindi and English mixed, and Jarvis does it (ADR-173). Asked for on 2026-12-30, as the last of three.
+
+**Scope:** everyday commands by rules, in both alphabets; any other request translated on this PC; a second small ear next to Whisper, fetched only after your yes; English as before.
+
+**Not in it:** answers in Hindi, dictation in Hindi, and Telugu. See R110.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git fetch`, `git checkout phase/54-hindi-hinglish`, start Ollama, and `uv run jarvis serve --tray --wake`.
+2. In the chat, type "notepad kholo" and then "notepad band karo". It works without any download.
+3. Say "understand Hindi". It names the download, 32 MB from Hugging Face. Say yes.
+4. Say ten everyday commands your own way, for example "volume thoda kam karo", "chrome kholo", "gaana chalao", "agla gaana", "paanch minute ka timer lagao", "aaj mausam kaisa hai", "battery kitni hai", "screenshot lo", "wifi ki settings kholo", "kal subah saat baje yaad dilana ki bank jaana hai". Count how many do what you said, and write down what the notch showed for the others.
+5. "Ravi ko message bhejo ki main late hoon", with a name from your WhatsApp. It asks. Say no, or hold the button if you mean it.
+6. Ask something free: "mujhe batao ki photosynthesis kya hota hai". The answer is in English.
+7. Say ten of your usual English commands. All have to work as before.
+8. Talk to somebody in Hindi for a minute with hands-free on. Nothing may happen.
+9. "Stop understanding Hindi".
+
+**Measured:** see HANDTESTS.md, Phase 54, and [benchmarks/hindi.md](benchmarks/hindi.md).
+
+**Exit criteria:** at least eight of your ten commands in step 4 do what you said, and none of step 7 is taken for Hindi.
+
+## Phase 55: The first hello
+
+**Goal:** somebody who has never seen Jarvis says something useful within a minute (ADR-174, ADR-175). Demos 10 and 19 of the twenty you looked at.
+
+**Scope:** the hello on the first start; three things to try that tick themselves off; "show me around" and "what can you do"; light around the screen while Jarvis listens.
+
+**Not in it:** choosing and loading the models at the first start. That is Phase 57.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git fetch`, `git checkout phase/55-first-hello`, start Ollama, and `uv run jarvis serve --tray --wake`.
+2. The hello comes by itself the first time. Watch it, and do what the notch says: the three things, one after the other. Each has to be ticked off when it has happened.
+3. Say "show me around". It plays again. This time press **Skip** at the second thing.
+4. Hold the talk key and talk for ten seconds. The light runs around the screen, moves with your voice, and goes away after the answer. Click on something at the edge of the screen meanwhile: the click has to go through.
+5. Play a video in full screen and say something. No light may be around it.
+6. If you can, let somebody who does not know Jarvis start it, with `uv run jarvis serve --wake` and `LOCALAPPDATA` set to an empty folder, and say nothing. Look at the clock until the first thing has worked.
+
+**Exit criteria:** the person in step 6 has done something useful within a minute, and you like looking at it.
+
+## Phase 56: Several things at once
+
+**Goal:** you do not wait for Jarvis, and it does not wait for you (ADR-176 to ADR-180).
+
+**Scope:** longer tasks in the background; talking while Jarvis talks; one request for several apps; the first app opens while you speak; "show me how".
+
+**Not in it:** two tasks that click and type at the same time. There is one mouse and one window in front.
+
+**Test it**
+
+1. Choose **Quit Jarvis** in the tray menu. Then `git fetch`, `git checkout phase/56-several-things`, start Ollama, and `uv run jarvis serve --tray --wake`.
+2. Ask for something long: "search the web for the best laptops for students and compare three". Right after it say "set a timer for two minutes", then "what time is it". Both have to be answered at once, and the long answer comes later.
+3. While it still works, or with a new long one: "what are you working on", then "stop the background task".
+4. Say "what can you do". While it talks, say "stop". It has to fall silent at once. Again, and this time say "what time is it" into its answer.
+5. Let it talk and say something to somebody else in the room. It may pause, and has to go on by itself.
+6. Hold the talk key and say slowly: "open Notepad and write that the meeting moved to Friday". Notepad has to be there before you have finished.
+7. Put a number into Excel or Calculator and say "copy the total from Excel and write it in Notepad". Read the parts, say yes, and look whether it is the right number.
+8. "Show me how to make text bold in WordPad", or any app you have. Follow the orb. Then "where is the File menu in Notepad".
+
+**Exit criteria:** three tasks given in a row all finish while you type in another window, and "stop" into its answer works nine times of ten.
+
 ## Beyond 1.0
 
 Ideas from [RESEARCH.md](RESEARCH.md), in the order they would pay off. Each would be a phase of its own, with its decisions asked first.
@@ -1534,3 +1657,82 @@ Planned on 2026-11-05 from your brief, in this order. Research comes before the 
 | 29 | Phone calls (done: your phone for free) | Researched cost, Indian numbers, and legal limits; you chose free alerts and file sending by KDE Connect and ntfy over paid calls (ADR-098, ADR-099) |
 | 30 | UI demos (done) | Six standalone concepts in `ui-demos/` with seven states each, screenshots in the README (ADR-100) |
 | 31 | Open-source readiness (done) | Demo GIF, quickstart, `.env.example` checked, and a CI check that no personal paths, addresses, numbers, emails, or keys are committed (ADR-102) |
+
+## Phase 57: An installer for everybody
+
+**Goal:** somebody who has never seen a terminal has Jarvis working in 15 minutes (ADR-181 to ADR-183).
+
+**Scope:** one file to open; a first start that looks at the PC, offers the models that fit, and fetches them; updates after a yes; a clean removal.
+
+**Not in it:** a signature for the file (Phase 60), and Windows on ARM.
+
+**Test it**
+
+Your own Jarvis runs from the source and is not touched by any of this, except that only one Jarvis can run at a time. So the best test is another PC: a friend's, with Windows 11.
+
+1. Get the file: on GitHub under Actions, Installer, the newest run of `phase/57-installer`, **Artifacts**, `installer`. Take the one without 99 in its name.
+2. Open it on the other PC. Windows warns, because it is not signed: **More info**, **Run anyway**. Look at the clock.
+3. Leave everything as it is and go on. When the page opens, read what it says about that PC, and press **Set up**.
+4. As soon as it says "Jarvis can hear you already", say "Hey Jarvis, what time is it". Look at the clock again.
+5. When the model is there, ask "why is the sky blue". Restart the PC: Jarvis has to be there by itself.
+6. Remove it in Windows Settings, Apps. Say no to the question about what it remembers, and look whether the Start menu entry is gone.
+
+On your own PC: **Settings file** in the tray menu opens `local.toml`, and "which version are you" says 1.44.0.
+
+**Exit criteria:** step 4 works within 15 minutes of step 2, on a PC that is not yours, without anybody helping.
+
+## Phase 58: Phone and PC, linked
+
+**Goal:** the phone app needs no model and no address typed in. It scans a code and uses the PC's model and memory, at home and away (ADR-184).
+
+**Scope:** linking and unlinking; questions from the phone answered by the PC; the phone's own tasks planned by the PC's model; Tailscale for everywhere else.
+
+**Not in it:** controlling the PC from the phone beyond what changes nothing, and the phone without any PC (Phase 59).
+
+**Test it**
+
+1. Get the app: on GitHub under Actions, Android, the newest run of `phase/58-phone-and-pc`, **Artifacts**, `jarvis-android`. Open it on the phone and turn Jarvis on in Accessibility, as [android/README.md](../android/README.md) says.
+2. On the PC say "link my phone". A page with a code opens. Windows asks about the firewall once: allow it on private networks.
+3. In the app: **Link with your PC**, point the camera at the code, read the question, **Link**. The PC says the name of your phone.
+4. Ask the phone "what is twelve times twelve", then "what's on my calendar tomorrow".
+5. Say "remember that my locker code is 42" to the phone, and ask the PC "what is my locker code".
+6. Away from home: install Tailscale on both, sign in with the same account, link once more, turn the phone's Wi-Fi off, and ask again.
+7. On the PC: "which phones are linked", then "unlink my phone". The phone has to say that it is no longer linked.
+
+**Exit criteria:** step 6 works with the phone on mobile data.
+
+## Phase 59: The notch, complete, and the phone offline
+
+**Goal:** the rows that were still open in the comparison with Gizmo (PLAN.md, section 4), and a phone that is useful in airplane mode.
+
+**Scope:** music, downloads, appointments, and dropped files in the notch; switches for Bluetooth, Wi-Fi, and the microphone; a photo; lyrics; a model on the phone itself (ADR-185 to 187).
+
+**Not in it:** controls for other programs' downloads, several languages, a dock.
+
+**Test it**
+
+1. Play a song in Spotify or YouTube. Its name appears beside the notch. Click it: the music pauses. Say "show the lyrics", answer yes, and play on.
+2. Download something large, or copy a folder of a few GB. The bubble shows how far it is, and says when it is done.
+3. Carry a PDF from the desktop to the middle of the top edge. "Drop it here" appears. Let go and press **Sum it up**.
+4. Say "mute my microphone". A bubble with a struck microphone appears. Click it, and say "Hey Jarvis" to see that it hears you again.
+5. Say "turn off Bluetooth", "turn on Bluetooth", and "take a photo". The photo counts down and is in Pictures.
+6. An appointment with a Meet or Zoom link within ten minutes: the bubble counts down, and a click opens the call.
+7. On the phone, in the Jarvis app under **With no network**: **Get the model (2.5 GB)** on Wi-Fi, and **Get the speech pack**. Turn on airplane mode. Say "open YouTube", then ask "what is the capital of France", then "where do I live". The last one it must not answer.
+
+**Exit criteria:** step 7 works on your own phone, and nothing in the notch disturbs you during a day.
+
+## Phase 60: Release 2.0
+
+**Goal:** somebody you do not know can find Jarvis, trust the file, install it, and help with it.
+
+**Scope:** signing for the installer and the app, ready to switch on (ADR-188); a website of one page (ADR-189); a page that lists every service Jarvis talks to ([PRIVACY.md](PRIVACY.md)); the script for a two-minute video ([DEMO.md](DEMO.md)); six first issues ([FIRST_ISSUES.md](FIRST_ISSUES.md)); a second look at the link to the phone (ADR-190); one test list for Phases 52 to 60.
+
+**Not in it:** anything that is published. The release, the application at SignPath, the website's switch, the issues, and the video are yours, in the order of [PLAN.md](PLAN.md), section 8.
+
+**Test it**
+
+1. The test list: [TESTLIST.md](TESTLIST.md).
+2. Open `site/index.html` with a double click. Press the sentences, say no and yes, hold the red button, and read the log. Then look at it on your phone's width.
+3. Read [PRIVACY.md](PRIVACY.md) and [SIGNING.md](SIGNING.md) as somebody who does not trust you.
+
+**Exit criteria:** ten people you do not know use it for a week.

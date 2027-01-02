@@ -531,10 +531,10 @@ groups:
       stop: stop
   - say:
       where do i turn on dark mode: "later 6: open_settings"
-      show me where the export button is: "later 6: click"
-      circle the save button: "later 6: click"
+      show me where the export button is: show_me_how app=front task=export only_point=true
+      circle the save button: show_me_how app=front task=save only_point=true
       what is this button for: "later 6: look_at_screen"
-      walk me through sharing this file: "later 6: look_at_screen"
+      walk me through sharing this file: model show_me_how
       copy the total from this page into my expenses sheet: "later 5: read_window_text"
       open a google doc and write a summary of this page: "later 5: read_window_text"
       email this file to my manager: "later 5: get_selected_file"

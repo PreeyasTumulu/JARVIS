@@ -23,6 +23,7 @@ from pathlib import Path
 from rapidfuzz import fuzz, process
 
 from jarvis.config import FilesSettings
+from jarvis.core.plain_text import whole
 from jarvis.storage.db import Database
 from jarvis.tools.files.guard import FileGuard
 
@@ -226,8 +227,8 @@ class FileIndex:
                 continue
             for entry in entries:
                 name = entry.name
-                if name.startswith("~$"):
-                    continue  # Office lock files
+                if name.startswith("~$") or whole(name) != name:
+                    continue  # Office lock files, and names that cannot be stored
                 try:
                     is_dir = entry.is_dir(follow_symlinks=False)
                     info = entry.stat(follow_symlinks=False)

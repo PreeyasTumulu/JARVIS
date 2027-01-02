@@ -20,6 +20,17 @@ class Document:
     pages: int | None = None
 
 
+def can_read(path: Path) -> bool:
+    """Whether read_document can make text of it, before anything is read but its first bytes."""
+    suffix = path.suffix.casefold()
+    if suffix in (".pdf", ".docx"):
+        return True
+    try:
+        return suffix not in _BINARY_HINTS and not _looks_binary(path)
+    except OSError:
+        return False
+
+
 def read_document(path: Path, *, max_chars: int, max_bytes: int) -> Document:
     if not path.is_file():
         raise ToolError(f"{path} does not exist or is not a file.")

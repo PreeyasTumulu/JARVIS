@@ -1,6 +1,6 @@
 [project]
 name = "jarvis"
-version = "1.38.0"
+version = "2.1.0"
 description = "Local-first voice-controlled desktop assistant for Windows 11"
 readme = "README.md"
 license = "MIT"
@@ -33,6 +33,11 @@ dependencies = [
     "pystray>=0.19.5",
     "pillow>=13.0.0",
     "winrt-windows-media-control>=3.2.1",
+    # Bluetooth and Wi-Fi switches, and one photo with the camera (Phase 59)
+    "winrt-windows-devices-radios>=3.2.1",
+    "winrt-windows-media-capture>=3.2.1",
+    "winrt-windows-media-mediaproperties>=3.2.1",
+    "winrt-windows-storage>=3.2.1",
     "icalendar>=6",
     "recurring-ical-events>=3",
     "mcp>=2.3",
@@ -43,6 +48,8 @@ dependencies = [
     "langgraph>=1.2",
     "chromadb>=1.5",
     "openpyxl>=3.1",
+    "segno>=1.6",
+    "cryptography>=45",
 ]
 
 [project.scripts]
@@ -98,6 +105,11 @@ exclude = ["*.md"]  # keep hand-aligned pseudo-code in docs as written
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PT"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/jarvis/core/hinglish.py" = ["E501"]  # one shape a line is easier to read than four
+"src/jarvis/core/hinglish_heard.py" = ["E501"]
+"src/jarvis/core/hindi_letters.py" = ["E501", "RUF001"]
 
 [tool.mypy]
 python_version = "3.11"

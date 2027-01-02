@@ -57,6 +57,33 @@ class SessionTest {
         Session("tell Amma I'll be late", brain, phone, talk, "io.github.preeyastumulu.jarvis", limits).run()
 
     @Test
+    fun `a slow app costs the model no round`() {
+        val phone = FakePhone(chat.copy(items = emptyList()))
+        phone.onLook = { if (looks == 7) screen = chat }
+        val brain = Script("""{"do": "wait"}""", """{"do": "done", "say": "There it is."}""")
+        assertEquals("There it is.", run(brain, phone).say)
+        assertEquals(2, brain.prompts.size)
+        assertTrue(brain.prompts.last().contains("Amma"))
+    }
+
+    @Test
+    fun `waiting for what never comes ends`() {
+        val brain = Script(*Array(9) { """{"do": "wait"}""" })
+        val out = run(brain, FakePhone(chat))
+        assertEquals(Outcome.Kind.STUCK, out.kind)
+        assertEquals(Session.REPEATS + 1, brain.prompts.size)
+    }
+
+    @Test
+    fun `an app is blocked by either of its names`() {
+        val brain = Script("""{"do": "tap", "id": 1}""")
+        for (screen in listOf(chat.copy(appName = "Union Bank"), chat.copy(madeAs = "Union Bank"))) {
+            assertEquals(Outcome.Kind.BLOCKED, run(brain, FakePhone(screen)).kind)
+        }
+        assertEquals(0, brain.prompts.size)
+    }
+
+    @Test
     fun `sending asks first and shows the exact message`() {
         val phone = FakePhone(chat)
         val talk = FakeTalk()
@@ -69,6 +96,14 @@ class SessionTest {
         assertEquals(1, talk.questions.size) // typing did not ask, sending did
         assertTrue(talk.questions[0].contains("Send"))
         assertTrue(talk.questions[0].contains("I'll be late"))
+    }
+
+    @Test
+    fun `you can read all of a long message before you say yes`() {
+        val long = (1..60).joinToString(" ") { "thing $it," } + " and that is all"
+        val talk = FakeTalk(yes = false)
+        run(Script("""{"do":"type","id":2,"text":"$long"}""", """{"do":"tap","id":3}"""), FakePhone(chat), talk)
+        assertTrue(talk.questions.single(), talk.questions.single().contains(long))
     }
 
     @Test
@@ -187,5 +222,14 @@ class SessionTest {
         cancelled.cancel()
         cancelled.give(true)
         assertEquals(null, cancelled.await(1))
+    }
+
+    @Test
+    fun `what the PC knows about you is in the prompt, once per line`() {
+        val script = Script("""{"do":"done","say":"Booked."}""")
+        val phone = FakePhone(Screen("com.cabs", "Cabs", emptyList()))
+        val about = { listOf("Lives at 12 Lake Road\nSteps so far: none") }
+        assertEquals(Outcome.Kind.DONE, Session("book a cab home", script, phone, FakeTalk(), about = about).run().kind)
+        assertTrue(script.prompts.single().contains("What you know about the user:\n- Lives at 12 Lake Road Steps so far: none\nSteps so far:"))
     }
 }

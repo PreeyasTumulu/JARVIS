@@ -15,6 +15,7 @@ from jarvis.tools.chat_window import open_chat
 from jarvis.tools.data.crypto import crypto_price
 from jarvis.tools.data.currency import convert_currency
 from jarvis.tools.data.market import market_data
+from jarvis.tools.data.units import convert_units
 from jarvis.tools.data.weather import weather
 from jarvis.tools.dev.claude_app import claude_app, claude_chat
 from jarvis.tools.dev.claude_code import claude_ask, claude_open, claude_sessions, claude_stop
@@ -28,15 +29,23 @@ from jarvis.tools.files.moving import (
     sort_files,
     undo_files,
 )
+from jarvis.tools.files.recycle import empty_recycle_bin
 from jarvis.tools.files.tools import find_file, get_selected_file, open_file, read_file
 from jarvis.tools.interaction import ask_user, speak
+from jarvis.tools.link import link_phone, linked_phones, unlink_phone
 from jarvis.tools.mail.compose import save_email_address, send_email, write_email
 from jarvis.tools.mail.tools import read_email, read_mail, reply_email
+from jarvis.tools.media.lyrics import show_lyrics
 from jarvis.tools.media.spotify import play_spotify
 from jarvis.tools.meetings import meeting_notes, start_notes, stop_notes
 from jarvis.tools.memory import forget, list_memories, remember
 from jarvis.tools.messaging.calls import call_contact, hang_up
-from jarvis.tools.messaging.chats import whatsapp_open, whatsapp_read, whatsapp_reply
+from jarvis.tools.messaging.chats import (
+    whatsapp_learn_names,
+    whatsapp_open,
+    whatsapp_read,
+    whatsapp_reply,
+)
 from jarvis.tools.messaging.tools import send_whatsapp
 from jarvis.tools.news import ai_news
 from jarvis.tools.notes import open_notes, read_notes, take_note
@@ -64,6 +73,7 @@ from jarvis.tools.system.clipboard import (
 from jarvis.tools.system.clock import tell_time
 from jarvis.tools.system.controls import lock_screen, screenshot, set_brightness, set_volume
 from jarvis.tools.system.focus import focus_end, focus_start, focus_status
+from jarvis.tools.system.hello import show_around
 from jarvis.tools.system.listening import hands_free
 from jarvis.tools.system.media import media_control, now_playing
 from jarvis.tools.system.modes import end_mode, start_mode
@@ -81,7 +91,13 @@ from jarvis.tools.system.reminders import (
     set_reminder,
     set_timer,
 )
+from jarvis.tools.system.switches import set_microphone, set_wireless, take_photo
+from jarvis.tools.system.tasks import list_tasks, stop_task
+from jarvis.tools.system.update import check_for_update, update_jarvis
+from jarvis.tools.system.voice import forget_my_voice, learn_my_voice, understand_hindi
+from jarvis.tools.ui.across import work_across_apps
 from jarvis.tools.ui.operate import operate_app
+from jarvis.tools.ui.show_how import show_me_how
 from jarvis.tools.ui.tools import (
     click,
     drag,
@@ -131,6 +147,7 @@ def build_registry() -> Registry:
             make_folder,
             sort_files,
             undo_files,
+            empty_recycle_bin,
             vscode_open,
             docker_list,
             docker_logs,
@@ -154,6 +171,17 @@ def build_registry() -> Registry:
             rewrite_selection,
             improve_prompt,
             hands_free,
+            show_around,
+            check_for_update,
+            update_jarvis,
+            link_phone,
+            linked_phones,
+            unlink_phone,
+            list_tasks,
+            stop_task,
+            learn_my_voice,
+            forget_my_voice,
+            understand_hindi,
             ai_news,
             web_search,
             search_site,
@@ -166,11 +194,16 @@ def build_registry() -> Registry:
             market_data,
             crypto_price,
             convert_currency,
+            convert_units,
             weather,
             set_volume,
             set_brightness,
+            set_wireless,
+            set_microphone,
+            take_photo,
             media_control,
             now_playing,
+            show_lyrics,
             lock_screen,
             tell_time,
             screenshot,
@@ -202,6 +235,8 @@ def build_registry() -> Registry:
             press_keys,
             scroll,
             operate_app,
+            work_across_apps,
+            show_me_how,
             read_window_text,
             read_screen,
             browser_open,
@@ -212,6 +247,7 @@ def build_registry() -> Registry:
             whatsapp_open,
             whatsapp_read,
             whatsapp_reply,
+            whatsapp_learn_names,
             call_contact,
             hang_up,
             ring_phone,

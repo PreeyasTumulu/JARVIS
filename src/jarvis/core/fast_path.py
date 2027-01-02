@@ -9,6 +9,7 @@ through the executor: the policy gate, the audit log, and the events all see it.
 from __future__ import annotations
 
 import json
+import re
 
 from jarvis.tools.system.arithmetic import spoken_math
 from jarvis.voice.phrases import normalize, plain, polite_start, strip_wake_word
@@ -128,6 +129,92 @@ HANDS_FREE_OFF = {
     "turn off hands free mode",
     "stop hands free mode",
 }
+LEARN_VOICE = {
+    f"{verb} my voice{again}"
+    for verb in ("learn", "train", "recognize", "recognise", "remember", "know")
+    for again in ("", " again")
+}
+FORGET_VOICE = {"forget my voice", "delete my voice"}
+_IN_HINDI = ("hindi", "hindi and hinglish", "hinglish", "hindi too", "hindi commands")
+HINDI_ON = {
+    f"{start} {hindi}"
+    for start in ("understand", "learn", "start understanding", "listen to", "turn on", "enable")
+    for hindi in _IN_HINDI
+} | {"can you understand hindi", "do you understand hindi", "do you speak hindi"}
+HINDI_OFF = {
+    f"{start} {hindi}"
+    for start in ("stop understanding", "stop listening to", "turn off", "disable", "forget")
+    for hindi in _IN_HINDI
+}
+SHOW_AROUND = {
+    f"{start}{end}"
+    for start in ("show me around", "introduce yourself", "give me a tour", "show me the tour")
+    for end in ("", " again")
+}
+TASKS = {
+    f"{start}{end}"
+    for start in (
+        "what are you working on",
+        "what else are you working on",
+        "what are you still working on",
+        "are you still working on something",
+        "what is running",
+        "what's running",
+        "what tasks are running",
+        "list the running tasks",
+        "what are you doing in the background",
+    )
+    for end in ("", " right now", " now", " in the background")
+}
+STOP_ALL = {
+    f"{start} {what}"
+    for start in ("stop", "cancel", "end")
+    for what in ("everything", "all tasks", "all the tasks", "all of them", "everything now")
+}
+STOP_ONE = re.compile(
+    r"(?:stop|cancel|end) (?:"
+    r"(?:the |that )?(?:background task|task in the background|last task)()|"
+    r"(?:the )?(?:task (?:about|with|for) )(?:the )?(.+)|"
+    r"(?:the )?(.+?) (?:task|in the background)|"
+    r"working on (?:the )?(.+))"
+)
+LINK_PHONE = {
+    "link my phone",
+    "link your phone",
+    "link a phone",
+    "pair my phone",
+    "pair a phone",
+    "link my phone to this pc",
+    "link my phone to the pc",
+    "link my phone with you",
+}
+PHONES_LINKED = {"which phones are linked", "is my phone linked", "which phone is linked"}
+UNLINK_PHONE = {"unlink my phone", "unpair my phone", "unlink the phone", "remove my phone"}
+UPDATE_NOW = {"update yourself", "update jarvis", "install the update", "install your update"}
+UPDATE_THERE = {
+    "are you up to date",
+    "is there an update for you",
+    "is there a new version of you",
+    "is there a new version of jarvis",
+    "is there a jarvis update",
+    "check for a jarvis update",
+    "check for jarvis updates",
+    "which version are you",
+    "what version are you",
+}
+WHAT_YOU_CAN = {
+    "help",
+    "help me",
+    "what can you do",
+    "what can you do for me",
+    "what can i say",
+    "what can i ask",
+    "what can i ask you",
+    "what are you able to do",
+    "what do you do",
+    "how do you work",
+    "how do i use you",
+}
 IMPROVE_PROMPT = {
     f"{verb} {which} prompt"
     for verb in ("improve", "enhance", "polish", "upgrade", "fix")
@@ -181,6 +268,31 @@ def fast_call(text: str) -> tuple[str, str] | None:
     return None
 
 
+# "Show me how to make this bold in WordPad", "where is the Save button" (ADR-180).
+_APP = r"(?:the )?(?P<app>[\w.+#-]+(?: [\w.+#-]+)?)"
+_HOW = re.compile(rf"(?:show|teach) me (?:how to|how i can|how you) (?P<task>.+) in {_APP}")
+_WHERE = re.compile(
+    r"(?:(?:show me |tell me )?where(?:'s| is)?|point (?:at|to)|circle) (?:the )?(?P<task>.+?) "
+    rf"(?:button|menu|tab|icon|check ?box)(?: is)?(?: (?:in|on) {_APP})?"
+)
+_HERE = ("this app", "this window", "here", "this", "this page")
+
+
+def teach_call(phrase: str) -> tuple[str, dict[str, object]] | None:
+    """What you want to do yourself, and only need to be shown. With "how to", an app has to be
+    named: how to tie a tie is a question for somebody else."""
+    how, where = _HOW.fullmatch(phrase), _WHERE.fullmatch(phrase)
+    match = how or where
+    if match is None:
+        return None
+    app = match["app"] or "front"
+    return "show_me_how", {
+        "app": "front" if app in _HERE else app,
+        "task": match["task"],
+        "only_point": how is None,
+    }
+
+
 def exact_call(text: str) -> tuple[str, str] | None:
     """The tool name and JSON arguments for an exact short command, or None."""
     # Checked before the trailing "jarvis" is dropped, since there it is the object.
@@ -196,6 +308,27 @@ def exact_call(text: str) -> tuple[str, str] | None:
         return "briefing", "{}"
     if phrase in HANDS_FREE_ON or phrase in HANDS_FREE_OFF:
         return "hands_free", json.dumps({"on": phrase in HANDS_FREE_ON})
+    if phrase in LEARN_VOICE:
+        return "learn_my_voice", "{}"
+    if phrase in FORGET_VOICE:
+        return "forget_my_voice", "{}"
+    if phrase in HINDI_ON or phrase in HINDI_OFF:
+        return "understand_hindi", json.dumps({"on": phrase in HINDI_ON})
+    if phrase in LINK_PHONE or phrase in PHONES_LINKED:
+        return "link_phone" if phrase in LINK_PHONE else "linked_phones", "{}"
+    if phrase in UNLINK_PHONE:
+        return "unlink_phone", "{}"
+    if phrase in UPDATE_NOW or phrase in UPDATE_THERE:
+        return "update_jarvis" if phrase in UPDATE_NOW else "check_for_update", "{}"
+    if phrase in SHOW_AROUND or phrase in WHAT_YOU_CAN:
+        return "show_around", json.dumps({"hello": phrase in SHOW_AROUND})
+    if phrase in TASKS:
+        return "list_tasks", "{}"
+    if phrase in STOP_ALL:
+        return "stop_task", json.dumps({"which": "all"})
+    stop = STOP_ONE.fullmatch(phrase)
+    if stop is not None:
+        return "stop_task", json.dumps({"which": "".join(stop.groups(""))})
     if phrase in IMPROVE_PROMPT:
         return "improve_prompt", "{}"
     if phrase in NOTES_START:

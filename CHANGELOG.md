@@ -8,6 +8,194 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [2.1.0] - 2027-01-02: Phase 61 (not released yet)
+
+Tried hard: what people really say, in every wording that came to mind.
+
+### Added
+- **Two requests in one sentence** ("open Notepad and mute the sound"), each with its own question if it needs one (ADR-192).
+- **What people say around a request** does not change it any more: "um", "please", "I want you to", "right now" (ADR-192).
+- **About a hundred everyday requests without the model** (ADR-193): alarms that ring, reminders that come back ("every weekday at 9"), "snooze", "shut down in an hour", units ("10 km in miles"), the time in other cities, how many days until a date, the weather at the weekend, the last download or screenshot, a private window, the window before, closing only this window, signing out, full screen, and the pages of Windows settings.
+- **"Tell Ravi I'm late"** and "did Ravi reply".
+- **A short question for what you left out:** "set a timer": "For how long?"
+- **"Empty the recycle bin"**, which says how much goes and always asks.
+- **The phone does more by itself** (ADR-194): times in every wording, "what's my battery", "louder", "mute", and it says what is missing in "set a timer".
+- **GitHub tries the phone app on seven versions,** from Android 8 to 17 and on a tablet: in large letters, sideways, on a small screen, with a PC that goes away, and after a restart.
+
+### Fixed
+- **Spoken times were read wrongly:** "half past six tomorrow" was nine, "7 in the morning" was nine, "twenty to eight" was eight. One reader now does all of them, and says when it does not know.
+- **"Stop the alarm"** ended the one that rang and every one to come.
+- **Files with recovery codes or private keys in their names** are among those Jarvis never opens or reads.
+- Later commands said "at tomorrow at 9 AM".
+- **A fact you told it was kept in your own words** ("I prefer tea"), which the model could take for its own. It is now kept as a fact about you.
+- "Good morning" ended in two questions at once, and "no thanks" went to the model.
+- **Nothing that is broken keeps Jarvis from starting** (ADR-195): a damaged, cut, or old database, a damaged certificate for phones, or a settings file saved by Windows in its own way.
+- **A mistake in the settings is said in a window** when Jarvis starts without a console. Before, it was simply gone.
+- **One error no longer ends the work beside the commands.** A database that was locked for a moment ended all reminders until the next start, and could end a daily alarm for good.
+- **Saving that failed took everything after it along:** it said "saved", and was gone at the next start.
+- **Anybody in the same Wi-Fi could keep your phone out** with twenty silent connections, and hanging up on the phone left the PC thinking about the old question.
+- **What you say right after "Hey Jarvis" is understood better, and in half the time** (ADR-196): 0.7 s instead of 1.3 s. Before, the end of the name was now and then taken for a word.
+- **"Hey Jarvis" works while Jarvis is talking.** It stops and listens.
+- On the phone, a card stays for as long as reading it takes, also with the sound off, and a busy app is not pressed twice.
+- **A long message was cut in the question before it is sent,** and with large letters the buttons were off the screen. Now it scrolls, and you see all of it (ADR-194).
+- **More than twenty further payment, bank, and trading apps** are among those Jarvis never works in on the phone.
+- The phone waited a fixed time for a slow app and asked the model again. Now it waits until something has changed.
+- When Android ended Jarvis, its page said that all was well. Now it says what to do.
+
+## [2.0.0] - 2027-01-02: Phase 60 (not released yet)
+
+Ready for people who do not know it yet.
+
+### Added
+- **A website** of one page in `site/`, where Jarvis's notch works on the page itself (ADR-189). It is published only when the owner switches it on.
+- **Signing, ready to switch on:** the installer through SignPath Foundation, the Android app with a key of its own (ADR-188, [SIGNING.md](docs/SIGNING.md)).
+- **[PRIVACY.md](docs/PRIVACY.md):** every service Jarvis can talk to, when, and what it gets.
+- **[Six first issues](docs/FIRST_ISSUES.md)** for whoever wants to help, and the script for a [two-minute video](docs/DEMO.md).
+- A release attaches the signed Android app by itself, next to the installer.
+
+### Changed
+- One [test list](docs/TESTLIST.md) for Phases 52 to 60, in parts of 10 to 20 minutes.
+
+### Fixed
+- **The link to the phone, looked at again** (ADR-190): nobody can hold a connection open without sending anything, a linked phone cannot ask for an answer without an end, and a code that nobody scanned closes the door behind it.
+- **The small language model, which PCs without a good graphics card get, asked you your own question** and waited two minutes for the answer. It also told jokes twice, talked about its tools, and counted search results instead of answering (ADR-191).
+- **The phone took its own taps for yours and stopped** at the first one. Android reports them as touches. Only a touch that comes from the touchscreen counts now.
+- **On a slow PC the app of a longer request did not open early,** because it waited for two looks at the words. One is enough once a few more words follow.
+
+## [1.46.0] - 2027-01-02: Phase 59
+
+The notch, complete, and a phone that helps itself when nothing else can be reached.
+
+### Added
+- **What goes on around you, in bubbles beside the notch** (ADR-185): the song that plays, downloads and copies with how far they are, an appointment that begins within ten minutes, and a microphone that is off. A click on the music pauses it, a click on an appointment opens its video call, a click on the microphone turns it on again.
+- **Drop a file on the notch.** It opens when you carry a file to the top of the screen, and then offers to sum the file up or send it to your phone. Within ten minutes "this file" means that one.
+- **"Show the lyrics"** puts the line that is being sung beside the notch. Off until you ask, because the song's name then goes to LRCLIB.
+- **"Turn off Bluetooth", "turn off Wi-Fi", "mute my microphone", "take a photo"** (ADR-186). Wi-Fi off and a photo ask first.
+- **The phone without a network** (ADR-187): a small model of its own, Gemma 4 E2B, fetched once and only when you press the button. It answers questions and does tasks when neither your PC nor another model can be reached. What only your PC knows it does not guess.
+- "What time is it" and "what day is it" are answered by the phone itself, and its speech pack can be fetched from the app, so that it hears you with no network.
+- GitHub tries all of it: a file dragged from Explorer, a real copy and download, music in a browser, and an Android 14 phone in airplane mode with the real model.
+
+### Fixed
+- **A file let go on the notch got lost** when Windows hid the picture of the file while it was carried: the notch took that for the end and closed. It stays open now until the file is there.
+- **A download showed no progress** while the browser was still writing it, because the folder's listing gives the old size of such a file.
+
+## [1.45.0] - 2027-01-02: Phase 58
+
+Your phone and your PC, linked.
+
+### Added
+- **"Link my phone"** shows a code on the PC. The phone app scans it, asks you once, and is linked (ADR-184). "Which phones are linked" and "unlink my phone" work too, and the tray has an entry for it.
+- **Questions you ask the phone go to the PC:** its model, its memory, its calendar. "What's on my calendar tomorrow" and "remember that my locker code is 42" work from the phone. Only things that change nothing and need nobody at the PC run that way.
+- **Tasks on the phone think on the PC's model,** and know what Jarvis remembers about you when it matters for the task.
+- **Away from home** it works over Tailscale: the code holds that address too, and the phone uses whichever answers.
+- GitHub starts an Android 14 phone for every change, links it with the real server, asks it something, and lets it do a task.
+
+### Changed
+- The phone no longer needs Ollama opened to the whole network. The link has a key of its own for every phone.
+
+## [1.44.0] - 2027-01-02: Phase 57
+
+An installer for everybody: one file, no terminal, no administrator.
+
+### Added
+- **`JarvisSetup-<version>.exe`.** It fetches Python and the packages into Jarvis's own folder, puts Jarvis into the Start menu, and starts it with Windows if you leave that ticked (ADR-181). Removing it in Windows Settings takes all of it away and asks about what Jarvis remembers.
+- **A first start that looks at the PC,** offers the models that fit it, and fetches everything after one button (ADR-182). Jarvis listens and works before the large model is there, and says so when a question has to wait.
+- **Updates:** once a day Jarvis looks for a new version, says so once, and installs it after "update yourself" or a click in the tray (ADR-183). "Which version are you" and "are you up to date" work too.
+- `jarvis quit` asks the running Jarvis to leave and waits for it. "Settings file" in the tray opens your own settings.
+- GitHub builds the installer, installs it on a Windows that has never seen Jarvis, uses it, updates it while it runs, and removes it again. With every release it puts the file there by itself.
+
+### Changed
+- When Ollama cannot be reached, an installed Jarvis says why: the model is on its way, did not arrive, or was not wanted.
+
+### Fixed
+- **Without a key for a cloud model, public questions failed** with "Something went wrong on my side" instead of being answered by the local model. The installer's check on GitHub found it: it is the first Jarvis that ever ran without a key.
+- **On a PC without a microphone** Jarvis tried to start its voice again and again, which also stopped the first question you typed. Now it says once that it works without voice.
+
+## [1.43.0] - 2027-01-02: Phase 56
+
+Several things at once: you do not wait for Jarvis any more, and it does not wait for you.
+
+### Added
+- **Longer tasks go on in the background.** Give the next command while one runs, and it steps aside and carries on. "What are you working on" lists them, "stop the flights task" ends one (ADR-176).
+- **You can talk while Jarvis talks.** It pauses the moment you begin. "Stop" or a new command ends its answer; anything else was not for it, and it goes on (ADR-177). Only where Windows takes the PC's own sound out of the microphone, and with the Piper voice.
+- **One request for several apps:** "copy the total from Excel and write it in Notepad" (ADR-178). You see every part and say yes once. What is sent to a person still asks by itself.
+- **The app opens while you are still talking:** "open Notepad and write ..." (ADR-179).
+- **"Show me how to make this bold in WordPad"** and "where is the Save button in Paint": the orb points, you press (ADR-180).
+- The Windows check points at a menu in Notepad, and looks whether the app was open before the sentence was over.
+
+### Changed
+- What needs the mouse, the keyboard, or the window in front still goes one after the other, so two tasks never type into each other.
+
+### Fixed
+- **A question you typed survives a microphone that is unplugged.** Before, the voice took the answer down with it.
+- **Jarvis's own words, heard back by the microphone, no longer cost a slow second look,** during which it missed "Hey Jarvis".
+
+## [1.42.0] - 2027-01-02: Phase 55
+
+The first hello: who starts Jarvis for the first time sees what it is and what to say.
+
+### Added
+- **The hello:** the screen goes dark for five seconds, a dot wakes up in the middle, becomes the orb, says hello, and flies up to its home (ADR-175). Once, and never over a film or a game.
+- **Three things to try,** one after the other, in the notch: "What time is it?", "Open YouTube", "Set a timer for one minute". Each is ticked off when it has really happened. None needs the language model, and Skip ends it.
+- **"Show me around"** plays it again. "What can you do" and "help" say it in two sentences and show the three things.
+- **Light around the screen while Jarvis listens:** it pours out of the notch, runs along both sides until it meets at the bottom, breathes with your voice, and drains back (ADR-174). `[notch] edge_light = false` switches it off.
+- The Windows check starts Jarvis as somebody who has never seen it.
+
+### Changed
+- "Learn my voice" is offered after the three things, and not in the first second.
+
+## [1.41.0] - 2027-01-02: Phase 54
+
+Hindi and Hinglish: say it the way you would say it to a friend.
+
+### Added
+- **"Notepad kholo", "volume thoda kam karo", "paanch minute ka timer lagao", "Ravi ko message bhejo ki main late hoon":** typed or spoken, in Latin or Hindi letters. The everyday ones need no model (ADR-173).
+- **Everything else in Hindi** is put into English by the model on this PC first. Such a request never goes to a cloud model.
+- **A second, small ear for the microphone.** "Understand Hindi" asks, fetches 32 MB once, and from then on Hindi is heard next to Whisper. "Stop understanding Hindi" deletes it.
+- **English stays English,** also with an Indian accent: the second ear counts only for a whole Hindi command, or for real Hindi that Whisper could make nothing of.
+- **Heard a little wrong is still right:** "brideness badhao" is matched by its sound with "brightness badhao".
+- `scripts/benchmark_hindi.py` measures it on GitHub with computer voices and recordings of people.
+
+### Changed
+- The notch shows Hindi letters as they sound, for example in a song title. Its font has none, and they were boxes before.
+
+## [1.40.0] - 2026-12-30: Phase 53
+
+Your voice: five sentences, and without a key Jarvis listens only to you.
+
+### Added
+- **"Learn my voice":** you read five sentences from the notch, in about half a minute. Jarvis offers it at the first start, and it is in the tray menu too (ADR-172).
+- **Hands-free is only for you.** Somebody else's "open Notepad" does nothing. After "Hey Jarvis" from somebody else the notch says that it did not sound like you (ADR-171).
+- **A spoken yes has to be yours.** When Jarvis is not sure it asks once more, and then only the screen counts. Anybody may say no, and anybody may say stop.
+- **The talk key works for anybody at the PC,** as before.
+- **It gets better with use.** Commands that surely were yours are added to what it knows, up to forty.
+- **"Hey Jarvis" learns too:** four of the five sentences begin with it, and the wake word is trained on them in the background. A result that is not better is thrown away.
+- **"Forget my voice"** deletes it with its recordings. Everything stays on this PC.
+- `scripts/benchmark_voice.py` measures it with real people on GitHub, `scripts/your_voice_selftest.py` with two computer voices on your PC.
+
+### Changed
+- While you type by voice, what somebody else says in between is left out.
+- The first "learn my voice" fetches one file of 26.5 MB from Hugging Face. Its checksum is compared, and nothing else is accepted.
+
+## [1.39.0] - 2026-12-30: Phase 52
+
+Your names: Indian names, said the way you say them.
+
+### Added
+- **Names from WhatsApp and your contacts:** Jarvis listens for the people around you. It takes the names WhatsApp shows on this PC and those in your contacts. They stay on this PC (ADR-169).
+- **By sound:** "Laxmi" is Lakshmi, "Gautam" is Gowtham, and names written in Hindi or Telugu letters are found too.
+- **A second listen** when a command names somebody Jarvis does not know, with the nearest names in mind. Other commands are heard once, as before.
+- **"Did you mean Karthik?"** when it is not sure, for chats, messages, calls, and email. Your answer is remembered, and so is "no, I meant Karthik" (ADR-170).
+- **"Learn my WhatsApp names"** scrolls through your chats once, opens none, and remembers all of their names.
+- `jarvis names` shows, adds, teaches, and forgets names. `[contacts] learn_names = false` switches the learning off.
+- `scripts/benchmark_names.py`: 40 Indian names with two Indian voices, against made-up chats.
+
+### Changed
+- **"Call Karthik" is no longer heard as "Kolkartik".** The names were a bare list at the end of Whisper's hint; now they stand inside commands.
+- Dictation knows the names of the people you had to do with last. A name you correct by hand in a dictated text is not learned yet.
+- A sentence that names one of your people never goes to a cloud model.
+- When Jarvis asks you to choose by voice, "not Ravi" no longer chooses Ravi, "Ravindra" no longer chooses Ravi, and "the other one" is the second.
+
 ## [1.38.0] - 2026-12-30: Phase 51
 
 The Claude desktop app by voice.

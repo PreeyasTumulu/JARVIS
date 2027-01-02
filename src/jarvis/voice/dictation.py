@@ -15,7 +15,6 @@ Line breaks are Shift+Enter, never Enter, so a "new line" in a chat box cannot s
 from __future__ import annotations
 
 import logging
-import os
 import re
 import time
 from collections.abc import Mapping, Sequence
@@ -24,6 +23,7 @@ from rapidfuzz import fuzz
 
 from jarvis.config import DictationSettings, SafetySettings
 from jarvis.platform import clipboard, sendinput, windows
+from jarvis.voice.phrases import FILLERS
 
 log = logging.getLogger(__name__)
 
@@ -48,10 +48,6 @@ _COMMANDS: list[tuple[re.Pattern[str], str]] = [
     # "period" is also a word ("a trial period"), so only as the very last word.
     (re.compile(rf"{_PUNCT}\bperiod{_PUNCT}$", re.IGNORECASE), "."),
 ]
-# A filler takes the comma Whisper put before it: "we should, uh, ship it" is "we should ship it".
-_FILLERS = re.compile(
-    r"(?:,\s*)?(?<![\w'])(?:u+m+|u+h+|e+r+m+|hm+|mm+)(?![\w']),?\s*", re.IGNORECASE
-)
 _SENTENCE_START = re.compile(r"(^|[.?!]\s+|\n\s*)([a-z])")
 
 
@@ -151,7 +147,7 @@ def format_dictation(
     """Whisper's text as it should land in the document."""
     text = " ".join(text.split())
     if remove_fillers:
-        text = _FILLERS.sub(" ", text)
+        text = FILLERS.sub(" ", text)
     text = respell(text, words)
     if spoken_commands:
         text = take_back(text)
@@ -245,7 +241,7 @@ class Inserter:
         if not hwnd:
             raise DictationError("No window has the focus, so there is nowhere to type.")
         pid = windows.window_pid(hwnd)
-        if pid and sendinput.is_elevated(pid) and not sendinput.is_elevated(os.getpid()):
+        if pid and sendinput.out_of_reach(pid):
             raise DictationError(
                 "That window runs as administrator, so Windows blocks typing into it."
             )

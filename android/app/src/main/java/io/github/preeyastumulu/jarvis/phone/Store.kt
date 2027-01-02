@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import io.github.preeyastumulu.jarvis.core.Endpoint
+import io.github.preeyastumulu.jarvis.core.Link
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -12,7 +13,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Your settings. The API key is encrypted with a key that never leaves the phone's keystore. */
+/** Your settings. What opens a door is encrypted with a key that never leaves the phone's keystore. */
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("jarvis", Context.MODE_PRIVATE)
 
@@ -25,17 +26,39 @@ class Store(context: Context) {
         set(value) = prefs.edit().putString("url", value.url.trim()).putString("model", value.model.trim())
             .putString("cloud_allowed", value.cloudAllowed).apply()
 
+    /** You chose a server yourself; what [endpoint] shows before that is only an example. */
+    val hasEndpoint: Boolean get() = prefs.contains("url")
+
+    /** Android's number for the download of the phone's own model, or 0. */
+    var download: Long
+        get() = prefs.getLong("download", 0)
+        set(value) = prefs.edit().putLong("download", value).apply()
+
+    /** What went wrong with it. */
+    var trouble: String
+        get() = prefs.getString("trouble", null).orEmpty()
+        set(value) = prefs.edit().putString("trouble", value).apply()
+
     var speak: Boolean
         get() = prefs.getBoolean("speak", true)
         set(value) = prefs.edit().putBoolean("speak", value).apply()
 
     var apiKey: String
-        get() = prefs.getString("api_key", null)?.let(::decrypt).orEmpty()
-        set(value) {
-            val edit = prefs.edit()
-            if (value.isEmpty()) edit.remove("api_key") else edit.putString("api_key", encrypt(value))
-            edit.apply()
-        }
+        get() = secret("api_key")
+        set(value) = secret("api_key", value)
+
+    /** The PC this phone is linked to, with the token that lets it in. */
+    var link: Link?
+        get() = Link.read(secret("link"))
+        set(value) = secret("link", value?.write().orEmpty())
+
+    private fun secret(name: String): String = prefs.getString(name, null)?.let(::decrypt).orEmpty()
+
+    private fun secret(name: String, value: String) {
+        val edit = prefs.edit()
+        if (value.isEmpty()) edit.remove(name) else edit.putString(name, encrypt(value))
+        edit.apply()
+    }
 
     private fun key(): SecretKey {
         val keys = KeyStore.getInstance(KEYSTORE).apply { load(null) }

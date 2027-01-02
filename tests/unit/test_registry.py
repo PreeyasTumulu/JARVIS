@@ -93,7 +93,8 @@ def test_parse_docstring_without_args() -> None:
 
 ALL_TOOLS = {
     "arrange_window", "set_theme", "keep_awake", "pc_status", "open_settings", "power",
-    "start_mode", "end_mode", "operate_app", "start_notes", "stop_notes", "meeting_notes",
+    "start_mode", "end_mode", "operate_app", "work_across_apps", "show_me_how",
+    "start_notes", "stop_notes", "meeting_notes",
     "tell_time",
     "open_app", "focus_app", "close_app", "schedule_app", "take_note", "read_notes",
     "open_notes", "add_sheet_row", "calculator_show", "find_file", "open_file", "read_file",
@@ -110,7 +111,8 @@ ALL_TOOLS = {
     "read_window_text", "read_screen",
     "browser_open",
     "browser_read", "browser_click", "browser_type", "browser_tab", "send_whatsapp", "call_contact",
-    "whatsapp_open", "whatsapp_read", "whatsapp_reply", "claude_new", "claude_app",
+    "whatsapp_open", "whatsapp_read", "whatsapp_reply", "whatsapp_learn_names",
+    "claude_new", "claude_app",
     "claude_chat", "scroll",
     "hang_up", "ring_phone", "notify_phone", "send_to_phone", "open_chat",
     "media_control", "now_playing", "read_notifications", "read_mail", "read_email",
@@ -121,7 +123,11 @@ ALL_TOOLS = {
     "remember", "list_memories", "forget", "recall", "briefing", "forget_history",
     "clipboard_history", "clipboard_restore", "clipboard_forget",
     "focus_start", "focus_end", "focus_status", "calculate",
-    "speak", "ask_user", "hands_free", "improve_prompt",
+    "speak", "ask_user", "hands_free", "learn_my_voice", "forget_my_voice", "improve_prompt",
+    "understand_hindi", "show_around", "list_tasks", "stop_task",
+    "check_for_update", "update_jarvis", "link_phone", "linked_phones", "unlink_phone",
+    "set_wireless", "set_microphone", "take_photo", "show_lyrics",
+    "convert_units", "empty_recycle_bin",
 }  # fmt: skip
 
 

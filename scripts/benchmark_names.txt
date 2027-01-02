@@ -1,0 +1,26 @@
+Made-up chats for benchmark_names.py: common Indian first names, nobody in particular.
+
+Spoken:
+Lakshmi, Shreya, Aishwarya, Srinivas, Vaishnavi, Harshitha, Pranathi, Sai Teja, Bhavya,
+Venkatesh, Jyothi, Karthik, Dheeraj, Swathi, Raghavendra, Nikhil Reddy, Anjali Sharma, Rohit
+Verma, Yashwanth, Meenakshi, Chaitanya, Deepika, Abhishek, Sowmya, Gayathri, Vishal Gupta, Pooja
+Iyer, Manish, Tanvi, Siddharth, Kavya, Uday Kiran, Ishaan, Mahesh Babu, Divya, Rukmini, Hrithik,
+Sandhya, Praneeth, Ananya
+
+Only in the list:
+Aarav, Aditi, Aditya, Akash, Akhil, Amit, Amrutha, Anil, Anirudh, Anita, Anusha, Arjun, Arpita,
+Arun, Ashok, Ashwini, Avinash, Ayesha, Balaji, Bhanu, Bharath, Chandana, Chandrika, Charan,
+Darshan, Deepak, Dhanush, Dinesh, Ganesh, Gauri, Geetha, Girish, Gopal, Gowtham, Hari, Harish,
+Hema, Himanshu, Indu, Jagadish, Janaki, Jayanth, Kalyan, Kamala, Karan, Keerthi, Kiran, Kishore,
+Komal, Krishna, Lalitha, Lavanya, Lokesh, Madhavi, Madhuri, Mallika, Manasa, Manoj, Mohan,
+Mounika, Mukesh, Murali, Naga, Nandini, Narendra, Naveen, Neha, Nisha, Nithya, Padma, Pallavi,
+Pavan, Pavani, Prakash, Prasad, Prashanth, Pratyusha, Praveen, Preethi, Priya, Priyanka,
+Radhika, Raghu, Rahul, Rajesh, Rajeshwari, Rakesh, Ramesh, Ramya, Rashmi, Ravi, Rekha, Ritika,
+Rohan, Roshni, Sagar, Sahithi, Sameer, Sangeetha, Sanjay, Santosh, Saritha, Sashank, Satish,
+Saurabh, Shalini, Shankar, Shilpa, Shiva, Shravani, Shruthi, Shubham, Sindhu, Sneha, Sridevi,
+Srikanth, Srinidhi, Sudha, Suhas, Sujatha, Suma, Sunil, Supriya, Suresh, Surya, Sushma, Swapna,
+Tarun, Tejaswini, Trisha, Uma, Vamshi, Varsha, Varun, Vasudha, Vidya, Vijay, Vikram, Vinay,
+Vineela, Vivek, Family group, College friends, Office team
+
+Surnames for longer lists:
+Reddy, Rao, Sharma, Kumar, Gupta, Iyer, Nair, Patel, Verma, Naidu, Das, Shetty

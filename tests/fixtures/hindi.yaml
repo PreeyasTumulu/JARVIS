@@ -1,0 +1,193 @@
+# Hindi and Hinglish commands (ADR-173): in Hindi letters, as people type them, and the English
+# command they mean. Used by tests/unit/test_hinglish.py and scripts/benchmark_hindi.py, which has
+# computer voices read the first column to the speech models.
+known: [Notepad, Calculator, Chrome, Brave, Spotify, WhatsApp, YouTube, Google, Paint, Excel, Word, Claude, Gmail, Photos, GitHub, Settings]
+commands:
+- [नोटपैड खोलो, notepad kholo, open notepad]
+- [कैलकुलेटर खोल दो, calculator khol do, open calculator]
+- [ज़रा क्रोम खोलना, zara chrome kholna, open chrome]
+- [यूट्यूब खोलो, youtube kholo, open youtube]
+- [व्हाट्सएप खोल दीजिए, whatsapp khol dijiye, open whatsapp]
+- [क्या तुम स्पॉटिफाई खोल सकते हो, kya tum spotify khol sakte ho, open spotify]
+- [नोटपैड बंद करो, notepad band karo, close notepad]
+- [क्रोम बंद कर दो, chrome band kar do, close chrome]
+- [आवाज़ बढ़ाओ, awaaz badhao, volume up]
+- [आवाज़ कम करो, awaaz kam karo, volume down]
+- [वॉल्यूम थोड़ा कम कर दो, volume thoda kam kar do, volume down]
+- [आवाज़ बंद करो, awaaz band karo, mute]
+- [वॉल्यूम चालीस कर दो, volume chalis kar do, set the volume to 40]
+- [आवाज़ पचास परसेंट करो, awaaz pachaas percent karo, set the volume to 50]
+- [वॉल्यूम फुल कर दो, volume full kar do, set the volume to 100]
+- [ब्राइटनेस बढ़ाओ, brightness badhao, brightness up]
+- [स्क्रीन की ब्राइटनेस कम करो, screen ki brightness kam karo, brightness down]
+- [गाना बजाओ, gaana bajao, play music]
+- [कोई गाना चला दो, koi gaana chala do, play music]
+- [गाना रोको, gaana roko, pause the music]
+- [गाना बंद करो, gaana band karo, pause the music]
+- [अगला गाना चलाओ, agla gaana chalao, next song]
+- [पिछला गाना बजाओ, pichla gaana bajao, previous song]
+- [अरिजीत सिंह के गाने चलाओ, arijit singh ke gaane chalao, play arijit singh songs]
+- [स्पॉटिफाई पर अरिजीत सिंह चलाओ, spotify par arijit singh chalao, play arijit singh on spotify]
+- [यूट्यूब पर केसरिया चलाओ, youtube pe kesariya chalao, play kesariya on youtube]
+- [दूसरा वीडियो चलाओ, doosra video chalao, play the second video]
+- [पहला वाला खोलो, pehla wala kholo, open the first one]
+- [वीडियो रोको, video roko, pause the video]
+- [अगला वीडियो, agla video, next video]
+- [कितने बजे हैं, kitne baje hain, what time is it]
+- [टाइम क्या हुआ है, time kya hua hai, what time is it]
+- [आज कौन सा दिन है, aaj kaun sa din hai, what is the date today]
+- [आज मौसम कैसा है, aaj mausam kaisa hai, "what's the weather today"]
+- [कल मौसम कैसा रहेगा, kal mausam kaisa rahega, "what's the weather tomorrow"]
+- [दिल्ली का मौसम कैसा है, delhi ka mausam kaisa hai, "what's the weather today in delhi"]
+- [बैटरी कितनी है, battery kitni hai, how much battery do i have]
+- [स्क्रीनशॉट लो, screenshot lo, take a screenshot]
+- [एक स्क्रीनशॉट ले लो, ek screenshot le lo, take a screenshot]
+- [नया टैब खोलो, naya tab kholo, open a new tab]
+- [यह टैब बंद करो, yeh tab band karo, close this tab]
+- [अगले टैब पर जाओ, agle tab pe jao, next tab]
+- [नीचे स्क्रॉल करो, neeche scroll karo, scroll down]
+- [ऊपर जाओ, upar jao, scroll up]
+- [वापस जाओ, wapas jao, go back]
+- [पेज रिफ्रेश करो, page refresh karo, refresh the page]
+- [पाँच मिनट का टाइमर लगाओ, paanch minute ka timer lagao, set a timer for 5 minutes]
+- [दस मिनट का टाइमर सेट करो, das minute ka timer set karo, set a timer for 10 minutes]
+- [आधे घंटे का टाइमर लगा दो, aadhe ghante ka timer laga do, set a timer for 30 minutes]
+- [दो मिनट का टाइमर लगाओ, do minute ka timer lagao, set a timer for 2 minutes]
+- [टाइमर बंद करो, timer band karo, cancel the timer]
+- [मुझे शाम सात बजे दवाई लेने की याद दिलाना, mujhe shaam saat baje dawai lene ki yaad dilana, remind me to dawai lene at 7 pm]
+- [कल सुबह साढ़े नौ बजे बैंक जाने की याद दिलाना, kal subah saadhe nau baje bank jaane ki yaad dilana, remind me to bank jaane tomorrow at 9:30 am]
+- [बीस मिनट बाद मुझे चाय की याद दिलाना, bees minute baad mujhe chai ki yaad dilana, remind me to chai in 20 minutes]
+- [कार्तिक को मैसेज करो कि मैं लेट आऊँगा, karthik ko message karo ki main late aaunga, message karthik saying main late aaunga]
+- [रवि को बोलो कि मीटिंग कल है, ravi ko bolo ki meeting kal hai, message ravi saying meeting kal hai]
+- [प्रिया को गुड मॉर्निंग भेजो, priya ko good morning bhejo, message priya saying good morning]
+- [व्हाट्सएप पर अनन्या को मैसेज भेजो कि मैं पहुँच गया, whatsapp pe ananya ko message bhejo ki main pahunch gaya, message ananya saying main pahunch gaya]
+- [कार्तिक को कॉल करो, karthik ko call karo, call karthik]
+- [मम्मी को फ़ोन लगाओ, mummy ko phone lagao, call mummy]
+- [दीपिका का चैट खोलो, deepika ka chat kholo, open the chat with deepika]
+- [वेंकटेश के मैसेज पढ़ो, venkatesh ke message padho, read the messages from venkatesh]
+- [गूगल पर बिरयानी की रेसिपी सर्च करो, google pe biryani ki recipe search karo, search google for biryani ki recipe]
+- [यूट्यूब पर पाइथन ट्यूटोरियल ढूँढो, youtube pe python tutorial dhoondo, search youtube for python tutorial]
+- [सस्ते लैपटॉप सर्च करो, saste laptop search karo, search for saste laptop]
+- [लैपटॉप लॉक करो, laptop lock karo, lock my laptop]
+- [कंप्यूटर बंद कर दो, computer band kar do, shut down my laptop]
+- [लैपटॉप रीस्टार्ट करो, laptop restart karo, restart my laptop]
+- [मेरा ईमेल दिखाओ, mera email dikhao, check my email]
+- [मेरे नोटिफिकेशन पढ़ो, mere notification padho, read my notifications]
+- [मेरी अगली मीटिंग कब है, meri agli meeting kab hai, when is my next meeting]
+- [आज मेरा शेड्यूल क्या है, aaj mera schedule kya hai, "what's on my calendar today"]
+- [डार्क मोड लगाओ, dark mode lagao, switch to dark mode]
+- [वाईफाई बंद करो, wifi band karo, turn off wifi]
+- [ब्लूटूथ चालू करो, bluetooth chalu karo, turn on bluetooth]
+- [ब्लूटूथ की सेटिंग्स खोलो, bluetooth ki settings kholo, open bluetooth settings]
+- [मेरा डाउनलोड्स फोल्डर खोलो, mera downloads folder kholo, open my downloads folder]
+- [नोटपैड में हेलो दोस्त लिखो, notepad mein hello dost likho, type hello dost in notepad]
+- [नोट करो कि दूध लाना है, note karo ki doodh lana hai, note that doodh lana hai]
+- [क्रोम मिनिमाइज़ करो, chrome minimize karo, minimize chrome]
+- [ब्लॉकचेन क्या है, blockchain kya hai, what is blockchain]
+- [विराट कोहली कौन है, virat kohli kaun hai, who is virat kohli]
+- [चारमीनार कहाँ है, charminar kahan hai, where is charminar]
+- [सुनना बंद करो, sunna band karo, stop listening]
+- [सुनना शुरू करो, sunna shuru karo, start listening]
+- [रुको, ruko, stop]
+- [बस करो, bas karo, stop]
+- [फिर से करो, phir se karo, again]
+- [वापस करो, wapas karo, undo]
+- [मेरा फ़ोन कहाँ है, mera phone kahan hai, where is my phone]
+- [शुक्रिया, shukriya, thank you]
+- [नोटपैड खोलो और हेलो लिखो, notepad kholo aur hello likho, open notepad and type hello]
+- [नोटपैड खोलो फिर हेलो लिखो, notepad kholo phir hello likho, open notepad and then type hello]
+- [क्रोम बंद करो उसके बाद आवाज़ कम करो, chrome band karo uske baad awaaz kam karo, close chrome and then volume down]
+- [यूट्यूब पर जाओ और लोफी चलाओ, youtube pe jao aur lofi chalao, open youtube and play lofi]
+- [गाने को रोक दो, gaane ko rok do, pause the music]
+- [पापा को बोलो मैं निकल गया, papa ko bolo main nikal gaya, message papa saying main nikal gaya]
+- [एक जोक सुनाओ, ek joke sunao, tell me a joke]
+- [तुम कैसे हो, tum kaise ho, how are you]
+- [थोड़ा और ज़ोर से, thoda aur zor se, volume up]
+- [सुबह छह बजे मुझे उठाना, subah chhe baje mujhe uthana, remind me to wake up at 6 am]
+# Hindi that no rule knows: it goes to the local model, never half understood.
+no_rule:
+- mujhe samajh nahi aa raha hai ki yeh kaise kaam karta hai
+- kal ke meeting ke baare mein ravi ne kya kaha tha
+- yeh wali file ravi ko bhej do
+- agar baarish ho rahi hai to mujhe bata dena
+- sab purani files ko naye folder mein daal do
+# English. None of it may be taken for Hindi.
+english:
+- open notepad
+- play band of brothers
+- close the band page
+- call Karen
+- delete Karen
+- text Mila I'm on my way
+- message Lena saying hello
+- call Jana
+- play the main theme
+- do it
+- do you have the time
+- is he there
+- next song
+- volume up
+- what time is it
+- set a timer for ten minutes
+- open the second one
+- go to the next tab
+- search youtube for hai ki mein
+- let me see the men in black trailer
+- pause
+- type par for the course in notepad
+- are you there
+- me too
+- play hum by the smiths
+- the phone is on the desk
+- say hi to Ravi
+- to be or not to be
+- turn off the light
+- switch to dark mode
+# Written after the rules and the sound matching were done, to see what they make of sentences that
+# nothing was tuned to (docs/benchmarks/hindi.md).
+unseen:
+- [गूगल खोलो, google kholo, open google]
+- [जीमेल खोल दो, gmail khol do, open gmail]
+- [ज़रा सेटिंग्स खोलना, zara settings kholna, open settings]
+- [एक्सेल बंद कर दो, excel band kar do, close excel]
+- [पेंट खोलो ना, paint kholo na, open paint]
+- [स्पॉटिफाई बंद करो, spotify band karo, close spotify]
+- [वॉल्यूम बीस परसेंट कर दो, volume bees percent kar do, set the volume to 20]
+- [आवाज़ थोड़ी और बढ़ा दो, awaaz thodi aur badha do, volume up]
+- [ब्राइटनेस सत्तर कर दो, brightness sattar kar do, set the brightness to 70]
+- [गाना बदल दो, gaana badal do, next song]
+- [म्यूज़िक बंद कर दो, music band kar do, pause the music]
+- [श्रेया घोषाल के गाने चला दो, shreya ghoshal ke gaane chala do, play shreya ghoshal songs]
+- [यूट्यूब पर क्रिकेट हाइलाइट्स चलाओ, youtube par cricket highlights chalao, play cricket highlights on youtube]
+- [तीसरा वाला चलाओ, teesra wala chalao, play the third one]
+- [अभी टाइम क्या हुआ है, abhi time kya hua hai, what time is it]
+- [आज की तारीख क्या है, aaj ki tareekh kya hai, what is the date today]
+- [मुंबई का मौसम कैसा है, mumbai ka mausam kaisa hai, "what's the weather today in mumbai"]
+- [क्या कल बारिश होगी, kya kal baarish hogi, will it rain tomorrow]
+- [लैपटॉप की बैटरी कितनी बची है, laptop ki battery kitni bachi hai, how much battery do i have]
+- [पिछले टैब पर जाओ, pichle tab par jao, previous tab]
+- [थोड़ा नीचे जाओ, thoda neeche jao, scroll down]
+- [पंद्रह मिनट का टाइमर लगा दो, pandrah minute ka timer laga do, set a timer for 15 minutes]
+- [एक घंटे का टाइमर लगाओ, ek ghante ka timer lagao, set a timer for 1 hour]
+- [दस मिनट बाद मुझे पानी पीने की याद दिलाना, das minute baad mujhe paani peene ki yaad dilana, remind me to paani peene in 10 minutes]
+- [मुझे रात आठ बजे मम्मी को कॉल करने की याद दिलाना, mujhe raat aath baje mummy ko call karne ki yaad dilana, remind me to mummy ko call karne at 8 pm]
+- [अंकित को मैसेज करो कि मैं दस मिनट में पहुँच रहा हूँ, ankit ko message karo ki main das minute mein pahunch raha hoon, message ankit saying main das minute mein pahunch raha hoon]
+- [स्नेहा को बोल दो कि कल ऑफिस नहीं आऊँगा, sneha ko bol do ki kal office nahi aaunga, message sneha saying kal office nahi aaunga]
+- [पापा को फ़ोन करो, papa ko phone karo, call papa]
+- [राहुल को वीडियो कॉल करो, rahul ko video call karo, call rahul]
+- [अर्जुन के मैसेज दिखाओ, arjun ke message dikhao, open the chat with arjun]
+- [गूगल पर सस्ते फ्लाइट टिकट ढूँढो, google par saste flight ticket dhoondo, search google for saste flight ticket]
+- [अमेज़न पर हेडफोन सर्च करो, amazon par headphone search karo, search amazon for headphone]
+- [स्क्रीन लॉक कर दो, screen lock kar do, lock my laptop]
+- [मेरे नए ईमेल पढ़ो, mere naye email padho, check my email]
+- [कल मेरी कितनी मीटिंग हैं, kal meri kitni meeting hain, "what's on my calendar tomorrow"]
+- [लाइट मोड कर दो, light mode kar do, switch to light mode]
+- [वाईफाई चालू कर दो, wifi chalu kar do, turn on wifi]
+- [नोट करो कि बिजली का बिल भरना है, note karo ki bijli ka bill bharna hai, note that bijli ka bill bharna hai]
+- [स्पॉटिफाई मिनिमाइज़ कर दो, spotify minimize kar do, minimize spotify]
+- [मशीन लर्निंग क्या है, machine learning kya hai, what is machine learning]
+- [भारत का प्रधानमंत्री कौन है, bharat ka pradhanmantri kaun hai, model]
+- [रहने दो, rehne do, stop]
+- [एक बार और करो, ek baar aur karo, again]
+- [धन्यवाद, dhanyavaad, thank you]
+- [क्रोम खोलो और क्रिकेट स्कोर सर्च करो, chrome kholo aur cricket score search karo, open chrome and search for cricket score]

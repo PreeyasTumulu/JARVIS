@@ -105,6 +105,12 @@ ICONS: dict[str, list[Line]] = {
         [(13.6, 4), (10.4, 20)],
     ],
     "bookmark": [[(6.5, 3), (17.5, 3), (17.5, 21), (12, 16.3), (6.5, 21), (6.5, 3)]],
+    "waves": [arc(12, 19, r, 0.625, 0.875) for r in (4.5, 9.0, 13.5)] + [arc(12, 19, 0.8)],
+    "camera": [
+        box(3, 7.5, 21, 19),
+        [(7.5, 7.5), (9, 5), (15, 5), (16.5, 7.5)],
+        arc(12, 13, 3.6),
+    ],
     "undo": [
         [(9, 4.5), (4, 9.5), (9, 14.5)],
         [(4, 9.5), (14, 9.5), *arc(14, 14.5, 5, -0.25, 0.25), (9, 19.5)],
@@ -118,22 +124,23 @@ _TOOLS: dict[str, str] = {
     "clock": "set_timer set_reminder list_reminders cancel_reminder tell_time focus_start "
     "focus_end focus_status schedule_app",
     "bell": "read_notifications notify_phone",
-    "music": "play_spotify play_youtube media_control now_playing video_control",
-    "folder": "find_file move_files sort_files make_folder rename_file",
+    "music": "show_lyrics play_spotify play_youtube media_control now_playing video_control",
+    "folder": "find_file move_files sort_files make_folder rename_file empty_recycle_bin",
     "file": "open_file read_file get_selected_file read_notes open_notes",
-    "mic": "start_notes stop_notes meeting_notes hands_free",
+    "mic": "set_microphone start_notes stop_notes meeting_notes hands_free",
     "phone": "call_contact ring_phone hang_up send_to_phone",
     "moon": "lock_screen power keep_awake start_mode end_mode",
     "sun": "weather set_brightness set_theme",
     "screen": "look_at_screen read_screen screenshot",
     "window": "open_app close_app focus_app arrange_window read_window_text open_settings",
     "sheet": "add_sheet_row sheet_chart sheet_highlight sheet_sort sheet_total calculate "
-    "calculator_show",
-    "send": "send_whatsapp whatsapp_reply whatsapp_open whatsapp_read open_chat",
+    "calculator_show convert_units",
+    "send": "send_whatsapp whatsapp_reply whatsapp_open whatsapp_read whatsapp_learn_names "
+    "open_chat",
     "search": "web_search search_here search_site",
     "globe": "open_url browser_open browser_read browser_tab browser_click fetch_page ai_news",
     "calendar": "calendar_events add_event save_event move_event briefing",
-    "pointer": "click operate_app drag scroll press_keys set_control",
+    "pointer": "click operate_app work_across_apps drag scroll press_keys set_control",
     "pen": "type_text browser_type take_note rewrite_selection improve_prompt",
     "speaker": "set_volume speak",
     "chart": "crypto_price market_data convert_currency pc_status",
@@ -144,6 +151,8 @@ _TOOLS: dict[str, str] = {
     "clipboard": "clipboard_read clipboard_write clipboard_history clipboard_restore "
     "clipboard_forget",
     "bookmark": "remember recall forget list_memories forget_history",
+    "waves": "set_wireless",
+    "camera": "take_photo",
     "undo": "undo_files undo_sheet",
 }
 TOOL_ICONS = {tool: icon for icon, tools in _TOOLS.items() for tool in tools.split()}

@@ -48,8 +48,9 @@ def is_from(item: Stored, names: set[str]) -> bool:
 
 def person_names(ctx: ToolContext, person: str) -> set[str]:
     """The person as said, plus the names and aliases of matching contacts ("Mom" is Amma)."""
-    names = {key(person)}
-    for contact in ctx.services.contacts.find(person):
+    right = ctx.services.names.right(person)
+    names = {key(person), key(right)}
+    for contact in ctx.services.contacts.find(right):
         names.add(key(contact.name))
         names.update(key(alias) for alias in contact.aliases)
     return names

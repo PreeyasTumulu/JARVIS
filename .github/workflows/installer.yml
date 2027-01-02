@@ -1,0 +1,146 @@
+name: Installer
+
+# Builds the one file a stranger downloads, and installs it on a Windows that has never seen
+# Jarvis: first start, speech, language model, an update while it runs, and the removal.
+on:
+  push:
+    branches: ["phase/**", main]
+    paths:
+      - "packaging/**"
+      - "scripts/build_installer.py"
+      - "scripts/installer_check.py"
+      - "src/jarvis/first_start.py"
+      - "src/jarvis/updates.py"
+      - "src/jarvis/server/ui/setup.html"
+      - "src/jarvis/platform/machine.py"
+      - "src/jarvis/platform/signature.py"
+      # What the smallest model answers, which only this asks of an installed Jarvis.
+      - "src/jarvis/core/prompts.py"
+      - "src/jarvis/core/guard.py"
+      - "src/jarvis/core/tool_routing.py"
+      - "src/jarvis/tools/web/search.py"
+      - "uv.lock"
+      - ".github/workflows/installer.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      release: ${{ steps.release.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Build it, and one that calls itself newer
+        run: |
+          uv sync --locked
+          uv run --no-sync python scripts/build_installer.py --out build
+          uv run --no-sync python scripts/build_installer.py --out build --version 99.0.0
+          Remove-Item -Recurse build/payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: build/
+      # The one for people, by itself: this is what gets signed (docs/SIGNING.md).
+      - uses: actions/upload-artifact@v4
+        id: release
+        with:
+          name: release
+          path: |
+            build/JarvisSetup-*.exe
+            !build/JarvisSetup-99.0.0.exe
+
+  use:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: build
+      - name: Install it, use it, update it, remove it
+        shell: pwsh
+        run: |
+          $new = Get-ChildItem build/JarvisSetup-99*.exe
+          $file = Get-ChildItem build/JarvisSetup-*.exe | Where-Object Name -ne $new.Name
+          python scripts/installer_check.py $file.FullName --newer $new.FullName
+      # Reading the log or the files needs a sign-in, a notice does not.
+      - name: Results
+        if: always()
+        shell: bash
+        run: |
+          text=$(head -c 3500 install-results.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Installer::$text"
+          if [ "${{ job.status }}" != "success" ]; then
+            log=$(tail -n 40 install.log | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::notice title=The installer's log::$log"
+            log=$(tail -n 30 "$LOCALAPPDATA/Jarvis/logs/jarvis.log" | cut -c1-220 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::notice title=Jarvis's log::$log"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs
+          path: "*.log"
+
+  # Waits for the owner's yes at SignPath. Skipped until the project has a place there.
+  sign:
+    needs: [build, use]
+    if: github.event_name == 'release' && vars.SIGNPATH_ORGANIZATION_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: jarvis
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ needs.build.outputs.release }}
+          wait-for-completion-timeout-in-seconds: 18000
+          output-artifact-directory: signed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed
+          path: signed/
+          if-no-files-found: error
+
+  # Only what was installed, used, updated, and removed above goes to a release. If signing was asked
+  # for and did not work, nothing goes there.
+  attach:
+    needs: [use, sign]
+    if: >-
+      !cancelled() && github.event_name == 'release' && needs.use.result == 'success'
+      && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.sign.result == 'success' && 'signed' || 'release' }}
+          path: build
+      - name: Put it on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" "build/JarvisSetup-${TAG#v}.exe" --repo "$GITHUB_REPOSITORY"

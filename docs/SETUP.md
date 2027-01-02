@@ -25,6 +25,16 @@ Checked on 2026-10-14 on the development laptop.
 | Node.js | Installed | Not required |
 | Everything CLI (`es.exe`) | Not installed | Optional, decided in Phase 3 |
 
+## 1a. With the installer (Phase 57)
+
+Open `JarvisSetup-<version>.exe` from the [releases](https://github.com/PreeyasTumulu/JARVIS/releases). Nothing below is needed then, up to section 4. What is different from running the source:
+
+- Jarvis is in `%LOCALAPPDATA%\Programs\Jarvis`. Your settings are `config\local.toml` there; **Settings file** in the tray menu opens them. An update never touches them.
+- The model that the first start picked is in `config\machine.toml`. To take another one, write it into `local.toml` as in section 3.
+- Where this guide says `uv run jarvis ...`, open a terminal in that folder and write `.venv\Scripts\python -m jarvis ...`.
+- Updates: "update yourself", or **Install Jarvis ...** in the tray menu when there is one. `[updates] check = false` ends the daily look.
+- It went wrong? Run the same file again. It repairs what is there and keeps your settings.
+
 ## 2. Get the code
 
 ```powershell
@@ -198,6 +208,18 @@ uv run jarvis contacts import C:\Users\you\Downloads\contacts.vcf
 uv run jarvis contacts                      # list them
 uv run jarvis contacts remove "Ravi Kumar"
 ```
+
+**Names it should understand.** Jarvis listens for the names in your contacts and in WhatsApp. It sees WhatsApp's names whenever the app is open on your PC, so say "learn my WhatsApp names" once: it scrolls through all your chats and opens none. Importing your phone's contacts (above) helps most. When it is not sure it asks "Did you mean Karthik?", and it remembers your answer. The names stay on this PC.
+
+```powershell
+uv run jarvis names                          # what it knows, and what it learned
+uv run jarvis names add "Karthik"            # somebody who is in neither
+uv run jarvis names teach "cartique" "Karthik"   # how Jarvis writes it, and who it is
+uv run jarvis names forget "cartique"
+uv run jarvis names clear                    # everything it learned; your contacts stay
+```
+
+`[contacts] learn_names = false` in `local.toml` keeps it to your contacts.
 
 To export a .vcf on Android: Contacts app, Fix and manage (or Settings), Export to file. Numbers saved without a country code need one setting:
 
@@ -483,6 +505,40 @@ Free, no account needed (ADR-098):
 3. **Away from home (optional):** install the ntfy app, subscribe to a long random topic, and set it in `config/local.toml` as `[phone] ntfy_topic = "..."`. Alerts and Claude Code's questions (with answer buttons) then reach the phone anywhere. In ntfy's topic settings, "Keep alerting for highest priority" makes urgent pushes ring until you look.
 4. With several phones paired, set `[phone] device = "Pixel 8"` (the name KDE Connect shows). `[bridge] phone = ""` turns the phone off for Claude Code's questions.
 
+### The Jarvis app on your phone, linked (Phase 58)
+
+This is the Android app in this repository, which does things in your phone's apps. It is separate from KDE Connect above.
+
+1. Install it as [android/README.md](../android/README.md) says.
+2. Say "link my phone" on the PC, or choose **Link your phone** in the tray menu. A page shows a code for five minutes. The first time, Windows asks whether Jarvis may be reached: allow it on **private networks**.
+3. In the app press **Link with your PC**, point the camera at the code, and say yes.
+
+**Away from home:** install [Tailscale](https://tailscale.com) (free for one person) on the PC and the phone, sign in to both with the same account, and link again. Nothing else to set up, and nothing to open in your router.
+
+```toml
+[link]
+enabled = true   # false: nobody can link a phone
+port = 8766
+```
+
+**With no network at all:** in the app under **With no network**, press **Get the model (2.5 GB)** while the phone is on Wi-Fi. It needs Android on a 64-bit phone with 6 GB of memory and 3 GB of free space. **Get the speech pack** lets Android hear you offline. The phone uses its own model only when your PC cannot be reached.
+
+If the phone cannot reach the PC, see R114 in [RISKS.md](RISKS.md): most often the Wi-Fi counts as a public network in Windows.
+
+### Around the notch (Phase 59)
+
+Nothing to set up. Each part can be switched off in `config/local.toml`:
+
+```toml
+[notch]
+music = false        # the song that plays
+progress = false     # downloads, copies, installers
+calendar = false     # an appointment within ten minutes
+drop_files = false   # files dropped on the notch
+```
+
+"Show the lyrics" asks once, because the title and the artist then go to [LRCLIB](https://lrclib.net). "Hide the lyrics" ends it.
+
 ## 5t. Claude Code by voice, and running code in Docker (Phase 34)
 
 Needs Claude Code installed and signed in, and `jarvis serve` running so Claude's questions can reach you. Check the sign-in with `echo hi | claude -p`: if it says the OAuth token has expired, run `claude auth login` (the desktop app's sign-in does not count).
@@ -622,6 +678,58 @@ Say **"start listening"**, or tick **Hands-free** in the tray menu. From then on
   ```
 
 - **Try it without speaking:** `uv run python scripts/hands_free_selftest.py`. Nothing is opened or typed.
+
+**Several things at once (Phase 56).** Just give the next command. "What are you working on" says what still runs, "stop the background task" or "stop the flights task" ends one. In `local.toml`:
+
+```toml
+[voice]
+talk_over = false      # do not listen while Jarvis speaks
+head_start = false     # do not open the first app before you have finished
+```
+
+Talking over Jarvis needs the Piper voice, the wake word or hands-free, and a microphone that Windows clears of the PC's own sound.
+
+**The first start (Phase 55).** Jarvis says hello and shows three things to say, one after the other. Each is ticked off when it has happened. **Skip** ends it. "Show me around" plays it again, and "what can you do" says it in two sentences.
+
+**Light around the screen** means that Jarvis is listening to you. In `local.toml`:
+
+```toml
+[notch]
+edge_light = false     # no light around the screen
+
+[voice]
+first_minute = false   # no hello and no offer to learn your voice
+```
+
+**Hindi and Hinglish (Phase 54).** Typed requests work at once: "notepad kholo", "volume kam karo", in Latin or Hindi letters. For the microphone say **"understand Hindi"** once. It asks, and fetches 32 MB from Hugging Face.
+
+| Say | For |
+|---|---|
+| "chrome kholo", "notepad band karo" | apps and sites |
+| "gaana roko", "agla gaana", "arijit singh ke gaane chalao" | music and videos |
+| "volume thoda kam karo", "brightness badhao" | the laptop |
+| "paanch minute ka timer lagao", "kal subah saat baje yaad dilana ki bank jaana hai" | timers and reminders |
+| "priya ko message bhejo ki main pahunch gaya", "mummy ko phone lagao" | people; asks before it sends or calls |
+| "aaj mausam kaisa hai", "kal meri kitni meeting hain" | questions |
+
+- **English goes on as before.** You can mix the two from one sentence to the next.
+- **Anything else in Hindi** is translated by the model on your PC first and takes a second or two longer.
+- **Answers are in English.**
+- **"Stop understanding Hindi"** deletes the files again.
+
+**Only your voice (Phase 53).** Say **"learn my voice"**, or choose it in the tray menu, and read the five sentences on the notch, one after each beep. Jarvis also offers it at the first start. The first time it fetches one file of 26.5 MB.
+
+| Who talks | Without a key | With the talk key held | "Yes" to something risky | "No" and "stop" |
+|---|---|---|---|---|
+| you | works | works | counts | count |
+| somebody else | nothing happens | works | does not count | count |
+
+- **Read them where you use Jarvis,** with the microphone you use. With a new microphone, say "learn my voice" again.
+- **If it turns you away,** say it again a little longer, or hold the talk key. It gets better with use.
+- **"Forget my voice"** deletes everything, and Jarvis listens to everybody again.
+- **It is a filter, not a lock.** A recording of you sounds like you. What is risky still asks.
+- **Private:** the recordings and what Jarvis made of them are in `%LOCALAPPDATA%\Jarvis\voice` and go nowhere.
+- **Try it without speaking:** `uv run python scripts/your_voice_selftest.py`. Your own voice is not touched.
 
 ## 5y. Your apps by voice, and which ones may open freely (Phase 44)
 

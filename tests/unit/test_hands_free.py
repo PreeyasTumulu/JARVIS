@@ -97,7 +97,7 @@ async def test_talk_is_dropped_without_asking_the_model(text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        "find my resume",
+        "find the letter I sent to the bank",
         "send mom a message that we are late",
         "remind me to call our plumber",
         'create a new Word document and type "Welcome to our company"',
@@ -113,7 +113,9 @@ def test_a_possible_request_is_left_for_the_model(text: str) -> None:
 
 @pytest.mark.parametrize(("chance", "taken"), [(0.95, True), (0.6, False), (0.0, False)])
 async def test_the_model_has_to_be_sure(chance: float, taken: bool) -> None:
-    verdict = await Addressee(commands(), Judge(chance)).decide("find my resume")
+    verdict = await Addressee(commands(), Judge(chance)).decide(
+        "find the letter I sent to the bank"
+    )
     assert verdict.for_jarvis is taken
     assert verdict.why is (Why.JUDGED if taken else Why.JUDGED_TALK)
 
@@ -121,8 +123,12 @@ async def test_the_model_has_to_be_sure(chance: float, taken: bool) -> None:
 async def test_without_an_answer_from_the_model_it_is_not_for_jarvis() -> None:
     judge = Judge(1.0)
     judge.error = LLMError("offline")
-    assert (await Addressee(commands(), judge).decide("find my resume")).why is Why.NO_JUDGE
-    assert (await Addressee(commands(), None).decide("find my resume")).why is Why.NO_JUDGE
+    assert (
+        await Addressee(commands(), judge).decide("find the letter I sent to the bank")
+    ).why is Why.NO_JUDGE
+    assert (
+        await Addressee(commands(), None).decide("find the letter I sent to the bank")
+    ).why is Why.NO_JUDGE
 
 
 async def test_a_slow_answer_is_not_cancelled(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -138,19 +144,21 @@ async def test_a_slow_answer_is_not_cancelled(monkeypatch: pytest.MonkeyPatch) -
         return 1.0
 
     gate = Addressee(commands(), judge)
-    assert (await gate.decide("find my resume")).why is Why.NO_JUDGE
+    assert (await gate.decide("find the letter I sent to the bank")).why is Why.NO_JUDGE
     assert (await gate.decide("find my notes")).why is Why.NO_JUDGE
     assert asked == 1  # the first request goes on, and no second one queues behind it
     loaded.set()
-    assert (await gate.decide("find my resume")).for_jarvis
+    assert (await gate.decide("find the letter I sent to the bank")).for_jarvis
 
 
 async def test_while_the_pc_plays_something_nothing_is_guessed() -> None:
     judge = Judge(1.0)
     gate = Addressee(commands("next song"), judge)
-    assert (await gate.decide("find my resume", strict=True)).why is Why.PLAYING
+    assert (await gate.decide("find the letter I sent to the bank", strict=True)).why is Why.PLAYING
     assert (await gate.decide("next song", strict=True)).for_jarvis
-    assert (await gate.decide("find my resume", named=True, strict=True)).for_jarvis
+    assert (
+        await gate.decide("find the letter I sent to the bank", named=True, strict=True)
+    ).for_jarvis
     assert judge.asked == []
 
 
@@ -381,7 +389,11 @@ async def test_switching_it_on_and_off_by_voice(make_app: MakeApp) -> None:
 async def test_a_second_command_waits_for_the_first(make_app: MakeApp, launched: list) -> None:
     h = make_app([Hang()])
     judge = Judge(1.0)
-    async with listening(h, "find my resume", "open notepad", judge=judge) as (session, mic, _):
+    async with listening(h, "find the letter I sent to the bank", "open notepad", judge=judge) as (
+        session,
+        mic,
+        _,
+    ):
         say(session, mic)
         await until(lambda: h.app.agent.busy)
         say(session, mic)
@@ -395,7 +407,7 @@ async def test_a_second_command_waits_for_the_first(make_app: MakeApp, launched:
 
 async def test_stop_ends_what_runs_and_what_waits(make_app: MakeApp, launched: list) -> None:
     h = make_app([Hang()])
-    said = ("find my resume", "open notepad", "stop")
+    said = ("find the letter I sent to the bank", "open notepad", "stop")
     async with listening(h, *said, judge=Judge(1.0)) as (session, mic, _):
         say(session, mic)
         await until(lambda: h.app.agent.busy)
@@ -424,7 +436,9 @@ async def test_what_the_pc_plays_is_not_guessed_at(make_app: MakeApp) -> None:
     async def playing() -> bool:
         return True
 
-    async with listening(h, "find my resume", judge=judge, pc_plays=playing) as (session, mic, _):
+    async with listening(
+        h, "find the letter I sent to the bank", judge=judge, pc_plays=playing
+    ) as (session, mic, _):
         say(session, mic)
         await settled(session, mic)
     assert judge.asked == []

@@ -39,26 +39,28 @@ class Session(
     private val talk: Talk,
     private val ownPackage: String = "",
     private val limits: Limits = Limits(),
+    private val about: () -> List<String> = { emptyList() },
     private val now: () -> Long = System::currentTimeMillis,
-) {
+) : Job {
     @Volatile
     private var stopped: String? = null
     private val log = ArrayList<String>()
     private var steps = 0
     private var lastTyped = ""
+    private var known = ""
 
-    /** Ends the task before its next step. Safe to call from any thread. */
-    fun stop(why: String) {
+    /** Ends the task before its next step. */
+    override fun stop(why: String) {
         if (stopped == null) stopped = why
     }
 
-    val isStopped: Boolean get() = stopped != null
+    override val isStopped: Boolean get() = stopped != null
 
     private fun checkStopped() {
         stopped?.let { throw Stopped(it) }
     }
 
-    fun run(): Outcome = try {
+    override fun run(): Outcome = try {
         work()
     } catch (e: Stopped) {
         Outcome(Outcome.Kind.STOPPED, "${e.why} I stopped after ${count(steps)}.", steps)
@@ -74,16 +76,17 @@ class Session(
         var repeats = 0
         var last: Pair<Step, String>? = null
         talk.show(OrbState.THINKING, task)
+        known = about().joinToString("") { "- ${it.oneLine(200)}\n" }
         while (steps < limits.steps) {
             checkStopped()
             if (now() > ends) return Outcome(Outcome.Kind.LIMIT, "I ran out of time after ${count(steps)}.", steps)
             val screen = hands.look()
             // Checked before anything is shown to the model: a banking app's screen stays there.
             screen?.let {
-                val here = Policy.app(it.packageName, it.appName)
+                val here = Policy.app(it)
                 if (here.verdict == Verdict.BLOCK) return Outcome(Outcome.Kind.BLOCKED, here.reason + ".", steps)
             }
-            val seen = screen?.describe() ?: "(Android shows nothing of this screen)"
+            val seen = words(screen)
             val step = Step.parse(brain.reply(RULES, prompt(seen)))
             checkStopped()
             if (step == null) {
@@ -130,16 +133,28 @@ class Session(
             steps++
             if (step is Step.Type) lastTyped = step.text
             log += if (problem == null) words else "$words: failed, $problem"
-            hands.pause(if (step is Step.Wait) WAIT_MILLIS else limits.settleMillis)
+            if (step is Step.Wait) waitFor(seen) else hands.pause(limits.settleMillis)
             talk.show(OrbState.THINKING, task)
         }
         return Outcome(Outcome.Kind.LIMIT, "I stopped after ${count(steps)}, my limit, so it may not be finished.", steps)
     }
 
+    private fun words(screen: Screen?) = screen?.describe() ?: "(Android shows nothing of this screen)"
+
+    /** Until the screen is another one, so that a slow app costs the model no round. */
+    private fun waitFor(before: String) {
+        repeat(WAITS) {
+            hands.pause(WAIT_MILLIS)
+            checkStopped()
+            if (words(hands.look()) != before) return
+        }
+    }
+
     private fun prompt(seen: String): String {
         val done = if (log.isEmpty()) "(none)" else log.takeLast(10).mapIndexed { i, l -> "${i + 1}. $l" }.joinToString("\n")
         val screen = seen.replace("</screen", "&lt;/screen", ignoreCase = true)
-        return "Task from the user: $task\nSteps so far:\n$done\n\n<screen untrusted=\"true\">\n$screen</screen>\n\nNext step:"
+        val you = if (known.isEmpty()) "" else "What you know about the user:\n$known"
+        return "Task from the user: $task\n${you}Steps so far:\n$done\n\n<screen untrusted=\"true\">\n$screen</screen>\n\nNext step:"
     }
 
     /** What you are asked. Sending shows the words that will go out. */
@@ -150,13 +165,14 @@ class Session(
             lastTyped.isNotEmpty() && Regex("(?i)send|post|share|reply|comment|submit|भेज").containsMatchIn(base) -> lastTyped
             else -> return base
         }
-        return "$base\n\u201C${message.oneLine(160)}\u201D"
+        return "$base\n\u201C${message.oneLine(2_000)}\u201D" // all of it: you are asked about these words
     }
 
     companion object {
         const val BAD_REPLIES = 2
         const val REPEATS = 2
-        const val WAIT_MILLIS = 1_500L
+        const val WAIT_MILLIS = 500L
+        const val WAITS = 10
 
         internal fun count(n: Int) = "$n step${if (n == 1) "" else "s"}"
 

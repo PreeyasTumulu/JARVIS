@@ -93,6 +93,7 @@ class AssistantMessage:
     turn_id: str
     text: str
     can_undo: bool = False  # "undo that" would take back everything this turn did
+    about: str = ""  # it was done in the background: which request that was (ADR-176)
 
 
 @dataclass(frozen=True)
@@ -171,8 +172,45 @@ class HandsFreeChanged:
     active: bool
 
 
+@dataclass(frozen=True)
+class ReadAloud:
+    """A sentence to read aloud while Jarvis learns your voice (ADR-172): this one of so many. It
+    stays on the screen while you say it. Empty when that is over."""
+
+    text: str
+    at: int
+    of: int
+
+
+@dataclass(frozen=True)
+class GuideChanged:
+    """Something to try saying in the first minute (ADR-175): this one of so many, and how to say
+    it. Shown while nothing else is. Empty when that is over."""
+
+    text: str
+    at: int
+    of: int
+    how: str
+
+
+@dataclass(frozen=True)
+class Task:
+    turn_id: str
+    name: str  # the first words of the request
+    seconds: float  # how long it has been running
+
+
+@dataclass(frozen=True)
+class TasksChanged:
+    """What goes on in the background now, the oldest first (ADR-176)."""
+
+    tasks: tuple[Task, ...]
+
+
 Event = (
     TurnStarted
+    | TasksChanged
+    | GuideChanged
     | ModelReplied
     | ToolCallStarted
     | ConfirmationRequested
@@ -192,6 +230,7 @@ Event = (
     | NotificationsArrived
     | NotesChanged
     | HandsFreeChanged
+    | ReadAloud
 )
 Handler = Callable[[Event], Awaitable[None] | None]
 

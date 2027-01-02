@@ -11,6 +11,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
 from jarvis.config import ProviderSettings
+from jarvis.core.plain_text import whole_all
 from jarvis.llm.toolcall_parser import parse_text_tool_calls
 from jarvis.llm.types import LLMError, LLMReply, ToolCall
 
@@ -25,6 +26,7 @@ class LLMClient:
     def __init__(self, provider: ProviderSettings, client: AsyncOpenAI | None = None) -> None:
         self._provider = provider
         self._made = client
+        self.excuse: Callable[[], str] = lambda: ""  # why there is no model yet (ADR-182)
 
     @property
     def _client(self) -> AsyncOpenAI:
@@ -50,7 +52,7 @@ class LLMClient:
     ) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
             "model": self._provider.model,
-            "messages": messages,
+            "messages": whole_all(messages),
             "temperature": self._provider.temperature,
         }
         if self._provider.max_tokens:
@@ -64,6 +66,10 @@ class LLMClient:
     def _error(self, exc: openai.APIError) -> LLMError:
         import openai
 
+        log.warning("The model server did not answer: %s", str(exc)[:300])
+        missing = isinstance(exc, openai.APIConnectionError | openai.NotFoundError)
+        if missing and (said := self.excuse()):
+            return LLMError(said)
         if isinstance(exc, openai.APIConnectionError):
             return LLMError(
                 f"I can't reach the model server at {self._provider.base_url}. Is Ollama running?"

@@ -33,6 +33,7 @@ from jarvis.core.everyday import as_json
 from jarvis.core.executor import CallOutcome, Checked, Decision, Gated
 from jarvis.core.follow_up import ONLY_READ, Meant, no_answer, question_in
 from jarvis.core.guard import Guard, tool_named_in_text
+from jarvis.core.joined import ANSWERS, CLOSED
 from jarvis.core.moment import Call, arguments
 from jarvis.core.pipeline import AGENT, CLOUD, FAST_STAGES, Routed, route
 from jarvis.core.prompts import system_prompt
@@ -99,6 +100,8 @@ SECOND_PART_NUDGE = (
     "(That was only the first part of my request. Now do the rest: {rest}. Call the tool for it, "
     "using what you just found. If there is nothing to use, say so in one short sentence.)"
 )
+# Two requests in one sentence, and the first is done (core/joined.py).
+HANDED_OVER = "(That part is done, and I saw it. Now do only the rest of my request: {rest})"
 GAVE_UP = "I couldn't work out how to do that. Could you say it another way?"
 _FAST_REFUSALS = {
     Decision.DENIED: "Okay, I won't.",
@@ -177,6 +180,13 @@ class TurnRuntime:
     unstoppable: bool = False  # it is being done, and finishes even when the turn is stopped
     did: list[str] = field(default_factory=list)  # the steps that worked, in words (ADR-165)
     missed: bool = False  # one of them did not, so nobody says "all done"
+    # Two requests in one sentence (core/joined.py)
+    part: str = ""  # the half that is being done
+    rest: str = ""  # the half that comes after it
+    told: list[str] = field(default_factory=list)  # what the halves before had to say
+    answers: list[str] = field(default_factory=list)  # the ones of them that you asked for
+    handed: str = ""  # the half that is for the model, until it has seen it
+    noted: int = 0  # how many of the outcomes the moment already knows
 
     def since_start_ms(self) -> int:
         return int((time.perf_counter() - self.started) * 1000)
@@ -265,7 +275,8 @@ class AgentGraph:
         if routed is not None:
             return self._begin(rt, routed)
         router = agent.router
-        if router is not None and not rt.private and router.wants_cloud(rt.text):
+        public = not rt.private and not agent.services.names.named_in(rt.text)
+        if router is not None and public and router.wants_cloud(rt.text):
             models = list(router.available())
             if models:
                 tools = [t for n in CLOUD_TOOLS if (t := agent.registry.get(n)) is not None]
@@ -299,14 +310,21 @@ class AgentGraph:
             rt.opening = not rt.outcomes and rt.second_part is not None
             rt.schemas = await agent.tool_schemas(opening=rt.opening)
             rt.guard.offered = [s["function"]["name"] for s in rt.schemas]
-        reply = await self._complete(agent.model_messages(), rt.schemas, rt)
+        talk = not rt.schemas and not rt.outcomes  # small talk, and not "it has read enough"
+        messages = agent.model_messages(talk=talk)
+        if rt.handed:
+            messages.append({"role": "user", "content": HANDED_OVER.format(rest=rt.handed)})
+            rt.handed = ""
+        reply = await self._complete(messages, rt.schemas, rt)
         if rt.second_part and rt.outcomes:
             # It read what it had to and told you about it, but you asked for more than that.
             if not reply.tool_calls and rt.outcomes[-1].result.ok:
                 nudge = {"role": "user", "content": SECOND_PART_NUDGE.format(rest=rt.second_part)}
                 if rt.speech is not None:
                     rt.speech.discard_pending()
-                again = await self._complete([*agent.model_messages(), nudge], rt.schemas, rt)
+                again = await self._complete(
+                    [*agent.model_messages(talk=talk), nudge], rt.schemas, rt
+                )
                 if again.tool_calls or again.text.strip():
                     reply = again
             rt.second_part = None
@@ -315,7 +333,7 @@ class AgentGraph:
             # not parse). One nudge recovers it; the nudge never enters the history.
             log.info("Empty model reply in turn %s; asking once more", rt.turn_id)
             nudge = {"role": "user", "content": EMPTY_REPLY_NUDGE}
-            reply = await self._complete([*agent.model_messages(), nudge], rt.schemas, rt)
+            reply = await self._complete([*agent.model_messages(talk=talk), nudge], rt.schemas, rt)
         if not reply.tool_calls and tool_named_in_text(reply.text, rt.guard.offered):
             # Tool syntax written as speech (ADR-086's reason to keep small models off): one
             # nudge to call it properly; the nudge never enters the history.
@@ -326,7 +344,7 @@ class AgentGraph:
             nudge = {"role": "user", "content": TOOL_AS_TEXT_NUDGE.format(name=name)}
             if rt.speech is not None:
                 rt.speech.discard_pending()
-            reply = await self._complete([*agent.model_messages(), nudge], rt.schemas, rt)
+            reply = await self._complete([*agent.model_messages(talk=talk), nudge], rt.schemas, rt)
             if not reply.tool_calls and tool_named_in_text(reply.text, rt.guard.offered):
                 agent.conversation.append({"role": "assistant", "content": GAVE_UP})
                 return {"reply": GAVE_UP, "status": "limit", "step": step, "go": "respond"}
@@ -466,6 +484,11 @@ class AgentGraph:
     async def follow_up(self, state: TurnState, runtime: Any) -> TurnState:
         rt: TurnRuntime = runtime.context
         await self._enter(rt, "follow_up")
+        then = await self._then(state, rt)
+        over = then.get("go") == "respond" and then.get("reply") is None
+        return await self._second_half(rt) if over and rt.rest and rt.last is not None else then
+
+    async def _then(self, state: TurnState, rt: TurnRuntime) -> TurnState:
         last, asked, rt.asked = rt.last, rt.asked, None
         if last is None:
             return {"go": "respond"}
@@ -482,33 +505,53 @@ class AgentGraph:
         if last.result.ok and not last.result.speech and last.call.name in ONLY_READ:
             if last.call.name != "get_selected_file":  # that one gives a name, not yet the text
                 rt.schemas = []  # it has what it needs, and what it read cannot ask for a tool
+                if rt.answers and rt.speech is not None:  # "what's the time and read this page"
+                    rt.speech.add(_as_one(rt.answers))
             return {"handled_by": AGENT, "go": "think"}
         if last.call.name == "set_control" and (last.result.error or "").startswith(NOT_THERE):
             # A rule read "turn on the grid" as a switch in this window, and it is not there. It
             # may be behind a menu or a tab, which is work for the model.
             app = arguments(last.call).get("app")
-            self._propose(rt, (("operate_app", {"app": app, "task": rt.text}),))
+            self._propose(rt, (("operate_app", {"app": app, "task": rt.part or rt.text}),))
             return {"go": "guard"}
         question = question_in(last.result.error or "") if not last.result.ok else None
         if question is None or last.decision is not Decision.AUTO or rt.questions >= MAX_QUESTIONS:
             return {"go": "respond"}
         # A tool that lacks a detail tells the model to ask for it. Here there is no model.
         done = (last.call.name, arguments(last.call))
-        return self._ask(rt, self._agent.what_it_lacked(rt.text, done, question))
+        return self._ask(rt, self._agent.what_it_lacked(rt.part or rt.text, done, question))
+
+    async def _second_half(self, rt: TurnRuntime) -> TurnState:
+        """ "Open Notepad and write a list": the first half is done, and Notepad is the window in
+        front now, so this is the moment to read the second. What no rule knows, the model goes on
+        with: it sees what was done, as if it had done that itself."""
+        agent, last = self._agent, rt.last
+        words, rt.rest = rt.rest, ""
+        assert last is not None
+        if last.decision not in (Decision.AUTO, Decision.CONFIRMED):
+            return {"go": "respond"}  # you said no, so nothing else happens either
+        agent.moment.over(rt.part, rt.outcomes[rt.noted :], by_rule=True, goes_on=rt.noted > 0)
+        rt.noted, rt.part = len(rt.outcomes), words
+        settings = agent.settings.router
+        routed, _ = await route(
+            agent.route_request(words), settings.pipeline, settings.stage_timeout_ms
+        )
+        if last.result.ok and last.call.name in ANSWERS:
+            rt.answers.append(_own_words(last))
+        if routed is not None and _can_follow(routed, last):
+            rt.told.append(_own_words(last))
+            return self._begin(rt, routed)
+        rt.handed = words if last.result.ok else ""
+        return {"handled_by": AGENT, "go": "think"}
 
     async def respond(self, state: TurnState, runtime: Any) -> TurnState:
         rt: TurnRuntime = runtime.context
         await self._enter(rt, "respond")
-        if state.get("reply") is not None:
-            return {}
-        last = rt.last  # a fast path turn: the tool's own words are the answer
-        text = DONE
-        if last is not None:
-            # A refusal's text is written for a model ("reply with exactly ..."); say the
-            # short line ourselves.
-            text = _FAST_REFUSALS.get(last.decision) or (
-                last.result.speech or last.result.error or DONE
-            )
+        written = state.get("reply")
+        if written is not None:  # the model's own words, which are about the last half
+            return {"reply": _as_one([*rt.answers, written])} if rt.answers else {}
+        # A fast path turn: the tools' own words are the answer.
+        text = _as_one([*rt.told, _own_words(rt.last) if rt.last is not None else DONE])
         self._agent.conversation.append({"role": "assistant", "content": text})
         return {"reply": text, "status": "ok"}
 
@@ -517,6 +560,8 @@ class AgentGraph:
     def _begin(self, rt: TurnRuntime, routed: Routed) -> TurnState:
         meant = routed.meant or Meant(calls=((routed.name, arguments_of(routed)),))
         rt.ctx.handled_by = routed.stage
+        if meant.rest:
+            rt.part, rt.rest = meant.half, meant.rest
         if meant.question:
             return self._ask(rt, meant, routed.stage)
         if meant.reply:
@@ -527,7 +572,7 @@ class AgentGraph:
                 "handled_by": routed.stage,
                 "go": "respond",
             }
-        if routed.meant is not None:
+        if routed.meant is not None and not (meant.rest and routed.stage != "follow_up"):
             self._agent.read_as(rt.ctx, meant)
         stage = routed.stage
         if meant.request:  # the model takes it from here, and never one in the cloud
@@ -718,6 +763,32 @@ class AgentGraph:
 def arguments_of(routed: Routed) -> dict[str, Any]:
     found = json.loads(routed.arguments or "{}")
     return found if isinstance(found, dict) else {}
+
+
+def _can_follow(routed: Routed, last: CallOutcome) -> bool:
+    """Whether a rule's second half can be done as it is. When the first failed, or what it opened
+    is not in front, nothing may be typed or clicked in the window that is there instead."""
+    done = last.result.data or {}
+    if last.result.ok and ("opened" not in done or done.get("in_front")):
+        return True
+    calls = routed.meant.calls if routed.meant else ((routed.name, arguments_of(routed)),)
+    return bool(calls) and all(name in CLOSED and "app" not in args for name, args in calls)
+
+
+def _own_words(outcome: CallOutcome) -> str:
+    """What the tool says about it. A refusal's text is written for a model ("reply with exactly
+    ..."), so there the short line is ours."""
+    said = _FAST_REFUSALS.get(outcome.decision) or outcome.result.speech or outcome.result.error
+    return said or DONE
+
+
+def _as_one(told: list[str]) -> str:
+    """What the parts of one sentence had to say, one after the other. "Done. Done." is "Done."."""
+    parts = [text.strip() for text in dict.fromkeys(told) if text.strip()]
+    if len(parts) < 2:
+        return "".join(parts)
+    parts = [text for text in parts if text != DONE] or [DONE]
+    return " ".join(text if text[-1] in ".!?" else f"{text}." for text in parts)
 
 
 def _in_words(gated: Gated) -> str:

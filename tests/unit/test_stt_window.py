@@ -11,9 +11,19 @@ from typing import Any
 import numpy as np
 import pytest
 
-from jarvis.config import VoiceSettings
+from jarvis.config import ContactsSettings, VoiceSettings
 from jarvis.core.everyday import fixed_phrase
-from jarvis.voice.stt import CAREFUL_TEMPERATURES, MAX_HINT_CHARS, ShortWindow, Transcriber, Turns
+from jarvis.storage.db import Database
+from jarvis.tools.messaging.contacts import ContactBook
+from jarvis.tools.messaging.names import NameBook
+from jarvis.voice.stt import (
+    CAREFUL_TEMPERATURES,
+    MAX_HINT_CHARS,
+    ShortWindow,
+    Transcriber,
+    Turns,
+    _in_commands,
+)
 
 
 class FakeModel:
@@ -143,19 +153,132 @@ def test_the_old_way_is_one_setting_away(tmp_path: Path) -> None:
     assert model.seen == [3000]
 
 
+class Known:
+    """Names that need no second listen."""
+
+    def __init__(self, *names: str) -> None:
+        self.names = list(names)
+
+    def likely(self) -> list[str]:
+        return self.names
+
+    def settle(self, text: str) -> tuple[str, list[str]]:
+        return text, []
+
+    def decide(self, first: str, again: str) -> str:
+        raise AssertionError("nothing to decide")
+
+
 def test_hints(tmp_path: Path) -> None:
     model = FakeModel()
-    made = transcriber(model, tmp_path, names=lambda: ["Ravi", "Amma"], words=["LangGraph"])
+    made = transcriber(model, tmp_path, people=Known("Ravi", "Amma"), words=["LangGraph"])
     made.transcribe(clip(2))
     made.transcribe(clip(2), dictation=True)
     command, dictation = (options["initial_prompt"] for options in model.options)
     assert command.startswith("Jarvis, open")
-    assert command.endswith("Ravi, Amma")
-    assert dictation.startswith("LangGraph. ")
+    assert command.endswith("call Ravi. call Amma.")  # as commands, not as a bare list
+    assert dictation.startswith("LangGraph, Ravi, Amma. ")
     assert "Jarvis" not in dictation  # none of the command words in an ordinary sentence
 
     many = transcriber(FakeModel(), tmp_path, words=["word"] * 500)
     assert len(many._hint(True) or "") <= MAX_HINT_CHARS + 60
+
+
+def test_many_names_are_one_list_inside_commands() -> None:
+    assert _in_commands([]) == ""
+    assert _in_commands(["A", "B", "C", "D"]) == "call A, message B, C, call D."
+
+
+def names_book(*names: str) -> NameBook:
+    db = Database(":memory:")
+    book = NameBook(db, ContactBook(db, ContactsSettings()))
+    book.saw(names)
+    return book
+
+
+def test_a_near_name_gets_a_second_listen_with_the_names_in_mind(tmp_path: Path) -> None:
+    model = FakeModel(
+        ("open the chat with Kartik.", -0.1, 1.0), ("open the chat with Karthik.", -0.1, 1.0)
+    )
+    made = transcriber(model, tmp_path, people=names_book("Karthik", "Lakshmi"))
+    assert made.transcribe(clip(2)).text.rstrip(".") == "open the chat with Karthik"
+    assert len(model.options) == 2
+    assert model.options[1]["initial_prompt"].startswith("Jarvis, open")
+    assert "call Karthik. call Lakshmi." in model.options[1]["initial_prompt"]  # nearest first
+
+
+def test_a_name_that_was_only_repeated_from_the_hint_is_dropped(tmp_path: Path) -> None:
+    model = FakeModel(
+        ("Open Aishwarya's chat.", -0.25, 1.0),
+        ("Open Abhishek's chat.", -0.1, 1.0),
+    )
+    made = transcriber(model, tmp_path, people=names_book("Aishwarya", "Abhishek"))
+    assert made.transcribe(clip(2)).text.rstrip(".") == "Open Abhishek's chat"
+    first, plain = (options["initial_prompt"] for options in model.options)
+    assert "Aishwarya" in first
+    assert "Aishwarya" not in plain
+
+
+def test_a_name_from_the_hint_that_was_said_stays(tmp_path: Path) -> None:
+    model = FakeModel(("call Karthik", -0.25, 1.0), ("Call Kartique.", -0.4, 1.0))
+    made = transcriber(model, tmp_path, people=names_book("Karthik"))
+    assert made.transcribe(clip(2)).text == "call Karthik"
+    assert len(model.options) == 2
+
+
+def test_a_name_whisper_is_sure_of_is_heard_once(tmp_path: Path) -> None:
+    model = FakeModel(("call Karthik", -0.15, 1.0))
+    made = transcriber(model, tmp_path, people=names_book("Karthik"))
+    assert made.transcribe(clip(2)).text == "call Karthik"
+    assert len(model.options) == 1
+
+
+def test_the_careful_look_forgets_the_names_too(tmp_path: Path) -> None:
+    model = FakeModel(
+        ("call Manish", -0.6, 1.0),
+        ("Call Mon.", -0.6, 1.0),
+        ("call Mon", -0.6, 1.0),
+        ("call mom", -0.4, 1.0),
+    )
+    made = transcriber(model, tmp_path, people=names_book("Manish"))
+    assert made.transcribe(clip(2)).text == "call mom"
+    careful = next(options for options in model.options if options["beam_size"] > 1)
+    assert "Manish" not in careful["initial_prompt"]
+
+
+def test_a_sure_name_saves_the_careful_look(tmp_path: Path) -> None:
+    unsure = -0.9
+    model = FakeModel(
+        ("open the chat with Kartik", unsure, 1.0), ("open the chat with Karthik", unsure, 1.0)
+    )
+    made = transcriber(model, tmp_path, people=names_book("Karthik"))
+    assert made.transcribe(clip(2)).text == "open the chat with Karthik"
+    assert len(model.options) == 2  # both quick
+    assert model.seen == [1000, 1000]
+
+
+@pytest.mark.parametrize("said", ["open notepad", "open the chat with Karthik", "what time is it"])
+def test_other_commands_are_heard_once(tmp_path: Path, said: str) -> None:
+    model = FakeModel((said, -0.1, 1.0))
+    made = transcriber(model, tmp_path, people=names_book("Karthik"))
+    assert made.transcribe(clip(2)).text == said
+    assert len(model.options) == 1
+
+
+def test_dictation_and_drafts_are_heard_once_and_left_alone(tmp_path: Path) -> None:
+    model = FakeModel(("tell Kartik hello", -0.1, 1.0), ("tell Kartik hello", -0.1, 1.0))
+    made = transcriber(model, tmp_path, people=names_book("Karthik"))
+    assert "Kartik" in made.transcribe(clip(2), dictation=True).text
+    assert "Kartik" in made.transcribe(clip(2), draft=True).text
+    assert len(model.options) == 2
+    assert "Karthik" in model.options[0]["initial_prompt"]  # dictation does get the names as a hint
+
+
+def test_a_released_key_skips_the_second_listen(tmp_path: Path) -> None:
+    model = FakeModel(("open the chat with Kartik", -0.1, 1.0))
+    made = transcriber(model, tmp_path, people=names_book("Karthik"))
+    made.transcribe(clip(2), stopped=lambda: False)
+    assert len(model.options) == 1
 
 
 def test_the_window_is_put_back_even_when_whisper_fails(tmp_path: Path) -> None:

@@ -79,6 +79,8 @@ kernel32.QueryFullProcessImageNameW.argtypes = [
     ctypes.POINTER(wintypes.DWORD),
 ]
 kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+kernel32.WaitForSingleObject.restype = wintypes.DWORD
 shlwapi.AssocQueryStringW.argtypes = [
     wintypes.DWORD,
     wintypes.DWORD,
@@ -101,6 +103,7 @@ WS_EX_TRANSPARENT = 0x00000020
 WS_EX_TOOLWINDOW = 0x00000080
 DWMWA_CLOAKED = 14
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+SYNCHRONIZE = 0x00100000
 SW_RESTORE = 9
 SW_SHOW = 5
 WM_CLOSE = 0x0010
@@ -414,6 +417,17 @@ def window_pid(hwnd: int) -> int:
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     return int(pid.value)
+
+
+def wait_for_exit(pid: int, timeout_s: float) -> bool:
+    """Whether that process is gone, now or within the time."""
+    handle = kernel32.OpenProcess(SYNCHRONIZE, False, pid)
+    if not handle:
+        return True
+    try:
+        return int(kernel32.WaitForSingleObject(handle, round(timeout_s * 1000))) == 0
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def focus_window(hwnd: int) -> bool:

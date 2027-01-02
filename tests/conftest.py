@@ -23,9 +23,10 @@ from jarvis.config import Settings, load_settings
 from jarvis.core.channel import ConfirmationRequest
 from jarvis.llm.router import Router
 from jarvis.llm.types import LLMReply, ToolCall
-from jarvis.platform import web_page
+from jarvis.platform import known_folders, web_page
 from jarvis.platform.media import MediaState
 from jarvis.platform.notifications import NotificationAccessError, RawNotification
+from jarvis.platform.radios import RadioError
 from jarvis.platform.uia import Control, UIAError, WindowContent
 from jarvis.platform.web_page import Link, Part, Player, Tab
 from jarvis.platform.windows import WindowInfo
@@ -43,6 +44,7 @@ from jarvis.tools.mail.mailbox import Mailbox, MailError, MailHeader, MailMessag
 from jarvis.tools.mcp.hub import McpHub
 from jarvis.tools.memory import MemoryStore
 from jarvis.tools.messaging.contacts import ContactBook
+from jarvis.tools.messaging.names import NameBook
 from jarvis.tools.messaging.whatsapp import SendStatus, Sent
 from jarvis.tools.notifications.store import Notifications
 from jarvis.tools.registry import Registry
@@ -280,6 +282,12 @@ def settings(tmp_path: Path) -> Settings:
     )
 
 
+def noted(where: list[Any], what: object) -> bool:
+    """For a function that says whether it worked."""
+    where.append(what)
+    return True
+
+
 class FakeDesktop:
     """Stands in for windows, files, the browser, VS Code, and system controls in every test."""
 
@@ -342,6 +350,8 @@ class FakeDesktop:
         if self.refuse_focus:
             return False
         self.foreground = hwnd
+        # Windows lists the window in front first.
+        self.windows.sort(key=lambda window: window.hwnd != hwnd)
         return True
 
     def read_window(
@@ -438,7 +448,8 @@ class FakeDesktop:
         part = {"play": "playing", "mute": "muted", "full screen": "full_screen"}.get(name, name)
         now = self.players[hwnd]
         if part != "theater":  # it does not say whether it is on
-            self.players[hwnd] = replace(now, **{part: not getattr(now, part)})
+            changed: dict[str, Any] = {part: not getattr(now, part)}
+            self.players[hwnd] = replace(now, **changed)
 
     def focus_player(self, hwnd: int) -> None:
         self.seen(hwnd)
@@ -582,7 +593,7 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     monkeypatch.setattr("jarvis.platform.ocr.read", nothing_to_read)
     monkeypatch.setattr("jarvis.tools.files.selection.explorer_windows", dict)  # nor of real files
     monkeypatch.setattr(
-        "jarvis.tools.web.tabs.open_in", lambda exe, url: fake.pages.append((exe, url)) or True
+        "jarvis.tools.web.tabs.open_in", lambda exe, url: noted(fake.pages, (exe, url))
     )
     for name, double in (
         ("listed", lambda hwnd: 1),
@@ -625,7 +636,7 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
     monkeypatch.setattr("jarvis.tools.messaging.whatsapp.run_com", _run_inline)
     monkeypatch.setattr("jarvis.platform.windows.close_window", fake.close)
     monkeypatch.setattr("os.startfile", fake.opened_files.append, raising=False)
-    monkeypatch.setattr("webbrowser.open", lambda url: fake.urls.append(url) or True)
+    monkeypatch.setattr("webbrowser.open", lambda url: noted(fake.urls, url))
     monkeypatch.setattr("jarvis.tools.apps.vscode.spawn", fake.spawned.append)
     monkeypatch.setattr("jarvis.tools.system.controls.run_com", _run_inline)
     monkeypatch.setattr("jarvis.platform.volume.get_volume", lambda: (fake.volume, fake.muted))
@@ -644,11 +655,107 @@ def power_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Never the real thing: the real model picks tools in the -m llm scenarios, and their
     channel says yes, so one wrong choice would restart the PC the tests run on."""
     calls: list[str] = []
-    for name in ("sleep", "restart", "shut_down", "cancel_shutdown"):
+    for name in ("sleep", "restart", "shut_down", "sign_out", "cancel_shutdown"):
         monkeypatch.setattr(
             f"jarvis.platform.pc.{name}", lambda *args, name=name: calls.append(name)
         )
     return calls
+
+
+@pytest.fixture(autouse=True)
+def windows_folders(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> Callable[[str], Path]:
+    """Empty stand-ins for Documents, Downloads, Pictures, and the others: a test never looks into
+    the folders of the person who runs it."""
+    made: list[Path] = []
+
+    def folder(name: str) -> Path:
+        if name.casefold() not in known_folders._KNOWN:
+            raise KeyError(name)
+        if not made:
+            made.append(tmp_path_factory.mktemp("home"))
+        path = made[0] / name.capitalize()
+        path.mkdir(exist_ok=True)
+        return path
+
+    for module in (
+        "platform.known_folders",
+        "platform.startup",
+        "tools.files.guard",
+        "notch.around",
+    ):
+        monkeypatch.setattr(f"jarvis.{module}.known_folder", folder)
+    return folder
+
+
+class FakeBin:
+    """The recycle bin, which a test must never empty for real."""
+
+    def __init__(self) -> None:
+        self.items, self.bytes = 12, 3_400_000
+        self.fails: OSError | None = None
+
+    def holds(self) -> tuple[int, int]:
+        return self.items, self.bytes
+
+    def empty(self) -> None:
+        if self.fails is not None:
+            raise self.fails
+        self.items = self.bytes = 0
+
+
+@pytest.fixture(autouse=True)
+def recycle_bin(monkeypatch: pytest.MonkeyPatch) -> FakeBin:
+    fake = FakeBin()
+    monkeypatch.setattr("jarvis.platform.recycle_bin.holds", fake.holds)
+    monkeypatch.setattr("jarvis.platform.recycle_bin.empty", fake.empty)
+    return fake
+
+
+class FakeSwitches:
+    """The PC's radios, microphone, and camera."""
+
+    def __init__(self) -> None:
+        self.radios: dict[str, bool] = {"wifi": True, "bluetooth": False}
+        self.refuses = ""  # what Windows says instead of switching
+        self.microphones = 2
+        self.mic_off = False
+        self.photos: list[Path] = []
+        self.camera: Exception | None = None
+
+    async def is_on(self, kind: str) -> bool | None:
+        return self.radios.get(kind)
+
+    async def switch(self, kind: str, on: bool) -> None:
+        if self.refuses:
+            raise RadioError(self.refuses)
+        self.radios[kind] = on
+
+    def mute(self, off: bool) -> int:
+        self.mic_off = off
+        return self.microphones
+
+    async def take_picture(self, path: Path) -> None:
+        if self.camera is not None:
+            raise self.camera
+        path.write_bytes(b"jpg")  # noqa: ASYNC240
+        self.photos.append(path)
+
+
+@pytest.fixture(autouse=True)
+def switches(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeSwitches:
+    """Never the real ones, whatever a model picks."""
+    fake = FakeSwitches()
+    monkeypatch.setattr("jarvis.platform.radios.is_on", fake.is_on)
+    monkeypatch.setattr("jarvis.platform.radios.switch", fake.switch)
+    monkeypatch.setattr("jarvis.platform.volume.mute_microphones", fake.mute)
+    monkeypatch.setattr("jarvis.platform.volume.microphone_muted", lambda: fake.mic_off)
+    monkeypatch.setattr("jarvis.platform.camera.take_picture", fake.take_picture)
+    monkeypatch.setattr("jarvis.tools.system.switches.run_com", _run_inline)
+    monkeypatch.setattr("jarvis.tools.system.switches.known_folder", lambda name: tmp_path)
+    monkeypatch.setattr("jarvis.notch.around.run_com", _run_inline)
+    return fake
 
 
 @pytest.fixture(autouse=True)
@@ -663,6 +770,7 @@ def launched(monkeypatch: pytest.MonkeyPatch, desktop: FakeDesktop) -> list[AppE
             desktop.add(entry.name, f"{entry.name.replace(' ', '')}.exe", pid=100 + len(calls))
 
     monkeypatch.setattr("jarvis.tools.apps.tools.launch", launch)
+    monkeypatch.setattr("jarvis.tools.web.tabs.start_with", lambda program, flag: None)
     return calls
 
 
@@ -940,7 +1048,8 @@ def make_app(
             ),
             reminders=Reminders(db),
             browser=fake_browser,  # type: ignore[arg-type]
-            contacts=ContactBook(db, cfg.contacts),
+            contacts=(contacts := ContactBook(db, cfg.contacts)),
+            names=NameBook(db, contacts, keep=cfg.contacts.learn_names),
             whatsapp=fake_whatsapp,  # type: ignore[arg-type]
             notifications=Notifications(
                 db,

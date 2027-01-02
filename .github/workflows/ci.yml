@@ -27,6 +27,12 @@ jobs:
       - name: Type check
         run: uv run mypy
 
+      # These run on other machines and only now and then: a renamed function would go unnoticed.
+      - name: Type check what runs elsewhere
+        env:
+          MYPYPATH: src;scripts
+        run: uv run mypy scripts/windows_check.py scripts/windows_tasks.py scripts/youtube_check.py tests/e2e
+
       - name: Tests, the scripted e2e suite, and coverage
         run: uv run pytest --cov=jarvis --cov-report=term-missing:skip-covered --cov-report=xml --cov-fail-under=78 --junitxml=tests.xml
 

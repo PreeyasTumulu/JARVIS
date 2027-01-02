@@ -12,6 +12,7 @@ import json
 import logging
 import time
 import uuid
+from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -27,6 +28,7 @@ from jarvis.core.events import (
     ToolCallFinished,
     ToolCallStarted,
 )
+from jarvis.core.hands import NEEDS_HANDS
 from jarvis.core.prompts import truncate, wrap_untrusted
 from jarvis.llm.types import ToolCall
 from jarvis.storage.repositories import AuditEntry, AuditLog
@@ -289,6 +291,9 @@ class ToolExecutor:
             timeout_s=self._settings.safety.confirm_timeout_s,
             final=gated.verdict.final,
         )
+        ready = getattr(ctx.channel, "ready", None)  # a task in the background waits its turn
+        if ready is not None:
+            await ready()
         await self._bus.publish(ConfirmationRequested(turn_id=ctx.turn_id, request=request))
         decision = Decision.CANCELLED
         try:
@@ -390,7 +395,7 @@ class ToolExecutor:
         tool = gated.tool
         timeout = tool.timeout_s or self._settings.agent.tool_timeout_s
         try:
-            async with asyncio.timeout(timeout):
+            async with self._hands(tool.name, ctx), asyncio.timeout(timeout):
                 return await tool(ctx, clearance, **gated.prepared.args)
         except TimeoutError:
             return ToolResult.failure(f"{tool.name} timed out after {timeout:.0f} seconds.")
@@ -399,6 +404,11 @@ class ToolExecutor:
         except Exception as exc:
             log.exception("Tool %s crashed", tool.name)
             return ToolResult.failure(f"{tool.name} failed unexpectedly ({type(exc).__name__}).")
+
+    @staticmethod
+    def _hands(name: str, ctx: ToolContext) -> AbstractAsyncContextManager[None]:
+        """The mouse, the keyboard, and the window in front, for a tool that needs them."""
+        return ctx.services.hands.use(ctx.turn_id) if name in NEEDS_HANDS else nullcontext()
 
     def _detach(
         self, task: asyncio.Future[ToolResult], gated: Gated, decision: Decision, ctx: ToolContext

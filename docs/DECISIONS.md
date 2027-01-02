@@ -886,7 +886,7 @@ Yours, asked 2026-11-01, all as recommended.
 - **While the PC plays sound** nothing is guessed: only the name or a whole command counts, because a film speaks in sentences too.
 - **Off by default.** `[voice] hands_free = true`, the tray, or "start listening". The tray and the notch say when it is on.
 - **Cost:** about 1 in 7 commands has to be repeated or said with the name, and a judged one starts about half a second later. The microphone is open all the time.
-- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Phase 53.
+- **Open:** it does not know your voice. Anyone in the room can give a command; what is risky still asks. Since Phase 53 it can know your voice (ADR-171).
 
 ### ADR-128: Typing by voice
 
@@ -1270,6 +1270,280 @@ Yours, asked 2026-11-01, all as recommended.
 - **The command is taken back.** Claude hears "stop typing" too and writes it down. Jarvis compares the last words in the box with what it heard and deletes exactly those, with "Hey Jarvis" before them. When they differ, nothing is deleted.
 - **It must never stay on unnoticed.** Another window, the stop key, muting, locking, or a new command turn it off, and Jarvis looks every three seconds whether it is still on.
 - **The price:** your voice goes to Anthropic while it is on. You asked for it, and `[claude] microphone = "jarvis"` turns it back.
+
+### ADR-169: Names are matched by sound, and listened for twice
+
+- **Context (2026-12-30):** the user is from India, and Jarvis did not understand Indian names, above all when opening a WhatsApp chat. Whisper spells a name it was told about and guesses the others, and it was only told the names in Jarvis's own contact book, which was empty. [The research](research/voice-and-names-2026-12.md) has the measurements and what Wispr Flow and Siri do.
+- **Where the names come from (the user's choice):** the chats that WhatsApp shows on this PC, its notifications, and the contacts, which can come from the phone as a `.vcf` file. Jarvis looks when it opens WhatsApp for you, and every minute while WhatsApp is open anyway, without pressing anything or bringing it to the front. Only the chats on the screen can be read, so "learn my WhatsApp names" scrolls through all of them once. At most 2,000 names, the ones not seen for longest go first.
+- **By sound, not by letters:** `core/sounds.py` writes a name as its sounds, with what Indian names share in Latin letters: th, t, and d; v and w; sh and s; ee and i; an h that comes and goes. "Laxmi" and "Lakshmi" are the same then. Hindi and Telugu letters are turned into Latin ones by their Unicode names, without a package.
+- **The second listen:** when a command names a person and it is not a name Jarvis knows, Whisper listens to the same clip again with the 20 names in mind that sound nearest. Commands that name nobody are heard once, as before, and dictation always.
+- **How Whisper is told matters.** After a bare list of names at the end of the hint, it took all of "call Karthik" for a name: "Kolkartik". With the names inside commands ("call Karthik, message Lakshmi, ...") 38 of 48 short commands were right instead of 29, and without any names 34. Versions until 1.38.0 had the bare list, with the contacts in it.
+- **A list has a danger:** Whisper then hears names that nobody said. With the right person missing from the list, 19 of 80 clips opened somebody else's chat. So the name only goes in when what was heard the first time sounds like it too, and begins with the same sound. Otherwise it is a guess, and a guess is a question (ADR-170).
+- **The hint itself can be repeated.** The names of the people you had to do with last are in the hint of every command, and Whisper sometimes wrote one of them for somebody else: "Aishwarya" for "Abhishek". When it is less sure than -0.2 of such a name, the clip is heard once more without any names, and the name must sound like what is heard then. In a test with 98 names from the hint this found all three wrong ones and doubted 3 of the 95 right ones.
+- **Short names must sound the same.** With fewer than six sounds, one more or less is another person: "Mon" (for "mom") was taken for Mohan.
+- **Private:** names stay in the database on this PC and are never logged. Jarvis may have put a name into your sentence, so a sentence that names somebody from the list never goes to a cloud model. `[contacts] learn_names = false` keeps to the contact book, and `jarvis names` shows and deletes what was learned.
+- **Not chosen:** a bigger Whisper (too big beside the language model on 4 GB), training Whisper on one voice (gigabytes of tools, and no published result for a few minutes of speech), and Soundex or Metaphone, which were made for English surnames.
+
+### ADR-170: "Did you mean Karthik?", and the answer is remembered
+
+- **Decision:** when a name is near but not sure, the tool asks once, with one or two names and "Somebody else". That goes for WhatsApp, calls, and email. Looking things up ("anything new from ...") takes a sure name and never asks.
+- **Your answer teaches it:** the same mishearing is that person from then on, without a question and without a second listen. "No, Keerthi" teaches Keerthi. So does "no, I meant Karthik" after the wrong chat was opened. A bare "yes" to two names teaches nothing, because it does not say which.
+- **What is somebody's real name is never overwritten:** when a Lakshmi is known, "Lakshmi" can never become somebody else.
+- **It loosens nothing.** Whatever was learned, a message, a call, and an email are still read back with the name, and wait for your yes.
+- **No answer within a minute** means that nothing is done.
+
+### ADR-171: Without a key, only your voice counts
+
+- **Context (2026-12-30):** hands-free obeyed anybody in the room, and so did a spoken yes. The user wants Jarvis fitted to one person, as with Siri, and light.
+- **Your choice:** "Hands-free only for me". Without a key Jarvis listens only to you; holding the talk key works for anybody at the PC; a spoken yes to something risky has to be yours.
+- **How it knows you:** a small network turns speech into 256 numbers that describe the voice and not the words. They are compared with those of your five sentences (ADR-172). The network is WeSpeaker's ResNet34, trained on VoxCeleb (CC BY 4.0), one file of 26.5 MB. It runs on the processor in 23 ms for a second of speech, while Whisper is listening anyway, so nothing takes longer. It needs about 70 MB of memory, and none of the graphics card's. No new package.
+- **The shorter, the milder.** A second of speech says less about a voice than four, so the limit rises with the length. The limits come from recordings of real people ([benchmark](benchmarks/voice-check.md)). The first ones came from English readers and let in up to 27 of 100 sentences when Telugu speakers were compared, who are much closer to each other. So the limits are set for those.
+- **"Hey Jarvis" counts too.** "Next song" alone is half a second. The sound of the wake word before it belongs to the same person, so both are looked at together.
+- **What happens to others:** hands-free nothing at all, because most of it is not meant for Jarvis. After "Hey Jarvis" the notch says that it did not sound like you and names the key, because somebody is waiting for an answer.
+- **A yes is checked even with the key held.** The key says that somebody is at the PC, not who. When Jarvis is not sure, it asks for "yes, go ahead", which is longer, and after that only the screen counts. The button there is the way out when you have a cold.
+- **Anybody may say no and stop.** Refusing something can do no harm.
+- **It learns, with a brake.** Siri keeps up to forty examples and so does Jarvis. But the five sentences alone decide what is added, and only what is surely you. Otherwise one stranger who slipped in would pull the profile towards themselves. Apple describes that as the weak point of its own.
+- **It only makes Jarvis stricter.** A voice that matches skips no question of the policy gate. When the check cannot run, nobody counts without a key; it never falls back to everybody.
+- **Without a known voice nothing changes.** There is no switch in the config: "forget my voice" is the switch, it asks, and it has to be held.
+- **Not chosen:** Resemblyzer and SpeechBrain, which need PyTorch, and a check in the cloud.
+
+### ADR-172: Five sentences from the screen
+
+- **Decision:** "learn my voice", the tray menu, or Jarvis's own offer at the first start. The notch shows a sentence, a beep sounds, you read it, five times. It took 31 to 34 seconds with computer voices.
+- **Which sentences:** four begin with "Hey Jarvis" and sound like what you say anyway. The last one says "yes" three times, because "yes" is the shortest word that matters most.
+- **What is asked again:** nothing heard, too quiet, other words, or another voice than in the sentences before. After three tries it stops, and everything is as it was.
+- **The wake word learns from the same recordings.** ADR-064 did that with a command in a terminal and two minutes of recording. Now it happens in the background, in 6 seconds. The old one stays when the new one is not clearly better: it has to know nine of ten recordings and be woken by none of the others. Earlier recordings are used too when they are of the same person.
+- **A second voice in place of the first asks first,** in the known voice, and has to be held. Otherwise a visitor could take your place with one sentence.
+- **The offer comes at most three times,** and never again after an answer. It comes only when Jarvis listens without a key.
+- **Names from your contacts are not in the sentences.** They would help Whisper nothing, because the sentences are for telling voices apart, and they would stand on the screen for everybody.
+- **The recordings are kept,** so that a better network can use them without asking you again. They are in your data folder and go nowhere.
+- **Not chosen:** training Whisper on your voice. Five sentences are far too few for that, and Siri does not do it either.
+
+### ADR-173: Hindi by rules and a second small ear
+
+- **Context (2026-12-30):** you want to talk to Jarvis in Hindi and Hinglish too. Whisper `small.en` knows only English: "volume kam karo" came out as an English sentence that nobody said. `small` in all languages is slower, hears English worse, and writes Hinglish in two alphabets at random.
+- **Decision:** `core/hinglish.py` turns a Hindi command into the English one, and everything after that stays as it is: the router, the tools, and the policy gate. It knows verbs in the forms people use ("kholo", "khol do", "kholna", "khol dijiye") and about eighty kinds of sentences. A request that no shape fits is translated by the local model in one short call.
+- **It works without the microphone part,** for typed requests, from the phone, and in the chat, in either alphabet. An English sentence with a Hindi title in it ("play tum hi ho") is not touched.
+- **The second ear:** Shruti by Udgam Labs, 32 MB, Apache-2.0, on the processor while Whisper runs on the graphics card. Neither waits for the other, and an English command that Jarvis knows by heart does not wait for Hindi at all. About 340 ms.
+- **Which ear is believed** (`voice/hindi.py`, `hindi_said`): a whole command in Hindi, or a sentence with real Hindi words when Whisper was lost. The model's own certainty is not enough: it took 57 of 100 English commands in a Hindi voice for Hindi ([benchmark](benchmarks/hindi.md)).
+- **By sound, once more:** what a small model hears is often nearly right. `core/hinglish_heard.py` compares it with 160 usual sentences and with the English words that Hindi commands use, by the same rules for sounds as names (ADR-169). It does so only when the nearest ones all mean the same.
+- **Private:** a Hindi sentence has to be translated before the rules can tell whether it is private. So every turn that needed the model for that stays on this PC, also with a cloud model switched on.
+- **Off until you ask for it.** "Understand Hindi" says what it downloads and from where, and waits for your yes. The files are pinned to one revision, and their checksums are compared.
+- **Jarvis answers in English.** A Hindi voice would be another 60 MB, and the answers of the local model in Hindi are poor.
+- **Not chosen:** IndicConformer (138 MB; hears more, but cannot tell Hindi from English), a multilingual Whisper, and Google's or Microsoft's speech service, which would send your voice away.
+
+### ADR-174: Light around the screen, in four narrow windows
+
+- **Context:** demo 10 of the twenty you looked at on 2026-12-29. You chose it for the end, with the first start.
+- **What it says:** Jarvis hears you, now. Far away from the screen the notch is too small to see that, and it is the one thing you want to know while you talk. So only listening brings the light out. Thinking and speaking keep it in their own colours, and neither starts it.
+- **Four windows along the edges, 60 pixels wide, and not one as big as the screen:** that would be eight million bytes for every picture. They are drawn in one go on the graphics chip, with the code that draws the notch (ADR-162).
+- **It is only light.** Clicks go through it, it takes no focus, and screen captures do not have it.
+- **It rests.** All the way round it only breathes, at 30 pictures a second. When nobody talks the windows are gone.
+- **Not around a film or a game,** and with Windows' animations switched off it fades in and out without moving.
+- **Without a graphics chip there is none.** Drawn on the processor it would cost more than it is worth. `[notch] edge_light = false` switches it off everywhere.
+
+### ADR-175: The first minute
+
+- **Context:** the first start was a small orb at the edge of the screen and silence. Somebody who has not read the setup page does not know that it is there or what to say.
+- **Decision:** a hello of five and a half seconds, and then three things to say, one at a time, with the key or the words that work on this PC above them.
+- **It is ticked off by what happened,** not by what was understood: the tool has to have run. Any order counts, and so do your own words.
+- **Which three:** one that answers, one that opens something, and one that stays on the screen and comes back by itself. None needs a language model, which may still be loading, and none needs an account.
+- **Once, and only when it can be seen.** It waits for another day when a film or a game fills the screen, when Windows is locked, or when you are already talking. After that, "show me around" brings it back.
+- **You come first.** Skip ends all of it, also the offer to learn your voice. After three minutes without a word it goes away by itself. A key or "Hey Jarvis" in the middle of the hello works.
+- **If drawing breaks, the dark window goes first.** A dark screen that stays is the worst thing this could do.
+- **Not chosen:** a window with pages to click through, a video, and questions about you. What Jarvis should know it learns when it needs it.
+
+### ADR-176: Every task has a lane, and there is one pair of hands
+
+- **Context:** a second request had to wait for the first, or end it.
+- **Decision:** each running request has a lane: its own conversation, and its own note of what was done last. A new request takes the front and knows everything said before it. The older one goes on beside it. When it is done, its part of the conversation comes back, so "what did it say" works afterwards.
+- **One pair of hands.** Whatever needs the mouse, the keyboard, or the window in front waits for its turn, and a task keeps its turn until it is over, also while the model thinks between two steps. Otherwise one task would type into the window the other one opened. The list is in code (`core/hands.py`), and a test fails when it names a tool that does not exist.
+- **At most three wait beside the one in front.** The laptop has one graphics card, and a fourth would only make all of them slow.
+- **What was private stays private** when it comes back to the front. Two tasks never ask you something at the same moment.
+- **A correction is not a second task.** "No, in Chrome" ends the one it corrects.
+
+### ADR-177: Talking over Jarvis, with the microphone Windows makes for speech
+
+- **Context:** Jarvis could only be stopped with the key or by its name, because its own voice comes back through the microphone.
+- **My own filter was not good enough.** In a simulation with the laptop's speakers it paused about 28 times a minute for nothing. So it is not in Jarvis.
+- **Windows has one.** A program can ask for a microphone "for speech", and most laptops and headsets take the speakers out of it. Windows also says whether it does. Where it says no, there is no talking over, and the key and "Hey Jarvis" work as before.
+- **It pauses first and decides then.** The voice stops at the first quarter of a second of speech, so that the rest is heard well. "Stop" or something meant for Jarvis ends the answer. Anything else was not for it, and it goes on a little before where it paused. After two pauses for nothing it talks to its end.
+- **Only with Piper,** whose sound Jarvis plays itself and can pause, and only when it listens by itself anyway: with the wake word or hands-free.
+
+### ADR-178: One request for several apps
+
+- **Decision:** rules cut the request into parts, one for each app, in the order you said them. Each part is done the way "operate an app" always did it. The model plans inside an app, never across them.
+- **What is carried from one app to the next is not shown to the model.** It sees the word FOUND, and the value comes in when a step is carried out. So the model cannot change a number, and nothing a window says can tell it what to do.
+- **It has to stand there.** What was found is only used when the window has it word for word. A model that makes something up is told that nothing was found.
+- **One yes, for all you were shown.** Sending something to a person, and everything else that asks by itself, still asks by itself.
+- **A blocked app blocks the whole task** before it begins, and not in the middle.
+
+### ADR-179: The first app opens while you are still talking
+
+- **Context:** "open Notepad and write that ..." is clear after three words, and starting a program is the slowest part.
+- **Decision:** when two looks at the words so far agree on "open X and ...", the app is started. One look is enough when four more words follow, because only the last words of a look still change. A PC without a graphics card gets only one or two looks at a whole sentence.
+- **Only opening, and only what opens without a question.** It changes nothing of yours and is undone by closing a window. It goes through the policy gate; if that would ask, nothing happens until you have finished.
+- **Only for you.** After "Hey Jarvis" it also has to be your voice (ADR-170). Holding the key counts as you.
+- **The request itself runs as always** and finds the app open. So nothing changes except the wait. `[voice] head_start = false` switches it off.
+
+### ADR-180: Show me how
+
+- **Decision:** the plan is the one Jarvis would carry out itself. The orb goes to the next thing to press, the steps stand in the notch, and it waits. It goes on when the window has changed or you clicked there.
+- **Nothing in that module can click, type, or press a key,** so there is nothing to ask first.
+- **Only real apps.** "Show me how to tie a tie" is a question and goes to the model.
+- **After 90 seconds on one step it ends,** and it is not offered for apps that Jarvis does not work in.
+
+### ADR-181: A small installer that fetches the rest
+
+- **Context:** until now Jarvis needed git, uv, and a terminal. Nobody but you could install it.
+- **Decision:** one file, `JarvisSetup-<version>.exe`, made with Inno Setup on GitHub. It carries Jarvis's source and uv, and uv fetches Python and the packages (about 320 MB) into Jarvis's own folder, exactly the versions in `uv.lock`. Everything is in `%LOCALAPPDATA%\Programs\Jarvis`, for your account only, so it never asks for an administrator.
+- **Not one big program (PyInstaller).** That would be more than 500 MB, every update would fetch all of it again, and it would contain Piper, whose licence (GPL) Jarvis would then pass on. Fetched from PyPI on your PC, it is not ours to pass on.
+- **Nothing of the PC's own Python is used or changed.** The C++ runtime that the speech models need comes with the installer, because a new PC may not have it.
+- **Ollama, the models, and the graphics libraries are not in the installer.** They belong to the first start (ADR-182), where you can choose.
+- **Removing it** takes the program away and leaves your settings and what Jarvis remembers, and asks about those.
+- **The file is not signed yet** (R113). That comes with Phase 60.
+
+### ADR-182: The first start looks at the PC and asks once
+
+- **Decision:** an installed Jarvis opens a page instead of the chat. It says what the PC has, offers the models that fit, with the best one chosen, and one button starts all of it. Nothing is downloaded before that button.
+- **Which model:** Hermes 3 8B with a graphics card of 5.5 GB or more, or with 3.5 GB and 14 GB of memory (your laptop). Llama 3.2 3B from 7 GB of memory. Below that, and for anybody who wants it, no model: apps, timers, and music need none.
+- **Speech comes first,** because it is small and most commands need nothing else. Jarvis listens and works while the rest is still on its way, and says so when you ask something that needs the model.
+- **Each part goes on where it stopped,** after a broken connection, a restart, or "Try again".
+- **Ollama is fetched from ollama.com and started only when Windows says that the file is signed by Ollama Inc.** One that is already there is used as it is.
+- **The graphics card comes last and may fail.** It makes hearing faster, and nothing depends on it.
+- **The choice is kept in `config/machine.toml`.** Your own `local.toml` still wins. Who runs Jarvis from the source never sees any of this.
+
+### ADR-183: Updates, once a day, after your yes
+
+- **Decision:** an installed Jarvis asks GitHub once a day for the latest release and says it once when there is one. "Update yourself" or the tray entry installs it. It never installs by itself.
+- **What leaves the PC** is the question for the latest release. No name, no number, no version. `[updates] check = false` ends it.
+- **Only a file from this project's releases** whose checksum is the one GitHub shows for it. Anything else is deleted and not started.
+- **The installer closes Jarvis itself** with `jarvis quit`, which asks the running Jarvis to leave and waits for it. It never ends a program by force. If Jarvis does not leave, nothing is changed.
+- **Settings, models, and memory stay.** uv fetches only the packages that changed.
+
+### ADR-184: The link between phone and PC
+
+- **Context:** the phone app needed a model. Until now that meant Ollama open to everybody on the Wi-Fi, or a cloud that sees your screen. And it knew nothing about you.
+- **Decision:** Jarvis on the PC opens one small server for linked phones. A code on the PC's screen holds its addresses, the fingerprint of its certificate, and a password that works once and for five minutes. The phone scans it, asks you once, and gets a key of its own.
+- **The fingerprint is what makes it safe.** The phone talks only to the machine whose certificate it saw in the code, and checks that before it sends a word. No certificate authority, no account, nobody in between.
+- **Scanning only, no link to tap.** A `jarvis://` link on a website could otherwise make your phone think on a stranger's PC. For the same reason only addresses of private networks are taken.
+- **The server is there only when it is needed:** while a phone is linked, or while the code is on the screen. It answers nothing without a key, never to a web page, and never more than 256 KB at a time.
+- **What the phone may do on the PC is what changes nothing** and needs nobody there: answer, look things up, remember. Everything that Jarvis would ask about is refused, because nobody sees the question. The list is made from each tool's own risk, so a new tool that asks is out by itself.
+- **Your phone's screen goes to the PC's own model only.** When the PC itself uses a cloud model, the phone's tasks get an error, not the cloud.
+- **Away from home: Tailscale,** which is free for one person and encrypts from end to end. Opening a port in your router is never suggested. Jarvis runs no server of its own on the internet.
+- **Each phone is removed by itself,** on the PC or on the phone. The PC keeps only a hash of its key.
+
+### ADR-185: What goes on around you, in the notch
+
+- **Context:** music, downloads, the next appointment, and dropped files were the rows still open in the comparison with Gizmo.
+- **Decision:** each is a bubble like the timers, three at a time at most. What needs you comes first: the notetaker, a microphone that is off, an appointment, timers, tasks, then downloads, and music last.
+- **Jarvis only looks at what Windows shows anyway:** the title and the place in the song from Windows' media controls, a percentage from the titles of copy and installer windows, unfinished files in Downloads, and the calendar it knows already. Nothing is put into another program, and none of it reaches a model.
+- **No title with a percentage, no bubble.** An installer that shows its progress only as a bar stays invisible. Reading every window's controls all the time would cost more than it gives.
+- **Over a film or a game** only what was there before appears: timers, and questions.
+- **A dropped file is only a path,** kept for ten minutes. It is opened when you choose what to do, by the same tools and rules as any other file, and it stays where it was.
+- **The Join button opens only links of known video call services** (Meet, Zoom, Teams, Webex and a few more), checked again at the click. An invitation is written by somebody else.
+- **Lyrics are off until you ask.** LRCLIB is free and needs no account, but it learns the title and the artist of what you hear. That is said once, before the first time.
+- **Each of the four can be switched off** in `[notch]`.
+
+### ADR-186: Bluetooth, Wi-Fi, the microphone, and the camera
+
+- **Decision:** the switches use Windows' own interfaces, not the Settings window, so they take a moment and nothing moves on the screen.
+- **Wi-Fi off asks first,** because your phone, the cloud model, and whatever else runs may depend on it. Bluetooth does not ask: it is back with one sentence, or with the keyboard if that is where your headset was.
+- **The microphone is switched off for every app, and that includes Jarvis.** So it says how to get it back before it goes silent: the bubble, the key with typing, or the tray.
+- **A photo asks, counts down aloud, and is saved in Pictures.** Nothing else is done with it, and no model sees it. Jarvis never uses the camera for anything you did not ask for in that moment.
+
+### ADR-187: A model on the phone, for when nothing else can be reached
+
+- **Context:** most quick commands on the phone never needed a model. Questions and tasks stopped as soon as the PC was out of reach.
+- **Decision:** the phone app can fetch Gemma 4 E2B (2.5 GB, Apache-2.0) and run it with Google's LiteRT-LM. It is the last one asked: the linked PC first, then another model you set up, then this one.
+- **Why this one:** it is made for phones, free to pass on, not behind a sign-up, and the library is a normal Android dependency. Gemini Nano is built into some phones only and cannot be chosen; llama.cpp would be our own native build to look after.
+- **Nothing is fetched before you press the button,** which names the size. Android's own download manager does it, over Wi-Fi only, goes on after a break, and can be stopped from the notifications. One exact version is fetched, and it is used only when its checksum is right.
+- **It does not guess what it cannot know.** Questions about you ("where do I live", "what's on my calendar") and about now ("the weather", "who won") are refused by code, before the model sees them.
+- **The rules for tasks are the same as with any model** (`core/Policy.kt`): a smaller model makes worse plans, not more dangerous ones.
+- **It runs on the processor, not the graphics chip.** That is slower on some phones and works on all of them.
+- **It leaves the memory after three idle minutes,** about 2 GB. Phones with less than 6 GB are told so and cannot fetch it.
+
+### ADR-188: Signatures: SignPath Foundation for Windows, a key of our own for Android
+
+- **Context:** Windows warns about the installer, and with Smart App Control on it does not start it at all. Certificates that Windows trusts cost 200 to 500 dollars a year, and since 2023 the key has to be in special hardware.
+- **Decision:** apply to SignPath Foundation, which signs open source for free. GitHub builds and tries the file, SignPath checks that it came from that build, and a person says yes to each release. Everything is ready in `installer.yml` and stays off until the variable `SIGNPATH_ORGANIZATION_ID` is set.
+- **What it costs:** the certificate carries their name, not yours. They want a public policy with who does what ([SIGNING.md](SIGNING.md)), a second factor for everybody, and a release that exists already. So the first one is unsigned.
+- **Android:** an app signed with another key than before counts as another app. The key is made once on your PC (`scripts/android_key.py`), you put it into GitHub's secrets, and only releases are signed with it. Every build signs once with a throwaway key, so that the day of the release is not the first try.
+- **Not chosen:** Microsoft's Artifact Signing (paid, and for single persons only in the USA and Canada), and a certificate of our own (Windows would warn all the same).
+
+### ADR-189: One page as a website, and it can be switched on later
+
+- **Decision:** `site/` is one page without a build step, without anything from other servers, and without counting visitors. It is published with GitHub Pages, only from `main` and only once the variable `SITE` is `on`.
+- **Why one page:** who comes by asks four things: what is it, does it listen to me, what does it cost, and will my PC do. All of them have room on one.
+- **The page is used the way Jarvis is.** Its notch is at the top, the sentences on it do what they say on the page itself, sending and deleting ask first, and a log shows what you did. It is told that this is only a page. Without a script everything can still be read.
+- **Every number on it was measured here** and is in a benchmark or in the installer's check. No quotes, no logos, no counts of users.
+
+### ADR-190: A second look at the door for phones
+
+- **Context:** since Phase 58 a linked Jarvis listens on the network. Before strangers use it, that code was read again by somebody trying to break it.
+- **Found and closed:** who sent a request without ever finishing it held a place for as long as they liked (now 20 seconds); a linked phone could ask for an answer that never ends, by asking for a negative length; and after a code that nobody scanned the door stayed open until Jarvis was restarted.
+- **Left as it is:** somebody in the same Wi-Fi can take all 20 places for those seconds and go on doing so. Then the phone gets no answer. Nothing can be read or done that way.
+
+### ADR-191: What the smallest model must not do
+
+- **Context:** a PC without a good graphics card gets Llama 3.2 3B. On GitHub's Windows machine its first answer took 142 seconds and was "It looks like the user didn't answer the question": it had asked the question back, and waited. The installer's check had called that a pass.
+- **Your own question never goes back to you.** The guard refuses `ask_user` when it has the same words as your request, or speaks of "the user", and tells the model to answer. Questions about what is missing still reach you.
+- **Speaking aloud is offered only when you ask for it.** Every reply is spoken anyway. Given the tool, the model told a joke twice, the second time in its own words, and after "say hello to my sister" it claimed to have sent a message.
+- **Small talk has no tools, and instructions that mention none.** Otherwise it wrote their names into its answer ("I'll call the joke generator"). The rule about text from outside is in both.
+- **After a web search it is told to answer,** and not to count the results: "There are four results. The names are Wikipedia, NASA ..." was its answer to why the sky is blue, because the general rule for lists says so. 12 of 16 answers were right before, 16 of 16 after.
+- **All of it holds for every model.** It costs the large one nothing.
+- **The check wants the right answer now,** and not any five words.
+
+### ADR-192: Two requests in one sentence, and what people say around a request
+
+- **Context:** the rules knew one command, said cleanly. Of 17,820 sentences made of two commands ("open Notepad and mute the sound"), 15,405 went to the model, and in 2,415 the first command swallowed the second: a folder called "Trips and open notepad". With "um" in front, 601 of 727 commands went to the model as well, and with "please" at the end 121 did something else, such as search for "lofi beats please".
+- **A sentence is cut where both sides are requests by themselves** (`core/joined.py`). Only the first is decided at once. The second is read when the first is done, because by then another window may be in front of you, and it goes the way of every request: a rule, or else the model, which is told what is done already. It works for three and more, and in Hindi ("... phir ...").
+- **Your own words stay whole.** A message, a note, or a question for Claude may hold any "and". There only "and then" counts, and only before something that is a command for certain. "Remind me to call Mom and book tickets" is one reminder.
+- **Each part passes the policy gate by itself.** A no to the first ends the sentence. When the first failed, or its window did not come to the front, nothing is typed or clicked in the window that is there instead. "Undo that" takes back all parts.
+- **A request is read as it was said, then with less and less around it** (`core/small_talk.py`): hesitating, a word said twice, "I want you to", "please", "thanks", "now". The first reading that a rule knows counts, so "and again", "now playing", and a message that ends in "thanks" keep their meaning. The model always reads what you said.
+- **Hands-free listening does not use the shorter readings.** "Yeah, just call Ravi now bro" may be for somebody in the room.
+- **Where "and" can be read two ways, the model decides.** "Remind me to call Mom at 6 and open Notepad" may want Notepad at six or now.
+- **After:** of 23,760 joined sentences none is cut wrongly, and where rules know both halves 97 percent need no model. Of 850 commands in 38 wordings, 14 or fewer are lost in all but one wording (a "like" in the middle of the sentence). It costs 3 milliseconds.
+
+### ADR-193: What people ask all day needs no model
+
+- **Context:** 479 sentences of the kind people say to an assistant all day were written down ("wake me up at half past six tomorrow", "what's 10 km in miles", "shut down in an hour", "close this window", "tell Ravi I'm late"). 265 of them went to the model: two to twenty seconds each, and now and then a wrong tool.
+- **Decision:** rules for what has one meaning (`core/all_day.py`, more in `core/hands_on.py`). 130 of the 479 still need the model, and should: they ask for an opinion, a text, or something about a page. What a sentence must mean, and what no rule may take, is a list of 248 in `tests/fixtures/all_day.yaml`.
+- **One reader for spoken times** (`read_time` in `tools/calendar/when.py`), used by reminders, alarms, shutdowns, apps opened later, and the calendar. Before, there were five, and "half past six tomorrow" rang at nine, "7 in the morning" reminded at nine, "twenty to eight" at eight. Now every word has to be known, or it is no time. An alarm at "7" is in the morning, a reminder at "7" is the next seven to come.
+- **An alarm rings,** for about a minute, until you stop it, speak, or unlock the PC. "Stop the alarm" ends the one that rings and keeps tomorrow's. Reminders can come back ("every weekday at 9"), and what was missed while the PC was off is not made up for.
+- **What is left out is asked for,** one short question: "set a timer": "For how long?"
+- **Small talk is answered by a fixed sentence** and no tool. Hands-free listening stays silent: two people thank each other too.
+- **What you tell it about yourself is kept as a fact about you** (`core/persons.py`): "I park on level 3" becomes "The user parks on level 3", and is read back as "You park on level 3". A small model that finds "I prefer tea" among its instructions takes it for a fact about itself.
+- **Not taken, on purpose:** "take out the trash" (people say it to each other), "sign out" (of what?), "sleep", "price of our shares", "tell mom to call me" (the words have to be turned around).
+- **New tools:** `convert_units`, and `empty_recycle_bin`, which always asks and says what goes. Files that look like recovery codes or keys joined the ones Jarvis never opens or reads.
+
+### ADR-194: The phone app on seven Android versions, and in awkward places
+
+- **Context:** the app says it runs from Android 8 on, and had run on one: an emulator with Android 14, upright, with letters in their normal size, and everything allowed.
+- **Decision:** GitHub runs it on Android 8, 10, 12, 13, 16, 17 (whose memory has pages of 16 KB), and on a tablet with 15, whenever the app changes. Each goes through the first start with nothing allowed, no PC yet, 17 everyday commands, going places, linking, sending a message in large letters, sideways, and on a small screen, a PC that does not answer, goes away, and comes back, and then Android ending the app and a restart.
+- **What you are asked about can be read, whatever it is.** A long message was cut after 160 characters, and in large letters the buttons were pushed off the screen. The card now takes up to a third of the screen and scrolls, and shows up to 2,000 characters.
+- **A yes needs the right app.** A question names an app by what stands below its icon, and the safety rules look at that name and at its maker's. More than twenty further payment, bank, and trading apps are among those Jarvis never works in.
+- **Everyday commands need no model and no PC:** times in every wording ("half past six", "7 in the evening"), the battery, louder and quieter, mute, and a short answer to "set a timer" that says what is missing. Where two apps can do it and you never chose, the one that came with the phone does it, because nobody is there to press a button in Android's list.
+- **A busy app is not pressed twice.** Android stops waiting for its answer after a few seconds, but the app still gets the press, and a second one could send a message twice.
+- **"Wait" waits for a change** and not for a fixed time, so a slow app costs the model no round. And the card with an answer stays as long as reading it takes, at least six seconds, also when the sound is off.
+- **When Android has ended Jarvis, its page says so** and what to do: turn it off and on again in Accessibility. An app may not do that for itself.
+
+### ADR-195: Broken things, and who attacks
+
+- **Context:** Jarvis was attacked on purpose: odd and huge messages, half characters, 2,000 connections, 60 random damages to the database, a file another program holds, silent connections to the phone link.
+- **With a mistake in the settings Jarvis does not start.** Starting with the defaults would be friendlier, but your settings may have made something stricter, and nobody would notice that it is gone. A window names the file and the line.
+- **The database is mended, not thrown away:** every row that can be read is copied, one by one, and the broken file stays beside it. Indexes are made again once.
+- **A transaction that cannot be saved is rolled back.** It used to stay open, and everything written after it was lost at the end.
+- **Work beside the commands starts again after an error** (`core/background.py`). A reminder that comes back and its next one are saved together or not at all.
+- **The phone link counts its connections:** 64 in all, 8 from one address, and 10 seconds without a whole request ends one. It also notices that the phone hung up, and then stops the model.
+
+### ADR-196: "Hey Jarvis" is part of what you say
+
+- **Context:** on GitHub's Windows machine "Hey Jarvis, what's the date today?" worked five times of five in one run and two times of five in the next. The recording began when the wake word fired, so with the end of "Jarvis" and the listening sound in it, and Whisper made "My current week, what's the date today?" of that.
+- **Decision:** the second before the wake word fired goes in front of the recording. Whisper then hears the whole sentence, and the call is cut off its text, also when it wrote "Hey, Travis".
+- **Measured** with 25 commands and two voices on this laptop: after the wake word alone 8 of 50 came out with a word too many ("Next, open Notepad", "Close, lock the PC"), now none. And it is faster: 0.7 s instead of 1.3 s, because Whisper is sure of itself and does not look twice.
+- **The wake word also works while Jarvis talks.** It was off then, for fear of its own voice. In seven minutes of that voice the score never came to more than 0.1, except where it says "Hey Jarvis" itself. So it is off only for an answer with its name in it, and while Jarvis asks you something. Two voices at once score less than one, so the limit is 0.2 then instead of 0.5: at the same loudness 43 of 50 calls are heard instead of 37, and 27 instead of 18 when you are 5 dB quieter than the speakers. In the running program on GitHub's Windows machine, where both voices come out of one loudspeaker and nothing takes the echo out, it was 2 of 4. On a PC whose microphone does take it out, talking over it works without the name as well (ADR-177).
+- **Not done:** the listening sound comes at once, also into your sentence. With the call in front it does no harm any more, and without it nobody knows that Jarvis heard them.
 
 ## Open decisions
 

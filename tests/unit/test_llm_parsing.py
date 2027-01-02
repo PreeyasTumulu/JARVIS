@@ -9,6 +9,7 @@ import pytest
 from jarvis.config import ProviderSettings
 from jarvis.llm.client import LLMClient
 from jarvis.llm.toolcall_parser import parse_text_tool_calls
+from jarvis.llm.types import ToolCall
 
 
 def test_parses_closed_tool_call_tags() -> None:
@@ -102,3 +103,19 @@ def test_a_whole_reply_of_bare_json_is_a_call(text: str) -> None:
 )
 def test_other_json_stays_text(text: str) -> None:
     assert parse_text_tool_calls(text) == (text, [])
+
+
+@pytest.mark.parametrize(
+    ("written", "kept"),
+    [
+        ('{"level": 30}', '{"level": 30}'),
+        ("{}", "{}"),
+        ("n ", "{}"),  # written by Hermes 3 3B, and Ollama then refused the next request
+        ("[30]", "{}"),
+        ('"30"', "{}"),
+        ("", "{}"),
+    ],
+)
+def test_only_readable_arguments_go_back_to_the_model(written: str, kept: str) -> None:
+    part = ToolCall("call_1", "set_volume", written).as_message_part()
+    assert part["function"] == {"name": "set_volume", "arguments": kept}

@@ -44,6 +44,7 @@ class Event:
     all_day: bool
     location: str = ""
     edit_id: str = ""  # of its page in Google Calendar, or "" when it has none
+    link: str = ""  # of its video call
 
     def spoken_time(self) -> str:
         if self.all_day:
@@ -111,6 +112,26 @@ def calendar_of(url: str) -> str:
     return unquote(match[1]) if match and parts.hostname == "calendar.google.com" else ""
 
 
+MEETING_HOSTS = ("meet.google.com", "zoom.us", "teams.microsoft.com", "teams.live.com", "webex.com")
+_LINK = re.compile(r"https://[^\s<>\"'\\]+")
+
+
+def meeting_link(text: str) -> str:
+    """The first link to a known video call service, or "". Anybody can write into an invitation,
+    so other links, and hosts that only look like these, do not count."""
+    for found in _LINK.findall(text):
+        link = found.rstrip(".,;)]>")
+        try:
+            parts = urlsplit(link)
+            host, port, signed_in = parts.hostname or "", parts.port, parts.username
+        except ValueError:
+            continue
+        known = any(host == one or host.endswith(f".{one}") for one in MEETING_HOSTS)
+        if known and parts.scheme == "https" and port is None and signed_in is None:
+            return str(link)
+    return ""
+
+
 def parse_events(ics: bytes, start: datetime, end: datetime, whose: str = "") -> list[Event]:
     """Events (repeats expanded) overlapping [start, end), sorted by start."""
     import icalendar
@@ -143,6 +164,12 @@ def parse_events(ics: bytes, start: datetime, end: datetime, whose: str = "") ->
                 all_day=all_day,
                 location=" ".join(str(component.get("LOCATION", "")).split()),
                 edit_id=edit_id(uid, one_of_many, whose),
+                link=meeting_link(
+                    " ".join(
+                        str(component.get(part, ""))
+                        for part in ("X-GOOGLE-CONFERENCE", "LOCATION", "URL", "DESCRIPTION")
+                    )
+                ),
             )
         )
     found.sort(key=lambda e: (not e.all_day, e.start))
@@ -169,7 +196,7 @@ class Calendar:
     def urls() -> list[str]:
         return [u for u in re.split(r"[\s,]+", os.environ.get(URL_ENV, "")) if u]
 
-    async def _feeds(self) -> list[tuple[str, bytes]]:
+    async def _feeds(self, max_age_s: float) -> list[tuple[str, bytes]]:
         urls = self._urls if self._urls is not None else self.urls()
         if not urls:
             raise CalendarError(
@@ -177,7 +204,7 @@ class Calendar:
                 f"{URL_ENV} (SETUP.md 5k)."
             )
         async with self._lock:
-            if self._cached and self._clock() - self._fetched < self._cfg.cache_s:
+            if self._cached and self._clock() - self._fetched < max_age_s:
                 return self._cached
             http = self._http or httpx.AsyncClient(timeout=self._cfg.timeout_s)
             try:
@@ -198,8 +225,10 @@ class Calendar:
             self._cached, self._fetched = feeds, self._clock()
             return feeds
 
-    async def events(self, start: datetime, end: datetime) -> list[Event]:
-        feeds = await self._feeds()
+    async def events(
+        self, start: datetime, end: datetime, *, max_age_s: float | None = None
+    ) -> list[Event]:
+        feeds = await self._feeds(self._cfg.cache_s if max_age_s is None else max_age_s)
         found: list[Event] = []
         for whose, feed in feeds:
             found += await asyncio.to_thread(parse_events, feed, start, end, whose)

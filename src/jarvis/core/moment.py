@@ -15,6 +15,7 @@ import json
 import time
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
+from copy import copy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -90,23 +91,33 @@ class Moment:
         self._latest = float("-inf")
         self.answer = ""  # the last thing Jarvis said, for "say that again"
 
+    def copy(self) -> Moment:
+        """The same past, and from here on its own future."""
+        other = copy(self)
+        other._done = self._done.copy()
+        return other
+
     def _stamp(self) -> float:
         """The time, and always later than the one before: Windows' clock moves every 16 ms, and
         what came last must not be a tie."""
         self._latest = max(self._clock(), self._latest + 1e-6)
         return self._latest
 
-    def over(self, said: str, outcomes: Iterable[CallOutcome], *, by_rule: bool) -> None:
+    def over(
+        self, said: str, outcomes: Iterable[CallOutcome], *, by_rule: bool, goes_on: bool = False
+    ) -> None:
         """A turn is over. What you refused was not done, and what failed counts only when nothing
         worked: the model often gets a call right the second time. Of a rule's calls the last is
-        what you asked for ("no, ten minutes" cancels one timer and sets another)."""
+        what you asked for ("no, ten minutes" cancels one timer and sets another).
+
+        `goes_on`: this is a later part of the request that came before it, in one sentence."""
         did = [
             outcome
             for outcome in outcomes
             if outcome.decision not in _REFUSED and outcome.call.name not in _NOT_DONE
         ]
         kept = [outcome for outcome in did if outcome.result.ok] or did[-1:]
-        self._turn += 1
+        self._turn += not goes_on
         if not did:
             self._talked_at = self._stamp()
         for outcome in kept[-1:] if by_rule else kept:

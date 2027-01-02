@@ -7,9 +7,12 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 
-class BrainError(message: String) : Exception(message)
+open class BrainError(message: String) : Exception(message)
 
-/** Something that answers a prompt: Ollama on your PC, or any OpenAI-compatible server. */
+/** Nobody is there, so another brain may take over. */
+class Unreachable(message: String) : BrainError(message)
+
+/** Something that answers a prompt: your PC, any OpenAI-compatible server, or the phone itself. */
 fun interface Brain {
     fun reply(system: String, user: String): String
 }
@@ -33,25 +36,27 @@ class ChatBrain(private val endpoint: Endpoint, private val apiKey: String = "")
             if (code !in 200..299) throw BrainError(explain(code, body))
             return content(body)
         } catch (e: IOException) {
-            throw BrainError("I can't reach the model at ${endpoint.host}. Is it running, and are you on the same network?")
+            throw Unreachable("I can't reach the model at ${endpoint.host}. Is it running, and are you on the same network?")
         } finally {
             connection.disconnect()
         }
     }
 
-    internal fun request(system: String, user: String): String = JSONObject()
-        .put("model", endpoint.model)
-        .put("temperature", 0.1)
-        .put("max_tokens", 300)
-        .put("stream", false)
-        .put(
-            "messages",
-            JSONArray()
-                .put(JSONObject().put("role", "system").put("content", system))
-                .put(JSONObject().put("role", "user").put("content", user)),
-        ).toString()
+    internal fun request(system: String, user: String): String = request(endpoint.model, system, user).toString()
 
     companion object {
+        internal fun request(model: String, system: String, user: String): JSONObject = JSONObject()
+            .put("model", model)
+            .put("temperature", 0.1)
+            .put("max_tokens", 300)
+            .put("stream", false)
+            .put(
+                "messages",
+                JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", system))
+                    .put(JSONObject().put("role", "user").put("content", user)),
+            )
+
         internal fun content(body: String): String = try {
             JSONObject(body).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content")
         } catch (_: JSONException) {

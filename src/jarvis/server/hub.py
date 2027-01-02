@@ -24,6 +24,7 @@ from jarvis.core.events import (
     DictationDraft,
     Event,
 )
+from jarvis.core.plain_text import whole
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +56,7 @@ class Client:
     async def pump(self) -> None:
         while not self.dropped:
             message = await self._queue.get()
-            await self._send_text(json.dumps(message, ensure_ascii=False, default=str))
+            await self._send_text(whole(json.dumps(message, ensure_ascii=False, default=str)))
 
 
 class WebHub:

@@ -13,7 +13,7 @@ Things that are unreliable, fragile, or risky, written down before building so t
 | R5 | WhatsApp automation breaks or risks the account | Medium | High | You accepted the risk (ADR-037); read back and explicit yes on every send, low volume, WhatsApp's own click-to-chat links, selectors in one file, desktop fallback, never two sends | 6 |
 | R6 | UI automation is flaky on some apps | High | Medium | Prefer CLI adapters, UIA only where needed, paced typing read back afterwards, focus checked before every burst, clear failure messages | 6 |
 | R7 | Prompt injection from web pages, files, or notifications | Medium | High | Untrusted-data wrapping, policy gate in code, confirmations cannot be answered by tool content | All |
-| R8 | Wake word false triggers, especially from Jarvis's own voice | Medium | Low | Pause wake word while speaking, threshold tuning, push-to-talk as the reliable path | 2 |
+| R8 | Wake word false triggers, especially from Jarvis's own voice | Low | Low | No wake word while Jarvis says its own name (ADR-196), threshold tuning, push-to-talk as the reliable path | 2, 61 |
 | R9 | Unofficial data sources (yfinance, ddgs) change or rate limit | High | Low | Provider fallback chains, caching, circuit breakers | 1, 4 |
 | R10 | Other websites talking to the local UI | Low | High | 127.0.0.1 bind, Origin check, per-launch token, Host check, no framing (ADR-035); verified against the running server | 5 |
 | R11 | A stuck Windows call cannot be cancelled instantly | Medium | Low | Cooperative cancellation, per-tool timeouts, work isolated on worker threads | 1, 6 |
@@ -117,7 +117,7 @@ What is not covered: an injected instruction can still trigger `safe` actions th
 
 ### R8. Audio
 
-- No acoustic echo cancellation is planned, so Jarvis's own voice can trigger the wake word. Wake word detection pauses while it speaks. Barge-in uses the push-to-talk hotkey. Phase 23 found that neither Pipecat nor LiveKit documents echo cancellation for laptop speakers either, so voice barge-in stays an open problem across the field, not only here.
+- Jarvis's own voice can trigger the wake word when it says its own name, so the wake word is off for such an answer (ADR-196). Over other answers it is heard when you are about as loud as the speakers: 43 of 50 calls at the same loudness, all 50 when you are 5 dB louder, 27 when you are 5 dB quieter (synthetic voices, mixed on the computer), and 2 of 4 in the running program on GitHub, where both voices come out of one loudspeaker. The limit for the wake word is lower while it talks (0.2 instead of 0.5), because its own voice alone never scores (0.0 in 39 sentences); other words said over it were taken for a call once in 50. Where Windows takes the echo out (ADR-177), the voice pauses for you first. Phase 23 found that neither Pipecat nor LiveKit documents echo cancellation for laptop speakers either, so voice barge-in stays an open problem across the field, not only here.
 - Whisper `small.en` handles Indian English well in general, but names of people and Indian companies may be misheard. Contact and ticker aliases help, and a multilingual model is a config option.
 - Phase 2 was verified with synthesized speech (Windows SAPI voice) through the real models, not with a person talking into the laptop's microphone. Real-room accuracy, wake word false triggers, and the 0.8 s end-of-speech pause need your testing and probably some tuning (`wake_threshold`, `vad_threshold`, `end_silence_ms`).
 - On this laptop the Windows default input is AudioRelay's virtual microphone, which is silent unless the phone app streams to it, and the ASUS noise-cancelling input was also silent during setup. `config/local.toml` points Jarvis at the Realtek array. Jarvis checks the level at startup and warns about a silent device.
@@ -253,7 +253,7 @@ OCR reads what is visible, so a window must be in front (Jarvis brings it forwar
 - It covers the primary monitor only.
 - Exclusive fullscreen games are not meant to be drawn over, and a topmost window could knock one out of fullscreen. Jarvis asks Windows (`SHQueryUserNotificationState`) and stays hidden during a game or presentation mode, but that answer depends on how the app presents itself, so a borderless game can still get the effect.
 - Excluding it from capture depends on Windows' compositor and is a courtesy, not a security boundary. A phone pointed at the screen sees it.
-- Its text is drawn with one font. Letters that font lacks, such as Telugu or Hindi in a contact's name, can show as boxes; the page and the voice are still right.
+- Its text is drawn with one font. Letters that font lacks, such as Telugu in a contact's name, can show as boxes; the page and the voice are still right. Hindi is shown as it sounds since Phase 54.
 - If it ever stays on screen, it hides itself after `max_visible_s` without a message, and it exits when Jarvis does. Clicks always reach your apps either way.
 
 ### R54. Live transcripts add work to every recording
@@ -264,7 +264,7 @@ OCR reads what is visible, so a window must be in front (Jarvis brings it forwar
 
 ### R55. Voice on a locked PC
 
-- Until 2026-11-02 the wake word kept listening on a locked PC, so anyone in the room could wake it and a spoken yes could approve a confirmation. Jarvis does not recognise whose voice it is. The microphone now closes while the PC is locked (ADR-074).
+- Until 2026-11-02 the wake word kept listening on a locked PC, so anyone in the room could wake it and a spoken yes could approve a confirmation. Jarvis did not recognise whose voice it was before Phase 53 (R109). The microphone now closes while the PC is locked (ADR-074).
 - It is checked once a second, so a wake word in the first second after locking can still start a recording. The recording is dropped at the next check.
 - Speech goes quiet too (ADR-076): locking cuts it off, and a reminder says only that something is waiting. The check is once a second, so up to a second of a private sentence can still be heard. Only the voice session knows about the lock; `jarvis chat` does not.
 - Windows' lock state was read correctly on a locked PC on this laptop. A real lock and unlock with Jarvis running is not verified yet. If voice stays off after unlocking, this check is the first place to look; the log says when voice goes off and comes back.
@@ -389,7 +389,7 @@ It compiles, and its rules are unit tested, but it has not run on a phone. It ch
 
 ### R83. The phone's way to the PC
 
-Until Phase 55 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
+Until Phase 58 the phone talks to Ollama directly, and Ollama has no password: opening it to the network lets anyone on that network use your model, though not read your files. Allow port 11434 for private networks only, or use Tailscale. Plain http on Wi-Fi can be read by someone on the same Wi-Fi who is set up to listen, and it carries the text of your screen. Tailscale encrypts it.
 
 ### R84. Android's rules may tighten
 
@@ -413,7 +413,7 @@ The patterns in `core/everyday.py` are strict and tested both ways, but a senten
 
 ### R89. An open microphone guesses
 
-Hands-free listening (ADR-127) decides from words alone who you are talking to. On sentences it had never seen it acted on none of 44 lines of talk and missed 5 of 35 commands, but those were written by a model, in good English, and not said by you. Expect mistakes in both directions: a sentence with "open", "find", or "play" in it can be taken for a command. Risky actions still wait for a yes, and that yes can come from anyone in the room too. Switch it off with visitors or in a call. It does not listen while the notetaker runs or while Jarvis talks, so what you say over its answer is lost.
+Hands-free listening (ADR-127) decides from words alone who you are talking to. On sentences it had never seen it acted on none of 44 lines of talk and missed 5 of 35 commands, but those were written by a model, in good English, and not said by you. Expect mistakes in both directions: a sentence with "open", "find", or "play" in it can be taken for a command. Risky actions still wait for a yes. Until Jarvis knows your voice ("learn my voice", Phase 53), both a command and that yes can come from anyone in the room. Switch it off with visitors or in a call. It does not listen while the notetaker runs or while Jarvis talks, so what you say over its answer is lost.
 
 ### R90. Typing by voice hears the room
 
@@ -473,7 +473,7 @@ Short sentences lean on what came before, and Jarvis can pick the wrong thing. "
 - A page is read as far as the browser shows it, so a long article can be cut off.
 - "Her" and "him" are the person of the last message, call, or chat. Jarvis does not know who is meant by anything else.
 - "Undo that" is the opposite step, not a time machine: an app that was closed opens again without what was not saved, and a window goes back to its normal size, not always to its old place. A sent message cannot be brought back, and Jarvis says so.
-- Hands-free, somebody who says "no, the other one" within 20 seconds of a command, or while a task runs, can change it. Jarvis does not know your voice yet (Phase 53).
+- Hands-free, somebody who says "no, the other one" within 20 seconds of a command, or while a task runs, can change it, unless Jarvis knows your voice (Phase 53).
 - The rules know English only.
 
 ### R100. "I see no change" and "it worked" are both guesses
@@ -536,6 +536,108 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **A few apps have buttons at the very top in the middle of the screen,** where the lip and the panel are. Clicks go through both, except while Jarvis asks something.
 - **On a touch screen** the light around a question takes a tap that lands on it, because Windows says where a finger is only when it touches.
 
+### R115. What goes on around the notch
+
+- **Progress is as good as a window's title.** Explorer, many installers, and some archivers put a percentage there. Others show only a bar, and those copies and installations stay invisible. A percentage that belongs to something else ("50% off") is left out where it can be told apart.
+- **The place in a song is what the player says.** Some players tell it seldom or never. Then the lyrics are off by a few seconds, or there are none.
+- **An Explorer that is not an administrator cannot drop files on a Jarvis that is.** Windows forbids it and says nothing. Start Jarvis normally, as the installer does.
+- **Airplane mode is above the switches.** Windows may refuse to turn Bluetooth or Wi-Fi on while it is active, and Jarvis says so.
+- **Some laptops have a key or a slider for the microphone or the camera.** Jarvis cannot see it and may say that the microphone is on.
+- **Two screens:** the notch takes files only at the top of the main one.
+
+### R116. The phone's own model
+
+- **It is small, and it can be wrong** with full confidence. It is there so that the phone helps at all, not to replace the PC.
+- **A task of several steps is too much for it.** Asked to open Settings and tell the Android version, it went to the phone app and tapped around there, then said that it got nowhere. Opening one app and answering a question work.
+- **It needs about 2 GB of memory while it thinks.** On a phone with 6 GB Android may close other apps meanwhile.
+- **How fast it is on a real phone is not known.** It was tried in an emulator, where it is slower than on a new phone.
+- **Hearing with no network is Android's part.** The speech pack exists on Android 12 and later, not for every language, and some makers leave it out. Typing always works.
+- **The app grew** because the library that runs the model is in it, and it now needs a 64-bit phone.
+
+### R118. An alarm on a PC
+
+- **A PC that sleeps rings nothing.** Windows can wake a PC for a task, but many laptops ignore that on battery, and with the lid closed nobody hears it. Jarvis says so when it sets an alarm that is more than half an hour away. To wake up in the morning, use the phone ("remind me on my phone").
+- **With the sound off or headphones plugged in** it cannot be heard. Jarvis does not turn your volume up by itself.
+- **What was missed is said,** if it is less than a day ago, once.
+
+### R117. A public release
+
+- **SignPath Foundation may say no.** They look at how old and how used a project is. Then the installer stays unsigned, and with Smart App Control on it cannot be used.
+- **Even signed, Windows may warn at first.** SmartScreen also counts how many people have opened a file. That only comes with time.
+- **The Android key cannot be replaced.** If it is lost, nobody can update the app; they have to remove it and install it again.
+- **Google wants to know who makes an app,** also outside the Play Store: since 30 September 2026 in Brazil, Indonesia, Singapore, and Thailand, and everywhere from 2027 on. An app from somebody who has not registered can then only be installed over ADB or through Android's "advanced flow", with extra steps and a wait. Registering needs the owner's own identity ([Google's page](https://developer.android.com/developer-verification)).
+- **The name.** Other projects are called Jarvis too, and Marvel owns the character. A letter about it is possible. Nothing in the code depends on the name except the wake word.
+
+### R114. The link to the phone
+
+- **Windows asks about the firewall the first time.** "Allow on private networks" is the right answer. If the window was closed, or the Wi-Fi counts as public in Windows, the phone cannot reach the PC. Settings, Network, your Wi-Fi, "Private network" solves it.
+- **A guest Wi-Fi, and many at schools and offices, keep devices apart.** Then only Tailscale helps.
+- **The PC's address in the Wi-Fi changes now and then.** The phone also keeps the PC's name and its Tailscale address, and learns new ones whenever it gets through. If none works any more, link it again.
+- **The PC has to be awake, with Jarvis running.** Otherwise the phone says so, and does on its own what needs no model.
+- **Who has your unlocked phone can ask your PC,** including what it remembers about you. Unlink a lost phone on the PC.
+- **While the code is on the screen, whoever scans it first is linked.** Jarvis says the name of the phone that was linked. If it is not yours, say "unlink my phone".
+- **Somebody in the same Wi-Fi can keep the phone from getting through,** by taking up all connections (ADR-190). They learn nothing and can do nothing.
+- **Measured only in an emulator,** which reaches its PC by a wire. Never on a real phone, over a real Wi-Fi, or with a real camera.
+
+### R113. The installer
+
+- **It is not signed, so Windows warns.** SmartScreen says "Windows protected your PC"; **More info**, then **Run anyway** goes on. Where Smart App Control is on, which some new Windows 11 PCs have, the file does not start at all and there is no button for it. Only a signed file helps (Phase 60). Nobody should be told to switch Smart App Control off for it.
+- **An update is as trustworthy as the GitHub account it comes from.** The checksum shows that the file arrived whole and is the one on the release. It does not show who put it there.
+- **On a slow line it takes longer than 15 minutes.** The large model and everything around it are close to 9 GB. Jarvis works before all of it is there.
+- **Programs that use Jarvis keep its files open,** for example the Claude app with `jarvis mcp serve`. The installer then cannot replace them, says so, and can try again.
+- **An update that loses the internet in the middle** leaves the new source with the old packages. Jarvis may not start until the installer has run again.
+- **Only tried on GitHub's Windows machines,** which have no microphone of their own, no graphics card, and a Windows made for servers.
+
+### R112. Several things at once
+
+- **Talking over Jarvis has never heard a real person.** What is known: on your laptop Windows says that it takes the speakers out of the microphone for speech. How well it does, with your speakers at your volume, only a try can show. If Jarvis pauses by itself or does not notice you, `[voice] talk_over = false` brings the old behaviour back.
+- **It uses a part of Windows that few programs use.** A driver update can change it. Then talking over is off and everything else works.
+- **Tasks across apps are as good as the small model that plans inside each app.** The values that are carried are checked; whether it found the right total is not. The plan is shown before your yes.
+- **A background task and you share one screen.** When it needs the window in front, it takes it. Moving your mouse or typing stops it, as before.
+- **An app that opened early stays open** when the rest of the sentence turned out to mean something else.
+- **"Show me how" can point at the wrong thing.** It presses nothing, so the worst is a wrong hint.
+
+### R111. The hello and the light
+
+- **For five seconds the screen is dark.** When the program is killed in that time, Windows removes the window with it. When drawing fails, Jarvis takes it away. Neither was seen to go wrong; only the second is tested.
+- **One screen only.** The hello and the light are on the main one.
+- **The light is drawn by the graphics chip** and was measured on one laptop. On battery it costs something for as long as Jarvis listens; with hands-free on that is only while somebody talks.
+- **A screen recording does not show it,** which also means that a demo video needs a camera or `jarvis notch demo`.
+
+### R110. Hindi
+
+- **About one command in five is not understood,** and of sentences it was never tuned to, more than one in four ([benchmark](benchmarks/hindi.md)). Those were computer voices. Nobody has said one of them to a real microphone yet.
+- **It can do something else than you said.** In the benchmark that happened in 4 to 8 of 100 commands, mostly opening something whose name was heard wrong, which then is not found. What is risky asks first, as always, and says what it is about to do in English.
+- **An English sentence can be taken for Hindi.** That was 1 to 7 of 100 pieces of real English speech. Then the local model gets a sentence that makes no sense.
+- **Short commands are the hardest.** "Ruko" and "wapas jao" have too little sound in them. "Stop" works in every language setting, and so do the keys.
+- **Words that mean two things:** "band karo" closes an app and switches off a sound, and "laptop band karo" shuts the laptop down after a question. "Kal" is yesterday and tomorrow; Jarvis always takes tomorrow.
+- **Everything beyond the rules depends on the local model's Hindi,** which is fair and not good. Long sentences come out wrong more often than short ones.
+- **Hindi letters on the notch are shown as they sound.** The font it draws with has none, and shaping them properly needs a library that is not there.
+- **Telugu is not in it.** Nothing was found that is small, free, and hears it well.
+
+### R109. Whose voice it is
+
+- **It is a filter and not a lock.** A recording of you sounds like you, and so does a good imitation by a computer. It keeps out visitors and the television. What is risky asks as before, and Windows' own lock is the lock.
+- **It makes mistakes in both directions.** Measured with Telugu speakers of the same sex: 1 to 5 of 100 commands of somebody else get through. In quiet, up to 3 of 100 of your own commands of one second are turned away and hardly any longer ones; with people talking in the background it is 11 to 30 of 100, and 1 to 8 for commands of two seconds ([benchmark](benchmarks/voice-check.md)).
+- **Some people sound alike.** Brothers and sisters, or a parent and a grown child, can be too close. That was not measured.
+- **Half a second says little.** A bare "yes" or "stop" is the hardest. Jarvis asks for a longer yes then.
+- **You change too:** a cold, a whisper, another microphone, a headset, the far end of the room. The talk key always works. With a new microphone say "learn my voice" again.
+- **When two people talk at once,** it is one mixed voice for Jarvis, and it can go either way.
+- **Before the first time, anybody can be first.** Until a voice is known, whoever says "learn my voice" is the one Jarvis knows. After that, a change asks and has to be held.
+- **Claude's microphone and Wispr Flow hear everybody.** Jarvis can only check what goes through its own microphone. When "type" uses Claude's, everything said in the room is written.
+- **Voice recordings are personal data.** Five short ones are in `%LOCALAPPDATA%\Jarvis\voice`, not encrypted, like the rest of that folder. "Forget my voice" deletes them. They are never sent or logged; the log has only how alike a voice was.
+- **The network was trained on celebrities' interviews,** mostly in English. It told Telugu speakers apart less well than English readers. The limits are set for them, and stricter than English readers would need.
+
+### R108. Names
+
+- **Two computer voices are not you.** The numbers in [benchmarks/names.md](benchmarks/names.md) come from Windows' two Indian English voices and made-up names, and the limits were set on the same clips. Your own voice decides.
+- **A person who is not in the list can be taken for one who is.** In the test 2 of 80 such clips opened somebody else's chat, both times Praneeth for Pranathi, and in most others Jarvis asked about a wrong name. Opening the wrong chat shows it on your screen; sending always reads the name back first.
+- **The list is only as complete as WhatsApp's.** Jarvis sees the chats that are on the screen, not all of them. "Learn my WhatsApp names" scrolls through the list once, and moves your mouse pointer for that. Archived chats and contacts you never wrote to are not in it; importing your phone's contacts adds these.
+- **A name you delete comes back** when WhatsApp shows it again. `[contacts] learn_names = false` stops that.
+- **Names in Hindi or Telugu letters are read letter by letter,** without the rules for vowels that are not spoken. "Did you mean" can say such a name a little oddly.
+- **A second listen takes time:** about as long as the first, and only when a name is not known. On a PC without a graphics card that is more than a second.
+- **A name of one syllable** ("Uma", "Raj") sounds like many words. Give such people a nickname with `jarvis contacts alias`.
+
 ### R107. The Claude app, from outside
 
 - **The names of its buttons can change with any update.** Jarvis goes by "Claude", "Code", "Pinned", "Dictate", "Remote Control", and "More options for ...", in English. Claude puts news behind some names ("Code, awaiting your input"), so the first word counts there. When one is gone Jarvis says so and presses nothing else. Written for version 20.10192.
@@ -552,7 +654,21 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 
 - **Which button is final is a guess in other apps.** Jarvis goes by English words in its name. "Remove" is not one of them, because it often only takes something off a list, and a button with only a picture has no name at all. Both still ask, as before, but a tap is enough.
 - **Holding with a finger has not been tried.** Windows turns a long touch into a right click. The notch asks Windows not to, and no touch screen was there to test it.
-- **A spoken yes is one word,** also for something final. Who has your microphone has your yes, until Phase 53 knows your voice.
+- **A spoken yes is one word,** also for something final. Who has your microphone has your yes, until Jarvis knows your voice (R109).
 - **Undo is as good as its parts.** A file that somebody moved in between stays where it is, and an app that is opened again does not come back with its old windows.
 - **Not every app says where its text cursor is.** Then the orb stays in the notch while Jarvis types. In a page with zoom or two columns the orb can be a little off. What Jarvis types and clicks does not depend on it.
 - **One screen.** The orb flies on the main screen's scale. A second screen with another scale has not been tried.
+
+### R119. What was attacked, and what was not
+
+- **A program that holds the database for good** keeps Jarvis from starting, after about 22 seconds, with a window that says so.
+- **Who floods the Wi-Fi with connections before the encryption begins** still costs the PC memory for a minute each. The limits count only after that.
+
+### R120. Old phones, new phones, and tablets
+
+- **Everything was tried in emulators.** Makers such as Xiaomi, Oppo, Vivo, and Samsung change Android: they end apps to save the battery, and hide switches. None of that was seen. On such a phone, allow Jarvis to run in the background.
+- **When Android ends Jarvis, only you can turn it on again,** in Accessibility. Its page says so. On Android 10 that now and then needed two tries in the emulator.
+- **Android 8 has no screenshot and no lock for an app.** Jarvis says so.
+- **"Wake me at 7 tomorrow"** before 7 in the morning: a clock app takes only the next 7:00, which is today. Jarvis opens the clock instead and says why.
+- **A card covers the lowest part of the screen** while it is there. On a tablet it is as wide as the screen.
+- **On a slow phone two commands within the same second** can arrive in the other order, such as "go back" and "show notifications".

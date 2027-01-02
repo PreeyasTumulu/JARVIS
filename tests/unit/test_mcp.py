@@ -179,7 +179,7 @@ async def test_a_server_without_its_secret_is_skipped(make_app: MakeApp, tmp_pat
     h = make_app([reply("Hello.")])
     added = await with_notes(h, tmp_path, env={"TOKEN": "$JARVIS_TEST_MISSING_TOKEN"})
     assert added == []
-    assert (await h.app.agent.run_turn("hello")).text == "Hello."
+    assert (await h.app.agent.run_turn("say hello in French")).text == "Hello."
 
 
 async def test_a_broken_server_does_not_break_jarvis(make_app: MakeApp, tmp_path: Path) -> None:
@@ -187,7 +187,7 @@ async def test_a_broken_server_does_not_break_jarvis(make_app: MakeApp, tmp_path
     added = await with_notes(h, tmp_path, args=[str(tmp_path / "missing_server.py")])
     assert added == []
     assert h.app.services.mcp.servers["notes"].error
-    assert (await h.app.agent.run_turn("hello")).text == "Hello."
+    assert (await h.app.agent.run_turn("say hello in French")).text == "Hello."
     await h.app.services.mcp.aclose()
 
 

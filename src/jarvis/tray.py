@@ -69,7 +69,19 @@ class Tray:
         toggle_hands_free: Callable[[], Coroutine[Any, Any, None]] | None = None,
         has_hands_free: Callable[[], bool] = lambda: False,
         hands_free: bool = False,
+        learn_voice: Callable[[], Coroutine[Any, Any, None]] | None = None,
+        has_voice: Callable[[], bool] = lambda: False,
+        install_update: Callable[[], Coroutine[Any, Any, None]] | None = None,
+        new_version: Callable[[], str] = lambda: "",
+        edit_settings: Callable[[], object] | None = None,
+        link_phone: Callable[[], Coroutine[Any, Any, None]] | None = None,
     ) -> None:
+        self._install_update = install_update
+        self._new_version = new_version
+        self._edit_settings = edit_settings
+        self._link_phone = link_phone
+        self._learn_voice = learn_voice
+        self._has_voice = has_voice
         self._toggle_hands_free = toggle_hands_free
         self._has_hands_free = has_hands_free
         self._hands_free = hands_free
@@ -110,6 +122,11 @@ class Tray:
                 ),
             ),
             pystray.MenuItem(
+                "Learn my voice",
+                self._on_learn_voice,
+                visible=lambda _item: self._learn_voice is not None and self._has_voice(),
+            ),
+            pystray.MenuItem(
                 "Take notes",
                 self._on_notes,
                 checked=lambda _item: self._taking_notes,
@@ -123,6 +140,23 @@ class Tray:
             ),
             pystray.MenuItem("Stop", self._on_stop),
             pystray.Menu.SEPARATOR,
+            pystray.MenuItem(
+                lambda _item: f"Install Jarvis {self._new_version()}",
+                self._on_update,
+                visible=lambda _item: (
+                    self._install_update is not None and bool(self._new_version())
+                ),
+            ),
+            pystray.MenuItem(
+                "Link your phone",
+                self._on_link_phone,
+                visible=lambda _item: self._link_phone is not None,
+            ),
+            pystray.MenuItem(
+                "Settings file",
+                self._on_settings,
+                visible=lambda _item: self._edit_settings is not None,
+            ),
             pystray.MenuItem("Quit Jarvis", self._on_quit),
         )
         self._icon = pystray.Icon("jarvis", icon_image(self._state), self._title(), menu)
@@ -176,12 +210,31 @@ class Tray:
         if self._toggle_hands_free is not None:
             asyncio.run_coroutine_threadsafe(self._toggle_hands_free(), self._loop)
 
+    def _on_learn_voice(self, _icon: Any = None, _item: Any = None) -> None:
+        if self._learn_voice is not None:
+            asyncio.run_coroutine_threadsafe(self._learn_voice(), self._loop)
+
+    def _on_update(self, _icon: Any = None, _item: Any = None) -> None:
+        if self._install_update is not None:
+            asyncio.run_coroutine_threadsafe(self._install_update(), self._loop)
+
     def _on_open(self, _icon: Any = None, _item: Any = None) -> None:
-        if self._open_chat is not None:
+        self._open(self._open_chat, "the chat window")
+
+    def _on_link_phone(self, _icon: Any = None, _item: Any = None) -> None:
+        if self._link_phone is not None:
+            asyncio.run_coroutine_threadsafe(self._link_phone(), self._loop)
+
+    def _on_settings(self, _icon: Any = None, _item: Any = None) -> None:
+        self._open(self._edit_settings, "the settings file")
+
+    @staticmethod
+    def _open(what: Callable[[], object] | None, name: str) -> None:
+        if what is not None:
             try:
-                self._open_chat()
+                what()
             except Exception:
-                log.warning("Could not open the chat window", exc_info=True)
+                log.warning("Could not open %s", name, exc_info=True)
 
     def _on_stop(self, _icon: Any = None, _item: Any = None) -> None:
         asyncio.run_coroutine_threadsafe(self._stop(), self._loop)

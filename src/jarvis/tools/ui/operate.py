@@ -38,6 +38,7 @@ from typing import Any, Literal, TypeVar
 
 from pydantic import BaseModel, ValidationError, field_validator
 
+from jarvis.core.across import FOUND
 from jarvis.core.prompts import wrap_untrusted
 from jarvis.core.steps import tell
 from jarvis.llm.types import LLMError, ToolCall
@@ -219,6 +220,11 @@ class Step(BaseModel):
             return "type_text", {"app": app, "text": self.text, "field": self.field or None}
         return "press_keys", {"app": app, "keys": self.keys}
 
+    def filled(self, found: str) -> Step:
+        """With what was read in another app, where the plan says FOUND."""
+        words = {"text": self.text, "value": self.value}
+        return self.model_copy(update={k: v.replace(FOUND, found) for k, v in words.items()})
+
     @property
     def name(self) -> str:
         """The target without its kind: the model copies "Word Wrap menu item" from the list."""
@@ -335,6 +341,13 @@ class Session:
     unsure: list[str] = field(default_factory=list)  # what to tell about steps before the last
     shown: list[str] = field(default_factory=list)  # the steps that ran, as you see them
     finished: bool = False  # all of it worked, as far as Jarvis can see
+    found: str = ""  # what FOUND in the task stands for (core/across.py)
+
+    @property
+    def stands_for(self) -> str:
+        """For the model, which never sees the text itself."""
+        what = f"{FOUND} is a text that is put in for you. Write it as {FOUND}.\n"
+        return what if self.found else ""
 
 
 class Interrupted(Exception):
@@ -377,11 +390,11 @@ async def make_plan(ctx: ToolContext, session: Session, screen: str) -> Plan:
     known = KNOWN.get(session.exe.casefold().removesuffix(".exe"), "")
     so_far = "".join(f"{line}\n" for line in session.done)
     return parse_plan(
-        await _ask_model(
+        await ask_model(
             ctx,
             PLAN_RULES,
             f"App: {session.app}\n{window}\n\nTask from the user: {session.task}\n"
-            f"{known}{so_far}\nThe plan:",
+            f"{known}{session.stands_for}{so_far}\nThe plan:",
         )
     )
 
@@ -390,16 +403,16 @@ async def next_step(ctx: ToolContext, session: Session, screen: str) -> Step | N
     history = "\n".join(f"{i}. {line}" for i, line in enumerate(session.done[-8:], 1)) or "(none)"
     window = wrap_untrusted("window", screen)
     return parse_step(
-        await _ask_model(
+        await ask_model(
             ctx,
             RULES,
             f"App: {session.app}\n{window}\n\nTask from the user: {session.task}\n"
-            f"Steps already done:\n{history}\n\nYour reply:",
+            f"{session.stands_for}Steps already done:\n{history}\n\nYour reply:",
         )
     )
 
 
-async def _ask_model(ctx: ToolContext, rules: str, question: str) -> str:
+async def ask_model(ctx: ToolContext, rules: str, question: str) -> str:
     model = ctx.services.local_model
     if model is None:
         raise ToolError("The local model is not available, and only it may see your screen.")
@@ -489,13 +502,16 @@ async def operate_app(ctx: ToolContext, app: str, task: str) -> ToolResult:
     """
     window = await live_window(ctx, app)
     session = Session(app=app, task=task, exe=window.exe)
-    result = await _work(ctx, session, window)
+    result = await work(ctx, session, window)
     # "All four done" only when nothing was left open; otherwise what Jarvis says tells you.
     await tell(ctx, session.shown if session.finished else [], len(session.shown))
     return result
 
 
-async def _work(ctx: ToolContext, session: Session, window: WindowInfo) -> ToolResult:
+async def work(
+    ctx: ToolContext, session: Session, window: WindowInfo, plan: Plan | None = None
+) -> ToolResult:
+    """The steps in one app. With a `plan` they are known, and nobody has to think of them."""
     run = ctx.services.run_call
     if run is None:
         raise ToolError("Working in an app is not available here.")
@@ -513,7 +529,9 @@ async def _work(ctx: ToolContext, session: Session, window: WindowInfo) -> ToolR
         controls = await read_controls(ctx, window)
         menus = {control.name for control in controls if control.kind == "menu item"}
         outright = [control for control in placed(controls, task) if control.enabled]
-        if len(outright) == 1:  # "save the work address" is the Save button of Work address
+        if plan is not None:
+            pass
+        elif len(outright) == 1:  # "save the work address" is the Save button of Work address
             only = f"{outright[0].name} in {outright[0].where}"
             plan = Plan(deque([Step(do="click", target=only)]), whole=True)
         else:
@@ -599,14 +617,18 @@ async def _work(ctx: ToolContext, session: Session, window: WindowInfo) -> ToolR
                 session.done.append(f"left '{step.name}' alone: the task does not mention it")
                 session.unsure.append(f"I left {step.name} alone, because you didn't mention it.")
                 continue
-            name, args = step.call(app)
+            full = step.filled(session.found) if session.found else step
+            name, args = full.call(app)
             coming = [say_step(later) for later in plan.steps if later.do not in TALK]
             await tell(ctx, [*session.shown, say_step(step), *coming], len(session.shown))
             outcome = await run(
                 ToolCall(f"op_{uuid.uuid4().hex[:8]}", name, json.dumps(args)), inner
             )
             session.steps += 1
-            session.done.append(f"{describe(step)}: {outcome.summary()}")
+            happened = outcome.summary()
+            if session.found:
+                happened = happened.replace(session.found, FOUND)
+            session.done.append(f"{describe(step)}: {happened}")
             session.typed_into = ""
             if outcome.result.ok:
                 session.shown.append(say_step(step))
@@ -799,7 +821,8 @@ def say_step(step: Step) -> str:
     if step.do == "drag":
         return f"Drag {step.name} to {step.to}"
     if step.do == "type":
-        return f'Type "{step.text}"' + (f" in {step.field}" if step.field else "")
+        words = "it" if step.text == FOUND else f'"{step.text}"'
+        return f"Type {words}" + (f" in {step.field}" if step.field else "")
     return f"Press {step.keys}" if step.do == "keys" else "Wait a moment"
 
 

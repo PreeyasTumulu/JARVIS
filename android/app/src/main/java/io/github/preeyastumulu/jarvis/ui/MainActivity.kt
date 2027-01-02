@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
@@ -19,7 +20,11 @@ import android.widget.TextView
 import io.github.preeyastumulu.jarvis.core.BrainError
 import io.github.preeyastumulu.jarvis.core.ChatBrain
 import io.github.preeyastumulu.jarvis.core.Endpoint
+import io.github.preeyastumulu.jarvis.core.Invitation
+import io.github.preeyastumulu.jarvis.core.Pc
+import io.github.preeyastumulu.jarvis.phone.Ears
 import io.github.preeyastumulu.jarvis.phone.JarvisService
+import io.github.preeyastumulu.jarvis.phone.OwnFile
 import io.github.preeyastumulu.jarvis.phone.Store
 
 /** The one screen of the app: what is set up, where the model runs, and a box to type in. */
@@ -33,6 +38,14 @@ class MainActivity : Activity() {
     private lateinit var key: EditText
     private lateinit var cloud: Switch
     private lateinit var status: TextView
+    private lateinit var pc: TextView
+    private lateinit var linkButton: TextView
+    private lateinit var endButton: TextView
+    private lateinit var elsewhere: LinearLayout
+    private lateinit var ownFile: OwnFile
+    private lateinit var own: TextView
+    private lateinit var ownButton: TextView
+    private val look = Runnable { showOwn() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,11 +77,21 @@ class MainActivity : Activity() {
         microphone = page.row { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) }
         contacts = page.row { requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 2) }
 
-        page.add(heading("Where it thinks"), 28f)
-        page.add(note("Commands like \"set a timer for 10 minutes\" need no model. For anything longer, Jarvis sends your request and the text on your screen to the model you choose here."))
-        url = page.field("Address, for example http://192.168.1.20:11434/v1", store.endpoint.url, InputType.TYPE_TEXT_VARIATION_URI)
-        model = page.field("Model, for example qwen3:4b", store.endpoint.model, InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
-        key = page.field(if (store.apiKey.isEmpty()) "API key, if the server needs one" else "API key is saved. Type to replace it.", "", InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        page.add(heading("Your PC"), 28f)
+        pc = note("")
+        page.add(pc)
+        linkButton = Look.button(this, "Link with your PC", true) { startActivityForResult(Intent(this, ScanActivity::class.java), SCAN) }
+        page.add(linkButton, 14f)
+        endButton = Look.button(this, "End the link", false) { end() }
+        page.add(endButton, 14f)
+
+        elsewhere = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.add(elsewhere, 28f)
+        elsewhere.add(heading("Or another model"), 0f)
+        elsewhere.add(note("Without a linked PC, Jarvis sends your request and the text on your screen to the model you choose here."))
+        url = elsewhere.field("Address, for example http://192.168.1.20:11434/v1", store.endpoint.url, InputType.TYPE_TEXT_VARIATION_URI)
+        model = elsewhere.field("Model, for example qwen3:4b", store.endpoint.model, InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        key = elsewhere.field(if (store.apiKey.isEmpty()) "API key, if the server needs one" else "API key is saved. Type to replace it.", "", InputType.TYPE_TEXT_VARIATION_PASSWORD)
         cloud = Switch(this).apply {
             text = "Let this cloud service see the text on my screen"
             setTextColor(Look.INK)
@@ -76,11 +99,30 @@ class MainActivity : Activity() {
             minHeight = dp(48f)
             isChecked = store.endpoint.cloudAllowed.isNotEmpty()
         }
-        page.add(cloud, 8f)
-        page.add(note("Off is the safe choice. A model on your own Wi-Fi never needs it. Turned on, it counts for that one server only."))
-        page.add(Look.button(this, "Save and test", true) { save() }, 14f)
+        elsewhere.add(cloud, 8f)
+        elsewhere.add(note("Off is the safe choice. A model on your own Wi-Fi never needs it. Turned on, it counts for that one server only."))
+        elsewhere.add(Look.button(this, "Save and test", true) { save() }, 14f)
         status = note("")
-        page.add(status, 8f)
+        elsewhere.add(status, 8f)
+
+        page.add(heading("With no network"), 28f)
+        page.add(note(
+            "Opening apps, timers, alarms, the torch, and the volume never need one. For questions and tasks when your PC " +
+                "can't be reached, this phone can have a small model of its own: Gemma 4 E2B, 2.5 GB from huggingface.co, " +
+                "fetched once and only over Wi-Fi. What you ask it stays on this phone.",
+        ))
+        ownFile = OwnFile(this, store)
+        own = note("")
+        page.add(own, 8f)
+        ownButton = Look.button(this, GET, true) { ownPressed() }
+        page.add(ownButton, 14f)
+        val ears = Ears(this)
+        if (ears.canFetchPack) {
+            page.add(Look.button(this, "Get the speech pack", false) {
+                ears.fetchPack()
+                own.text = "Android now fetches what it needs to hear you with no network, or has it already."
+            }, 14f)
+        }
 
         page.add(heading("Type instead"), 28f)
         val command = page.field("What should I do?", "", InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
@@ -118,7 +160,99 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        showLink()
+        showOwn()
     }
+
+    override fun onPause() {
+        super.onPause()
+        own.removeCallbacks(look)
+    }
+
+    // The phone's own model
+
+    private fun showOwn() {
+        own.removeCallbacks(look)
+        val now = ownFile.now()
+        own.text = now.words
+        own.visibility = if (now.words.isEmpty()) View.GONE else View.VISIBLE
+        ownButton.text = when (now.state) {
+            OwnFile.State.NONE -> GET
+            OwnFile.State.COMING -> "Stop fetching it"
+            else -> "Remove it"
+        }
+        ownButton.visibility = if (now.state == OwnFile.State.CHECKING) View.GONE else View.VISIBLE
+        if (now.state == OwnFile.State.COMING || now.state == OwnFile.State.CHECKING) own.postDelayed(look, 1_000)
+    }
+
+    private fun ownPressed() {
+        if (ownFile.now().state != OwnFile.State.NONE) ownFile.remove()
+        else ownFile.problem()?.let { store.trouble = it } ?: ownFile.fetch()
+        showOwn()
+    }
+
+    // The PC
+
+    private fun showLink(words: String? = null) {
+        val link = store.link
+        linkButton.visibility = if (link == null) View.VISIBLE else View.GONE
+        endButton.visibility = if (link == null) View.GONE else View.VISIBLE
+        elsewhere.visibility = linkButton.visibility
+        pc.text = words ?: when (link) {
+            null -> "Say \"link my phone\" to Jarvis on the PC, and scan the code it shows. This phone then uses the PC's model and " +
+                "what Jarvis remembers about you, and your screen goes nowhere else."
+            else -> "Linked with ${link.pc}. Questions are answered there, and tasks on this phone use its model."
+        }
+        if (link == null || words != null) return
+        off("${link.pc} answers. Questions go there, and tasks on this phone use its model.") {
+            Pc(link) { moved -> if (store.link != null) store.link = moved }.hello()
+        }
+    }
+
+    @Deprecated("The way with androidx needs androidx")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == SCAN && resultCode == RESULT_OK) data?.getStringExtra(ScanActivity.CODE)?.let(::invited)
+    }
+
+    /** The code was read. Nothing is sent before your yes. */
+    internal fun invited(text: String) {
+        val invitation = Invitation.parse(text) ?: return
+        AlertDialog.Builder(this)
+            .setTitle("Link with ${invitation.pc}?")
+            .setMessage("What you ask, and the text on this phone's screen while a task runs, then go to that PC. Only say yes to a code on your own PC.")
+            .setPositiveButton("Link") { _, _ ->
+                showLink("Linking with ${invitation.pc}...")
+                off(null) { store.link = Pc.link(invitation, "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}") }
+            }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun end() {
+        val link = store.link ?: return
+        store.link = null
+        showLink()
+        Thread {
+            try {
+                Pc(link).leave()
+            } catch (_: BrainError) {
+                // It is not there now. On its page with the code you can end the link too.
+            }
+        }.start()
+    }
+
+    /** Something with the network, and then what to say about it. */
+    private fun off(good: String?, what: () -> Unit) = Thread {
+        val said = try {
+            what()
+            good
+        } catch (e: BrainError) {
+            e.message
+        }
+        runOnUiThread { if (!isDestroyed) showLink(said) }
+    }.start()
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
@@ -127,8 +261,12 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    private fun refresh() {
-        mark(service, JarvisService.running != null, "Jarvis can work on this phone", "1. Turn on Jarvis in Accessibility")
+    private fun refresh(tries: Int = 5) {
+        // Some phones end every app to save the battery. Android then only says that it is on.
+        val lost = JarvisService.running == null && JarvisService.isOn(this)
+        if (lost && tries > 0) service.postDelayed({ if (!isDestroyed) refresh(tries - 1) }, 1000) // or it is just starting
+        val turn = if (lost && tries == 0) "1. Android ended Jarvis. Turn it off and on again" else "1. Turn on Jarvis in Accessibility"
+        mark(service, JarvisService.running != null, "Jarvis can work on this phone", turn)
         mark(microphone, has(Manifest.permission.RECORD_AUDIO), "Jarvis can hear you", "2. Allow the microphone")
         mark(contacts, has(Manifest.permission.READ_CONTACTS), "Jarvis can find people to call", "3. Allow contacts (only for \"call Amma\")")
     }
@@ -148,8 +286,8 @@ class MainActivity : Activity() {
             .setTitle("What this allows")
             .setMessage(
                 "Jarvis uses Android's Accessibility access to read what is on the screen and to tap and type for you. " +
-                    "It does so only while a task you started is running. The text on the screen goes to the model you " +
-                    "set up in this app and nowhere else.\n\n" +
+                    "It does so only while a task you started is running. The text on the screen goes to your PC, or to the " +
+                    "model you set up in this app, and nowhere else.\n\n" +
                     "If Android says the setting is restricted: open App info, tap the three dots, choose Allow restricted " +
                     "settings, and come back here.",
             )
@@ -192,6 +330,11 @@ class MainActivity : Activity() {
     private fun say(text: String) {
         status.text = text
         status.setTextColor(Look.INK)
+    }
+
+    private companion object {
+        const val SCAN = 7
+        const val GET = "Get the model (2.5 GB)"
     }
 
     // Small helpers for the page

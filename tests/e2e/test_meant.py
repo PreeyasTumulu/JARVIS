@@ -110,7 +110,7 @@ async def test_the_model_knows_what_you_mean(
         desktop.foreground = desktop.add(*WINDOWS[said.front]).hwnd
     if said.before:
         note(h.app.agent.moment, said.before)
-        h.app.agent.conversation += history(said.before)
+        h.app.agent.conversation.extend(history(said.before))
     request = RouteRequest(said.text, h.app.registry, h.app.services, moment=h.app.agent.moment)
     ruled, _ = await route(request, FAST_STAGES, 60_000)
     if ruled is not None and not (ruled.meant is not None and ruled.meant.request):

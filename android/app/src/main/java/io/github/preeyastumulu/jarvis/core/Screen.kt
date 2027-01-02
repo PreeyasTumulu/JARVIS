@@ -14,7 +14,7 @@ data class Item(
 )
 
 /** One look at the screen. */
-data class Screen(val packageName: String, val appName: String, val items: List<Item>) {
+data class Screen(val packageName: String, val appName: String, val items: List<Item>, val madeAs: String = appName) {
     fun find(id: Int): Item? = items.firstOrNull { it.id == id }
 
     /**

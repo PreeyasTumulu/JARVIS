@@ -7,6 +7,7 @@ import argparse
 import asyncio
 import io
 import json
+import logging
 import os
 import sys
 import time
@@ -21,6 +22,7 @@ from rich.table import Table
 from jarvis import __version__
 from jarvis.config import REPO_ROOT, ConfigError, Settings, load_settings
 from jarvis.logging_setup import setup_logging
+from jarvis.platform import trouble
 from jarvis.storage.db import Database
 from jarvis.storage.repositories import AuditLog
 
@@ -29,6 +31,8 @@ from jarvis.storage.repositories import AuditLog
 if TYPE_CHECKING:
     from jarvis.tools.mcp.hub import McpHub, RemoteTool
     from jarvis.voice.tts.base import TTSEngine
+
+log = logging.getLogger(__name__)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -102,6 +106,18 @@ def build_parser() -> argparse.ArgumentParser:
     load = actions.add_parser("import", help="import a .vcf file exported from your phone")
     load.add_argument("file")
 
+    names = sub.add_parser("names", help="the names Jarvis listens for, and what it learned")
+    actions = names.add_subparsers(dest="action")
+    actions.add_parser("list", help="show them (the default)")
+    add = actions.add_parser("add", help="a name that is not in WhatsApp or your contacts")
+    add.add_argument("name")
+    teach = actions.add_parser("teach", help='"cartique" is "Karthik"')
+    teach.add_argument("heard", help="how Jarvis writes it")
+    teach.add_argument("name", help="who it is")
+    forget = actions.add_parser("forget", help="forget one name, or one mishearing")
+    forget.add_argument("name")
+    actions.add_parser("clear", help="forget every name and mishearing; contacts stay")
+
     notes = sub.add_parser("notifications", help="what Jarvis has kept from allowed apps")
     notes.add_argument(
         "action",
@@ -151,6 +167,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("ui", help="open the chat window (needs jarvis serve running)")
     sub.add_parser("open", help="start Jarvis if it is not running, and open the chat window")
+    sub.add_parser("quit", help="ask the running Jarvis to leave, and wait until it has")
     shortcut = sub.add_parser(
         "shortcut", help="a key that starts Jarvis from anywhere, also when it is not running"
     )
@@ -174,8 +191,26 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    # From the Start menu or at login there is no console, so a window says what went wrong.
+    unseen = sys.stdout is None and args.command in ("serve", "open")
     _utf8_output()
     console = Console()
+    try:
+        return _run(args, console)
+    except ConfigError as exc:
+        console.print(f"[red]{escape(str(exc))}[/red]")
+        if unseen:
+            trouble.show(f"Jarvis could not start.\n\n{exc}", exc.file)
+        return 2
+    except Exception as exc:
+        if not unseen:
+            raise
+        log.critical("Jarvis ended", exc_info=True)
+        trouble.show(f"Jarvis had to stop.\n\n{exc or type(exc).__name__}\n\nThe log has more.")
+        return 1
+
+
+def _run(args: argparse.Namespace, console: Console) -> int:
     if args.command == "version":
         console.print(f"jarvis {__version__}")
         return 0
@@ -185,11 +220,7 @@ def main(argv: list[str] | None = None) -> int:
             "Use `uv run jarvis ...` from the project folder instead (see ADR-019).[/yellow]"
         )
 
-    try:
-        settings = load_settings()
-    except ConfigError as exc:
-        console.print(f"[red]{escape(str(exc))}[/red]")
-        return 2
+    settings = load_settings()
     if args.command == "claude-hook":
         return claude_hook(settings, args.action, console)
     if args.command == "ui":
@@ -212,6 +243,8 @@ def main(argv: list[str] | None = None) -> int:
         return demo.run_demo(settings.notch, console)
     if args.command == "open":
         return open_jarvis(settings, console)
+    if args.command == "quit":
+        return quit_jarvis(settings, console)
     if args.command == "mcp" and args.action == "serve":
         from jarvis.server.mcp_stdio import run_mcp_stdio
 
@@ -224,6 +257,8 @@ def main(argv: list[str] | None = None) -> int:
         return rebuild_indexes(settings, console)
     if args.command == "contacts":
         return manage_contacts(settings, args, console)
+    if args.command == "names":
+        return manage_names(settings, args, console)
     if args.command == "whatsapp":
         return whatsapp_login(settings, console)
     if args.command == "notifications":
@@ -413,6 +448,41 @@ def manage_contacts(settings: Settings, args: argparse.Namespace, console: Conso
     except (ContactError, OSError) as exc:
         console.print(f"[red]{escape(str(exc))}[/red]")
         return 1
+    finally:
+        db.close()
+    return 0
+
+
+def manage_names(settings: Settings, args: argparse.Namespace, console: Console) -> int:
+    from jarvis.tools.messaging.contacts import ContactBook
+    from jarvis.tools.messaging.names import NameBook
+
+    db = Database(settings.data_dir / "jarvis.db")
+    book = NameBook(db, ContactBook(db, settings.contacts))
+    try:
+        if args.action == "add":
+            book.used(" ".join(args.name.split()))
+            console.print(f"Jarvis listens for {escape(args.name)} now.")
+        elif args.action == "teach":
+            name = book.right(args.name)
+            book.learn(args.heard, name)
+            if book.learned().get(" ".join(args.heard.casefold().split())) != name:
+                console.print(f"[red]Somebody is called {escape(args.heard)} already.[/red]")
+                return 1
+            console.print(f"When Jarvis hears {escape(args.heard)}, it is {escape(name)}.")
+        elif args.action == "forget":
+            gone = book.forget(args.name)
+            console.print(f"Forgot {escape(args.name)}." if gone else "Jarvis knows no such name.")
+            return 0 if gone else 1
+        elif args.action == "clear":
+            book.forget_all()
+            console.print("Forgot every name and mishearing. Your contacts are still there.")
+        else:
+            names, learned = book.all(), book.learned()
+            console.print(f"[bold]{len(names)} names[/bold], the ones you use most lately first:")
+            console.print(escape(", ".join(names)) or "none yet: open WhatsApp while Jarvis runs")
+            for heard, name in learned.items():
+                console.print(f"[dim]heard as[/dim] {escape(heard)}: {escape(name)}")
     finally:
         db.close()
     return 0
@@ -655,6 +725,7 @@ def file_only_logging(data_dir: Path) -> None:
     root.setLevel(logging.INFO)
 
 
+QUIT_WAIT_S = 30.0
 START_WAIT_S = 60.0  # the first start after an update also installs what changed
 
 
@@ -676,6 +747,33 @@ def open_jarvis(settings: Settings, console: Console, wait_s: float = START_WAIT
         return 1
     console.print(f"Opened the chat window in {open_window(port)}.")
     return 0
+
+
+def quit_jarvis(settings: Settings, console: Console, wait_s: float = QUIT_WAIT_S) -> int:
+    """Before an update or an uninstall: nothing can replace files that are in use (ADR-183)."""
+    import httpx
+
+    from jarvis.bridge.service import bridge_file
+    from jarvis.platform.windows import wait_for_exit
+    from jarvis.server.ui import running_port
+
+    if running_port(settings.data_dir) is None:
+        console.print("Jarvis is not running.")
+        return 0
+    try:
+        address = json.loads(bridge_file(settings.data_dir).read_text("utf-8"))
+        answer = httpx.post(
+            f"http://127.0.0.1:{int(address['port'])}/quit",
+            headers={"Authorization": f"Bearer {address['token']}"},
+            timeout=10,
+        )
+        answer.raise_for_status()
+        gone = wait_for_exit(int(address["pid"]), wait_s)
+    except (OSError, ValueError, KeyError, httpx.HTTPError) as exc:
+        console.print(f"[red]Jarvis did not answer ({escape(str(exc))}).[/red]")
+        return 1
+    console.print("Jarvis has left." if gone else "[red]Jarvis is still running.[/red]")
+    return 0 if gone else 1
 
 
 def manage_shortcut(

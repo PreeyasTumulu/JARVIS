@@ -36,3 +36,34 @@ def set_volume(level: int | None = None, mute: bool | None = None) -> tuple[int,
     if mute is not None:
         endpoint.SetMute(int(mute), None)
     return round(endpoint.GetMasterVolumeLevelScalar() * 100), bool(endpoint.GetMute())
+
+
+def _microphones() -> list[Any]:
+    """The volume control of every microphone that is connected."""
+    from pycaw.constants import DEVICE_STATE, EDataFlow
+    from pycaw.pycaw import AudioUtilities
+
+    found = AudioUtilities.GetAllDevices(EDataFlow.eCapture.value, DEVICE_STATE.ACTIVE.value)
+    return [device.EndpointVolume for device in found]
+
+
+def microphone_muted() -> bool:
+    """Whether Windows has muted the microphone that apps use by default."""
+    from pycaw.pycaw import AudioUtilities
+
+    device = AudioUtilities.GetMicrophone()
+    if device is None:
+        return False
+    from comtypes import CLSCTX_ALL
+    from pycaw.pycaw import IAudioEndpointVolume
+
+    raw = device.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
+    return bool(raw.QueryInterface(IAudioEndpointVolume).GetMute())
+
+
+def mute_microphones(mute: bool) -> int:
+    """Mute all of them, so no app finds another one to listen with. Returns how many."""
+    found = _microphones()
+    for endpoint in found:
+        endpoint.SetMute(int(mute), None)
+    return len(found)

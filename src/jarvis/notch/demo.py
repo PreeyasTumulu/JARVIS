@@ -7,7 +7,7 @@ import asyncio
 import math
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PIL import Image
@@ -31,7 +31,19 @@ from jarvis.core.events import (
     VoiceStateChanged,
 )
 from jarvis.notch.draw import make_canvas
-from jarvis.notch.model import UNDO, Bubble, Button, NotchModel, Timer, View, yes_button
+from jarvis.notch.model import (
+    UNDO,
+    Appointment,
+    Around,
+    Bubble,
+    Button,
+    Job,
+    NotchModel,
+    Song,
+    Timer,
+    View,
+    yes_button,
+)
 from jarvis.notch.presence import Notch, NotchChannel
 from jarvis.notch.stage import Stage
 from jarvis.platform.pixels import picture
@@ -42,11 +54,21 @@ QUESTION = "Send what you copied to your phone"
 OVEN = Bubble("oven", "timer", "oven", 754, 0.62)
 TEA = Bubble("tea", "timer", "tea", 95, 0.3)
 NOTES = Bubble("notes", "notes", "Taking notes", 372)
+SONG = Bubble("song", "song", "Music", 12, text="Paper boats on a silver tide", press=True)
+LOADING = Bubble("job 1", "job", "holiday.zip", 12, 0.62)
+MEETING = Bubble("event", "event", "Design review", 240, 0.4, press=True)
+MUTED = Bubble("mic", "mic", "Microphone off", 0, press=True)
+GIVEN = (
+    Button("sum", "Sum it up", primary=True),
+    Button("phone", "Send to my phone"),
+    Button("no", "Nothing"),
+)
 YES_NO = (Button("yes", "Yes", primary=True), Button("no", "No"))
 DELETE = ConfirmationRequest(
     "delete", "click", "Delete the folder old notes", "", None, 10, final=FINAL
 )
 HOLD = (yes_button(DELETE), Button("no", "No"))
+LINES = ((0.0, "Paper boats on a silver tide"), (4.0, "Carry the evening home"))
 STEPS = ("Click New", 'Type "Sunday lunch" in Title', "Set Reminder to 10 minutes", "Click Save")
 SAMPLES = (
     View("listening", "Listening", HEARD, level=0.7, visible=True),
@@ -63,6 +85,23 @@ SAMPLES = (
     View("error", "Couldn't do that", "Your phone isn't paired yet.", visible=True),
     View("done", "Jarvis", "That's 432.", bubbles=(OVEN, NOTES), visible=True),
     View(bubbles=(OVEN, TEA, NOTES)),
+    View(
+        "listening",
+        "Drop it here",
+        "Then choose what I should do with it.",
+        icon="folder",
+        visible=True,
+    ),
+    View(
+        "done",
+        "You dropped report.pdf",
+        "What should I do with it?",
+        GIVEN,
+        armed=True,
+        visible=True,
+    ),
+    View(bubbles=(SONG, LOADING)),
+    View(bubbles=(replace(SONG, text="", going=False), MUTED, MEETING)),
 )
 
 
@@ -76,7 +115,7 @@ class Press:
 
 
 HELD = "until you held the button"  # or for as long as the step says
-Happening = Event | Timer | Press | str
+Happening = Event | Timer | Press | Around | str
 Script = Iterator[tuple[float, list[Happening]]]
 
 
@@ -150,6 +189,14 @@ def script() -> Script:
     yield 1.5, [ReminderDue(1, "timer", "Your oven timer is over.")]
     yield 5.0, []
 
+    now = time.time()
+    song = Song("Paper Boats", "The Lanterns", began=now, lines=LINES)
+    for done in range(0, 101, 10):  # music, with a download beside it
+        yield 0.7, [Around(song, (Job("1", "holiday.zip", done / 100),))]
+    yield 3.0, [Around(event=Appointment("Design review", now + 240))]
+    yield 3.0, [Around(mic_off=True)]
+    yield 0.5, [Around()]
+
     yield from job()
     yield 1.5, []
     yield 0.3, [VoiceStateChanged("thinking"), TurnStarted("demo", DELETE.summary, "voice")]
@@ -175,6 +222,8 @@ def run_demo(settings: NotchSettings, console: Console, rounds: int = 1) -> int:
                 for item in happenings:
                     if isinstance(item, Timer):
                         model.set_timers([item])
+                    elif isinstance(item, Around):
+                        notch.show_around(item)
                     elif isinstance(item, Press):
                         press(notch, item)
                     elif isinstance(item, str):

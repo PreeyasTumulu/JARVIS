@@ -18,7 +18,9 @@ from dataclasses import dataclass
 
 from jarvis.tools.registry import Registry, Tool
 
-ALWAYS = ("ask_user", "speak")
+# Every reply is spoken anyway, so `speak` is offered only to somebody who asks for it. A small
+# model given it for a joke told the joke twice, the second time in its own words (ADR-191).
+ALWAYS = ("ask_user",)
 # When neither keywords nor meaning point anywhere. One or two tools of each everyday kind, and
 # not everything: a hundred schemas are about 11,000 tokens, more than the model can read at all
 # (8,192), so Ollama cut the list and the model chose from what was left (ADR-123).
@@ -235,6 +237,12 @@ GROUPS: dict[str, Group] = {
             r"\b(give|call) .*\b(file|folder|document|resume|cv)\b.* (the|a) (new )?name\b"
         ),
     ),
+    "link": Group(
+        ("link_phone", "linked_phones", "unlink_phone"),
+        re.compile(
+            r"\b(?:link|pair|unlink|unpair|linked|paired)\b.*\bphones?\b|\bphones?\b.*\blinked\b"
+        ),
+    ),
     "phone": Group(
         ("ring_phone", "notify_phone", "send_to_phone"),
         re.compile(
@@ -344,13 +352,37 @@ GROUPS: dict[str, Group] = {
             r"brighter|dimmer|dim|screen|display|lock|screenshot|screen ?shot)\b"
         ),
     ),
+    "switches": Group(
+        ("set_wireless", "set_microphone", "take_photo", "open_settings"),
+        re.compile(
+            r"\b(blue ?tooth|wi[- ]?fi|wlan|(?:un ?)?mute (?:me|my mic\w*|the mic\w*)|"
+            r"mic(?:rophone)? (?:on|off)|(?:my|the) mic(?:rophone)?|selfie|camera|webcam|"
+            r"take (?:a|my|another) (?:photo|picture))\b"
+        ),
+    ),
     "writing": Group(
         ("rewrite_selection", "improve_prompt"),
         re.compile(EDIT_SELECTION.pattern + r"|\b(?:my|this|the) prompt\b"),
     ),
     "listening": Group(
-        ("hands_free",),
-        re.compile(r"\bhands[ -]?free\b|\b(?:start|stop|keep) listening\b"),
+        ("hands_free", "learn_my_voice", "forget_my_voice", "understand_hindi", "show_around"),
+        re.compile(
+            r"\bshow me around\b|\bintroduce yourself\b|\bwhat (?:else )?can (?:you do|i say)\b|"
+            r"\bhands[ -]?free\b|\b(?:start|stop|keep) listening\b|\bmy voice\b|"
+            r"\b(?:understand|understanding|learn|speak|listen to) (?:hindi|hinglish)\b"
+        ),
+    ),
+    "version": Group(
+        ("check_for_update", "update_jarvis"),
+        re.compile(r"\b(?:update (?:yourself|jarvis)|up to date|which version)\b"),
+    ),
+    "teach": Group(
+        ("show_me_how",),
+        re.compile(r"\b(?:show|teach|walk) me (?:how|through)\b|\bpoint (?:at|to)\b"),
+    ),
+    "tasks": Group(
+        ("list_tasks", "stop_task"),
+        re.compile(r"\bin the background\b|\bbackground tasks?\b|\byou (?:still )?working on\b"),
     ),
     "windows": Group(
         ("arrange_window", "focus_app"),
@@ -360,12 +392,23 @@ GROUPS: dict[str, Group] = {
             r"(left|right|top|bottom) half|side by side)\b"
         ),
     ),
+    "units": Group(
+        ("convert_units",),
+        re.compile(
+            r"\b(convert|celsius|fahrenheit|kelvin|(kilo|centi|milli)?met(er|re)s?|km|cm|mm|"
+            r"inch(es)?|foot|feet|yards?|miles?|(kilo|milli)?grams?|kilos?|kg|pounds?|lbs?|ounces?|"
+            r"(milli)?lit(er|re)s?|gallons?|acres?|hectares?|(square|sq) \w+|mph|kmph|"
+            r"(mega|giga|tera)bytes?|[mgt]b)\b"
+        ),
+    ),
+    "recycle bin": Group(("empty_recycle_bin",), re.compile(r"\b(recycl(e|ing) bin|trash)\b")),
     "pc": Group(
         ("pc_status", "set_theme", "keep_awake", "open_settings", "power"),
         re.compile(
             r"\b(battery|charg(e|ing)|cpu|processor|ram|memory usage|disk( space)?|storage|"
             r"(dark|light) (mode|theme)|theme|awake|(go to |from )sleep\w*|sleep|restart|reboot|"
-            r"shut ?down|turn off (the |my )?(pc|laptop|computer)|\w+ settings)\b"
+            r"shut ?down|(turn|switch|power) off (the |my )?(pc|laptop|computer)|\w+ settings|"
+            r"(sign|log) (me )?(out|off))\b"
         ),
     ),
     "modes": Group(
@@ -388,7 +431,7 @@ GROUPS: dict[str, Group] = {
     "time": Group(
         ("set_timer", "set_reminder", "list_reminders", "cancel_reminder", "schedule_app"),
         re.compile(
-            r"\b(remind\w*|timers?|alarms?|countdown|schedul\w*|cancel)\b"
+            r"\b(remind\w*|timers?|alarms?|wake me|snooze|countdown|schedul\w*|cancel)\b"
             r"|\bin \d+(\.\d+)? ?(seconds?|secs?|minutes?|mins?|hours?|hrs?)\b"
             r"|\bat \d{1,2}(:\d{2})? ?(am|pm)?\b"
         ),
@@ -453,6 +496,10 @@ GROUPS: dict[str, Group] = {
             r"search (it|on|for .+ on) \w*)\b"  # site names are the "sites" group
         ),
     ),
+    "names": Group(
+        ("whatsapp_learn_names",),
+        re.compile(r"\blearn\b.*\b(names?|chats?|contacts?)\b"),
+    ),
     "messaging": Group(
         ("send_whatsapp", "whatsapp_reply", "whatsapp_open", "whatsapp_read"),
         re.compile(
@@ -475,10 +522,10 @@ GROUPS: dict[str, Group] = {
         ),
     ),
     "media": Group(
-        ("media_control", "now_playing", "set_volume"),
+        ("media_control", "now_playing", "set_volume", "show_lyrics"),
         re.compile(
             r"\b(music|songs?|tracks?|playing|playlist|pause|paused|resume|unpause|play|skip|"
-            r"podcast|playback|spotify|album|artist|who sings)\b"
+            r"podcast|playback|spotify|album|artist|who sings|lyrics)\b"
         ),
     ),
     "mail": Group(
@@ -528,7 +575,7 @@ GROUPS: dict[str, Group] = {
     ),
     "speech": Group(
         ("speak",),
-        re.compile(r"\b(say|announce|aloud|out loud|read out|pronounce)\b"),
+        re.compile(r"\b(say|announce|aloud|out loud|read out|pronounce|repeat after me)\b"),
     ),
     "questions": Group(
         ("web_search", "fetch_page"),
@@ -573,7 +620,7 @@ def _general(text: str, registry: Registry, recent: Sequence[str]) -> list[Tool]
     """For a request nothing recognized: no tools for small talk, else the everyday ones, those of
     the request before, and the few whose description is about the same thing."""
     if SMALL_TALK.match(text.strip()):
-        return [tool for tool in registry if tool.name in ALWAYS]
+        return []
     built_in = [tool for tool in registry if tool.route is None]
     said = _stems(text)
     shared = {

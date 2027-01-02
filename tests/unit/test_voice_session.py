@@ -105,12 +105,16 @@ class FakeCues:
     def __init__(self) -> None:
         self.listen = 0
         self.cancel = 0
+        self.rung = 0
 
     async def listening(self) -> None:
         self.listen += 1
 
     async def cancelled(self) -> None:
         self.cancel += 1
+
+    async def alarm(self) -> None:
+        self.rung += 1
 
 
 class BlockingTTS(FakeTTS):
@@ -303,28 +307,104 @@ async def test_wake_word_with_no_speech_returns_to_idle(make_app: MakeApp) -> No
         await asyncio.gather(runner, return_exceptions=True)
 
 
-async def test_wake_word_is_ignored_while_speaking(make_app: MakeApp) -> None:
-    h = make_app([reply("Talking for a while.")])
+@pytest.mark.parametrize(
+    ("says", "asks", "score", "heard"),
+    [
+        ("It will rain in the evening.", False, 0.95, True),
+        ("It will rain in the evening.", False, 0.25, True),  # less is enough: two voices at once
+        ("It will rain in the evening.", False, 0.15, False),
+        ("I'm Jarvis. What can I do for you?", False, 0.95, False),  # its own voice says the name
+        ("Should I send it?", True, 0.95, False),  # listened to when it was asked in full
+    ],
+)
+async def test_hey_jarvis_while_it_talks(
+    make_app: MakeApp, says: str, asks: bool, score: float, heard: bool
+) -> None:
+    h = make_app()
     tts = BlockingTTS()
-    wake = Scripted([], default=0.99)
-    session, mic, _, _ = make_session(
-        h, FakeSTT("hello"), tts=tts, wake=wake, vad=Scripted([0.9] * 3 + [0.0] * 12)
-    )
+    wake = Scripted([0.0, score])
+    session, mic, _, _ = make_session(h, FakeSTT(), tts=tts, wake=wake, vad=Scripted([]))
     runner = asyncio.create_task(session.run())
     try:
         await until(lambda: mic.active)
-        mic.push(1)
-        await until(lambda: session.state is VoiceState.LISTENING)
-        mic.push(15)
+        talk = asyncio.create_task(session.ask_and_listen(says) if asks else session._speak(says))
         await until(lambda: session.state is VoiceState.SPEAKING)
-        calls_before = wake.calls
-        mic.push(5)
+        mic.push(3)
         await asyncio.sleep(0.1)
-        assert wake.calls == calls_before  # our own voice cannot trigger the wake word
+        assert (session.state is VoiceState.LISTENING, tts.stopped.is_set()) == (heard, heard)
+        assert bool(wake.calls) is (heard or score < 0.2)
     finally:
         await tts.stop()
+        talk.cancel()
         runner.cancel()
-        await asyncio.gather(runner, return_exceptions=True)
+        await asyncio.gather(talk, runner, return_exceptions=True)
+
+
+@pytest.mark.parametrize("talking", [False, True])
+async def test_the_call_belongs_to_the_recording(make_app: MakeApp, talking: bool) -> None:
+    """From where "Hey" began, and with nothing that somebody said before the last pause."""
+    vad = Scripted([0.9, 0.9, 0.0, 0.0, 0.0, 0.0, 0.9, 0.2, 0.9, 0.9])
+    session, *_ = make_session(make_app(), FakeSTT(), wake=Scripted([]), vad=vad)
+    session._before_wake.extend(np.full(FRAME_SAMPLES, i, np.int16) for i in range(10))
+    session._state = VoiceState.SPEAKING if talking else VoiceState.IDLE
+    call, voice = session._said_call()
+    assert call is not None
+    assert call[::FRAME_SAMPLES].tolist() == [5, 6, 7, 8, 9]
+    assert voice is None  # Jarvis knows nobody's voice here
+    assert not session._before_wake
+
+
+ALARM = "It's 7 AM. This is your alarm."
+
+
+@pytest.fixture
+def quick_rings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("jarvis.voice.session.RING_PAUSE_S", 0.1)
+
+
+@pytest.mark.usefixtures("quick_rings")
+@pytest.mark.parametrize("how", ["the stop key", "talking", "the chat window"])
+async def test_an_alarm_rings_until_you_stop_it(make_app: MakeApp, how: str) -> None:
+    h = make_app()
+    session, _, cues, tts = make_session(h, FakeSTT(""))
+    wanted = [True]
+    ringing = asyncio.create_task(session.ring(ALARM, lambda: wanted[0]))
+    await until(lambda: cues.rung >= 2)
+    assert tts.spoken[0] == ALARM
+    if how == "the stop key":
+        await session.stop()
+    elif how == "talking":
+        session.on_hotkey("ptt", "down")
+        await until(lambda: session.state is VoiceState.LISTENING)
+        session.on_hotkey("ptt", "up")
+    else:
+        wanted[0] = False
+    async with asyncio.timeout(3):
+        await ringing
+    rung = cues.rung
+    await asyncio.sleep(0.2)
+    assert cues.rung == rung < 10
+
+
+@pytest.mark.usefixtures("quick_rings")
+async def test_an_alarm_nobody_hears_ends_by_itself(make_app: MakeApp) -> None:
+    session, _, cues, _ = make_session(make_app(), FakeSTT(""))
+    async with asyncio.timeout(5):
+        await session.ring(ALARM)
+    assert cues.rung == 10
+
+
+@pytest.mark.usefixtures("quick_rings")
+async def test_an_alarm_rings_on_a_locked_pc_until_it_is_unlocked(make_app: MakeApp) -> None:
+    session, _, cues, tts = make_session(make_app(), FakeSTT(""))
+    await session.set_locked(True)
+    ringing = asyncio.create_task(session.ring(ALARM))
+    await until(lambda: cues.rung >= 2)
+    assert ALARM in tts.spoken
+    await session.set_locked(False)
+    async with asyncio.timeout(3):
+        await ringing
+    assert cues.rung < 10
 
 
 async def test_announcements_wait_until_jarvis_is_idle(make_app: MakeApp) -> None:
@@ -953,7 +1033,7 @@ async def test_notes_keep_the_microphone_open_and_share_it(make_app: MakeApp) ->
     await until(lambda: session.state is VoiceState.LISTENING)
     mic.push(6)
     await until(lambda: mic.queue.empty())
-    await asyncio.sleep(0.31)  # held, not tapped
+    await asyncio.sleep(0.4)  # held, not tapped (a wait can be 15 ms short on Windows)
     session.on_hotkey("dictate", "up")
     await until(lambda: typed.inserted == ["Hello."])
     assert notes.frames == 5
@@ -997,3 +1077,29 @@ async def test_the_wake_word_waits_until_whisper_is_there(make_app: MakeApp) -> 
     release.set()
     await task
     assert session._wake_armed()
+
+
+async def test_what_you_typed_goes_on_when_the_microphone_vanishes(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h = make_app()
+    session, _, _, _ = make_session(h, FakeSTT())
+    stopped: list[bool] = []
+    monkeypatch.setattr(h.app.agent, "cancel", lambda: stopped.append(True))
+    await session.close()
+    assert not stopped  # no turn of the voice's own was running
+    session._turn_task = asyncio.create_task(asyncio.sleep(5))
+    await session.close()
+    assert stopped
+    session._turn_task.cancel()
+
+
+async def test_its_own_words_are_not_looked_at_twice(make_app: MakeApp) -> None:
+    h = make_app()
+    session, _, _, _ = make_session(h, FakeSTT())
+    session._saying = "It's Saturday, the second of January."
+    assert not session.own_words("saturday the second")  # it is not speaking
+    session._state = VoiceState.SPEAKING
+    assert session.own_words("Saturday, the second")
+    assert not session.own_words("what's the weather")
+    assert not session.own_words("")

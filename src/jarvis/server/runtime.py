@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from jarvis import __version__
@@ -18,6 +19,7 @@ from jarvis.tools.messaging.contacts import ContactError
 
 if TYPE_CHECKING:
     from jarvis.bridge.service import BridgeService
+    from jarvis.first_start import FirstStart
     from jarvis.voice.session import VoiceSession
 
 log = logging.getLogger(__name__)
@@ -25,7 +27,6 @@ log = logging.getLogger(__name__)
 MAX_COMMAND_CHARS = 2000
 HISTORY_TURNS = 20
 AUDIT_ROWS = 50
-BUSY = "Jarvis is still working on the last command. Press Stop to cancel it."
 MAX_NAME_CHARS = 80
 MAX_ALIASES = 10
 MAX_VCARD_CHARS = 2_000_000
@@ -37,12 +38,14 @@ class Runtime:
         self.hub = hub
         self.voice = voice
         self.bridge: BridgeService | None = None
-        self._web_turn: asyncio.Task[Any] | None = None
+        self.first: FirstStart | None = None  # until an installed Jarvis has its models
+        self.leave: Callable[[], None] | None = None  # as "Quit Jarvis" in the tray
+        self._web_turns: set[asyncio.Task[Any]] = set()
         app.bus.subscribe(hub.on_event)
 
     @property
     def busy(self) -> bool:
-        return self.app.agent.busy or (self._web_turn is not None and not self._web_turn.done())
+        return self.app.agent.busy
 
     def hello(self) -> Message:
         """Everything a tab needs when it connects: who we are, recent turns, open questions."""
@@ -62,6 +65,7 @@ class Runtime:
             "version": __version__,
             "model": self.app.llm.model,
             "busy": self.busy,
+            "tasks": [lane.name for lane in self.app.agent.tasks],
             "voice": {
                 "enabled": self.voice is not None,
                 "wake_word": bool(self.voice and self.voice.wake_enabled),
@@ -98,8 +102,41 @@ class Runtime:
             client.send(await self.apps_message())
         elif kind in ("app_allow", "apps_allow_all"):
             await self._change_apps(client, kind, message)
+        elif kind in ("phones", "phone_code", "phone_remove"):
+            await self._phones(client, kind, str(message.get("id") or ""))
+        elif kind == "setup" and self.first is not None:
+            self._setup(client, self.first, message.get("start"))
         else:
             client.send({"type": "error", "message": f"Unknown request type {kind!r}."})
+
+    async def _phones(self, client: Client, kind: str, phone_id: str) -> None:
+        """The page with the QR code (ADR-184). A press on it is your yes."""
+        from jarvis.link.service import LinkError
+
+        link = self.app.services.link
+        if link is None:
+            client.send({"type": "error", "message": "The phone link is not running."})
+            return
+        try:
+            if kind == "phone_code":
+                await link.invite()
+            elif kind == "phone_remove":
+                await link.remove(phone_id)
+        except LinkError as exc:
+            client.send({"type": "error", "message": str(exc)})
+        client.send(link.state())
+
+    def _setup(self, client: Client, first: FirstStart, start: object) -> None:
+        """The page of the first start: how far it is, and your yes (ADR-182)."""
+        from jarvis.first_start import SetupError
+
+        if start is not None:
+            try:
+                first.begin(str(start))
+            except SetupError as exc:
+                client.send({"type": "setup_error", "message": str(exc)})
+                return
+        client.send(first.state())
 
     def _command(self, client: Client, raw: str) -> None:
         text = raw.strip()
@@ -108,25 +145,26 @@ class Runtime:
         if len(text) > MAX_COMMAND_CHARS:
             client.send({"type": "error", "message": "That command is too long."})
             return
-        if self.app.agent.corrects(text):  # "no, the other file" changes the task (ADR-149)
-            self.app.agent.cancel()
-        elif self.busy:
-            client.send({"type": "error", "message": BUSY})
-            return
-        self._web_turn = asyncio.create_task(self._typed_turn(text), name="web-turn")
+        turn = asyncio.create_task(self.typed(text), name="web-turn")
+        self._web_turns.add(turn)
+        turn.add_done_callback(self._web_turns.discard)
 
-    async def _typed_turn(self, text: str) -> None:
-        """A command typed on the page. With server.speak_replies the answer is said too."""
+    async def typed(self, text: str) -> None:
+        """A command typed on the page. "No, the other file" changes the one that runs (ADR-149),
+        and otherwise a longer one goes on in the background (ADR-176). With server.speak_replies
+        the answer is said too."""
+        await self.app.agent.make_room(text)
         result = await self.app.agent.run_turn(text, source="web")
         if not (self.app.settings.server.speak_replies and result.text):
             return
         if result.status is TurnStatus.CANCELLED:
             return
         try:
+            said = f'About "{result.about}": {result.text}' if result.about else result.text
             if self.voice is not None:
-                await self.voice.announce(result.text)
+                await self.voice.announce(said)
             else:
-                await self.app.services.tts.speak(result.text)
+                await self.app.services.tts.speak(said)
         except Exception:
             log.warning("Could not speak the reply", exc_info=True)
 
@@ -217,5 +255,5 @@ class Runtime:
         if self.voice is not None:
             await self.voice.stop()
         else:
-            self.app.agent.cancel()
+            self.app.agent.stop()
             await self.app.services.tts.stop()

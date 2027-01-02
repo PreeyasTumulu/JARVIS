@@ -540,6 +540,6 @@ async def test_in_another_window_the_same_words_are_not_about_a_video(
     """The video is still open, behind Notepad."""
     desktop.add("Notes - Notepad", "notepad")
     desktop.windows.reverse()
-    for said in ("go back ten seconds", "play black holes", "full screen"):
+    for said in ("go back ten seconds", "skip the ad", "full screen"):
         await app.app.agent.run_turn(said)
     assert not {row["tool"] for row in app.audit()} & {"play_youtube", "video_control"}

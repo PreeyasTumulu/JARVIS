@@ -263,24 +263,27 @@ def morning(h: Any, hour: int = 8) -> None:
 
 
 async def test_the_briefing_is_offered_once_and_yes_plays_it(make_app: MakeApp) -> None:
-    h = make_app([reply("Hello."), reply("Done.")], overrides={"briefing": {"offer": True}})
+    h = make_app([reply("Done.")], overrides={"briefing": {"offer": True}})
     morning(h)
     first = await h.app.agent.run_turn("hi")
     assert first.text == "Hello. By the way, would you like your morning briefing?"
     second = await h.app.agent.run_turn("yes please")
     assert second.outcomes[0].call.name == "briefing"
-    assert len(h.llm.requests) == 1  # the yes never reached the model
+    assert h.llm.requests == []  # neither the hello nor the yes reached the model
     third = await h.app.agent.run_turn("open paint")
     assert "briefing" not in third.text  # once a day
 
 
 async def test_no_to_the_offer_is_just_a_command(make_app: MakeApp) -> None:
-    h = make_app([reply("Hello."), reply("Okay.")], overrides={"briefing": {"offer": True}})
+    h = make_app([reply("Hm?")], overrides={"briefing": {"offer": True}})
     morning(h)
     await h.app.agent.run_turn("hi")
     second = await h.app.agent.run_turn("no thanks")
     assert second.outcomes == []
-    assert len(h.llm.requests) == 2
+    assert second.text == "Okay."
+    assert h.llm.requests == []
+    await h.app.agent.run_turn("no thanks")  # to nothing in particular
+    assert len(h.llm.requests) == 1
 
 
 async def test_no_offer_in_the_afternoon_or_after_a_briefing(make_app: MakeApp) -> None:
@@ -310,7 +313,7 @@ def test_questions_about_past_requests_get_only_recall(make_app: MakeApp, text: 
     from jarvis.core.tool_routing import select_tools
 
     offered = {tool.name for tool in select_tools(text, make_app().app.registry)}
-    assert offered == {"recall", "list_memories", "ask_user", "speak"}
+    assert offered == {"recall", "list_memories", "ask_user"}
 
 
 def test_what_did_i_copy_is_still_the_clipboard(make_app: MakeApp) -> None:

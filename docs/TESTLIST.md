@@ -1,86 +1,101 @@
-# The short test: Phases 44 to 51
+# The test list: Phases 52 to 61
 
-**Run on 2026-12-30 by the user, with their own voice, apps, and accounts: all 26 fine.** The words "never tried" below are from before that.
+One list for ten phases, about 80 minutes, in five parts that need not be on the same day. It has only what a machine cannot check: your voice, your names, your phone, and whether you like what you see. Everything else was tried on GitHub's Windows machines, in an Android emulator, and with computer voices ([HANDTESTS.md](HANDTESTS.md)). The longer lists for single phases are in [ROADMAP.md](ROADMAP.md).
 
-One list instead of eight, about 15 minutes. It has only what a machine cannot check: your voice, your own apps and accounts, and whether you like what you see. The full lists stay in [ROADMAP.md](ROADMAP.md).
+The list before this one, Phases 44 to 51, passed on 2026-12-30.
 
 ## Before you start
 
-1. **Have this list somewhere else than in the Claude app,** for example on your phone. Part 4 moves Claude away from what it shows.
-2. Quit Jarvis in the tray menu, and start Ollama.
-3. In the project folder:
+1. **Have this list on your phone** or on paper.
+2. Choose **Quit Jarvis** in the tray menu, and start Ollama.
+3. In the project folder. `main` holds all ten phases:
+
+   ```powershell
+   git checkout main
+   ```
 
    ```powershell
    git pull
    ```
 
-4. Make a contact that is really you, so that every test message goes to yourself. Put in your own number and address first. As it stands here, Jarvis refuses it:
-
    ```powershell
-   uv run jarvis contacts add "Robin" "+91 YOUR NUMBER" --email "YOUR ADDRESS"
+   uv run jarvis serve --tray --wake
    ```
 
-5. Open Brave and be signed in to Gmail. Open WhatsApp. Open Notepad with a **new, empty tab**, because Jarvis types into the one it sees.
-
-Begin every sentence with "Hey Jarvis", or hold `Ctrl+Alt+J` while you speak. When it asks and the list says nothing else, say yes.
+To go back to what you had: quit Jarvis, and `git checkout v1.38.0`.
 
 **When something goes wrong,** write down the number and what happened, and go on. Do not repeat it more than twice.
 
-## 1. The look (1 minute)
+## 1. Hello, and your names (15 minutes)
 
-| # | Do | Right when |
+| # | Do or say | Right when |
 |---|---|---|
-| 1 | `uv run jarvis notch demo`, and watch the top of the screen. At **Hold to delete**, hold the red button. It deletes nothing | it is quick, readable, and nothing disturbs you. The button fills up only while you hold it |
+| 1 | The hello comes by itself. Watch it, and do the three things it shows | each is ticked off when it has happened, and you like looking at it |
+| 2 | Hold `Ctrl+Alt+J` and talk for ten seconds. Click on something at the edge of the screen meanwhile | the light runs around the screen and moves with your voice; the click goes through |
+| 3 | Open WhatsApp. "Learn my WhatsApp names". Leave the mouse alone for a minute | it says how many names it knows, and no chat was opened |
+| 4 | "Open the chat with ...", with **your ten hardest names**. Answer when it asks "Did you mean ...?" | eight of ten open or are asked about rightly. **No wrong chat opens** |
+| 5 | The ones it asked about, once more | they open without asking |
+| 6 | "Send a message to ..., I am testing Jarvis", with a hard name. Say **no** | it reads the right name and your words, and nothing is sent |
 
-Now start Jarvis: `uv run jarvis serve --tray --wake`
+## 2. Your voice (20 minutes, and a second person for five of them)
 
-## 2. Your browser (3 minutes)
-
-| # | Say | Right when |
+| # | Do or say | Right when |
 |---|---|---|
-| 2 | "Open YouTube" | a tab in Brave, not Chrome |
-| 3 | "Search for lofi beats" | the results are in the same tab |
-| 4 | "Play the second video" | it is the second one from the top |
-| 5 | "Skip ahead 30 seconds", "full screen", "exit full screen" | the player does each one |
-| 6 | "Turn the volume up", "a bit more", "undo that" | up, up a little, and one step back |
-| 7 | "Open Gmail", then "go to the YouTube tab" | it goes back to the tab that was open, and opens no new one |
-| 8 | "Close the YouTube tab" | it asks first, and closes only that tab |
+| 7 | "Learn my voice". Say yes to the download (26.5 MB), and read the five sentences | it says that it knows you now |
+| 8 | "Start listening", then ten of your usual commands without a key | at most one is ignored |
+| 9 | **The second person:** ten commands without a key, and three with "Hey Jarvis" | none is done. After "Hey Jarvis" the notch says it did not sound like you |
+| 10 | "Open a new tab in Brave", then "close this tab". When it asks, **the second person** says "yes" | the tab stays open |
+| 11 | "Understand Hindi", yes to the download (32 MB). Then ten commands your own way: "volume thoda kam karo", "paanch minute ka timer lagao", "aaj mausam kaisa hai", "battery kitni hai" ... | eight of ten do what you said |
+| 12 | "... ko message bhejo ki main late hoon", with a name of yours. Say **no** | the right name and the right words |
+| 13 | Talk to the second person in Hindi and English for a minute | nothing happens |
 
-## 3. Windows (3 minutes)
+## 3. Several things at once (10 minutes)
 
-| # | Say | Right when |
+| # | Do or say | Right when |
 |---|---|---|
-| 9 | "Type hello from Jarvis in Notepad" | every word is there |
-| 10 | "Open Calculator", then "in Calculator, press seven, then plus, then five, then equals" | it shows 12. The orb goes to the buttons, and you can follow the steps |
-| 11 | "Open display settings", then "turn on night light in Settings", twice. Then "turn off night light in Settings" | the second time it says that it is already on |
-| 12 | "Set a tea timer for one minute" | a drop with its name beside the notch, and it rings |
-| 13 | "Start study mode", then press **Undo** in the notch with the mouse | the volume goes to 20 and comes back |
+| 14 | "Search the web for the best laptops for students and compare three". Right after it "set a timer for two minutes", then "what time is it" | both are answered at once, the long answer comes later |
+| 15 | While it works: "what are you working on", then "stop the background task" | it names the task, and ends it |
+| 16 | "What can you do". Say "stop" while it talks. Again, and this time "what time is it" into its answer | silent at once; then the time |
+| 17 | Hold the key and say slowly "open Notepad and write that the meeting moved to Friday" | Notepad is there before you have finished |
+| 18 | A number in Excel under the word Total. "Copy the total from Excel and write it in Notepad" | you see the parts, say yes once, and it is the right number |
+| 19 | "Where is the File menu in Notepad" | the orb goes there and presses nothing |
+| 19a | "Open Notepad and mute the sound", then "unmute" | both happen, in one go |
+| 19b | "Wake me up in two minutes". When it rings: "stop the alarm" | it rings until you say so |
+| 19c | "What can you do", and say "Hey Jarvis" while it talks | it stops and listens |
 
-## 4. Claude (4 minutes)
+## 4. The notch (10 minutes)
 
-| # | Say | Right when |
+| # | Do or say | Right when |
 |---|---|---|
-| 14 | "Open Claude", then "go to chat mode" | it is in chat mode |
-| 15 | "Open the second chat", then "open the second pinned chat" | both are the ones you meant |
-| 16 | "Switch to new tab" | a new, empty chat |
-| 17 | "Type", then a sentence, then "stop typing" | Claude's own microphone comes on. The sentence stays in the box, "stop typing" does not. **Never tried before** |
-| 18 | "Type", then a harmless question, then "send it" | the question is sent |
-| 19 | "Go to code mode", and open a session. "Close the activity panel", then "open the activity panel" | it closes and opens |
-| 20 | "Open projects", then "open your library" | both pages open. If Claude puts a dialog in front: "close the dialog" |
-| 21 | "How much usage is left?", in Claude and again in Brave | both limits, the same as in Claude's own window. The second time Brave is in front again afterwards |
+| 20 | Play a song, and click its bubble beside the notch | the music pauses |
+| 21 | "Show the lyrics", yes, and play on | the line that is being sung |
+| 22 | Copy a folder of a few GB, or download something large | the bubble shows how far it is, and says when it is done |
+| 23 | Carry a PDF from the desktop to the middle of the top edge, let go, and press **Sum it up** | "Drop it here", then a summary of that file |
+| 24 | "Mute my microphone". Click the bubble, and say "Hey Jarvis" | it hears you again |
+| 25 | "Turn off Bluetooth", "turn on Bluetooth", "take a photo" | each happens; the photo asks, counts down, and is in Pictures |
 
-## 5. Messages, mail, and calendar (4 minutes)
+## 5. Your phone (20 minutes)
 
-| # | Say | Right when |
+The app: on GitHub under **Actions**, **Android**, the newest run of `main`, **Artifacts**, `jarvis-android`. Open it on the phone and turn Jarvis on in Accessibility ([android/README.md](../android/README.md)).
+
+| # | Do or say | Right when |
 |---|---|---|
-| 22 | "What's new on WhatsApp?" | it says who wrote, and opens no chat |
-| 23 | "Message Robin saying this is a test", and say **no** | it reads out the name and the words, and nothing is sent |
-| 24 | The same again, and say **yes** | it arrives in your own chat, once |
-| 25 | "Email Robin that this is a test". Listen to the address before you say yes | it is sent, and it is in your inbox. **Never tried with a real account** |
-| 26 | "Schedule a test meeting tomorrow at 4", and yes | it is in your Google Calendar, at the right time. Delete it yourself afterwards. **Never tried with a real account** |
+| 26 | To the PC: "link my phone". In the app **Link with your PC**, and point the camera at the code. Windows asks about the firewall once: private networks | the PC says your phone's name |
+| 27 | To the phone: "what is twelve times twelve", "what's on my calendar tomorrow" | the PC's answers |
+| 28 | To the phone: "remember that my locker code is 42". To the PC: "what is my locker code" | 42 |
+| 29 | To the phone: "open YouTube and play lofi beats". Touch the screen in the middle of it, the second time | it works; then it stops |
+| 30 | In the app, **With no network**: get the model (2.5 GB, on Wi-Fi) and the speech pack. Airplane mode. "Open YouTube", "what is the capital of France", "where do I live" | the first two work. It says it cannot know the third |
+| 31 | If you want it away from home: Tailscale on both, the same account, link once more, Wi-Fi off, and ask something | an answer over mobile data |
+
+## 6. Somebody else's PC (30 minutes, whenever you visit a friend)
+
+| # | Do or say | Right when |
+|---|---|---|
+| 32 | The installer: **Actions**, **Installer**, the newest run of `main`, **Artifacts**, `installer`, the file without 99 in its name. Open it there, **More info**, **Run anyway**. You only watch | "Hey Jarvis, what time is it" works within 15 minutes, without your help |
+| 33 | Remove it in Windows Settings, Apps | it is gone, and it asked about what it remembers |
 
 ## Afterwards
 
-Tell Claude the numbers that went wrong, for example "11 and 17 failed", and what you saw. "All fine" is enough when nothing did. The contact goes away with `uv run jarvis contacts remove "Robin"`.
+Tell Claude the numbers that went wrong, for example "4 and 17 failed", and what you saw. "All fine" is enough when nothing did. Then say whether it may become the release 2.1. What comes after that, step by step, is in [PLAN.md](PLAN.md), section 8.
 
-**Not on this list,** because it passed in real windows without you: moving and renaming files, Excel, Paint, clicking and scrolling in other apps, and drag and drop. Remote Control in Claude is not on it either: you tried it twice on 2026-12-30, and only "turnoff" had to be fixed.
+**Not on this list,** because only time shows it: whether Jarvis ever does something nobody asked for, in a normal day with "start listening" on. Leave it on for a day, and count.

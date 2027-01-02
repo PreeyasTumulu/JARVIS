@@ -1,0 +1,59 @@
+# Two requests in one sentence (ADR-192), read by tests/unit/test_joined.py.
+# "two": the call for the first half | the words that are left for when it is done.
+# "one": sentences that stay whole. "model": what only the model can tell.
+# The calls are written as in meant.yaml.
+two:
+  open notepad and play lofi beats on youtube: open_app name=Notepad | play lofi beats on youtube
+  Open Notepad. Then type hello.: open_app name=Notepad | type hello.
+  open notepad and calculator: open_app name=Notepad | open calculator
+  "open notepad, calculator and spotify": open_app name=Notepad | open calculator and spotify
+  turn off wifi and bluetooth: set_wireless which=wifi on=false | turn off bluetooth
+  turn up the volume and the brightness: set_volume change=10 | turn up brightness
+  set the brightness to 40 and the volume to 20: set_brightness level=40 | the volume to 20
+  what's the weather in berlin and paris: weather place=berlin | what's the weather in paris
+  what's the price of bitcoin and ethereum: crypto_price coin=bitcoin | what's the price of ethereum
+  convert 20 dollars to rupees and euros: convert_currency to_currency=INR | convert 20 dollars to euros
+  what time is it and what's the weather: tell_time | what's the weather
+  mute and lock: set_volume mute=true | lock
+  "first open notepad, then open calculator, and finally mute": open_app name=Notepad | open calculator, and finally mute
+  type hello in notepad and mute: type_text app=Notepad text=hello | mute
+  make a folder called Trips and mute the volume: make_folder name=Trips | mute the volume
+  rename report.docx to Final and then volume 30: rename_file file=report.docx name=Final | volume 30
+  set a timer for 5 minutes and another for 10 minutes: set_timer seconds=300 | set a timer for 10 minutes
+  remind me to call mom at 6 and call dad at 7: set_reminder message="call mom" at=6 | remind me to call dad at 7
+  remind me at 6 to call mom and at 7 to call dad: set_reminder message="call mom" at=6 | remind me at 7 to call dad
+  remind me at 6 to call mom, then open notepad: set_reminder message="call mom" at=6 | open notepad
+  schedule a meeting tomorrow at 4 and call ravi: add_event title=meeting start="tomorrow at 4" | call ravi
+  schedule a meeting tomorrow at 4 and a dentist at 6: add_event title=meeting | schedule a dentist at 6
+  "message mom that I'm late, then call ravi": send_whatsapp contact=Amma message="I'm late" | call ravi
+  open the chat with ravi and message mom that I'm late: whatsapp_open chat="Ravi Kumar" | message mom that I'm late
+  take a screenshot and send it to my phone: screenshot | send it to my phone
+  "um, mute and then, uh, what time is it please": set_volume mute=true | what time is it
+one:
+  # "And" belongs to a name, a search, or your own words
+  play simon and garfunkel on youtube: play_youtube query="simon and garfunkel"
+  search youtube for salt and pepper: search_site site=youtube query="salt and pepper"
+  make a folder called Before and After: make_folder name="Before and After"
+  note that the plumber comes on tuesday and call ravi: take_note text="the plumber comes on tuesday and call ravi"
+  message mom that I'm late and call ravi: send_whatsapp contact=Amma message="I'm late and call ravi"
+  message ravi I will reach by 5. Call me when you are free: send_whatsapp message="I will reach by 5. Call me when you are free"
+  open the chat with ravi and say mom is fine: send_whatsapp contact="Ravi Kumar" message="Mom is fine"
+  # The rule knows what it stands for
+  set a timer for 1 hour and 20 minutes: set_timer seconds=4800
+  go to youtube and search for lofi: search_site site=youtube query=lofi
+  open claude and start a new session: claude_new
+  open brave and search for flights to goa: search_site site=google query="flights to goa" browser=brave
+  open spotify and play something calm: play_spotify query="something calm"
+  remind me to call mom and book tickets tomorrow: set_reminder message="call mom and book tickets" at=tomorrow
+  remind me at 6 to call mom and book tickets: set_reminder message="call mom and book tickets" at=6
+  remind me tomorrow at 9 to pay the rent and the electricity bill: set_reminder message="pay the rent and the electricity bill" at="tomorrow 9"
+  remind me on friday to buy bread and butter: set_reminder message="buy bread and butter" at=friday
+  remind me every monday to water the plants and the garden: set_reminder message="water the plants and the garden" every=monday
+model:
+  - remind me to call mom at 6 and open notepad # at 6, or now?
+  - remind me at 6 to call mom and open notepad
+  - search youtube for cats and new tab
+  - search for how to open a pdf and edit it
+  - make a folder called Trips and move my resume there
+  - remember that mom likes tea and dad likes coffee
+  - set a timer and a reminder

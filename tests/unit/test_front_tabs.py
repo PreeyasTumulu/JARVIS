@@ -138,7 +138,7 @@ async def test_a_file_brings_the_window_with_its_name(
     file.write_text("x", "utf-8")
     outcome = await call(h, "open_file", path=str(file))
     assert outcome.result.ok, outcome.result.error
-    assert desktop.focused == [desktop.windows[-1].hwnd]
+    assert desktop.focused == [desktop.windows[0].hwnd]  # the one in front is listed first
 
 
 async def test_show_prefers_a_new_window_over_a_changed_title(desktop: FakeDesktop) -> None:

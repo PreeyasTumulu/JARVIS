@@ -25,6 +25,7 @@ import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, ClassVar
@@ -238,6 +239,9 @@ class Paint(Installed):
         found = windows.with_dialog(window).hwnd
         return found if found != window.hwnd else None
 
+    def has_dialog(self, there: bool) -> bool:
+        return (self.dialog() is not None) is there
+
     def asked(self) -> str:
         """An older Paint shows the size in its status bar, which cannot be read, and in the
         dialog behind Ctrl+E, which can."""
@@ -245,7 +249,7 @@ class Paint(Installed):
         for keys, there in (("ctrl+e", True), ("escape", False)):
             (combo,) = parse_keys(keys)
             sendinput.press_combo(combo.modifier_vks, combo.vk)
-            wait_until(lambda there=there: (self.dialog() is not None) is there, 5, keys)
+            wait_until(partial(self.has_dialog, there), 5, keys)
             if there:
                 time.sleep(0.3)
                 sizes = with_com(written_in, self.dialog())
@@ -481,7 +485,7 @@ async def main() -> int:
     slow = {"operate": {"max_seconds": 600}, "agent": {"turn_timeout_s": 900}}
     app = build_app(load_settings(overrides=slow), person)
     await app.services.apps.entries()  # as `jarvis serve` does before your first command
-    operate._ask_model, answers = noted(operate._ask_model)
+    operate.ask_model, answers = noted(operate.ask_model)
     rows, details = [], []
     for task in LISTS[args.list][number - 1 :: of]:
         try:

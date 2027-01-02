@@ -1,0 +1,35 @@
+name: Site
+
+# The page in site/, on GitHub Pages. It goes out only after the owner turned Pages on (Settings,
+# Pages, Source: GitHub Actions) and set the variable SITE to "on".
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site
+
+jobs:
+  publish:
+    if: vars.SITE == 'on' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.out.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: out
+        uses: actions/deploy-pages@v4

@@ -48,6 +48,13 @@ class DuckDuckGoSearch:
         ]
 
 
+# Without this the smallest model counted: "There are four results. The names are Wikipedia, ...".
+ANSWER_IT = (
+    "Now answer the question itself, from what these say. Say the facts. Do not say how many "
+    "results there are or what the websites are called."
+)
+
+
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, untrusted=True, timeout_s=20, egress=True)
 async def web_search(ctx: ToolContext, query: str) -> ToolResult:
     """Search the web and get the top results with titles, links and snippets.
@@ -60,4 +67,4 @@ async def web_search(ctx: ToolContext, query: str) -> ToolResult:
     hits = await ctx.services.search.search(query, ctx.settings.search.max_results)
     if not hits:
         return ToolResult.failure("The search returned no results.")
-    return ToolResult.success(data=[asdict(hit) for hit in hits])
+    return ToolResult.success(data=[asdict(hit) for hit in hits], hint=ANSWER_IT)

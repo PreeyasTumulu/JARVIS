@@ -51,7 +51,7 @@ def places(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         found = guard.roots[0] / name.capitalize()
         return found if name in ("documents", "downloads", "desktop") else None
 
-    monkeypatch.setattr(moving, "_place", place)
+    monkeypatch.setattr(moving, "known_place", place)
     monkeypatch.setattr(selection, "explorer_windows", dict)
 
 

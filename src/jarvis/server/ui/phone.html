@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- jarvis:live -->
+<title>Link your phone</title>
+<style>
+  /* The QR code that links a phone (ADR-184), in the colours of the chat. */
+  :root {
+    color-scheme: light;
+    --bg: #E9ECF5; --surface: #F5F6FB; --ink: #262B42; --muted: #5C6283; --line: #CDD3E4;
+    --a: #4F7DF5; --bad: #B3262E; --on-ink: #F5F6FB;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #141726; --surface: #1C2033; --ink: #E7E9F3; --muted: #9AA1C0; --line: #2E3452;
+      --bad: #FF9A8A; --on-ink: #141726;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  main { max-width: 480px; margin: 0 auto; padding: 32px 24px 40px; }
+  h1, h2 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; text-wrap: balance; }
+  h1 { margin: 0 0 16px; font-size: 26px; font-weight: 600; line-height: 1.2; }
+  h2 { margin: 32px 0 4px; font-size: 17px; font-weight: 600; }
+  p { margin: 0 0 12px; color: var(--muted); }
+  .steps { margin: 0 0 20px; padding-left: 20px; }
+  .steps li { margin-bottom: 6px; padding-left: 4px; }
+  .code {
+    display: grid; place-items: center; gap: 4px; padding: 20px; min-height: 300px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  }
+  .code img { width: 260px; height: 260px; border-radius: 8px; background: #fff; image-rendering: pixelated; }
+  .code p { margin: 8px 0 0; font-variant-numeric: tabular-nums; }
+  button {
+    font: inherit; font-weight: 600; line-height: 1; padding: 13px 20px; border: 0;
+    border-radius: 12px; background: var(--ink); color: var(--on-ink); cursor: pointer;
+  }
+  button.plain {
+    padding: 9px 14px; background: transparent; color: var(--ink); border: 1px solid var(--line);
+  }
+  button:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+  #phones { list-style: none; margin: 0; padding: 0; }
+  #phones li {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 0; border-top: 1px solid var(--line);
+  }
+  #phones b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  #phones small { color: var(--muted); font-size: 13px; }
+  .error { color: var(--bad); }
+  .note { margin-top: 16px; font-size: 14px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Link your phone</h1>
+  <ol class="steps">
+    <li>Put the phone in the same Wi-Fi as this PC.</li>
+    <li>Open Jarvis on the phone, press "Link with your PC", and scan this code.</li>
+  </ol>
+  <div class="code" aria-live="polite">
+    <img id="picture" alt="The code to scan" hidden>
+    <p id="left" hidden></p>
+    <button id="new" type="button" hidden>Show a code</button>
+  </div>
+  <p class="error" id="error" role="alert" hidden></p>
+  <p class="note">If Windows asks whether Python may be reached in private networks, allow it. Without
+    that the phone cannot find this PC.</p>
+  <p class="note" id="away"></p>
+  <section id="linked" hidden>
+    <h2>Linked phones</h2>
+    <ul id="phones"></ul>
+  </section>
+</main>
+<script>
+const live = JSON.parse(document.querySelector('meta[name="jarvis-live"]').content);
+const $ = (id) => document.getElementById(id);
+let socket, until = 0;
+
+const send = (message) => socket.send(JSON.stringify(message));
+
+function connect() {
+  socket = new WebSocket(`ws://${location.host}/ws?token=${encodeURIComponent(live.token)}`);
+  socket.onopen = () => send({ type: "phones" });
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.type === "phones") show(message);
+    if (message.type === "phones_changed") send({ type: "phones" });
+    if (message.type === "error") { $("error").textContent = message.message; $("error").hidden = false; }
+  };
+  socket.onclose = () => setTimeout(connect, 1500);
+}
+
+function show(state) {
+  until = Date.now() + state.code.seconds * 1000;
+  if (state.code.picture) { $("picture").src = state.code.picture; $("error").hidden = true; }
+  const away = (state.code.hosts || []).some((host) => host.startsWith("100."));
+  $("away").textContent = away
+    ? "Away from home it works too: this PC is in your Tailscale network. Put the phone in it as well."
+    : "To use it away from home, install Tailscale (free) on this PC and on the phone, with the same account, and link the phone again.";
+  tick();
+  $("linked").hidden = !state.phones.length;
+  $("phones").replaceChildren(...state.phones.map((phone) => {
+    const row = document.createElement("li"), words = document.createElement("div");
+    const name = document.createElement("b"), when = document.createElement("small");
+    const end = document.createElement("button");
+    name.textContent = phone.name;
+    when.textContent = phone.seen ? `Last used ${moment(phone.seen)}` : `Linked ${moment(phone.since)}`;
+    words.append(name, when);
+    end.type = "button"; end.className = "plain"; end.textContent = "End link";
+    end.setAttribute("aria-label", `End the link with ${phone.name}`);
+    end.onclick = () => send({ type: "phone_remove", id: phone.id });
+    row.append(words, end);
+    return row;
+  }));
+}
+
+const moment = (iso) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
+function tick() {
+  const left = Math.max(0, Math.round((until - Date.now()) / 1000));
+  $("picture").hidden = $("left").hidden = !left;
+  $("new").hidden = Boolean(left);
+  $("left").textContent = `Good for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}, and for one phone`;
+}
+
+$("new").onclick = () => send({ type: "phone_code" });
+setInterval(tick, 1000);
+connect();
+</script>
+</body>
+</html>

@@ -53,8 +53,9 @@ RULES = [
         re.compile(
             r"\b(?:192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b"
         ),
-        # The usual examples: a router at 192.168.1.1, test devices on 192.168.1.x and 10.0.0.x.
-        re.compile(r"^(?:192\.168\.1\.\d{1,3}|10\.0\.0\.\d{1,3})$"),
+        # The usual examples: a router at 192.168.1.1, test devices on 192.168.1.x and 10.0.0.x, and
+        # the PC as every Android emulator sees it.
+        re.compile(r"^(?:192\.168\.1\.\d{1,3}|10\.0\.0\.\d{1,3}|10\.0\.2\.2)$"),
     ),
     Rule(
         "Indian mobile number",

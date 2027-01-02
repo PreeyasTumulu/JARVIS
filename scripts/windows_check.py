@@ -25,6 +25,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from collections.abc import Callable, Iterator
@@ -51,9 +52,19 @@ from jarvis.tools.base import FINAL  # noqa: E402
 from voice_selftest import sapi_speech, silence  # noqa: E402
 
 user32 = ctypes.windll.user32
+user32.FindWindowW.restype = user32.GetDlgItem.restype = ctypes.c_void_p
+user32.GetDlgItem.argtypes = [ctypes.c_void_p, ctypes.c_int]
 CTRL, ALT, KEY_UP = 0x11, 0x12, 2
 RATE = 16_000
 WAKE_TRIES = 5
+# Two voices out of one loudspeaker, equally loud, which no room does to you: about half the calls
+# are lost in the other voice. So this only says whether it works at all, and how often.
+OVER_TRIES, OVER_ENOUGH = 5, 1
+# It repeats this, which takes a while, and it does not say its own name.
+LONG_ANSWER = (
+    "Remind me in two hours to water the plants in the garden, feed the cat, and bring the "
+    "bins out to the street before the rain comes."
+)
 SENTENCE = "The quarterly report is ready, and I will send it to the whole team on Friday morning."
 LONG = (
     "Let us move the review to Thursday afternoon. The design is almost finished.",
@@ -141,8 +152,12 @@ def say(text: str, after: float = 0.0) -> None:
     sd.play(audio, RATE, blocking=True)
 
 
-def wait_for_silence(quiet_s: float = 1.2, timeout: float = 40) -> None:
-    """Until Jarvis has finished talking. It does not listen for its name while it speaks."""
+def wait_for_silence(jarvis: Jarvis, quiet_s: float = 2.0, timeout: float = 40) -> None:
+    """Until Jarvis has finished talking.
+
+    Here the microphone is the speakers, so it also hears itself, pauses, finds that it was only
+    itself, and goes on (ADR-177). That pause is not the end, and it can be long on a slow computer,
+    so Jarvis has to say that it rests as well."""
     levels: list[float] = []
     with sd.InputStream(
         samplerate=RATE,
@@ -154,11 +169,22 @@ def wait_for_silence(quiet_s: float = 1.2, timeout: float = 40) -> None:
         need = round(quiet_s * 10)
         time.sleep(1.5)  # a reply takes a moment to begin
         wait_until(
-            lambda: len(levels) > need and max(levels[-need:]) < 20, timeout, "Jarvis to be quiet"
+            lambda: len(levels) > need and max(levels[-need:]) < 20 and jarvis.rests(),
+            timeout,
+            "Jarvis to be quiet",
         )
 
 
 # Things to look at
+
+
+def open_calculator_once() -> None:
+    """The first start of an app on a new Windows takes seconds more than every one after it."""
+    subprocess.Popen(["calc.exe"])
+    wait_until(lambda: user32.FindWindowW(None, "Calculator"), 30, "Calculator, the first time")
+    time.sleep(1)
+    subprocess.run(["taskkill", "/F", "/IM", "CalculatorApp.exe"], check=False)
+    time.sleep(1)
 
 
 class Jarvis:
@@ -233,10 +259,23 @@ class Jarvis:
     def here(self) -> int:
         return len(self.text())
 
+    def rests(self) -> bool:
+        states = re.findall(r"Voice: \w+, then (\w+)", self.text())
+        return not states or states[-1] in ("idle", "muted")
+
     def ran(self) -> list[tuple[str, str]]:
         """Every tool that ran, and why it could, from Jarvis's own audit log."""
         with contextlib.closing(sqlite3.connect(self.data / "jarvis.db", timeout=5)) as db:
             return list(db.execute("SELECT tool, decision FROM audit_log ORDER BY id"))
+
+    def trouble(self, tool: str) -> str:
+        """Why the last run of a tool did not work, or "". Everything in it is the check's own."""
+        with contextlib.closing(sqlite3.connect(self.data / "jarvis.db", timeout=5)) as db:
+            ok, args, error = db.execute(
+                "SELECT ok, args_json, error FROM audit_log WHERE tool = ? ORDER BY id DESC",
+                (tool,),
+            ).fetchone()
+            return "" if ok else f"{args}: {error}"
 
     def commands(self) -> list[tuple[str, str]]:
         """What it understood, and how that ended, from its own history."""
@@ -294,11 +333,15 @@ class Notepad:
 # The checks
 
 
+NO_HELLO = "[voice]\nfirst_minute = false\n"
+
+
 class Checks:
     def __init__(self, out: Path) -> None:
         self.out = out
         self.rows: list[tuple[str, str, str]] = []
         self.jarvis = Jarvis(out / "jarvis", default_data_dir() / "models")
+        self.jarvis.configure(NO_HELLO)  # it would talk into the checks
         self.notepad: Notepad | None = None
 
     def picture(self, name: str) -> None:
@@ -522,20 +565,66 @@ class Checks:
 
         return self._command("tell_time", act)
 
+    def points_at(self) -> str:
+        """The orb flies to what you asked for, and nothing is pressed (ADR-180)."""
+
+        def act() -> None:
+            with held("J"):
+                time.sleep(0.3)
+                say("Where is the file menu in Notepad?")
+
+        wait_for_silence(self.jarvis)
+        assert self.notepad is not None
+        self.notepad.focus()
+        took = self._command("show_me_how", act, 40)
+        why = self.jarvis.trouble("show_me_how")
+        check(not why, f"the orb did not go there: {why}")
+        return took
+
+    def app_while_talking(self) -> str:
+        """The app that comes first is there before the sentence is over (ADR-179)."""
+        wait_for_silence(self.jarvis)
+        open_calculator_once()
+        before, opened = len(self.jarvis.ran()), []
+        asked = len(self.jarvis.commands())
+        began = time.perf_counter()
+
+        def watch() -> None:
+            with contextlib.suppress(Failed):
+                wait_until(lambda: "open_app" in dict(self.jarvis.ran()[before:]), 25, "the app")
+                opened.append(time.perf_counter() - began)
+
+        watcher = threading.Thread(target=watch)
+        with held("J"):
+            time.sleep(0.3)
+            watcher.start()
+            say(
+                "Open Calculator and then work out how much money I have left at the end of this "
+                "month, when I pay the rent, the electricity, and the food, and put some aside."
+            )
+            said = time.perf_counter() - began
+        watcher.join()
+        check(bool(opened), "Calculator did not open while the sentence was said")
+        check(opened[0] < said, f"opened after {opened[0]:.1f} s, and the sentence took {said:.1f}")
+        # There is no language model here, so the answer to the rest takes a while to fail, and the
+        # next check would talk over it.
+        wait_until(lambda: len(self.jarvis.commands()) > asked, 60, "the end of that request")
+        return f"Calculator opened after {opened[0]:.1f} s of a sentence of {said:.1f} s"
+
     def command_tapped(self) -> str:
         def act() -> None:
             tap("J")
             time.sleep(0.4)
             say("How much battery do I have?")
 
-        wait_for_silence()  # the reply to the one before
+        wait_for_silence(self.jarvis)  # the reply to the one before
         return self._command("pc_status", act)
 
     def wake_word(self) -> str:
         """Several times, because where the name falls between two pieces of sound is chance."""
         waited, missed = [], []
         for _ in range(WAKE_TRIES):
-            wait_for_silence()
+            wait_for_silence(self.jarvis)
             since, before = self.jarvis.here(), len(self.jarvis.commands())
             try:
                 note = self._command(
@@ -544,11 +633,39 @@ class Checks:
                 waited.append(re.sub(r"\D*(\d+) ms.*", r"\1", note))
             except Failed:
                 # The words are the check's own, so they may be shown. Jarvis never logs them.
-                did = [line[:160] for line in self.jarvis.text()[since:].splitlines()][:25]
-                missed.append(f"heard {self.jarvis.commands()[before:]}\n" + "\n".join(did))
+                heard = self.jarvis.commands()[before:]
+                missed.append("\n".join([f"heard {heard}", *self._voice_lines(since)]))
         said = f"{len(waited)} of {WAKE_TRIES}, after {', '.join(waited)} ms"
         check(not missed, f"{said}; {self._wake_score()}\n" + "\n---\n".join(missed))
         return said
+
+    def over_its_voice(self) -> str:
+        """It hears its name while it speaks (ADR-196)."""
+        waited, missed = [], []
+        for _ in range(OVER_TRIES):
+            wait_for_silence(self.jarvis)
+            since = self.jarvis.here()
+            with held("J"):
+                time.sleep(0.3)
+                say(LONG_ANSWER)
+            self.jarvis.wait_for("then speaking", 30, since)
+            time.sleep(0.8)
+            since, before = self.jarvis.here(), len(self.jarvis.commands())
+            try:
+                note = self._command(
+                    "tell_time", lambda: say("Hey Jarvis, what's the date today?"), 12
+                )
+                waited.append(re.sub(r"\D*(\d+) ms.*", r"\1", note))
+            except Failed:
+                heard = self.jarvis.commands()[before:]
+                missed.append("\n".join([f"heard {heard}", *self._voice_lines(since)]))
+        said = f"{len(waited)} of {OVER_TRIES}, after {', '.join(waited)} ms"
+        check(len(waited) >= OVER_ENOUGH, f"{said}\n" + "\n---\n".join(missed))
+        return said
+
+    def _voice_lines(self, since: int) -> list[str]:
+        lines = self.jarvis.text()[since:].splitlines()
+        return [line[11:170] for line in lines if "jarvis.voice" in line][:20]
 
     @staticmethod
     def _wake_score() -> str:
@@ -562,7 +679,7 @@ class Checks:
         return f"the model alone scores this voice {best:.2f}"
 
     def stop_key(self) -> str:
-        wait_for_silence()
+        wait_for_silence(self.jarvis)
         since = self.jarvis.here()
         tap("J")
         time.sleep(0.5)
@@ -575,7 +692,7 @@ class Checks:
     # Notes
 
     def notes(self) -> str:
-        wait_for_silence()
+        wait_for_silence(self.jarvis)
         folder = self.jarvis.notes / "Meetings"
         before = set(folder.glob("*.md")) if folder.exists() else set()
         since = self.jarvis.here()
@@ -662,7 +779,7 @@ class Checks:
         channel = NotchChannel(model)
         notch = Notch(NotchSettings(), model, channel)
         check(notch.start(), f"the notch did not start: {notch.error}")
-        request = ConfirmationRequest("held", "click", "Delete this", "", None, None, final=FINAL)
+        request = ConfirmationRequest("held", "click", "Delete this", "", None, 60, final=FINAL)
 
         def mouse(flags: int) -> None:
             user32.mouse_event(flags, 0, 0, 0, 0)
@@ -709,12 +826,54 @@ class Checks:
             then = asyncio.run(run_com(uia.typing_area, notepad.window))
             window = (ctypes.c_long * 4)()
             user32.GetWindowRect(notepad.window, window)
-            check(first and then, f"Notepad does not say where: {first}, {then}")
+            if not first or not then:
+                raise Failed(f"Notepad does not say where: {first}, {then}")
             check(then[0] > first[0] + 60, f"it did not move along: {first}, {then}")
             check(window[1] < then[1] < window[3], f"{then} is not in {list(window)}")
             return f"{first} and then {then}"
         finally:
             notepad.close()
+
+    # The first time
+
+    def first_minute(self) -> str:
+        """Somebody starts Jarvis for the first time, reads what to say, and says it."""
+        new = Jarvis(self.out / "first", default_data_dir() / "models")
+
+        def printed(words: str) -> bool:
+            return words in new.output.read_text("utf-8", "replace")
+
+        def hello() -> bool:
+            window = user32.FindWindowW("JarvisHello", None)
+            return bool(window and user32.IsWindowVisible(window))
+
+        new.start("--wake")
+        try:
+            wait_until(hello, 180, "the hello on the screen")
+            began = time.perf_counter()
+            time.sleep(2.2)
+            middle = np.asarray(ImageGrab.grab().convert("L"), dtype=int)
+            self.picture("first-hello")
+            wait_until(lambda: not hello(), 15, "the hello to end")
+            lasted = time.perf_counter() - began
+            check(not user32.FindWindowW("JarvisDark", None), "the screen stays dark")
+            wait_until(lambda: printed("Try this, 1 of 3"), 30, "the first thing to try")
+            wait_for_silence(new)
+            self.picture("first-thing-to-try")
+            with held("J"):
+                time.sleep(0.3)
+                say("What time is it?")
+            try:
+                wait_until(lambda: printed("Try this, 2 of 3"), 30, "the second thing to try")
+            except Failed as exc:
+                shown = new.output.read_text("utf-8", "replace").splitlines()[-25:]
+                raise Failed("\n".join([str(exc), *shown, *new.text().splitlines()[-25:]])) from exc
+            minute = time.perf_counter() - began
+            check(np.median(middle) < 60, f"the screen was not dark: {np.median(middle):.0f}")
+            check(minute < 60, f"the first thing worked after {minute:.0f} s")
+            return f"hello for {lasted:.1f} s; the first thing worked after {minute:.0f} s"
+        finally:
+            new.stop()
 
     # Opening
 
@@ -747,6 +906,35 @@ class Checks:
         finally:
             for process in first:
                 process.kill()
+
+    def mistake_in_the_settings(self) -> str:
+        """From the Start menu there is no console to say it in, so a window has to."""
+        jarvis = Jarvis(self.out / "mistake", default_data_dir() / "models")
+        jarvis.configure("[voice\nfirst_minute = false\n")
+        unseen = subprocess.Popen(
+            [str(Path(sys.executable).with_name("pythonw.exe")), "-m", "jarvis", "serve"],
+            env=jarvis.environment,
+            cwd=ROOT,
+            creationflags=subprocess.DETACHED_PROCESS,
+        )
+        try:
+            window = wait_until(
+                lambda: user32.FindWindowW("#32770", "Jarvis"), 60, "a window that says it"
+            )
+            time.sleep(0.5)
+            self.picture("mistake")
+            words = ctypes.create_unicode_buffer(2000)
+            user32.SendMessageW(user32.GetDlgItem(window, 0xFFFF), 0x000D, len(words), words)
+            check("local.toml" in words.value, f"it does not name the file: {words.value}")
+            check("line 8" in words.value, f"it does not say where: {words.value}")
+            user32.PostMessageW(window, 0x0111, 7, 0)  # the No button
+            code = unseen.wait(20)
+            check(code == 2, f"Jarvis ended with {code}")
+            return " ".join(words.value.split())
+        finally:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(unseen.pid)], capture_output=True, check=False
+            )
 
     def shortcut_key(self) -> str:
         """Windows itself listens for this key, with no Jarvis running."""
@@ -781,14 +969,20 @@ class Checks:
                 self.run("the clipboard comes back", self.clipboard_comes_back)
                 self.run("hold to talk", self.command_held)
                 self.run("tap to talk", self.command_tapped)
+                self.run("where something is", self.points_at)
+                self.run("an app opens while you talk", self.app_while_talking)
                 self.run("Hey Jarvis", self.wake_word)
+                self.run("Hey Jarvis while it talks", self.over_its_voice)
                 self.run("the stop key", self.stop_key)
                 self.run("the notetaker", self.notes)
         finally:
             if self.notepad is not None:
                 self.notepad.close()
             self.jarvis.stop()
+        if voice:
+            self.run("the first minute", self.first_minute)
         self.run("started twice at once", self.open_twice)
+        self.run("a typing mistake in the settings", self.mistake_in_the_settings)
         if shortcut and self.run("the key that opens Jarvis is set", self.shortcut):
             self.run("the key that opens Jarvis", self.shortcut_key)
         errors = re.findall(r"^.* (?:ERROR|CRITICAL) .*$", self.jarvis.text(), re.M)

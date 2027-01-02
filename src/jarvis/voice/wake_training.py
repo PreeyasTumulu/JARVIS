@@ -13,8 +13,10 @@ here are taken from 0.05 up. The clips and the verifier stay in your data folder
 
 from __future__ import annotations
 
+import logging
 import pickle
 import wave
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,6 +25,8 @@ import numpy as np
 
 from jarvis.voice.audio import SAMPLE_RATE
 from jarvis.voice.models import ensure_wake_models, wake_dir
+
+log = logging.getLogger(__name__)
 
 STEP = 1280  # openWakeWord's 80 ms frame
 POSITIVE_FLOOR = 0.05  # positive features are taken where the main model scores this much
@@ -61,6 +65,38 @@ def load_wavs(folder: Path) -> list[np.ndarray]:
 def split(audio: np.ndarray, seconds: float = 2.0) -> list[np.ndarray]:
     size = int(seconds * SAMPLE_RATE)
     return [audio[i : i + size] for i in range(0, len(audio) - size + 1, size)]
+
+
+def from_sentences(sounds: Sequence[np.ndarray]) -> tuple[list[np.ndarray], list[np.ndarray]]:
+    """What "learn my voice" recorded (voice/my_voice.py), as clips with the wake word and without:
+    the first two seconds of every sentence but the last, and what comes after them."""
+    *called, other = sounds
+    begin, rest = int(2.0 * SAMPLE_RATE), int(2.4 * SAMPLE_RATE)
+    without = [part for sound in called for part in split(sound[rest:], 1.0)]
+    room = np.random.default_rng(1).normal(0, 15, 2 * SAMPLE_RATE).astype(np.int16)
+    return [sound[:begin] for sound in called], [*without, *split(other, 1.0), room]
+
+
+def train_or_keep(
+    models_dir: Path, wake_word: str, positives: list[np.ndarray], negatives: list[np.ndarray]
+) -> bool:
+    """`train`, but what was there before stays when the new one is not clearly good."""
+    path = verifier_path(models_dir, wake_word)
+    before = path.read_bytes() if path.exists() else None
+    good = False
+    try:
+        report = train(models_dir, wake_word, positives, negatives)
+        good = report.caught >= 0.9 * len(positives) and report.negative_best < 0.5
+        return good
+    except ValueError as exc:  # it did not hear the wake word in any of them
+        log.warning("The wake word learned nothing new: %s", exc)
+        return False
+    finally:
+        if not good:
+            if before is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(before)
 
 
 @dataclass(frozen=True)

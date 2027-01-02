@@ -18,6 +18,8 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
+from jarvis.core.all_day import PHRASES, all_day_call
+from jarvis.core.amounts import clock_words, spoken_minutes, spoken_number
 from jarvis.core.fast_path import exact_call
 from jarvis.tools.base import ToolError
 from jarvis.tools.data.crypto import COIN_ALIASES
@@ -31,55 +33,58 @@ Call = tuple[str, dict[str, Any]]
 
 STEP = 10  # percent, for "louder" and "dimmer"
 
-_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
-_ONES += "fifteen sixteen seventeen eighteen nineteen"
-_NUMBERS = {word: value for value, word in enumerate(_ONES.split())}
-_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "ninety": 90}
-_MINUTES = {"second": 1 / 60, "minute": 1.0, "min": 1.0, "hour": 60.0}
+# "Set the brightness to forty", "turn the volume up to 50", "volume down by ten percent", "half
+# volume". What is above 100 goes to the model.
+
+_LEVELS = {"full": 100, "max": 100, "the max": 100, "maximum": 100, "the maximum": 100, "half": 50}
+_LEVELS |= {"hundred": 100, "a hundred": 100, "one hundred": 100, "minimum": 0, "the minimum": 0}
+_KNOB = r"(?P<knob>volume|sound|(?:screen )?brightness)"
+_TO = r"(?: (?P<by>to|at|by))? (?P<n>[\w ]{1,20}?)(?: percent)?$"
+_KNOBS = (
+    re.compile(
+        rf"^(?:(?:set|put|turn|change|bring|make|keep) )?(?:the |my )?{_KNOB}(?: (?P<way>up|down))?"
+        + _TO
+    ),
+    re.compile(
+        r"^(?P<way>increase|raise|turn up|bring up|lower|reduce|decrease|turn down|bring down) "
+        rf"(?:the |my )?{_KNOB}" + _TO
+    ),
+    re.compile(rf"^(?:go )?(?P<n>full|max|maximum|half) {_KNOB}$"),
+)
+_MORE = {"up", "increase", "raise", "turn up", "bring up"}
 
 
-def spoken_number(text: str) -> float | None:
-    """ "10", "1.5", "ten", "twenty five", "a", "half a"."""
-    words = text.replace("-", " ").split()
-    if not words:
-        return None
-    if words in (["a"], ["an"]):
-        return 1.0
-    if words[0] == "half" and words[1:] in ([], ["a"], ["an"]):
-        return 0.5
-    if len(words) == 1 and re.fullmatch(r"\d{1,4}(\.\d+)?", words[0]):
-        return float(words[0])
-    if len(words) == 1:
-        value = _NUMBERS.get(words[0], _TENS.get(words[0]))
-        return None if value is None else float(value)
-    if len(words) == 2 and words[0] in _TENS and 0 < _NUMBERS.get(words[1], 0) < 10:
-        return float(_TENS[words[0]] + _NUMBERS[words[1]])
-    return None
-
-
-_PART = re.compile(r"^(?P<n>.+?)(?P<half> and a half)? (?P<unit>second|minute|min|hour)s?$")
-
-
-def spoken_minutes(text: str) -> float | None:
-    """ "ten minutes", "an hour and a half", "1 hour and 20 minutes", "30 seconds" as minutes."""
-    text = " ".join(text.casefold().split()).removeprefix("for ")
-    extra = 0.0
-    late_half = re.fullmatch(r"(.+ (second|minute|hour)s?) and a half", text)
-    if late_half:
-        text, extra = late_half[1], _MINUTES[late_half[2]] / 2
-    total = 0.0
-    for piece in re.split(r"(?<=[a-z]) and (?!a half)|, ", text):
-        part = _PART.match(piece)
-        number = spoken_number(part["n"]) if part else None
-        if part is None or number is None:
+def _level(phrase: str) -> Call | None:
+    for shape in _KNOBS:
+        match = shape.match(phrase)
+        if match is None:
+            continue
+        found = match.groupdict()
+        number = spoken_number(found["n"])
+        level = _LEVELS.get(found["n"], None if number is None else round(number))
+        if level is None or level > 100 or found["n"] in ("a", "an"):
             return None
-        total += (number + (0.5 if part["half"] else 0.0)) * _MINUTES[part["unit"]]
-    return round(total + extra, 4) if total > 0 else None
+        tool = "set_brightness" if found["knob"].endswith("brightness") else "set_volume"
+        way = found.get("way")
+        if found.get("by") == "by" or (way and not found.get("by")):
+            return (tool, {"change": level if way in _MORE else -level}) if way else None
+        return tool, {"level": level}
+    return None
 
 
 # Whole phrases
 
 _PC = r"(?:my |the |this )?(?:computer|pc|laptop|screen)"
+_MIC = r"(?:my |the )?(?:mic|mike|microphone)"
+_BT, _WIFI = r"(?:the |my )?blue ?tooth", r"(?:the |my )?(?:wi ?fi|wlan)"
+_WIRELESS: list[tuple[str, Call]] = [
+    (
+        rf"(?:turn|switch) {word} {name}|(?:turn|switch) {name} {word}|{verb} {name}|{name} {word}",
+        ("set_wireless", {"which": which, "on": word == "on"}),
+    )
+    for name, which in ((_BT, "bluetooth"), (_WIFI, "wifi"))
+    for word, verb in (("on", "enable"), ("off", "disable"))
+]
 _EXACT: list[tuple[re.Pattern[str], Call]] = [
     (re.compile(pattern), call)
     for pattern, call in (
@@ -100,6 +105,19 @@ _EXACT: list[tuple[re.Pattern[str], Call]] = [
          ("set_theme", {"mode": "dark"})),
         (r"(?:switch to |turn on |enable |use |go )?light (?:mode|theme)(?: on)?|"
          r"turn off dark mode", ("set_theme", {"mode": "light"})),
+        (rf"is {_BT} (?:on|off)", ("set_wireless", {"which": "bluetooth"})),
+        (rf"is {_WIFI} (?:on|off)", ("set_wireless", {"which": "wifi"})),
+        (rf"mute {_MIC}|(?:turn|switch) off {_MIC}|(?:turn|switch) {_MIC} off|{_MIC} off",
+         ("set_microphone", {"on": False})),
+        (rf"un ?mute {_MIC}|(?:turn|switch) (?:back )?on {_MIC}|"
+         rf"(?:turn|switch) {_MIC} (?:back )?on|{_MIC} (?:back )?on",
+         ("set_microphone", {"on": True})),
+        (r"take (?:a |my |another )?(?:photo|picture|selfie)(?: of me| with the camera)?",
+         ("take_photo", {})),
+        (r"(?:show(?: me)?|turn on|display) (?:the )?lyrics(?: of this song| for this song)?|"
+         r"lyrics on", ("show_lyrics", {})),
+        (r"(?:hide|turn off|stop showing(?: me)?|no more) (?:the )?lyrics|lyrics off",
+         ("show_lyrics", {"on": False})),
         (r"(?:show(?: me)? |go to )?(?:the |my )?desktop|minimi[sz]e (?:everything|all windows)",
          ("arrange_window", {"app": "everything", "place": "minimize"})),
         (r"(?:how much battery (?:do i have|have i got|is|is there)(?: left)?|(?:what's |what is )?"
@@ -228,13 +246,6 @@ def _day(text: str | None) -> str | None:
     return {"tonight": "today"}.get(text, text.removeprefix("on "))
 
 
-def _clock_words(text: str) -> str:
-    """ "at five" as "at 5", "at five thirty pm" as "at 5:30 pm"."""
-    words = [str(_NUMBERS.get(word, _TENS.get(word, word))) for word in text.casefold().split()]
-    joined = " ".join(words).removeprefix("at ").replace(" at ", " ")
-    return re.sub(r"\b(\d{1,2}) (\d{2})\b", r"\1:\2", joined)
-
-
 def reminder_call(raw: str, now: datetime) -> Call | None:
     if re.search(r"\b(phone|every|daily|weekly|each)\b", raw, re.I):
         return None  # on the phone, or again and again: more than one meaning
@@ -249,7 +260,7 @@ def reminder_call(raw: str, now: datetime) -> Call | None:
             if minutes:
                 return "set_reminder", {"message": what, "in_minutes": minutes}
         elif found.get("at"):
-            at = _clock_words(found["at"])
+            at = clock_words(found["at"])
             try:
                 parse_at(at, now)
             except (ToolError, ValueError):
@@ -337,7 +348,7 @@ def fixed_phrase(text: str) -> bool:
     return (
         is_stop_command(text)
         or exact_call(text) is not None
-        or any(pattern.fullmatch(phrase) for pattern, _ in _EXACT)
+        or any(pattern.fullmatch(phrase) for pattern, _ in (*_EXACT, *PHRASES))
     )
 
 
@@ -347,7 +358,7 @@ def everyday_call(text: str, now: datetime) -> Call | None:
     for pattern, call in _EXACT:
         if pattern.fullmatch(phrase):
             return call
-    tab = _tab(phrase)
+    tab = _tab(phrase) or _level(phrase)
     if tab is not None:
         return tab
     timer = _TIMER.match(phrase)
@@ -379,7 +390,13 @@ def everyday_call(text: str, now: datetime) -> Call | None:
     address = _ADDRESS.match(raw)
     if address:
         return "open_url", {"url": address["url"]}
-    return reminder_call(raw, now) or search_call(raw) or _coin(phrase) or _money(raw)
+    return (
+        reminder_call(raw, now)
+        or search_call(raw)
+        or _coin(phrase)
+        or _money(raw)
+        or all_day_call(phrase, raw, now)
+    )
 
 
 # Requests about a person. The caller looks the name up: only an exact contact is taken, and
@@ -448,6 +465,7 @@ _APPS: list[tuple[re.Pattern[str], AppCall]] = [
         lambda app: ("arrange_window", {"app": app, "place": "right"}),
     ),
 ]
+_EXACT += [(re.compile(pattern), call) for pattern, call in _WIRELESS]
 
 
 def app_request(phrase: str) -> tuple[str, AppCall] | None:

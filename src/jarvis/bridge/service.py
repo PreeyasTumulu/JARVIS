@@ -40,14 +40,19 @@ class BridgeRequest:
     project: str = ""  # the folder Claude works in, said so you know which session asks
 
     @classmethod
-    def parse(cls, data: dict[str, Any]) -> BridgeRequest:
+    def parse(cls, data: Any) -> BridgeRequest:
+        if not isinstance(data, dict):
+            raise ValueError("the request must be an object")
         kind = data.get("kind")
         if kind not in ("question", "permission", "notify"):
             raise ValueError("kind must be question, permission, or notify")
         text = " ".join(str(data.get("text") or "").split())
         if not text:
             raise ValueError("text is required")
-        options = [" ".join(str(o).split()) for o in data.get("options") or []][:12]
+        given = data.get("options") or []
+        if not isinstance(given, list):
+            raise ValueError("options must be a list")
+        options = [" ".join(str(o).split()) for o in given[:12]]
         return cls(
             kind=kind,
             text=text[:600],

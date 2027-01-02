@@ -1776,10 +1776,11 @@ wheels = [
 
 [[package]]
 name = "jarvis"
-version = "1.38.0"
+version = "2.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "chromadb" },
+    { name = "cryptography" },
     { name = "ddgs" },
     { name = "fastapi" },
     { name = "httpx" },
@@ -1799,17 +1800,22 @@ dependencies = [
     { name = "rapidfuzz" },
     { name = "recurring-ical-events" },
     { name = "rich" },
+    { name = "segno" },
     { name = "trafilatura" },
     { name = "uvicorn" },
     { name = "winrt-runtime" },
     { name = "winrt-windows-applicationmodel" },
     { name = "winrt-windows-data-xml-dom" },
+    { name = "winrt-windows-devices-radios" },
     { name = "winrt-windows-foundation" },
     { name = "winrt-windows-foundation-collections" },
     { name = "winrt-windows-globalization" },
     { name = "winrt-windows-graphics-imaging" },
+    { name = "winrt-windows-media-capture" },
     { name = "winrt-windows-media-control" },
+    { name = "winrt-windows-media-mediaproperties" },
     { name = "winrt-windows-media-ocr" },
+    { name = "winrt-windows-storage" },
     { name = "winrt-windows-storage-streams" },
     { name = "winrt-windows-ui-notifications" },
     { name = "winrt-windows-ui-notifications-management" },
@@ -1848,6 +1854,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "chromadb", specifier = ">=1.5" },
+    { name = "cryptography", specifier = ">=45" },
     { name = "ddgs", specifier = ">=9.0" },
     { name = "fastapi", specifier = ">=0.143.1" },
     { name = "faster-whisper", marker = "extra == 'voice'", specifier = ">=1.2.1" },
@@ -1873,6 +1880,7 @@ requires-dist = [
     { name = "rapidfuzz", specifier = ">=3.9" },
     { name = "recurring-ical-events", specifier = ">=3" },
     { name = "rich", specifier = ">=13.7" },
+    { name = "segno", specifier = ">=1.6" },
     { name = "soundcard", marker = "sys_platform == 'win32' and extra == 'voice'", specifier = ">=0.4.6" },
     { name = "sounddevice", marker = "extra == 'voice'", specifier = ">=0.5.6" },
     { name = "trafilatura", specifier = ">=2.3.1" },
@@ -1880,12 +1888,16 @@ requires-dist = [
     { name = "winrt-runtime", specifier = ">=3.2.1" },
     { name = "winrt-windows-applicationmodel", specifier = ">=3.2.1" },
     { name = "winrt-windows-data-xml-dom", specifier = ">=3.2.1" },
+    { name = "winrt-windows-devices-radios", specifier = ">=3.2.1" },
     { name = "winrt-windows-foundation", specifier = ">=3.2.1" },
     { name = "winrt-windows-foundation-collections", specifier = ">=3.2.1" },
     { name = "winrt-windows-globalization", specifier = ">=3.2.1" },
     { name = "winrt-windows-graphics-imaging", specifier = ">=3.2.1" },
+    { name = "winrt-windows-media-capture", specifier = ">=3.2.1" },
     { name = "winrt-windows-media-control", specifier = ">=3.2.1" },
+    { name = "winrt-windows-media-mediaproperties", specifier = ">=3.2.1" },
     { name = "winrt-windows-media-ocr", specifier = ">=3.2.1" },
+    { name = "winrt-windows-storage", specifier = ">=3.2.1" },
     { name = "winrt-windows-storage-streams", specifier = ">=3.2.1" },
     { name = "winrt-windows-ui-notifications", specifier = ">=3.2.1" },
     { name = "winrt-windows-ui-notifications-management", specifier = ">=3.2.1" },
@@ -5354,6 +5366,15 @@ wheels = [
 ]
 
 [[package]]
+name = "segno"
+version = "1.6.6"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/1c/2e/b396f750c53f570055bf5a9fc1ace09bed2dff013c73b7afec5702a581ba/segno-1.6.6.tar.gz", hash = "sha256:e60933afc4b52137d323a4434c8340e0ce1e58cec71439e46680d4db188f11b3", size = 1628586, upload-time = "2025-03-12T22:12:53.324Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d6/02/12c73fd423eb9577b97fc1924966b929eff7074ae6b2e15dd3d30cb9e4ae/segno-1.6.6-py3-none-any.whl", hash = "sha256:28c7d081ed0cf935e0411293a465efd4d500704072cdb039778a2ab8736190c7", size = 76503, upload-time = "2025-03-12T22:12:48.106Z" },
+]
+
+[[package]]
 name = "shellingham"
 version = "1.5.4"
 source = { registry = "https://pypi.org/simple" }
@@ -5385,9 +5406,9 @@ name = "soundcard"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cffi" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "cffi", marker = "(python_full_version >= '3.12' and python_full_version < '3.15' and sys_platform != 'emscripten') or sys_platform == 'win32'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and sys_platform == 'win32'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and python_full_version < '3.15' and sys_platform != 'emscripten') or (python_full_version >= '3.12' and sys_platform == 'win32')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f5/ef/85322a77399b19b23bd741ad57d86677687cdf9c9d9bc01997bc6bf9d30d/soundcard-0.4.6.tar.gz", hash = "sha256:9b46d64a26f97cd7d88bcfc385c97c069f97c5ec3404e4e7c23771598a8cf47b", size = 40830, upload-time = "2026-04-12T13:46:24.743Z" }
 wheels = [
@@ -6160,6 +6181,29 @@ wheels = [
 ]
 
 [[package]]
+name = "winrt-windows-devices-radios"
+version = "3.2.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "winrt-runtime" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5e/02/9704ea359ad8b0d6faa1011f98fb477e8fb6eac5201f39d19e73c2407e7b/winrt_windows_devices_radios-3.2.1.tar.gz", hash = "sha256:4dc9b9d1501846049eb79428d64ec698d6476c27a357999b78a8331072e18a0b", size = 5908, upload-time = "2025-06-06T14:41:44.868Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6b/a0/4a8b51da15de218cec04bcc1cd85b4b93bcfd8ebe50a5f0a7eee28836dc6/winrt_windows_devices_radios-3.2.1-cp311-cp311-win32.whl", hash = "sha256:7c02790472414b6cda00d24a8cd23bca18e4b7474ddad4f9264f4484b891807e", size = 38505, upload-time = "2025-06-06T07:07:59.204Z" },
+    { url = "https://files.pythonhosted.org/packages/de/49/ba69e3180585dbc6f3336a09fef7cba4558a6a1e7d500500f62c1478418e/winrt_windows_devices_radios-3.2.1-cp311-cp311-win_amd64.whl", hash = "sha256:f87745486d313ba1e7562ca97f25ad436ec01ad4b3b9ea349fb6b6f25cb41104", size = 40157, upload-time = "2025-06-06T07:07:59.948Z" },
+    { url = "https://files.pythonhosted.org/packages/9c/92/64817f71a20ecf842da36dc3848f42614217688137a69c93fda8a6103155/winrt_windows_devices_radios-3.2.1-cp311-cp311-win_arm64.whl", hash = "sha256:6cee6f946ff3a3571850d1ca745edaee7c331d06ca321873e650779654effc4a", size = 36976, upload-time = "2025-06-06T07:08:00.719Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/e0/4731a3c412318b2c5e74a8803a32e2fb9afc2c98368c6b61a422eb359e7e/winrt_windows_devices_radios-3.2.1-cp312-cp312-win32.whl", hash = "sha256:c3e683ce682338a5a5ed465f735e223ba7a22f16d0bbea2d070962bc7657edbb", size = 38606, upload-time = "2025-06-06T07:08:01.477Z" },
+    { url = "https://files.pythonhosted.org/packages/37/8e/91464854dfc9e0be9ce8dcbe2bd6a67c19b68ab91584fc5de0f4f13e78f8/winrt_windows_devices_radios-3.2.1-cp312-cp312-win_amd64.whl", hash = "sha256:a116e552a3f38607b9be558fb2e7de9b4450d1f9080069944d74d80cdda1873e", size = 40172, upload-time = "2025-06-06T07:08:02.214Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/0d/1bd62f606b6c4dfa936fccc4712be5506a40fc5d1b7177c3d3cbcaf30972/winrt_windows_devices_radios-3.2.1-cp312-cp312-win_arm64.whl", hash = "sha256:4c28822f9251c9d547324f596b5c2581f050254ded05e5b786c650a3502744c1", size = 36989, upload-time = "2025-06-06T07:08:03.295Z" },
+    { url = "https://files.pythonhosted.org/packages/d1/94/c22a14fd424632f3f3c0b25672218db9e8f4ae9e1355e0b148f2fe6015b5/winrt_windows_devices_radios-3.2.1-cp313-cp313-win32.whl", hash = "sha256:ae4a0065927fcd2d10215223f8a46be6fb89bad71cb4edd25dae3d01c137b3a8", size = 38613, upload-time = "2025-06-06T07:08:04.077Z" },
+    { url = "https://files.pythonhosted.org/packages/39/c1/24cec0cc228642554b48d436a7617d7162fb952919c55fc26e2d99c310bd/winrt_windows_devices_radios-3.2.1-cp313-cp313-win_amd64.whl", hash = "sha256:bf1a975f46a2aa271ffea1340be0c7e64985050d07433e701343dddc22a72290", size = 40180, upload-time = "2025-06-06T07:08:04.849Z" },
+    { url = "https://files.pythonhosted.org/packages/ca/d3/776453af26e78c0d0c0e1bfa89f86fd81322872f31a3e5dafb344dd47bf2/winrt_windows_devices_radios-3.2.1-cp313-cp313-win_arm64.whl", hash = "sha256:10b298ed154c5824cea2de174afce1694ed2aabfb58826de814074027ffef96f", size = 36989, upload-time = "2025-06-06T07:08:05.576Z" },
+    { url = "https://files.pythonhosted.org/packages/76/79/4627afae6b389ddd1e5f1d691663c6b14d6c8f98959082aed1217cc57ef9/winrt_windows_devices_radios-3.2.1-cp314-cp314-win32.whl", hash = "sha256:21452e1cae50e44cd1d5e78159e1b9986ac3389b66458ad89caa196ce5eca2d6", size = 39521, upload-time = "2025-09-20T07:11:17.992Z" },
+    { url = "https://files.pythonhosted.org/packages/a7/7c/c6aea91908ee7279ed51d12157bc8aeecb8850af2441073c3c91b261ad31/winrt_windows_devices_radios-3.2.1-cp314-cp314-win_amd64.whl", hash = "sha256:6a8413e586fe597c6849607885cca7e0549da33ae5699165d11f7911534c6eaf", size = 41121, upload-time = "2025-09-20T07:11:18.747Z" },
+    { url = "https://files.pythonhosted.org/packages/86/c5/652f14e3c501452ad8e0723518d9bbd729219b47f4a4dbe2966c2f82dca8/winrt_windows_devices_radios-3.2.1-cp314-cp314-win_arm64.whl", hash = "sha256:39129fd9d09103adb003575f59881c1a5a70a43310547850150b46c6f4020312", size = 38114, upload-time = "2025-09-20T07:11:19.599Z" },
+]
+
+[[package]]
 name = "winrt-windows-foundation"
 version = "3.2.1"
 source = { registry = "https://pypi.org/simple" }
@@ -6252,6 +6296,29 @@ wheels = [
 ]
 
 [[package]]
+name = "winrt-windows-media-capture"
+version = "3.2.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "winrt-runtime" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/0b/18/8aaf51ea330b2a927bec30e6abcbdf9679e8599ece55d8972a56a9133174/winrt_windows_media_capture-3.2.1.tar.gz", hash = "sha256:62b7bcb9ee9c53ffa25b07dd91ff07c5612395131d625c7dd4426e12f088ebde", size = 66500, upload-time = "2025-06-06T14:42:25.417Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/34/0e/d1b8331e1acbf2850eb099b333d20414b94aacac94ba5a83794960c01773/winrt_windows_media_capture-3.2.1-cp311-cp311-win32.whl", hash = "sha256:3a0d24a8bdadd9398bb84b142ac3b4e1e6b5f7c28a525f4d60aea995b6f4f547", size = 268692, upload-time = "2025-06-06T07:21:34.218Z" },
+    { url = "https://files.pythonhosted.org/packages/1f/23/4c09298c7ca8a86eb513b24369b0f8aee970fa4cd4971a46e73e8accbf6e/winrt_windows_media_capture-3.2.1-cp311-cp311-win_amd64.whl", hash = "sha256:97444bcbf748fb36b5e2ac811689a0213e24873df9d2df5fbf1b89e4fb61fd04", size = 278042, upload-time = "2025-06-06T07:21:35.395Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/bc/ec8b7bbdf99c9c297eb4a2826a814631f343f267df422deb4e8250b7a35c/winrt_windows_media_capture-3.2.1-cp311-cp311-win_arm64.whl", hash = "sha256:57d41fba12cab85b88a90c56a7bb152423614588cd8c052bd54144c433a03b66", size = 274158, upload-time = "2025-06-06T07:21:36.44Z" },
+    { url = "https://files.pythonhosted.org/packages/a8/e3/95375b003d1dd0c21405b31d552ce342ab029aa27f1d4a5588c60fa46207/winrt_windows_media_capture-3.2.1-cp312-cp312-win32.whl", hash = "sha256:f5124975ec6184ba203705a09b1360c743be0c4e8a56c245a7a108eb8b4d4564", size = 269896, upload-time = "2025-06-06T07:21:37.432Z" },
+    { url = "https://files.pythonhosted.org/packages/57/9a/ae755757f7e24e11dff5e42f6e4dc67792315660f65488fe943f6b0e8d18/winrt_windows_media_capture-3.2.1-cp312-cp312-win_amd64.whl", hash = "sha256:573a7daa36219d30bb32df5ba46dec345f89a758fc5d9bf1350b7415f28e85ac", size = 278301, upload-time = "2025-06-06T07:21:38.386Z" },
+    { url = "https://files.pythonhosted.org/packages/9b/4b/e3c2a94ccf5efc00aa5ff87ac085c6c34a75e224826c19f4a19be0e14354/winrt_windows_media_capture-3.2.1-cp312-cp312-win_arm64.whl", hash = "sha256:88b715d39aecec386d2a728782000b9184e75c65f36c89855742b813d417e77f", size = 274320, upload-time = "2025-06-06T07:21:39.422Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/9e/d0734f05ce27ac115afac7c5800592d66f4a3c449a14c02e33ed0b30e0c9/winrt_windows_media_capture-3.2.1-cp313-cp313-win32.whl", hash = "sha256:7adb62218f8762a4a94dcbb9a21ab8a4a701690f0fe5a08a1e7d06c11c123d93", size = 269926, upload-time = "2025-06-06T07:21:40.778Z" },
+    { url = "https://files.pythonhosted.org/packages/9c/f8/2027109812e6163dee0a8b1f95598121c1b39dba912443967ae97471cf4c/winrt_windows_media_capture-3.2.1-cp313-cp313-win_amd64.whl", hash = "sha256:5e5b42a804d8aee47880577a3c91473088d1a3aeb67bfe7a79c90d4694deeecd", size = 278390, upload-time = "2025-06-06T07:21:41.796Z" },
+    { url = "https://files.pythonhosted.org/packages/a4/d9/0757d83eadbd3170303e252a5c760d04b37e75551f6646d02c759cee51f9/winrt_windows_media_capture-3.2.1-cp313-cp313-win_arm64.whl", hash = "sha256:f5e7c750d44947b2e3d48db3b92705e82306fc502cfa1ecdba8950be339a5285", size = 274333, upload-time = "2025-06-06T07:21:42.755Z" },
+    { url = "https://files.pythonhosted.org/packages/04/38/971c5d42054918272947cd0d29b38d873ee2a7588ec27a7e2a12abae1add/winrt_windows_media_capture-3.2.1-cp314-cp314-win32.whl", hash = "sha256:922e7f725014b73127519d599600912bfdfe2162f1d9e31d44eba9bfd3511e7e", size = 274021, upload-time = "2025-09-20T07:13:51.605Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/2c/ce17eff2425a8bcffaae33edac24574094a3da04a4fb963a5cf53b5ccb1b/winrt_windows_media_capture-3.2.1-cp314-cp314-win_amd64.whl", hash = "sha256:76e19ec1be537491e240bd9e96c57bfa1e1de4ea5954762388b1e03681173521", size = 286424, upload-time = "2025-09-20T07:13:52.492Z" },
+    { url = "https://files.pythonhosted.org/packages/dc/24/b0346f101339f6353ba410adc7d6b7518c60837931be8dcb9cd1c05beac9/winrt_windows_media_capture-3.2.1-cp314-cp314-win_arm64.whl", hash = "sha256:d4a1a6a9f5272a30e7f9dafae29e9991c83f82866ecc2b0aaae9d12e8ab1e336", size = 288519, upload-time = "2025-09-20T07:13:53.667Z" },
+]
+
+[[package]]
 name = "winrt-windows-media-control"
 version = "3.2.1"
 source = { registry = "https://pypi.org/simple" }
@@ -6275,6 +6342,29 @@ wheels = [
 ]
 
 [[package]]
+name = "winrt-windows-media-mediaproperties"
+version = "3.2.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "winrt-runtime" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d1/50/fca7c5b2d186125b97b7e7a8e9d5fb706ef69e3d99c8583d127f574fd327/winrt_windows_media_mediaproperties-3.2.1.tar.gz", hash = "sha256:a58fd53c18b1735e061ebb17cb8f77474f72dad902cb4245326f1f468079bec9", size = 24545, upload-time = "2025-06-06T14:42:40.405Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/25/e2/63397be030af2988112e179939b56e4857dc545037a1d99f095956fd359e/winrt_windows_media_mediaproperties-3.2.1-cp311-cp311-win32.whl", hash = "sha256:9e5a8a7c78ec02df80c686f8f6d6814e4c1e3faa05582be15c4441b08147fc77", size = 120708, upload-time = "2025-06-06T07:25:29.202Z" },
+    { url = "https://files.pythonhosted.org/packages/30/ca/775e68938b0ecf24eac214d315d5d0095acb101aebb607b05b240c049c3a/winrt_windows_media_mediaproperties-3.2.1-cp311-cp311-win_amd64.whl", hash = "sha256:65a455386e5329bd3318af9b57863682e4c42964538af745f870926b2981a0b1", size = 133562, upload-time = "2025-06-06T07:25:30.129Z" },
+    { url = "https://files.pythonhosted.org/packages/83/31/22ef5d05008679448c4329a8b2df58cebb32c017e228e50bfa1992450df4/winrt_windows_media_mediaproperties-3.2.1-cp311-cp311-win_arm64.whl", hash = "sha256:8f828bd086a939f44cae058de4985ed0fdcc9490397475a07ac01fe26c81f135", size = 119451, upload-time = "2025-06-06T07:25:31.366Z" },
+    { url = "https://files.pythonhosted.org/packages/15/b0/b679499646854b0ebae11d07b4ee936a5fa1884bbfd4e71cf3e8ca493a91/winrt_windows_media_mediaproperties-3.2.1-cp312-cp312-win32.whl", hash = "sha256:9ed076d0a9f1114b173461bad0b32f81df362ab15b059cdd4851d17b9774ce77", size = 121257, upload-time = "2025-06-06T07:25:32.221Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/b0/6b2fec1e2577dd0cfcd991aa4eeb2885eda154dcd6530e21937eb15bcc92/winrt_windows_media_mediaproperties-3.2.1-cp312-cp312-win_amd64.whl", hash = "sha256:5a62b7100f0abdb340141846a1109adb6883b7dff4ec30e688dfad88df1ae75d", size = 131719, upload-time = "2025-06-06T07:25:33.109Z" },
+    { url = "https://files.pythonhosted.org/packages/83/09/e40d653d63c2b5556306dccab353dd64c77cde378a0196521ec87a711acd/winrt_windows_media_mediaproperties-3.2.1-cp312-cp312-win_arm64.whl", hash = "sha256:804bfa743c4b9aa4eda13c9821cda53d66886fbac981dbae01d33a1120817c91", size = 119113, upload-time = "2025-06-06T07:25:33.957Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/3c/b9f39203b2e80f60521ee2f7e8f4de673fa4939c0739fc35d9740a64cbcc/winrt_windows_media_mediaproperties-3.2.1-cp313-cp313-win32.whl", hash = "sha256:a6bb9196fedf5340feec3eed2d6cfcf7f20af9fdf677a5fe615ae5e2e4a6405c", size = 121261, upload-time = "2025-06-06T07:25:34.82Z" },
+    { url = "https://files.pythonhosted.org/packages/62/d3/7a1b56db222bf154bfdccc6ee8e1792ffc920506fe6e435e88b0717d81a8/winrt_windows_media_mediaproperties-3.2.1-cp313-cp313-win_amd64.whl", hash = "sha256:d19e237196e02161cdc4d9cc2878d13bddc24d97025a9e2894346ed39c56ebab", size = 131728, upload-time = "2025-06-06T07:25:35.683Z" },
+    { url = "https://files.pythonhosted.org/packages/48/7d/8bcf065388afeddea0933a3cf8bdf7279a3cdc8c8fde531962c680409854/winrt_windows_media_mediaproperties-3.2.1-cp313-cp313-win_arm64.whl", hash = "sha256:51fdbac407735a78b871c71c330e1cbd23e8d2107d1f1b9cf6989dc87e14085d", size = 119107, upload-time = "2025-06-06T07:25:36.515Z" },
+    { url = "https://files.pythonhosted.org/packages/97/d1/f828fbb8fc86b7943c1c6bc4f85f615ef856b7e27e884b513800d21586e4/winrt_windows_media_mediaproperties-3.2.1-cp314-cp314-win32.whl", hash = "sha256:425a74b01f3f03644db35cfba5827b1f7159c80671a2e82e1b459d5e52ca76c3", size = 123188, upload-time = "2025-09-20T07:14:36.463Z" },
+    { url = "https://files.pythonhosted.org/packages/09/ce/4304fc7598b4e47c249bcb5bf34ce946d60489734463b5f86672a9c77c15/winrt_windows_media_mediaproperties-3.2.1-cp314-cp314-win_amd64.whl", hash = "sha256:7cbf9ecc9e4d5c7c2bb85bb66f90d2e929f5a7912f85be970406187ec06320af", size = 135567, upload-time = "2025-09-20T07:14:37.703Z" },
+    { url = "https://files.pythonhosted.org/packages/76/c0/1dda67149f1b5ab54f589fa21247f884ed8d57c3ffe5562c380561f49f65/winrt_windows_media_mediaproperties-3.2.1-cp314-cp314-win_arm64.whl", hash = "sha256:4a63447b4811ae3aef79979f60483ebf0a50d65f9616226bd102009e7a6c167b", size = 127912, upload-time = "2025-09-20T07:14:39.06Z" },
+]
+
+[[package]]
 name = "winrt-windows-media-ocr"
 version = "3.2.1"
 source = { registry = "https://pypi.org/simple" }
@@ -6295,6 +6385,29 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/81/ab/2542c775fda7ebca4629736d73d59c28fe3b5cd56ddfccb6b5e1f1232153/winrt_windows_media_ocr-3.2.1-cp314-cp314-win32.whl", hash = "sha256:c67fa675947e40f13c58ef4a1c49f8c779d3e6f1fdc91733a506a5e41ebf0007", size = 42227, upload-time = "2025-09-20T07:14:42.207Z" },
     { url = "https://files.pythonhosted.org/packages/f0/ce/719e981c55cec68feab1fab2e5012938c0846247ba3af30face2ca41a3ad/winrt_windows_media_ocr-3.2.1-cp314-cp314-win_amd64.whl", hash = "sha256:31a620f6704cf8a27bc38a5e4f7a7888c935aecc5443c6dfbfddca331259e2af", size = 43578, upload-time = "2025-09-20T07:14:42.936Z" },
     { url = "https://files.pythonhosted.org/packages/d4/52/c39c0d5cc1e9f506a09b28ad40c51a183cf62e454dc30fa17c1ef16554e5/winrt_windows_media_ocr-3.2.1-cp314-cp314-win_arm64.whl", hash = "sha256:e731cf200a4731f53c0e40fba72e0312e895f80ab4e3574dc45ef3b1e35509ef", size = 40765, upload-time = "2025-09-20T07:14:43.679Z" },
+]
+
+[[package]]
+name = "winrt-windows-storage"
+version = "3.2.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "winrt-runtime" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/cc/a6/430d4881d214647e2e6c95bb2894bb9202c98bff5f82eca6ba5b5e5d09a1/winrt_windows_storage-3.2.1.tar.gz", hash = "sha256:c7d1c2326fd842babbf98d944d4991b7592ee8433c762af0a8b47696437fae0b", size = 48309, upload-time = "2025-06-06T14:43:17.793Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/05/05/d41741a2ce682d50d73f08b65a1e6164ecb49c2b99042e895c612cc3aac7/winrt_windows_storage-3.2.1-cp311-cp311-win32.whl", hash = "sha256:78b70421bd19c6705f47bf96a34cce80477522fa9c7d182b56ca781a64e76543", size = 238804, upload-time = "2025-06-06T13:59:52.899Z" },
+    { url = "https://files.pythonhosted.org/packages/e4/c7/e1d17cd1db9c33cdba4af4b333ecbe989272477b64d450dca271e410deb2/winrt_windows_storage-3.2.1-cp311-cp311-win_amd64.whl", hash = "sha256:a9020311207e937bde7a0a1cbe277d08eb051b6c0d90b3482cf305ec2cff03dd", size = 264314, upload-time = "2025-06-06T13:59:53.738Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/6b/42c0bd8ab653c9d7eefb0290eec089ea700d449614082c99fa809f92e0b6/winrt_windows_storage-3.2.1-cp311-cp311-win_arm64.whl", hash = "sha256:4c916d94856ed89fb5c67f649852310fcffb9d948c3b931fd4d47e970c46d685", size = 261415, upload-time = "2025-06-06T13:59:54.991Z" },
+    { url = "https://files.pythonhosted.org/packages/80/4f/fcc9c553e6d44e554e752ba86b21542f4f3c22e35316c6b4c9a5ab89ed04/winrt_windows_storage-3.2.1-cp312-cp312-win32.whl", hash = "sha256:01a4ae3b61c30c3fb492615c6961791cc83f2344b2fc1a9bdb2fd8d83024fce0", size = 239402, upload-time = "2025-06-06T13:59:56.594Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/cc/7a6e801843f4eced507c3194aa8ad95b65b16aa03dfe8a228a74d34fb0eb/winrt_windows_storage-3.2.1-cp312-cp312-win_amd64.whl", hash = "sha256:5bafa8c44238c3080c54fe44486c400a7a7a3f5ca9005e8fd97e6dd3e49920a2", size = 264669, upload-time = "2025-06-06T13:59:57.529Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/2f/91dcee47b5644c3209d017f239cb7ad898316b0003d1f567b414af01cb51/winrt_windows_storage-3.2.1-cp312-cp312-win_arm64.whl", hash = "sha256:05cb70a8f5cc356257a5e51964b280bd40b200f7257f2438f6edc192e67a3a9b", size = 261612, upload-time = "2025-06-06T13:59:58.461Z" },
+    { url = "https://files.pythonhosted.org/packages/66/8d/74ebfa9ee9e06350f850e3305c2d902910dbf8412436513cfb8e6e50f6ef/winrt_windows_storage-3.2.1-cp313-cp313-win32.whl", hash = "sha256:fc0567ff2303bcf7d471dba178a997bfdab57371e8282e90a40cc522d7fb4421", size = 239308, upload-time = "2025-06-06T13:59:59.361Z" },
+    { url = "https://files.pythonhosted.org/packages/a2/96/47f63309001b480a8818eb5f26bbab571cdcb463531619f39b5004149610/winrt_windows_storage-3.2.1-cp313-cp313-win_amd64.whl", hash = "sha256:7a57e022bc8e7096a12f2b530ab544a71ede704a01cdfde75009ed40897b696e", size = 264719, upload-time = "2025-06-06T14:00:00.263Z" },
+    { url = "https://files.pythonhosted.org/packages/b8/94/b4c5760fa183460c27144d3e05a5a793b181d182bec75573749d95268644/winrt_windows_storage-3.2.1-cp313-cp313-win_arm64.whl", hash = "sha256:7827a46098e0b0c97fdb085c1ebb4de0b130f36402723d9f539a1c1fb399c8e7", size = 261652, upload-time = "2025-06-06T14:00:01.297Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/2e/7dfe8b9c740e6f20503e14d6f6c84d9174b0fb22c3e83d82071dd3d638e2/winrt_windows_storage-3.2.1-cp314-cp314-win32.whl", hash = "sha256:b7d5739001d435c914da3354e2c173d3f3bc48b344ebf294308685db82240376", size = 244742, upload-time = "2025-09-20T07:16:52.661Z" },
+    { url = "https://files.pythonhosted.org/packages/36/0a/6e3474176fc2aa7a671000af8b7d2a10dc390cbd871f250e352dbefa79c4/winrt_windows_storage-3.2.1-cp314-cp314-win_amd64.whl", hash = "sha256:f4f1fff7846f934f53b4cdc7089faa6d21ced9bc993215e95c4fcc716da851e7", size = 272760, upload-time = "2025-09-20T07:16:53.61Z" },
+    { url = "https://files.pythonhosted.org/packages/20/bb/02a0c692be2ea6d5bd4db1b3559e3eea96dae774826cc2bec6085f272bdb/winrt_windows_storage-3.2.1-cp314-cp314-win_arm64.whl", hash = "sha256:78d6191e1daabd4b6aff31b84cc890e5483f4e168bceb0ef6d099ec32af9b835", size = 275463, upload-time = "2025-09-20T07:16:54.597Z" },
 ]
 
 [[package]]

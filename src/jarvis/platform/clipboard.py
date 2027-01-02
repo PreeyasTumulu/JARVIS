@@ -127,7 +127,7 @@ def set_text(text: str, *, private: bool = False) -> None:
     _open()
     try:
         _user32.EmptyClipboard()
-        _put(CF_UNICODETEXT, text.encode("utf-16-le") + bytes(2))
+        _put(CF_UNICODETEXT, text.encode("utf-16-le", "surrogatepass") + bytes(2))
         if private:
             for name in _PRIVATE_FORMATS:
                 _put(_user32.RegisterClipboardFormatW(name), _ZERO_DWORD)

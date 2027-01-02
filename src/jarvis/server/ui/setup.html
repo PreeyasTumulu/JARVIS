@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- jarvis:live -->
+<title>Setting up Jarvis</title>
+<style>
+  /* The first start (ADR-182), in the colours of the chat. */
+  :root {
+    color-scheme: light;
+    --bg: #E9ECF5; --surface: #F5F6FB; --ink: #262B42; --muted: #5C6283; --line: #CDD3E4;
+    --a: #4F7DF5; --b: #9CD3FF; --good: #1E7F69; --bad: #B3262E; --on-ink: #F5F6FB;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #141726; --surface: #1C2033; --ink: #E7E9F3; --muted: #9AA1C0; --line: #2E3452;
+      --good: #6FD3BC; --bad: #FF9A8A; --on-ink: #141726;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  main { max-width: 520px; margin: 0 auto; padding: 32px 24px 40px; }
+  .orb {
+    width: 72px; height: 72px; border-radius: 50%; margin-bottom: 20px;
+    background: radial-gradient(circle at 35% 30%, var(--b), var(--a) 70%);
+    animation: breathe 3.2s ease-in-out infinite;
+  }
+  @keyframes breathe { 50% { transform: scale(1.06); } }
+  @media (prefers-reduced-motion: reduce) { .orb, .bar i { animation: none; transition: none; } }
+  h1 {
+    margin: 0 0 6px; font: 600 26px/1.2 "Segoe UI Variable Display", "Segoe UI", sans-serif;
+    text-wrap: balance;
+  }
+  p { margin: 0 0 16px; color: var(--muted); }
+  fieldset { border: 0; margin: 24px 0 0; padding: 0; }
+  legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+  label {
+    display: grid; grid-template-columns: 20px 1fr auto; gap: 2px 10px; padding: 12px 14px;
+    margin-bottom: 8px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 12px; cursor: pointer;
+  }
+  label:has(:checked) { border-color: var(--a); box-shadow: 0 0 0 1px var(--a); }
+  label:has(:focus-visible) { outline: 2px solid var(--a); outline-offset: 2px; }
+  label input { margin: 4px 0 0; accent-color: var(--a); }
+  label small { grid-column: 2 / 4; color: var(--muted); font-size: 13px; }
+  .size { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .best { color: var(--good); font-size: 13px; margin-left: 6px; }
+  button {
+    font: 600 15px/1 inherit; font-family: inherit; padding: 13px 20px; border-radius: 12px;
+    border: 0; background: var(--ink); color: var(--on-ink); cursor: pointer; margin-top: 12px;
+  }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+  button.plain { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  ol { list-style: none; margin: 24px 0 8px; padding: 0; }
+  li { padding: 12px 0; border-top: 1px solid var(--line); }
+  li .row { display: flex; justify-content: space-between; gap: 12px; }
+  li[data-state="waiting"] .row { color: var(--muted); }
+  li[data-state="done"] .size { color: var(--good); }
+  li[data-state="failed"] .size, .error { color: var(--bad); }
+  li small { color: var(--muted); font-size: 13px; }
+  .bar { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .bar i {
+    display: block; height: 100%; width: 100%; background: var(--a); transform-origin: 0 50%;
+    transition: transform 400ms linear;
+  }
+  .ready {
+    margin: 20px 0 0; padding: 14px 16px; border-radius: 12px; background: var(--surface);
+    border: 1px solid var(--line); color: var(--ink);
+  }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="orb" aria-hidden="true"></div>
+  <h1 id="title">Hello. Let's get Jarvis ready.</h1>
+  <p id="lead">Everything runs on this PC, so a few things have to be fetched once.</p>
+  <form id="choose" hidden>
+    <p id="pc"></p>
+    <fieldset><legend>The model that answers questions</legend><div id="models"></div></fieldset>
+    <p id="room"></p>
+    <p class="error" id="error" role="alert" hidden></p>
+    <button id="go" type="submit">Set up</button>
+  </form>
+  <section id="work" hidden>
+    <ol id="steps"></ol>
+    <p class="ready" id="ready" role="status" hidden></p>
+    <button id="again" type="button" hidden>Try again</button>
+    <button id="chat" class="plain" type="button" hidden>Open the chat</button>
+  </section>
+</main>
+<script>
+const live = JSON.parse(document.querySelector('meta[name="jarvis-live"]').content);
+const $ = (id) => document.getElementById(id);
+const size = (bytes) => bytes >= 995e6 ? (bytes / 1e9).toFixed(1) + " GB" : Math.round(bytes / 1e6) + " MB";
+let socket, chosen = null;
+
+function connect() {
+  socket = new WebSocket(`ws://${location.host}/ws?token=${encodeURIComponent(live.token)}`);
+  socket.onopen = () => socket.send(JSON.stringify({ type: "setup" }));
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.type === "setup") show(message);
+    if (message.type === "setup_error") {
+      $("error").textContent = message.message; $("error").hidden = false; $("go").disabled = false;
+    }
+  };
+  socket.onclose = () => setTimeout(connect, 1500);
+}
+
+function text(tag, words, name) {
+  const made = document.createElement(tag);
+  made.textContent = words;
+  if (name) made.className = name;
+  return made;
+}
+
+function show(state) {
+  const begun = state.steps.length > 0;
+  $("choose").hidden = begun; $("work").hidden = !begun;
+  if (begun) work(state); else if (!$("models").children.length) choices(state);
+}
+
+function choices(state) {
+  const pc = state.pc;
+  $("pc").textContent = `This PC has ${pc.memory_gb} GB of memory` +
+    (pc.card && pc.card_gb ? ` and a graphics card with ${pc.card_gb} GB, ${pc.card}.` : ".");
+  chosen = state.chosen;
+  state.models.forEach((model, at) => {
+    const label = document.createElement("label"), pick = document.createElement("input");
+    pick.type = "radio"; pick.name = "model"; pick.value = model.id; pick.checked = model.id === chosen;
+    pick.onchange = () => { chosen = model.id; room(state); };
+    const name = text("span", model.name);
+    if (at === 0) name.append(text("span", "best for this PC", "best"));
+    label.append(pick, name, text("span", size(model.bytes) + " in all", "size"), text("small", model.about));
+    $("models").append(label);
+  });
+  room(state);
+}
+
+function room(state) {
+  const model = state.models.find((one) => one.id === chosen);
+  $("room").textContent = `${size(model.bytes)} are downloaded, and ${state.pc.free_gb} GB are free here. ` +
+    "You can go on working meanwhile, and the first commands work after a few minutes.";
+}
+
+function work(state) {
+  const failed = state.steps.some((step) => step.state === "failed");
+  const done = !state.running && !failed;
+  $("title").textContent = done ? "Jarvis is ready." : failed && !state.running
+    ? "Something is still missing." : "Getting Jarvis ready.";
+  $("lead").textContent = done ? "You can close this window. Jarvis lives at the top edge of your screen."
+    : state.running ? "You can close this window, it goes on. It also goes on after a restart."
+    : "What has arrived stays. Trying again goes on from there.";
+  $("steps").replaceChildren(...state.steps.map((step) => {
+    const item = document.createElement("li"), row = text("div", "", "row");
+    item.dataset.state = step.state;
+    const part = step.state === "running" && step.done < step.bytes
+      ? `${size(step.done)} of ${size(step.bytes)}` : { done: "done", failed: "did not work" }[step.state] || size(step.bytes);
+    row.append(text("span", step.title), text("span", part, "size"));
+    item.append(row);
+    if (step.note) item.append(text("small", step.note));
+    if (step.state === "running") {
+      const bar = text("div", "", "bar"), fill = document.createElement("i");
+      fill.style.transform = `scaleX(${Math.max(0.01, step.done / step.bytes)})`;
+      bar.append(fill); item.append(bar);
+    }
+    return item;
+  }));
+  $("ready").hidden = !state.speech || done;
+  $("ready").textContent = `Jarvis can hear you already. ${state.talk} "what time is it", "open YouTube", or "set a timer for one minute".`;
+  $("again").hidden = state.running || !failed;
+  $("chat").hidden = !state.speech;
+}
+
+$("choose").onsubmit = (event) => {
+  event.preventDefault(); $("error").hidden = true; $("go").disabled = true;
+  socket.send(JSON.stringify({ type: "setup", start: chosen }));
+};
+$("again").onclick = () => socket.send(JSON.stringify({ type: "setup", start: "again" }));
+$("chat").onclick = () => { location.href = "/?chat=1"; };
+connect();
+</script>
+</body>
+</html>

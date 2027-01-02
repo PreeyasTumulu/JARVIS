@@ -165,7 +165,7 @@ async def test_two_calls_in_one_reply_both_run_in_one_step(
             reply("Volume is at 20 and Notepad is open."),
         ]
     )
-    result = await h.app.agent.run_turn("set the volume to 20 and open notepad")
+    result = await h.app.agent.run_turn("my desk, please: sound at 20, and notepad")
     assert result.iterations == 2  # one model step for both calls, one for the answer
     assert desktop.volume == 20
     assert [entry.name for entry in launched] == ["Notepad"]

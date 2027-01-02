@@ -17,6 +17,7 @@ from urllib.parse import quote, urlencode
 from jarvis.tools.apps import front
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.messaging.contacts import Contact, ContactError, key
+from jarvis.tools.messaging.names import who_is_meant
 from jarvis.tools.messaging.tools import resolve_contact
 from jarvis.tools.registry import tool
 from jarvis.tools.web import filled
@@ -87,6 +88,9 @@ async def _whose(ctx: ToolContext, spoken: str) -> str:
     if not key(spoken):
         raise ToolError("Ask the user who the email is for.")
     found = ctx.services.contacts.find(spoken)
+    if not found:  # misheard, maybe
+        known = [contact.name for contact in ctx.services.contacts.all()]
+        found = ctx.services.contacts.find(await who_is_meant(ctx, spoken, known))
     with_one = [contact for contact in found if contact.email]
     contact: Contact | None = with_one[0] if len(with_one) == 1 else None
     if contact is None and len(found) > 1:

@@ -31,7 +31,10 @@ async def open_url(ctx: ToolContext, url: str, browser: str = "") -> ToolResult:
     """
     shown = await open_page(url, await browser_exe(ctx, browser))
     host = urlparse(url).hostname or url
-    return ToolResult.success(data={"opened": url}, speech=f"Opening {host}.{front.said(shown)}")
+    return ToolResult.success(
+        data={"opened": url, "in_front": bool(shown)},
+        speech=f"Opening {host}.{front.said(shown)}",
+    )
 
 
 @open_url.preparer

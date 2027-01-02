@@ -12,6 +12,7 @@ import pytest
 from rich.console import Console
 
 from jarvis.config import VoiceSettings
+from jarvis.core.events import Announcement
 from jarvis.server import serve
 from jarvis.server.hub import WebHub
 from jarvis.server.runtime import Runtime
@@ -102,6 +103,7 @@ async def test_a_voice_failure_is_logged(
 
     monkeypatch.setattr(runner, "create_session", create_session)
     monkeypatch.setattr(runner, "prepare", prepare)
+    monkeypatch.setattr("jarvis.voice.audio.has_microphone", lambda: True)
     h = make_app()
     with caplog.at_level(logging.WARNING):
         result = await serve._start_voice(
@@ -112,6 +114,28 @@ async def test_a_voice_failure_is_logged(
         )
     assert result == (None, None)
     assert "Voice could not start: No microphone matches" in caplog.text
+
+
+async def test_without_a_microphone_nothing_is_loaded(
+    make_app: MakeApp, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from jarvis.voice import runner
+
+    def create_session(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("loaded Whisper for nobody")
+
+    monkeypatch.setattr(runner, "create_session", create_session)
+    monkeypatch.setattr("jarvis.voice.audio.has_microphone", lambda: False)
+    h = make_app()
+    with caplog.at_level(logging.INFO):
+        result = await serve._start_voice(
+            h.app,
+            Console(quiet=True),
+            object(),  # type: ignore[arg-type]
+            wake=True,
+        )
+    assert result == (None, None)
+    assert "There is no microphone" in caplog.text
 
 
 def test_whisper_loads_the_downloaded_copy_without_the_network(
@@ -271,3 +295,10 @@ async def test_a_voice_that_crashes_in_a_meeting_keeps_the_notes(make_app: MakeA
     await asyncio.wait_for(closed.wait(), timeout=1)
     assert h.app.services.notetaker is None
     await voice.close()
+
+
+async def test_you_hear_about_a_repaired_memory(make_app: MakeApp) -> None:
+    h = make_app()
+    await serve._say_repaired(Runtime(h.app, WebHub()), Console(quiet=True))
+    assert h.tts.spoken == [serve.REPAIRED]
+    assert [e.text for e in h.events if isinstance(e, Announcement)] == [serve.REPAIRED]

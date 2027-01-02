@@ -37,7 +37,12 @@ class PolicyTest {
         }
         assertEquals(Verdict.BLOCK, Policy.app("com.unknown", "Union Bank of India").verdict)
         assertEquals(Verdict.BLOCK, Policy.app("com.unknown", "My Wallet").verdict)
-        assertEquals(Verdict.ALLOW, Policy.app("com.google.android.youtube", "YouTube").verdict)
+        for (name in listOf("GPay", "Google Pay", "PhonePe", "YONO SBI", "BHIM", "Groww", "DigiLocker", "mAadhaar", "CRED", "बैंक ऑफ़ बड़ौदा")) {
+            assertEquals(name, Verdict.BLOCK, Policy.app("com.unknown", name).verdict)
+        }
+        for (name in listOf("YouTube", "Google Play Games", "Payroll", "Credits", "Kitesurfing")) {
+            assertEquals(name, Verdict.ALLOW, Policy.app("com.unknown", name).verdict)
+        }
     }
 
     @Test

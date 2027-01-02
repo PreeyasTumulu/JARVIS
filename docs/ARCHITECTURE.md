@@ -214,7 +214,7 @@ Taken from OpenVoiceOS's intent pipeline and Home Assistant's "prefer handling c
 | `exact_phrase` | whole short commands, and "yes" to the briefing offer | "pause the music", "hang up" |
 | `arithmetic` | a request that is only a sum (ADR-082) | "what is 18 percent of 2400" |
 | `follow_up` | what leans on what came before, on the window in front, or on a standing instruction (`core/follow_up.py`, ADR-147 to ADR-150) | "again", "the second one", "no, in Chrome", "what is this page about" |
-| `template` | one slot filled from this laptop: an app that is in the app index, a volume level, mute, a note; and the everyday requests in `core/everyday.py` (ADR-121): the time, timers, reminders, windows, weather, calendar, site searches, currency, a message or call to an exact contact; last of all, work in a window that is open and named, in any wording (`core/open_windows.py`, ADR-156) | "open notepad", "volume 30", "set a timer for ten minutes", "message Mom that I'll be late", "mute the sounds in Practice" |
+| `template` | one slot filled from this laptop: an app that is in the app index, a volume level, mute, a note; and the everyday requests in `core/everyday.py` and `core/all_day.py` (ADR-121, ADR-193): the time, timers, reminders, windows, weather, calendar, site searches, currency, a message or call to an exact contact; last of all, work in a window that is open and named, in any wording (`core/open_windows.py`, ADR-156) | "open notepad", "volume 30", "set a timer for ten minutes", "message Mom that I'll be late", "mute the sounds in Practice" |
 | `agent` | everything else: the model | "find reviews of the RTX 3050 laptop GPU" |
 
 A match is only a proposed call. It enters the graph at `guard` and passes the policy gate like any call the model makes, so a stage can never run a tool by itself. Every turn records which stage handled it as `handled_by` (`exact_phrase`, `arithmetic`, `template`, `agent`, or `cloud`) in `command_history` and in the audit log. "open my report" falls through to the model, because only exact app index names and aliases match the template. "Open youtube" opens the app if one is installed and the site otherwise. Words of politeness around a request ("can you ... for me, please") are ignored. When an MCP server's keywords match too, the everyday patterns stand back and the model decides. `follow_up` can also answer with several calls, a question, or the whole request for the model ("no, the blue one" is read together with the request before it); it stands back when another stage understands the sentence by itself. On a fresh data folder the first Start menu scan takes longer than the stage limit, so that one request goes to the model while the index builds.
@@ -357,8 +357,8 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `ask_user(question, options?)` | 1 | safe | private |
 | `open_app(name, new_window?)` | 1 basic, 3 full index | safe if allowlisted, else confirm; switches to the app when it is open (ADR-135) | public |
 | `web_search(query)` | 1 | safe; confirm under the egress rule (6.1, step 4a) since Phase 8 | public, untrusted |
-| `focus_app(name)` | 3 | safe (opening an app that is not running follows the app allowlist) | public |
-| `close_app(name)` | 3 | confirm, unless on `safety.safe_to_close` and no window title shows unsaved changes | public |
+| `focus_app(name)` | 3 | also "the last window"; safe (opening an app that is not running follows the app allowlist) | public |
+| `close_app(name, this_window?)` | 3 | confirm, unless on `safety.safe_to_close` and no window title shows unsaved changes | public |
 | `vscode_open(path, line?)` | 3 | safe inside folder allowlist, else blocked | private |
 | `docker_list(include_stopped?)` | 3 | safe | private |
 | `docker_logs(container, lines?)` | 3 | safe | private, untrusted |
@@ -366,20 +366,22 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `find_file(query, kind?)` | 3 | safe, searches only allowed folders | private |
 | `move_files(files, to)`, `rename_file(file, name)`, `sort_files(folder, by?)`, `undo_files()` | 48 | confirm (floor); only inside the allowed folders, nothing is overwritten (ADR-157) | private |
 | `make_folder(name, where?)` | 48 | safe; a new, empty folder inside the allowed ones | private |
+| `empty_recycle_bin()` | 61 | confirm (floor); says how many files and how much, and cannot be taken back | private |
 | `sheet_total(column, how?, by?, only?, file?)` | 48 | safe; changes nothing (ADR-158) | private |
 | `sheet_sort(...)`, `sheet_highlight(...)`, `sheet_chart(...)`, `undo_sheet()` | 48 | confirm (floor); in the open Excel, never saved | private |
-| `open_file(path)` | 3 | safe inside allowlist; confirm for programs and scripts; blocked outside, for secrets, and for .reg | private |
+| `open_file(path)` | 3 | also "the last file I downloaded" and "downloads"; safe inside allowlist; confirm for programs and scripts; blocked outside, for secrets, and for .reg | private |
 | `read_file(path)` | 3 | safe inside allowlist; blocked outside and for secret-looking files | private, untrusted |
 | `get_selected_file()` | 3 | safe | private |
 | `search_site(site, query)` | 9 | safe; `egress`; a named site's own search page in the default browser | public |
 | `open_url(url)` | 3 | safe for http and https, blocked for any other scheme; confirm under the egress rule (6.1, step 4a) | public |
-| `browser_tab(action?, tab?, browser?)` | 43 to 45 | new, switch (a tab by name or place), next, previous, reopen, close, back, forward, refresh; safe; confirm to close a tab; starting a browser that is not running follows the app allowlist (ADR-132, ADR-143) | public |
+| `browser_tab(action?, tab?, browser?)` | 43 to 45 | new, switch (a tab by name or place), next, previous, reopen, close, back, forward, refresh, private (an incognito window); safe; confirm to close a tab; starting a browser that is not running follows the app allowlist (ADR-132, ADR-143) | public |
 | `search_here(query)` | 45 | safe; `egress`; the search box of the site in front, else its search address (ADR-146) | public |
 | `play_youtube(query?, position?, browser?)` | 45 | safe; `egress`; a video on the page in front, or looked up on YouTube; no title in the answer (ADR-144) | public |
 | `video_control(action, amount?)` | 45 | safe; YouTube's player, by its buttons and its own keys (ADR-145) | public |
 | `market_data(query)` | 4 | safe | public |
 | `weather(place?, day?)` | 4 | safe | public |
 | `convert_currency(amount, from_currency, to_currency)` | 4 | safe | public |
+| `convert_units(amount, from_unit, to_unit)` | 61 | safe; length, weight, volume, area, speed, time, temperature, and file size (ADR-193) | public |
 | `crypto_price(coin, currency?)` | 4 | safe | public |
 | `fetch_page(url)` | 4 | safe; blocked for local addresses; confirm when private data and outside content are in context (egress) | public, untrusted |
 | `set_volume(level?, change?, mute?)`, `set_brightness(level?, change?)`, `lock_screen()` | 4 | safe | public |
@@ -389,24 +391,36 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `clipboard_read()` / `clipboard_write(text)` | 4 | safe | private, untrusted / public |
 | `clipboard_history(count?)`, `clipboard_restore(position?)`, `clipboard_forget()` | 20 | safe; off until `[clipboard] history = true`; in memory only | private, untrusted / private / public |
 | `focus_start(minutes?, label?)`, `focus_end()`, `focus_status()` | 20 | safe; holds Jarvis's reminders, not Windows' notifications | private |
-| `set_timer`, `set_reminder`, `list_reminders`, `cancel_reminder(which)` | 4 | safe; cancelling more than one confirms | private |
+| `set_timer`, `set_reminder(message, in_minutes?, at?, every?, on_phone?)`, `list_reminders`, `cancel_reminder(which)` | 4, 61 | safe; cancelling more than one confirms; `every` makes it come back, and the message "Alarm" makes it ring (ADR-193) | private |
 | `type_text(app, text, field?)`, `click(app, target, how?)`, `press_keys(app, keys)`, `set_control(app, target, value)`, `drag(app, source, target)` | 6, 47 | confirm, or safe inside trusted apps except destructive targets and closing keys; always confirm in messaging apps and terminals; blocked in Registry Editor, consoles, sign-in prompts, password managers, and password fields; double click and drag in a file manager confirm; each says when nothing changed (ADR-153, ADR-154) | public |
 | `operate_app(app, task)` | 37, 47 | confirm (floor); then ordinary steps in that app run by themselves (section 6.6); blocked in messaging apps, terminals, and the apps above | private, untrusted |
 | `scroll(direction, app?, pages?)` | 44 | safe, blocked in the apps above; says when nothing moved (ADR-139) | public |
 | `arrange_window(app, place)`, `set_theme(mode)`, `keep_awake(minutes?, stop?)`, `pc_status()`, `open_settings(page?)` | 38 | safe | public |
-| `power(action)` | 38 | confirm for sleep, restart, and shut down (which wait 20 s); cancelling is safe | public |
+| `power(action, in_minutes?, at?)` | 38, 61 | confirm for sleep, restart, shut down (both wait 20 s), and signing out, now or within 24 hours; cancelling is safe | public |
 | `start_mode(name)`, `end_mode()` | 38 | safe; each step inside is rated on its own | private |
 | `hands_free(on)` | 43 | safe; always shown while it listens | private |
+| `learn_my_voice()`, `forget_my_voice()` | 53 | the first voice is safe; a voice in place of a known one, and forgetting it, confirm and have to be held (ADR-172) | private |
+| `work_across_apps(task)` | 56 | confirm | private, untrusted |
+| `show_me_how(app, task, only_point)` | 56 | safe | private, untrusted |
+| `check_for_update()` | 57 | safe | private |
+| `update_jarvis()` | 57 | confirm | private |
+| `link_phone()` | 58 | confirm | private |
+| `linked_phones()` | 58 | safe | private |
+| `unlink_phone(name?)` | 58 | confirm | private |
+| `list_tasks()`, `stop_task(which)` | 56 | safe | private |
+| `show_around(hello)` | 55 | safe | private |
+| `understand_hindi(on)` | 54 | confirm for the download of 32 MB, otherwise safe | private |
 | `improve_prompt()` | 43 | safe, blocked where typing is; the local model writes it | private |
 | `start_notes(title?)`, `stop_notes()` | 40 | safe; always shown while it listens | private |
 | `meeting_notes(which?, about?, show?)` | 40 | safe; the summary, or the lines about a topic | private, untrusted |
-| `tell_time(date?)` | 40 | safe | public |
+| `tell_time(date?, place?, day?)` | 40, 61 | safe; here, in a city, or which weekday a day is and how far away | public |
 | `read_screen()` | 15 | safe; every screen read with Windows OCR | private, untrusted |
 | `read_window_text(app)` | 6, 46 | with the marked text of the window in front; safe (blocked for the apps above) | private, untrusted |
 | `browser_open(url, search?)`, `browser_read()`, `browser_click(target)`, `browser_type(text, target?, submit?)` | 6 | safe; submits, purchases, and deletes confirm (search boxes do not); passwords, card numbers, one-time codes, local addresses, and WhatsApp sites blocked; open and type are `egress` | private, untrusted |
 | `send_whatsapp(contact, message)` | 6 | confirm (floor, cannot be lowered); asks which contact when a name fits several | private |
 | `whatsapp_open(chat)` | 44 | safe; opens a chat in the desktop app (ADR-136) | private |
 | `whatsapp_read(chat?, count?)` | 44 | safe; who wrote, or the last messages of a chat | private, untrusted |
+| `whatsapp_learn_names()` | 52 | safe; scrolls through the chat list once and keeps the names | private |
 | `whatsapp_reply(message?, chat?)` | 44 | confirm (floor); the chat and the words are compared again after your yes | private |
 | `claude_app(action)`: modes, side menu, panels, usage, dialogs | 51 | safe; confirm for `remote_control_on` (ADR-167) | private |
 | `claude_chat(which, pinned?)` | 51 | safe | private |
@@ -578,17 +592,44 @@ stateDiagram-v2
     J --> Q[Waits for the command before it,<br/>then runs on the local model only]
   ```
 
+- **Whose voice (Phase 53):** `KnownVoice` (`voice/known_voice.py`) turns the frames with speech in them into 256 numbers (`voice/speaker.py`, a WeSpeaker ResNet34 on the processor) and compares them with the five sentences and the commands since (ADR-171). `VoiceSession._whose` asks it while Whisper listens, so it adds no wait:
+
+  | What was said | In another voice |
+  |---|---|
+  | hands-free, or a correction | forgotten: not shown, logged, or stored |
+  | after "Hey Jarvis" (whose sound counts too) | the notch says that it did not sound like you |
+  | with a key | works |
+  | a yes, with or without the key (`voice/channel.py`, `hear_you`) | asked once more, then only the screen counts |
+  | "no", "stop" | works |
+
+  Without a known voice nothing of this runs. When the check fails, only the keys work. It only ever refuses: a voice that matches skips no question of the policy gate.
+- **Lanes (Phase 56):** `core/lanes.py` holds one `Lane` for each running request; `core/agent.py` moves the one in front aside when the next comes. `core/hands.py` lets one turn at a time use the mouse, the keyboard, and the window in front (ADR-176).
+- **Talking over (Phase 56):** `platform/speech_mic.py` opens the microphone Windows makes for speech and says no where the echo would stay in; `voice/talk_over.py` pauses, listens, and decides (ADR-177).
+- **Head start (Phase 56):** `core/head_start.py` reads the live words and opens the first app through the policy gate (ADR-179).
+- **Across apps and show me how (Phase 56):** `core/across.py` cuts a request into parts, `tools/ui/across.py` carries them out with `operate_app`'s own code, and `tools/ui/show_how.py` points at the steps of the same plan (ADR-178, ADR-180).
+- **Installer (Phase 57):** `scripts/build_installer.py` packs the tracked files, uv, and four runtime files; `packaging/jarvis.iss` installs them and `packaging/packages.cmd` lets uv fetch Python and the packages. That file next to the program is how Jarvis knows that it was installed (`PACKAGES` in `config.py`) (ADR-181).
+- **First start (Phase 57):** `platform/machine.py` measures the PC, `first_start.py` chooses, fetches, and goes on after a restart, and `server/ui/setup.html` shows it in place of the chat (ADR-182). The choice is in `config/machine.toml`, which is read after `jarvis.toml` and before `local.toml`.
+- **Updates (Phase 57):** `updates.py` asks GitHub, checks the file, and starts the installer, which calls `jarvis quit` (ADR-183).
+- **The link to the phone (Phase 58):** `link/service.py` opens a server of its own (`link/server.py`, TLS, port 8766) only while a phone is linked or being linked. `link/keys.py` holds its certificate, the phones, and the code on the screen. A question from the phone runs in a second agent of its own that has only the tools that change nothing (`for_phones`), and a channel that says no to every confirmation. The phone's side is `core/Link.kt` (ADR-184).
+- **Around the notch (Phase 59):** `notch/around.py` looks at Windows' media controls, the titles of windows, Downloads, and the calendar, each at its own pace, and hands the notch one `Around`. `platform/layered.py` takes dropped files; `tools/files/dropped.py` keeps their paths for ten minutes, and `get_selected_file` finds them there. The switches are in `platform/radios.py`, `platform/volume.py`, and `platform/camera.py` (ADR-185, ADR-186).
+- **The phone by itself (Phase 59):** `phone/OwnModel.kt` fetches the model and runs it; `core/Alone.kt` decides what it may be asked, and `Backup` puts it behind the brain that is asked first (ADR-187).
+- **The first minute (Phase 55):** `FirstHello` (`hello.py`) asks the notch to play the hello (`notch/hello.py`), says it, and publishes `GuideChanged` for each thing to try. It listens to `ToolCallFinished` to tick them off. `serve.py` starts it once, and then the offer to learn your voice (ADR-175).
+- **Light around the screen (Phase 55):** `notch/edge.py` draws four strips on the graphics chip from the same states as the orb; `notch/presence.py` owns their windows (ADR-174).
+- **Hindi (Phase 54):** `HindiEar` (`voice/hindi.py`) hears a command on the processor while Whisper hears it on the graphics card, and `hindi_said` decides which of the two counts. `core/hinglish_heard.py` puts right what was heard a little wrong. `Agent.in_english` (`core/hinglish.py`) turns the sentence into the English command before the router sees it, and `translated` asks the local model when no shape fits (ADR-173).
+- **Learning it (Phase 53):** `MyVoice` (`voice/my_voice.py`) publishes `ReadAloud` for the notch and listens with `VoiceSession.listen(now=True)`. The wake word is trained on the same clips afterwards (`wake_training.train_or_keep`, ADR-172).
 - **Typing by voice (Phase 43):** "type" keeps listening as `Capture.TYPING`; each piece goes to `Inserter.insert` at its pause, only while the same window is in front (ADR-128). The phrases are in `voice/typing.py`.
 - **Claude's own microphone (Phase 51):** with Claude in front, "type" goes to `ClaudeMic` (voice/claude_mic.py) instead of `Inserter`. The session listens as before, inserts nothing, and hands the ending words to `ClaudeMic.end`, which turns the microphone off and takes them out of the box (ADR-168).
 - **App names as heard (Phase 44):** `voice/heard.py` puts "open cloud" right before the router sees it, from `[apps.sounds_like]` (ADR-134). "Send it" ends typing where it can send (`until_sent`).
 - **The notetaker (Phase 40):** `voice/notetaker.py` cuts the microphone's frames and the PC's own sound (`voice/loopback.py`, WASAPI loopback on its own thread) at their pauses, has them transcribed with low priority, and appends the text to a Markdown file. `core/meeting_notes.py` has the local model write the summary and checks it against the transcript (ADR-118).
 - **Endpointing:** Silero VAD probabilities per frame (`voice/vad.py`, the model inside faster-whisper) feed `Endpointer` (`voice/endpoint.py`), which ends the recording after 0.8 s of silence, after 12 s, or if nothing was said within 5 s. A command that needs no model ends after 0.48 s.
-- **STT:** faster-whisper `small.en`, on the GPU (`int8_float16`, about 135 ms a command) when the `gpu` extra is installed and on the CPU (`int8`, 8 threads, about 1.4 s) otherwise, falling back to the CPU if CUDA fails (ADR-062); with a short vocabulary hint (app names and your contacts). It looks at a 10 s window instead of 30 s and checks an unsure result over the full window (ADR-115). Silent or tiny clips are skipped, and Whisper's typical silence hallucinations ("Thank you.") are dropped.
+- **STT:** faster-whisper `small.en`, on the GPU (`int8_float16`, about 135 ms a command) when the `gpu` extra is installed and on the CPU (`int8`, 8 threads, about 1.4 s) otherwise, falling back to the CPU if CUDA fails (ADR-062); with a short vocabulary hint (app names, and the people you had to do with last). It looks at a 10 s window instead of 30 s and checks an unsure result over the full window (ADR-115). Silent or tiny clips are skipped, and Whisper's typical silence hallucinations ("Thank you.") are dropped.
+- **Names (Phase 52):** `Transcriber` hands each command to `NameBook.settle` (tools/messaging/names.py). It finds where a person is named, puts a learned mishearing right, and otherwise returns the 20 names that sound nearest (`core/sounds.py`). Whisper then listens to the clip again with these in its hint, and `NameBook.decide` puts the name in only when both hearings agree. What stays open is asked by the tool through `who_is_meant`, before the gate's own confirmation. `watch_names` fills the book from WhatsApp's notifications and its open window (ADR-169, ADR-170).
 - **TTS:** Piper (optional extra, GPL-3.0) speaks sentence by sentence, synthesizing the next sentence while the current one plays; stop cuts it within about 50 ms. Windows SAPI is the fallback.
 - **Streamed replies (Phase 24):** with `[tts] stream = true` (the default) each voice turn gets a `SpeechStream`. The local model's reply is spoken sentence by sentence while it is still being written (`PiperTTS.speak_stream`; SAPI speaks each sentence as it arrives), so the first sound comes after the first sentence, not the whole reply. A reply already spoken this way is not spoken again; a fast path answer, a cloud answer, or a turn that went on to call a tool after speaking is spoken whole when the turn ends (4.8).
 - **Deterministic phrases** (`voice/phrases.py`): "stop" style commands and yes/no answers never go through the model.
 - **Confirmations by voice:** `VoiceChannel` speaks "Should I open Paint? Say yes or no." and waits for the next utterance. In voice mode the agent's channel is `FirstAnswerChannel(voice, keyboard)`, so typing y or n also works (ADR-022).
-- **Self-trigger:** without echo cancellation, speaker output can trigger the wake word. Wake word detection is paused while Jarvis speaks and for 0.4 s after. Barge-in uses the push-to-talk hotkey.
+- **The call belongs to the recording (ADR-196):** the second before the wake word fired is put in front of what you say next, and its text is cut off afterwards (`after_call` in `voice/phrases.py`). Without it a recording begins with the end of "Jarvis", which Whisper takes for a word.
+- **Called while it speaks (ADR-196):** the wake word works then, too, unless the answer itself says "Jarvis" (only that can wake it by its own voice) or Jarvis is asking you something. It stops talking and listens.
 - **Staying up (Phase 9):** voice that cannot start (no microphone yet at login, no network) is logged and retried by `jarvis serve` (10 s, 20 s, 40 s, 60 s, then every two minutes) with a fresh PortAudio device list; a crashed voice loop starts again; an open microphone that sends nothing for 3 s is reopened (sleep and resume, device changes); Whisper loads its downloaded copy without the network. `jarvis voice --wake-test` shows the level and the wake word score live (RISKS.md R33, R34).
 - **Live transcript (Phase 18):** while recording, Whisper also runs on what has been heard so far and `TranscriptPartial` shows it (`DictationDraft` for dictation, which only the notch gets); `VoiceLevel` carries the loudness, never the audio. Only the final transcript is acted on (ADR-072).
 - **Timings:** every voice command stores the stage times in 4.9, including `first_audio_ms` (end of your speech to the first sound of the answer), in `command_history.timings_json`; the session prints the median "end of speech to first action" when it exits.
@@ -698,6 +739,7 @@ SQLite at `%LOCALAPPDATA%\Jarvis\jarvis.db`, migrations tracked with `PRAGMA use
 | `preferences` | key, JSON value, updated_at |
 | `contacts` | name (unique, compared case-insensitively), phone (E.164), notes, created_at |
 | `contact_aliases` | alias to contact (many to many, so "Ravi" can name two people on purpose) |
+| `known_names`, `heard_names` | names WhatsApp showed, when they were seen and used; and what a misheard name turned out to be (ADR-169, ADR-170) |
 | `command_history` | input text, source, final reply, status, model, latency, stage times, `handled_by` |
 | `audit_log` | see 6.5 |
 | `api_cache` | cache key, JSON value, fetched_at, expires_at (quotes, rates, weather, places, symbols) |
@@ -713,7 +755,7 @@ SQLite at `%LOCALAPPDATA%\Jarvis\jarvis.db`, migrations tracked with `PRAGMA use
 
 Commands, their vectors, and finished reminders are deleted after `history.keep_days`, the audit log after `history.audit_keep_days` (`storage/retention.py`, ADR-075). `secure_delete` overwrites deleted text.
 
-Everything that is personal (database, logs, the two browser profiles `browser-profile` and `whatsapp-profile`, downloaded voice models) lives under `%LOCALAPPDATA%\Jarvis\`, outside the repo, so it can never be committed by accident.
+Everything that is personal (database, logs, the two browser profiles `browser-profile` and `whatsapp-profile`, your voice in `voice`, downloaded voice models) lives under `%LOCALAPPDATA%\Jarvis\`, outside the repo, so it can never be committed by accident.
 
 At every start Jarvis runs SQLite's quick check. A damaged database is renamed to `jarvis.db.corrupt-<time>` untouched, and the readable rows of preferences, history, audit, reminders, and contacts are copied into a fresh one (ADR-043).
 
@@ -803,7 +845,7 @@ jarvis/
   ui-demos/                   six standalone UI concepts with one shared kit (_kit.js) and screenshots (ADR-100)
   src/jarvis/
     __main__.py               python -m jarvis
-    cli.py                    jarvis chat, ask, voice, serve, setup-voice, index, contacts, whatsapp,
+    cli.py                    jarvis chat, ask, voice, serve, setup-voice, index, contacts, names, whatsapp,
                               notifications, startup, audit, version
     console.py                terminal channel: live tool log, y/n confirmations, questions
     app.py                    wires settings, storage, model, router, tools, and agent together
@@ -819,7 +861,8 @@ jarvis/
                               fast path phrases, everyday.py, hands_on.py, watching.py, and
                               open_windows.py, filing.py, spreadsheets.py, writing.py (requests
                               without the model), moment.py, follow_up.py, and
-                              standing.py (what you mean, ADR-147 to ADR-150), meeting_notes.py (the notetaker's summary), events, channel, prompts
+                              standing.py (what you mean, ADR-147 to ADR-150), sounds.py (names that
+                              sound alike, ADR-169), meeting_notes.py (the notetaker's summary), events, channel, prompts
     llm/                      OpenAI-compatible client, tool-call text parser, router and privacy guard
     tools/
       registry.py             @tool decorator, schema generation
@@ -862,7 +905,8 @@ jarvis/
       data/                   market chain, weather, currency,
                               crypto, spoken number formatting
       messaging/              contact book and vCard import, send_whatsapp, call_contact, WhatsApp Web and desktop,
-                              WhatsApp Web selectors, chats.py (chats in the desktop app, ADR-136)
+                              WhatsApp Web selectors, chats.py (chats in the desktop app, ADR-136),
+                              names.py (who you mean, ADR-169)
       notifications/          store and allowlist, watcher (polling), read_notifications
       mail/                   mailbox.py (IMAP read-only, SMTP, parsing), read_mail, read_email, reply_email;
                               compose.py (new emails on Gmail's page, ADR-159)
@@ -870,7 +914,9 @@ jarvis/
                               when.py (days and times as people say them), entry.py (events on their page)
       mcp/                    hub.py (one task per server, stdio or HTTP, calls), tools.py (risk, schemas, registration)
       system/                 volume, brightness, lock, screenshot, clipboard, timers and reminders,
-                              media (play, pause, next, now playing), listening.py (hands_free, ADR-127)
+                              media (play, pause, next, now playing), listening.py (hands_free, ADR-127),
+                              voice.py (learn_my_voice, forget_my_voice, ADR-172,
+                              understand_hindi, ADR-173)
     voice/
       audio.py                microphone stream, player, earcons, device resolution, mic check
       session.py              the voice loop (states, frame routing, turns, confirmations)
@@ -878,6 +924,10 @@ jarvis/
       stt.py, vad.py, wake.py faster-whisper in a short window; Silero VAD; openWakeWord
       live.py                 text while you talk (ADR-116)
       addressee.py            hands-free: was this sentence for Jarvis? (ADR-127)
+      speaker.py              how a voice sounds, as 256 numbers (ADR-171)
+      known_voice.py          the voice Jarvis knows: checking, growing, forgetting (ADR-171)
+      my_voice.py             the five sentences (ADR-172)
+      hindi.py                the second ear, and which one to believe (ADR-173)
       heard.py                app names as speech recognition hears them (ADR-134)
       typing.py               the phrases of typing by voice: "type", "stop typing" (ADR-128)
       notetaker.py            meeting notes from the microphone and the PC (ADR-118)

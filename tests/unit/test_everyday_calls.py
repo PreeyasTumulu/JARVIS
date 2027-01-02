@@ -7,7 +7,8 @@ from typing import Any
 
 import pytest
 
-from jarvis.core.everyday import app_request, everyday_call, person_request, spoken_minutes
+from jarvis.core.amounts import spoken_minutes
+from jarvis.core.everyday import app_request, everyday_call, person_request
 from jarvis.voice.phrases import plain
 from tests.conftest import MakeApp
 
@@ -42,7 +43,7 @@ def test_durations(text: str, minutes: float | None) -> None:
     [
         ("Take a screenshot.", "screenshot", {}),
         ("lock my computer", "lock_screen", {}),
-        ("Can you turn the volume up a bit?", None, None),  # a bit: how much is that?
+        ("Can you turn the volume up a bit?", "set_volume", {"change": 10}),
         ("louder", "set_volume", {"change": 10}),
         ("dim the screen", "set_brightness", {"change": -10}),
         ("switch to dark mode", "set_theme", {"mode": "dark"}),
@@ -137,7 +138,6 @@ def test_one_meaning(said: str, tool: str | None, args: dict[str, Any] | None) -
     [
         "set a timer for the pasta",
         "set a timer for ten minutes and open notepad",
-        "remind me to take my pills every day at 9",
         "remind me on my phone to call mom at 7",
         "remind me to pay rent in two days",
         "remind me to meet him at the station",
@@ -147,7 +147,7 @@ def test_one_meaning(said: str, tool: str | None, args: dict[str, Any] | None) -
         "search google for the tallest building",
         "search my downloads for the invoice",
         "find my notes on wikipedia articles",
-        "what time is it in New York",
+        "what time is it in the meeting notes",
         "what time is my flight",
         "how much battery does my phone have",
         "open the settings file",
@@ -159,13 +159,13 @@ def test_one_meaning(said: str, tool: str | None, args: dict[str, Any] | None) -
         "what's on my screen",
         "tell me the time complexity of quicksort",
         "dark mode css",
-        "price of Reliance shares",
-        "convert 5 miles to kilometers",
+        "price of our shares",
+        "convert 5 miles to kilograms",
         "convert this to hindi",
         "what's 5 in rupees",
         "how much is a cup of tea in london",
         "open github.com in your browser so I can sign in",
-        "open readme.md",
+        "open the readme",
     ],
 )
 def test_anything_else_is_for_the_model(said: str) -> None:

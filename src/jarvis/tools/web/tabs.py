@@ -15,7 +15,9 @@ import re
 import subprocess
 import webbrowser
 from dataclasses import dataclass
+from functools import partial
 from operator import attrgetter
+from pathlib import Path
 from typing import Any, Literal
 
 from jarvis.platform import sendinput, uia, web_page
@@ -38,8 +40,13 @@ from jarvis.tools.web.addresses import installed_site, site_address
 log = logging.getLogger(__name__)
 
 TabAction = Literal[
-    "new", "switch", "next", "previous", "reopen", "close", "back", "forward", "refresh"
+    "new", "switch", "next", "previous", "reopen", "close", "back", "forward", "refresh", "private"
 ]
+# How each browser is asked for a window that keeps no history.
+_PRIVATE = {
+    "chrome": "--incognito", "brave": "--incognito", "vivaldi": "--incognito",
+    "msedge": "--inprivate", "opera": "--private", "firefox": "-private-window",
+}  # fmt: skip
 KEYS: dict[str, str] = {
     "new": "ctrl+t",
     "next": "ctrl+tab",
@@ -87,6 +94,10 @@ def open_in(exe: str, url: str) -> None:
     if not url.startswith(("https://", "http://")):  # the browser would read it as a setting
         raise ToolError("Only http and https web addresses can be opened.")
     subprocess.Popen([str(program), url], close_fds=True)
+
+
+def start_with(program: Path, flag: str) -> None:
+    subprocess.Popen([str(program), flag], close_fds=True)
 
 
 async def chosen_browser(ctx: ToolContext, spoken: str) -> tuple[str, str, Risk, str | None]:
@@ -223,7 +234,7 @@ async def _switch(ctx: ToolContext, spoken: str, browser: str) -> ToolResult:
         raise ToolError(f"I can't find {_the_tab(spoken)}.")
     shown = await open_page(address, exe)
     return ToolResult.success(
-        data={"action": "switch", "tab": spoken, "opened": address},
+        data={"action": "switch", "tab": spoken, "opened": address, "in_front": bool(shown)},
         speech=f"{spoken.capitalize()} was not open, so I opened it.{front.said(shown)}",
     )
 
@@ -260,7 +271,7 @@ async def browser_tab(
 
     Args:
         action: "new", "switch" (to an open tab by name), "next", "previous", "reopen", "close",
-            "back", "forward", or "refresh".
+            "back", "forward", "refresh", or "private" (an incognito window).
         tab: Only for "switch" and "close": the site or words from the tab's title, for example
             "youtube", or its place, for example "2" or "last". Leave out for the current tab.
         browser: The browser if the user named one, for example "brave". Leave out otherwise.
@@ -272,6 +283,8 @@ async def browser_tab(
         await show_tab(chosen)
         return await _press(chosen.window, _browser_name(chosen.window), action)
     name, entry, exe = await _browser(ctx, browser)
+    if action == "private":
+        return await _private_window(name, exe)
     window = await _window(exe)
     if window is None:
         if entry is None or action != "new":
@@ -285,6 +298,20 @@ async def browser_tab(
             )
     await bring_forward(window, name)
     return await _press(window, name, action)
+
+
+async def _private_window(name: str, exe: str) -> ToolResult:
+    program = await asyncio.to_thread(find_brave if exe == "brave" else partial(find_program, exe))
+    flag = _PRIVATE.get(exe)
+    if program is None or flag is None:
+        raise ToolError(f"I can't open a private window in {name}.")
+    before = await front.windows_now()
+    await asyncio.to_thread(start_with, program, flag)
+    shown = await front.show(before, lambda w: has_tabs(w) and w.exe.casefold() == exe)
+    return ToolResult.success(
+        data={"browser": name, "action": "private", "in_front": bool(shown)},
+        speech=f"Opened a private window in {name}.{front.said(shown)}",
+    )
 
 
 async def _press(window: win.WindowInfo, name: str, action: TabAction) -> ToolResult:
@@ -330,7 +357,7 @@ async def _prepare_browser_tab(ctx: ToolContext, args: dict[str, Any]) -> Prepar
     name, entry, exe = await _browser(ctx, str(args.get("browser") or ""))
     risk, reason = Risk.SAFE, None
     if await _window(exe) is None:
-        if entry is None or action != "new":
+        if entry is None or action not in ("new", "private"):
             raise ToolError(f"{name} is not open.")
         risk, reason = app_risk(entry.name, ctx.settings.safety)
     elif action == "close":
@@ -344,6 +371,7 @@ async def _prepare_browser_tab(ctx: ToolContext, args: dict[str, Any]) -> Prepar
         "back": f"Go back a page in {name}",
         "forward": f"Go forward a page in {name}",
         "refresh": f"Refresh the page in {name}",
+        "private": f"Open a private window in {name}",
     }[action]
     return Prepared(
         args={"action": action, "browser": name}, summary=what, risk=risk, reason=reason

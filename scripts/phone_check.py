@@ -159,6 +159,13 @@ def run(test: str, *more: str, timeout_s: float) -> str:
     )  # fmt: skip
 
 
+def brief(said: str) -> str:
+    """The test tells every failure twice, with its whole way through Android."""
+    first = said.split("\nTime:")[0].splitlines()
+    lines = [line for line in first if not re.match(r"\s+at (?!.*PhoneTest)", line)]
+    return "\n".join(lines).strip()[:6000]
+
+
 def errors() -> str:
     return adb("logcat", "-d", "-t", "200", "AndroidRuntime:E", "DEBUG:F", "System.err:W", "*:S")
 
@@ -184,7 +191,7 @@ def linked(out: Path) -> int:
     pc = MadeUpPc()
     said = run("OnAPhoneTest#linkedAndUsed", *pc.code(), timeout_s=300)
     adb("pull", f"{FILES}/.", str(out))
-    lines = [said.strip()[-3000:], "", "What reached the PC:"]
+    lines = [brief(said), "", "What reached the PC:"]
     lines += [f"{kind}: {' '.join(str(what).split())[:700]}" for kind, what in pc.asked]
     good = "OK (1 test)" in said and [kind for kind, _ in pc.asked][:2] == ["ask", "about"]
     return tell(out, lines, good)
@@ -196,9 +203,9 @@ def everywhere(out: Path) -> int:
     said = run("AnyPhoneTest#everywhere", *pc.code(), timeout_s=1200)
     adb("pull", f"{FILES}/.", str(out))
     notes = out / "everywhere.txt"
-    lines = [said.strip()[-2500:], "", notes.read_text("utf-8") if notes.exists() else "no notes"]
+    lines = [brief(said), "", notes.read_text("utf-8") if notes.exists() else "no notes"]
     good = "OK (1 test)" in said
-    if good:
+    if pc.phone is not None:  # linked, so the rest can be tried whatever else went wrong
         turned_on = f"{APP}/{APP}.phone.JarvisService"
         adb("shell", "settings", "put", "secure", "enabled_accessibility_services", turned_on)
         first = alive("turned on", lines)
@@ -210,8 +217,8 @@ def everywhere(out: Path) -> int:
         adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
         adb("shell", "wm", "dismiss-keyguard")
         said = run("AnyPhoneTest#again", timeout_s=300)
-        lines.append(f"after the restart: {said.strip()[-800:]}")
-        good = bool(first and second and third) and "OK (1 test)" in said
+        lines.append(f"after the restart: {brief(said)[-800:]}")
+        good = good and bool(first and second and third) and "OK (1 test)" in said
     return tell(out, lines, good)
 
 
@@ -232,7 +239,7 @@ def alive(why: str, lines: list[str], other_than: str = "", seconds: int = 90) -
 
 def tell(out: Path, lines: list[str], good: bool) -> int:
     if not good:
-        lines += ["", errors()[-2500:]]
+        lines += ["", errors()[-1500:]]
     (out / "results.txt").write_text("\n".join(lines), "utf-8")
     print("\n".join(lines))
     return 0 if good else 1

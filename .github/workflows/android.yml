@@ -136,18 +136,7 @@ jobs:
 
       - name: Tell
         if: always()
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-
-          def told(title, text):
-              text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-              print(f"::notice title={title}::{text}")
-
-          out = Path("phone-check")
-          if (out / "results.txt").exists():
-              told("Phone", (out / "results.txt").read_text())
-          PY
+        run: python scripts/ci_tell.py "Phone" phone-check/results.txt
 
       - name: Show the first pictures
         if: always()
@@ -221,22 +210,15 @@ jobs:
 
       - name: Tell
         if: always()
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-
-          def told(title, text):
-              text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-              print(f"::notice title={title}::{text}")
-
-          out = Path("phone-check/results.txt")
-          if out.exists():
-              told("Android ${{ matrix.android }}", out.read_text())
-          PY
+        run: python scripts/ci_tell.py "Android ${{ matrix.android }}" phone-check/results.txt
 
       - name: Show the pictures
         if: always()
-        run: python scripts/ci_pictures.py "android ${{ matrix.api }}" $(ls phone-check/*.jpg)
+        run: python scripts/ci_pictures.py "android ${{ matrix.api }}" $(ls phone-check/[1-9]*.jpg)
+
+      - name: Show what failed
+        if: failure()
+        run: python scripts/ci_pictures.py "android ${{ matrix.api }} failed" $(ls phone-check/failed*.jpg | head -n 6)
 
       - name: Upload the pictures
         if: always()
@@ -292,18 +274,7 @@ jobs:
 
       - name: Tell
         if: always()
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-
-          def told(title, text):
-              text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-              print(f"::notice title={title}::{text}")
-
-          out = Path("phone-check")
-          if (out / "results.txt").exists():
-              told("Alone", (out / "results.txt").read_text())
-          PY
+        run: python scripts/ci_tell.py "Alone" phone-check/results.txt
 
       - name: Show the pictures
         if: always()

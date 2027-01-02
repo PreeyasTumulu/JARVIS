@@ -22,7 +22,7 @@ class WordsTest {
     @Test
     fun `quick commands`() {
         val cases = mapOf(
-            "Open YouTube" to Quick.OpenApp("youtube"),
+            "Open YouTube" to Quick.OpenApp("YouTube"),
             "Hey Jarvis, open the camera app." to Quick.OpenApp("camera"),
             "set a timer for 10 minutes" to Quick.Timer(600, ""),
             "set a timer for five minutes for eggs" to Quick.Timer(300, "eggs"),
@@ -32,8 +32,9 @@ class WordsTest {
             "turn on the torch" to Quick.Torch(true),
             "flashlight off" to Quick.Torch(false),
             "volume 40%" to Quick.Volume(40),
-            "navigate to Karjat station" to Quick.Navigate("karjat station"),
-            "call Amma" to Quick.Dial("amma"),
+            "navigate to Karjat station" to Quick.Navigate("Karjat station"),
+            "call Amma" to Quick.Dial("Amma"),
+            "Call Al" to Quick.Dial("Al"),
             "search for lofi music" to Quick.Search("lofi music"),
             "go back" to Quick.Back,
             "stop" to Quick.Stop,
@@ -68,8 +69,8 @@ class WordsTest {
             "unmute the phone" to Quick.Mute(false),
             "What's my battery?" to Quick.Battery,
             "How much battery do I have left?" to Quick.Battery,
-            "Can you open WhatsApp for me please" to Quick.OpenApp("whatsapp"),
-            "Take me to Charminar" to Quick.Navigate("charminar"),
+            "Can you open WhatsApp for me please" to Quick.OpenApp("WhatsApp"),
+            "Take me to Charminar" to Quick.Navigate("Charminar"),
             "what\u2019s the time" to Quick.Time,
         )
         for ((said, expected) in cases) assertEquals(said, expected, Quick.parse(said))

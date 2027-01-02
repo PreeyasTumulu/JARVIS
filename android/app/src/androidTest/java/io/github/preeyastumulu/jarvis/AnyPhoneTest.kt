@@ -1,7 +1,6 @@
 package io.github.preeyastumulu.jarvis
 
 import android.app.UiAutomation
-import android.content.Intent
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
@@ -9,7 +8,6 @@ import android.os.PowerManager
 import android.view.accessibility.AccessibilityNodeInfo
 import io.github.preeyastumulu.jarvis.phone.JarvisService
 import io.github.preeyastumulu.jarvis.phone.Store
-import io.github.preeyastumulu.jarvis.ui.MainActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,6 +21,32 @@ import java.io.File
  */
 class AnyPhoneTest : PhoneTest() {
     private val notes = ArrayList<String>()
+    private val wrong = ArrayList<String>()
+
+    /** What fails in one part must not hide the others: seven phones take a quarter of an hour. */
+    private fun part(name: String, work: () -> Unit) {
+        doing = name
+        try {
+            work()
+        } catch (e: Throwable) {
+            val line = e.stackTrace.lastOrNull { it.className.endsWith("AnyPhoneTest") && it.methodName != "part" && it.methodName != "everywhere" }?.lineNumber
+            wrong += "$name, line $line: ${if (e is AssertionError) "" else e.javaClass.simpleName + " "}${e.message}"
+            calm()
+        }
+    }
+
+    /** Nothing running, upright, and everything in its own size. */
+    private fun calm() {
+        ui.setRotation(UiAutomation.ROTATION_FREEZE_0)
+        shell("settings put system font_scale 1.0")
+        shell("wm size reset")
+        shell("wm density reset")
+        Thread.sleep(3000)
+        drawn().firstOrNull { it.text?.toString() in listOf("Stop", "No") }?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        home()
+        ui.setRotation(UiAutomation.ROTATION_UNFREEZE)
+        Thread.sleep(2000)
+    }
 
     private fun reply(pattern: String, seconds: Int = 20) =
         wait("a reply like \"$pattern\"", seconds) { drawn().mapNotNull { it.text?.toString() }.firstOrNull { Regex(pattern).containsMatchIn(it) } }
@@ -71,26 +95,26 @@ class AnyPhoneTest : PhoneTest() {
     @Test
     fun everywhere() {
         try {
-            val page = nothingAllowed()
+            part("the first start", { nothingAllowed() })
             turnOn()
-            noPc()
+            part("no PC yet", { noPc() })
             everyday()
-            goingPlaces()
-            instrumentation.runOnMainSync { page.startActivity(Intent(page, MainActivity::class.java)) }
-            link(page)
+            part("going places", { goingPlaces() })
+            link(front())
             home()
-            sending()
+            part("sending", { sending() })
             awkwardScreens()
-            aPcInTrouble()
+            part("a PC in trouble", { aPcInTrouble() })
         } finally {
-            ui.setRotation(UiAutomation.ROTATION_UNFREEZE)
+            calm()
             File(app.getExternalFilesDir(null), "everywhere.txt").writeText(notes.joinToString("\n"))
         }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
 
     /** The first start: nothing is on, and the app says what to do. */
-    private fun nothingAllowed(): MainActivity {
-        val page = open()
+    private fun nothingAllowed() {
+        open()
         wait("the first step") { words().firstOrNull { it == "1. Turn on Jarvis in Accessibility" } }
         assertTrue(words().contains("2. Allow the microphone"))
         picture("1-first")
@@ -98,7 +122,6 @@ class AnyPhoneTest : PhoneTest() {
         press("Go")
         wait("why it does nothing yet") { words().firstOrNull { it == "What this allows" } }
         press("Not now")
-        return page
     }
 
     private fun noPc() {
@@ -129,7 +152,11 @@ class AnyPhoneTest : PhoneTest() {
             "search for lofi music" to "^Here is what I found$none",
             "navigate to the station" to "^Here is the way$none",
             "open the moon base" to "^I couldn't find an app called",
-        )) saying(said, pattern)
+        )) part(said) {
+            saying(said, pattern)
+            val asks = words().firstOrNull { Regex("^(Complete action|Open with|Open using)").containsMatchIn(it) }
+            assertTrue("Android asks which app: $asks", asks == null)
+        }
         picture("2-everyday")
         assertTrue("it is still on", JarvisService.running != null)
     }
@@ -143,7 +170,7 @@ class AnyPhoneTest : PhoneTest() {
         notes += "open Settings: there after ${System.currentTimeMillis() - began} ms"
         say("go back")
         say("show notifications")
-        wait("the notifications") { if (ui.windows.any { it.root?.packageName == "com.android.systemui" && box(it.root).height() > 600 }) true else null }
+        wait("the notifications") { ui.windows.mapNotNull { it.root }.firstOrNull { it.packageName == "com.android.systemui" && box(it).height() > 600 } }
         say("go back")
         say("recent apps")
         Thread.sleep(1500)
@@ -179,31 +206,30 @@ class AnyPhoneTest : PhoneTest() {
 
     private fun awkwardScreens() {
         val long = "the train is late, so " + (1..40).joinToString(" ") { "please wait at gate $it or" } + " go home"
-        fun no() { Thread.sleep(800); press("No"); reply("^Okay, I won't") }
-        asked("4 a long message", long)
-        no()
-        shell("settings put system font_scale 2.0")
-        Thread.sleep(3000)
-        asked("5 large letters", long)
-        no()
-        ui.setRotation(UiAutomation.ROTATION_FREEZE_90)
-        Thread.sleep(3000)
-        asked("6 large letters sideways", long)
-        no()
-        shell("settings put system font_scale 1.0")
-        Thread.sleep(3000)
-        asked("7 sideways", long)
-        no()
-        ui.setRotation(UiAutomation.ROTATION_FREEZE_0)
-        shell("wm size 720x1280")
-        shell("wm density 320")
-        Thread.sleep(4000)
-        asked("8 a small screen", long)
-        no()
-        shell("wm size reset")
-        shell("wm density reset")
-        ui.setRotation(UiAutomation.ROTATION_UNFREEZE)
-        Thread.sleep(4000)
+        fun on(how: String, set: () -> Unit) = part(how) {
+            set()
+            Thread.sleep(3000)
+            asked(how, long)
+            Thread.sleep(800)
+            press("No")
+            reply("^Okay, I won't")
+        }
+        on("4 a long message") {}
+        on("5 large letters") { shell("settings put system font_scale 2.0") }
+        on("6 large letters sideways") {
+            shell("settings put system font_scale 2.0") // again, because a part that fails puts it back
+            ui.setRotation(UiAutomation.ROTATION_FREEZE_90)
+        }
+        on("7 sideways") {
+            shell("settings put system font_scale 1.0")
+            ui.setRotation(UiAutomation.ROTATION_FREEZE_90)
+        }
+        on("8 a small screen") {
+            ui.setRotation(UiAutomation.ROTATION_FREEZE_0)
+            shell("wm size 720x1280")
+            shell("wm density 320")
+        }
+        calm()
     }
 
     private fun aPcInTrouble() {

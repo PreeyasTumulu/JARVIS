@@ -10,6 +10,8 @@ import android.util.Base64
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import io.github.preeyastumulu.jarvis.phone.JarvisService
 import io.github.preeyastumulu.jarvis.phone.Store
 import io.github.preeyastumulu.jarvis.ui.MainActivity
@@ -41,16 +43,28 @@ abstract class PhoneTest {
 
     protected fun words() = seen().mapNotNull { it.text?.toString() }
 
+    /** What is being tried now, for the name of the picture when it fails. */
+    protected var doing = ""
+
+    /** Everything that was on Jarvis's card, in order: it tells what went wrong long before. */
+    protected val cards = ArrayList<String>()
+
+    private fun remember() {
+        val card = drawn().mapNotNull { it.text?.toString() }.filter { it !in listOf("Stop", "Yes", "No") }.joinToString(": ").take(160)
+        if (card.isNotEmpty() && card != cards.lastOrNull()) cards += card
+    }
+
     protected fun <T : Any> wait(what: String, seconds: Int = 20, look: () -> T?): T {
         val end = System.currentTimeMillis() + seconds * 1000
         do {
             look()?.let { return it }
+            remember()
             // The emulator is slow, and Android offers to close whatever did not answer in time.
             seen().firstOrNull { it.isClickable && it.text?.toString() == "Wait" }?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             Thread.sleep(200)
         } while (System.currentTimeMillis() < end)
-        picture("failed")
-        throw AssertionError("$what did not happen. On the screen: ${words()}")
+        picture("failed-" + doing.filter { it.isLetterOrDigit() || it == ' ' }.replace(' ', '-'))
+        throw AssertionError("$what did not happen. On the screen: ${words().take(12)}. Jarvis's card before: ${cards.takeLast(5)}")
     }
 
     protected fun press(label: String) = wait("a button \"$label\"") {
@@ -74,6 +88,19 @@ abstract class PhoneTest {
         ) as MainActivity
         wait("the app", 60) { words().firstOrNull { it == "Link with your PC" } }
         return page
+    }
+
+    /** Jarvis's own page, whatever was there before. From outside, as your finger does it: a page
+     *  that lies below other apps may not bring itself to the front. */
+    protected fun front(): MainActivity {
+        shell("am start -n ${app.packageName}/${MainActivity::class.java.name}")
+        return wait("Jarvis's page", 60) {
+            var page: MainActivity? = null
+            instrumentation.runOnMainSync {
+                page = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<MainActivity>().firstOrNull()
+            }
+            page
+        }
     }
 
     protected fun start(): MainActivity {

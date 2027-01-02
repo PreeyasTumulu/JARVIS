@@ -6,6 +6,7 @@ import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCharacteristics
@@ -125,7 +126,20 @@ class Actions(private val service: AccessibilityService, private val apps: Apps)
         return if (hands) "Here is ${app.name}. I keep out of it, so the rest is yours." else "Opening ${app.name}."
     }
 
-    private fun start(intent: Intent) = service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    /** Where two apps can do it and you never chose one, Android shows a list and waits for a finger.
+     *  Then the one that came with the phone does it. */
+    private fun start(intent: Intent) {
+        val packages = service.packageManager
+        @Suppress("DEPRECATION")
+        val able = packages.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo }.filter { it.exported }
+        @Suppress("DEPRECATION")
+        val chosen = packages.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        if (able.size > 1 && able.none { it.packageName == chosen }) { // so that is Android's own list
+            val one = able.firstOrNull { it.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0 } ?: able.first()
+            intent.setClassName(one.packageName, one.name)
+        }
+        service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
     private fun global(action: Int, say: String) = if (service.performGlobalAction(action)) say else "Android refused that."
 

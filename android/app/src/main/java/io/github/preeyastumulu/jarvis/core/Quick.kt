@@ -108,20 +108,26 @@ sealed class Quick {
                 return m.groupValues[1].toInt().takeIf { it <= 100 }?.let(::Volume)
             }
             torch.matchEntire(text)?.let { m -> return Torch(m.groupValues[1] + m.groupValues[2] == "on") }
-            navigate.matchEntire(text)?.let { return Navigate(it.groupValues[1]) }
+            navigate.matchEntire(text)?.let { return Navigate(asSaid(it.groupValues[1], said)) }
             search.matchEntire(text)?.let { m ->
                 val query = m.groupValues[1]
-                return if (Regex(" (on|in) \\w+$").containsMatchIn(query)) null else Search(query) // "search lofi on youtube"
+                return if (Regex(" (on|in) \\w+$").containsMatchIn(query)) null else Search(asSaid(query, said)) // "search lofi on youtube"
             }
             dial.matchEntire(text)?.let { m ->
                 val who = m.groupValues[1]
-                return if (more.containsMatchIn(who)) null else Dial(who) // "call mom on whatsapp"
+                return if (more.containsMatchIn(who)) null else Dial(asSaid(who, said)) // "call mom on whatsapp"
             }
             open.matchEntire(text)?.let { m ->
                 val name = m.groupValues[1]
-                return if (more.containsMatchIn(name)) null else OpenApp(name)
+                return if (more.containsMatchIn(name)) null else OpenApp(asSaid(name, said))
             }
             return null
+        }
+
+        /** With its capitals, for what is said back: "Amma", and not "amma". */
+        private fun asSaid(name: String, said: String): String {
+            val at = said.lastIndexOf(name, ignoreCase = true)
+            return if (at < 0) name else said.substring(at, at + name.length)
         }
 
         private fun timed(text: String): Timer? {

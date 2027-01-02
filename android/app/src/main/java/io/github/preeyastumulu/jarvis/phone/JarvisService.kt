@@ -54,6 +54,7 @@ class JarvisService : AccessibilityService(), Overlay.Events {
     private var session: Job? = null
     private var worker: Thread? = null
     private var listening = false
+    private var readUntil = 0L
 
     /** The question on the card or the answer being listened for, so that Stop can end it. */
     @Volatile
@@ -63,7 +64,7 @@ class JarvisService : AccessibilityService(), Overlay.Events {
         overlay = Overlay(this, this)
         ears = Ears(this)
         mouth = Mouth(this) {
-            main.post { if (session == null && !listening) overlay.show(OrbState.IDLE, "", null) }
+            main.post { if (session == null && !listening) overlay.rest(maxOf(0L, readUntil - SystemClock.uptimeMillis())) }
         }
         store = Store(this)
         apps = Apps(this)
@@ -248,6 +249,7 @@ class JarvisService : AccessibilityService(), Overlay.Events {
     private fun reply(state: OrbState, text: String) {
         val aloud = store.speak && mouth.say(text)
         val read = (text.length * 60L).coerceIn(3_000, 90_000)
+        readUntil = SystemClock.uptimeMillis() + read
         overlay.show(state, "Jarvis", text, hideAfter = if (aloud) 30_000 + 2 * read else read)
     }
 
@@ -293,7 +295,11 @@ class JarvisService : AccessibilityService(), Overlay.Events {
                 pause(Overlay.POINT_MILLIS)
                 if (mine.isStopped) return "stopped"
             }
+            val asked = SystemClock.uptimeMillis()
             if (node.performAction(action)) return null
+            // A busy app still gets the press when Android has stopped waiting for its answer. Pressing
+            // once more could send something twice.
+            if (SystemClock.uptimeMillis() - asked > SLOW_MILLIS) return "no answer in time, so look whether it worked"
             // Some apps draw their own buttons and take only a real touch.
             return if (middle != null && touch(middle.first, middle.second, millis)) null else "it did not react"
         }
@@ -305,7 +311,10 @@ class JarvisService : AccessibilityService(), Overlay.Events {
             val text = Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, step.text)
             }
-            if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, text)) return "the field did not take the text"
+            if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, text)) {
+                pause(SETTLE_MILLIS) // a busy app says so late, so look at the field itself
+                if (!node.refresh() || node.text?.toString() != step.text) return "the field did not take the text"
+            }
             if (!step.enter) return null
             if (Build.VERSION.SDK_INT < 30) return "typed, but this Android version can't press Enter"
             return if (node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) null else "typed, but Enter did nothing"
@@ -374,6 +383,10 @@ class JarvisService : AccessibilityService(), Overlay.Events {
         private const val TAP_MILLIS = 60L
         private const val HOLD_MILLIS = 650L
         private const val ANSWER_MILLIS = 45_000L
+
+        /** Android waits five seconds for an app to answer. */
+        private const val SLOW_MILLIS = 4_500L
+        private const val SETTLE_MILLIS = 500L
 
         /** The running service, or null while it is turned off. */
         @Volatile

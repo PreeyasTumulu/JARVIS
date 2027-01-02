@@ -96,6 +96,13 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
         if (hideAfter > 0) main.postAtTime({ show(OrbState.IDLE, "", null) }, HIDE, SystemClock.uptimeMillis() + hideAfter)
     }
 
+    /** The voice is done. The card stays for as long as reading it takes: your sound may be off. */
+    fun rest(millis: Long) {
+        orb.state = OrbState.IDLE
+        main.removeCallbacksAndMessages(HIDE)
+        main.postAtTime({ show(OrbState.IDLE, "", null) }, HIDE, SystemClock.uptimeMillis() + millis)
+    }
+
     /** Yes and No. The buttons ignore taps at first, so a tap meant for the app below that the
      *  card has just covered cannot approve something you never read. */
     fun question(text: String, why: String, answer: (Boolean) -> Unit) {

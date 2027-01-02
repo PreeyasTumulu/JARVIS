@@ -159,12 +159,15 @@ def spoken_minutes(text: str) -> float | None:
     if late:
         text = late[1]
         extra = float(as_digits(late[3], parts=True)) * _MINUTES[late[2]]
-    total = 0.0
+    total, units = 0.0, set[float]()
     for piece in re.split(r"(?<=[a-z]) and (?!a half)|, ", text):
         part = _PART.match(piece)
         number = spoken_number(part["n"]) if part else None
         if part is None or number is None:
             return None
+        if _MINUTES[part["unit"]] in units:
+            return None  # "5 minutes and 10 minutes" are two lengths
+        units.add(_MINUTES[part["unit"]])
         total += (number + (0.5 if part["half"] else 0.0)) * _MINUTES[part["unit"]]
     return round(total + extra, 4) if total > 0 else None
 

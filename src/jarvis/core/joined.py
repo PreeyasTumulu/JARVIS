@@ -49,6 +49,7 @@ _NAMES_IT = re.compile(r"^(?:call|name|label|title|mark) (?:it|that|this|them)\b
 _MAKES_IT = re.compile(r"^(?:make|set|put|repeat) (?:it|that)\b", re.I)
 _REMIND = re.compile(r"^(?:.*?\b)?remind me (?:to|that|about)\b", re.I)
 _REMIND_THEN = re.compile(r"^(?:.*?\b)?remind me\b", re.I)  # "remind me at 6 to call Mom"
+_WAKE_ME = re.compile(r"^(?:wake|get) me up\b", re.I)
 _ONE_MORE = re.compile(r"^(?:another(?: one)?|one more|a second one|one) ", re.I)
 
 # Nothing of yours ends these, so what follows "and" is another request.
@@ -142,6 +143,10 @@ def goes_on(tool: str, right: str) -> bool:
     )
 
 
+def reminds(text: str) -> bool:
+    return _REMIND_THEN.match(text) is not None
+
+
 def ends_in_its_time(reminder: str) -> bool:
     """ "Remind me to call Mom at 6", and not "remind me at 6 to call Mom"."""
     return _REMIND.match(reminder) is not None
@@ -156,8 +161,9 @@ def _texts(args: dict[str, Any]) -> Iterator[str]:
 
 def swallowed(cut: Cut, args: dict[str, Any]) -> bool:
     """Whether "and" went into a name, a search, or a text. When it did not, the rule knows what
-    it stands for: "go to YouTube and search for lofi"."""
-    return any(cut.seam in text for text in _texts(args))
+    it stands for: "go to YouTube and search for lofi". A text that ends in "and" lost its rest to
+    another part: "call Mom at 6 and", for tomorrow at 9."""
+    return any(cut.seam in text or text.endswith(" and") for text in _texts(args))
 
 
 def ends_open(left: str, tool: str, args: dict[str, Any]) -> bool:
@@ -196,8 +202,12 @@ def same_again(left: str, right: str) -> Iterator[str]:
         return
     begin = left.split()
     bare = re.sub(r"^(?:the|my) ", "", right, flags=re.I)
-    found = [f"{' '.join(begin[:size])} {words}" for size in (1, 2) for words in (bare, right)]
+    sizes = (3,) if _WAKE_ME.match(left) else (1, 2)
+    found = [f"{' '.join(begin[:size])} {words}" for size in sizes for words in (bare, right)]
     found.append(f"{' '.join(begin[:-1])} {bare}")
+    before, to, _ = left.rpartition(" for ")
+    if to:  # "set a timer for 5 minutes and 10 minutes"
+        found.append(f"{before}{to}{bare}")
     if _ONE_MORE.match(right):  # "set a timer for 5 minutes and one for 10 minutes"
         found.append(f"{' '.join(begin[:3])} {_ONE_MORE.sub('', right)}")
     yield from dict.fromkeys(found if len(begin) > 1 else found[:2])

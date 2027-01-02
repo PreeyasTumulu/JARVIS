@@ -22,6 +22,16 @@ two:
   set a timer for 5 minutes and another for 10 minutes: set_timer seconds=300 | set a timer for 10 minutes
   remind me to call mom at 6 and call dad at 7: set_reminder message="call mom" at=6 | remind me to call dad at 7
   remind me at 6 to call mom and at 7 to call dad: set_reminder message="call mom" at=6 | remind me at 7 to call dad
+  remind me to call mom at 6 pm and at 8 pm: set_reminder message="call mom" | remind me to call mom at 8 pm
+  remind me to call mom at 6 pm and again at 8 pm: set_reminder message="call mom" | remind me to call mom at 8 pm
+  remind me to call mom at 6 pm and tomorrow at 9: set_reminder message="call mom" | remind me to call mom tomorrow at 9
+  remind me at 6 pm to call mom and at 8 pm: set_reminder message="call mom" | remind me to call mom at 8 pm
+  remind me to drink water every day at 9 and at 5 pm: set_reminder message="drink water" every=day | remind me to drink water every day at 5 pm
+  remind me to take the pills at 9 am, 1 pm and 9 pm: set_reminder message="take the pills" | remind me to take the pills 1 pm and 9 pm
+  "remind me to check the oven at 6, 6:15 and 6:30": set_reminder message="check the oven" at=6 | remind me to check the oven at 6:15 and 6:30
+  wake me up at 6 and at 7: set_reminder message="Wake up" | wake me up at 7
+  set a timer for 5 minutes, 10 minutes and 15 minutes: set_timer seconds=300 | set a timer for 10 minutes and 15 minutes
+  remind me in 10 minutes to stretch and in 20 minutes: set_reminder message=stretch in_minutes=10 | remind me to stretch in 20 minutes
   remind me at 6 to call mom, then open notepad: set_reminder message="call mom" at=6 | open notepad
   schedule a meeting tomorrow at 4 and call ravi: add_event title=meeting start="tomorrow at 4" | call ravi
   schedule a meeting tomorrow at 4 and a dentist at 6: add_event title=meeting | schedule a dentist at 6

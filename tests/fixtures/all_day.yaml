@@ -274,7 +274,7 @@ groups:
       remove the app spotify: model
       find my phone in this room: model
       open my music: model # Spotify, or the folder?
-      "remind me to check the oven at 6, 6:15 and 6:30": model
+      "remind me to check the oven at 6, 6:15 and 6:30": set_reminder message="check the oven" at=6
       remind me to watch the 9 o'clock news: model
       set an alarm for sunrise: model
       shut down the kitchen project: model

@@ -59,6 +59,7 @@ from jarvis.core.joined import (
     ends_in_its_time,
     ends_open,
     goes_on,
+    reminds,
     same_again,
     swallowed,
 )
@@ -744,12 +745,12 @@ class Reader:
             if first.name == "set_reminder" and not cut.strong:
                 # "Remind me at 6 to call Mom and book tickets" is one. "... to call Mom at 6 and
                 # open Notepad" may be for 6 or for now.
-                rest = await self._same_again(cut.left, rest, first.name) or ""
+                rest = await self._same_again(cut.left, rest, first) or ""
                 unclear = second or (asks(cut.right) and ends_in_its_time(cut.left))
                 doubtful = doubtful or (not rest and unclear)
             elif not ends_open(cut.left, first.name, _arguments(first)):
                 if not second and not asks(rest):
-                    rest = await self._same_again(cut.left, rest, first.name) or ""
+                    rest = await self._same_again(cut.left, rest, first) or ""
             elif first.name in CONTENT:
                 rest = rest if cut.strong and second and several else ""
             elif not second or not (cut.strong or asks(rest)):
@@ -768,11 +769,21 @@ class Reader:
             return _only_calls(found) and (found.name not in ON_SCREEN or asks(text))
         return (await self.cut(text))[0] is not None
 
-    async def _same_again(self, left: str, right: str, tool: str) -> str | None:
+    async def _same_again(self, left: str, right: str, first: Routed) -> str | None:
         """ "Open Notepad and Calculator": the second half with the verb of the first."""
+        args = _arguments(first)
+        about = args.get("message") if first.name == "set_reminder" else None
+        if about and reminds(left):  # "remind me to call Mom at 6 and at 8"
+            again = f" every {args['every']}" if args.get("every") else ""
+            time = right.removeprefix("again ")
+            for when in (time, f"at {time}"):
+                later = f"remind me to {about}{again} {when}"
+                found = (await self.cut(later))[0] or await self.read(later, alone=True)
+                if found is not None and _arguments(found).get("message") == about:
+                    return later
         for text in same_again(left, right):
             found = await self.read(text, alone=True) or (await self.cut(text))[0]
-            if found is not None and alike(tool, found.name) and _only_calls(found):
+            if found is not None and alike(first.name, found.name) and _only_calls(found):
                 return text
         return None
 

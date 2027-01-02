@@ -20,6 +20,10 @@ Better ears: a second speech model, and the rules as the judge between the two.
 ### Changed
 - Words of your own can stand for several steps: "when I say work time, open Notepad and play some music". Only one step went the quick way before, and the model had to read the rest. Each step still asks when it would ask by itself, and your no ends the rest.
 - "Forget movie time" ends such words by rule. It asks first, as before.
+- Several times in one sentence: "remind me to call Mom at 6 and at 8", "wake me up at 6 and at 7",
+  "every day at 9 and at 5 pm", and "a timer for 5 minutes, 10 minutes and 15 minutes" set each of
+  them, with its words. Before, the second reminder said only "at", and the timers became one of 30
+  minutes.
 - Large models are written to the disk as they arrive, and no longer held in memory first.
 
 ## [2.3.0] - 2027-01-02: Phase 63 (not released yet)

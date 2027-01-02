@@ -15,6 +15,14 @@ Finishes what it says and what it does.
 ### Fixed
 - **The voice broke off in the middle of a sentence** and went on a moment later, most of all after opening an app (ADR-204). It paused as soon as it heard anything, its own echo too; its sound was handed to Windows in pieces that came too late on a busy PC; and a sentence with a colon was made in two halves. Now it only stops for what is meant for it, and Windows gets each sentence as a whole. Answers also begin 0.2 s sooner.
 - **No language model after a restart of the PC** (ADR-205). When Ollama is installed and not running, Jarvis starts it.
+- **Tasks with several parts** (ADR-206): "write Dear team, and then insert the date from the Edit menu" is done one part after the other, each planned for the window as it is by then. It no longer writes its own words into your text, says "I got stuck" when everything is done, or presses Close tab or Minimize on its way. When one part cannot be done, it says which ones are.
+- "Go to the Notes tab and write ..." in one app: the second half was lost, and Jarvis said "Done.".
+
+### Changed
+- "Go to the end", "select all the text", and "delete everything" in a text need no model. They are keys, and only with the cursor in a text.
+
+### Added
+- `scripts/merge_check.py` says whether every check of a branch is green and newer than its files. "Model check" had been red from Phase 56 to Phase 64, and nobody saw it.
 
 ## [2.4.0] - 2027-01-02: Phase 64 (not released yet)
 

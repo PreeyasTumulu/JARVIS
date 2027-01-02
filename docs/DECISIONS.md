@@ -1625,6 +1625,18 @@ Yours, asked 2026-11-01, all as recommended.
 - **Decision:** when the model does not answer at the start, the address is this PC's, and Ollama is installed, Jarvis starts it, waits up to a minute, and loads the model. The first setup did that already.
 - **Not** when Ollama runs and something else is wrong, and not for an address on another PC.
 
+### ADR-206: A task in one window, part by part
+
+- **Context:** "write Dear team, and then insert the date from the Edit menu" worked in Phase 47 and had been failing since Phase 56. Nobody saw it, because the check for it starts only when certain files change, and the files that had changed were not among them. The small model plans one thing right almost every time. For two it adds steps and texts of its own ("and then the date and time were inserted", typed into the letter), and when one of those cannot be done it says that it is stuck, with everything done.
+- **Decision:** rules cut the task into its parts (`core/parts.py`), and each part is planned when it is its turn, for the window as it is then. A part that is one step ("press Apply") needs no model. In doubt nothing is cut, and it works as before: with "if" or "when", when the second part looks back ("make it bold"), and when the words could belong to what is written ("write wash the rice and add water").
+- **Decision:** four everyday moves in a text are keys: to the end, to the start, select all, delete all. The model looked for them in menus. Only where the window has one place for text and the cursor is in it, never in a folder or a browser: the same keys would delete files or mails.
+- **Decision:** what the model does on top is left out. A text that only retells the task or names a button it just pressed; Close tab, New tab, Minimize, and Maximize when the task has no word about them; a click on a list that the next step sets.
+- **Decision:** it may end when every word of the task is covered by steps that worked, and says "I think that's done, have a look". Before, a step too many at the end became "I got stuck".
+- **When a part cannot be done,** the rest is not tried, and the answer says which parts are done.
+- **The checks start when what they test changes:** the router, the prompts, and the model's settings start "Tasks" and "Model check" as well. `scripts/merge_check.py` asks GitHub before a merge whether each check is green and newer than its files.
+
+- **Results:** they follow with the last run of this phase.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

@@ -1,6 +1,6 @@
-# The test list: Phases 52 to 61
+# The test list: Phases 52 to 65
 
-One list for ten phases, about 80 minutes, in five parts that need not be on the same day. It has only what a machine cannot check: your voice, your names, your phone, and whether you like what you see. Everything else was tried on GitHub's Windows machines, in an Android emulator, and with computer voices ([HANDTESTS.md](HANDTESTS.md)). The longer lists for single phases are in [ROADMAP.md](ROADMAP.md).
+One list for all phases since your last test, about two hours, in ten parts that need not be on the same day. It has only what a machine cannot check: your voice, your names, your phone, and whether you like what you see. Everything else was tried on GitHub's Windows machines, in an Android emulator, and with computer voices ([HANDTESTS.md](HANDTESTS.md)). The longer lists for single phases are in [ROADMAP.md](ROADMAP.md).
 
 The list before this one, Phases 44 to 51, passed on 2026-12-30.
 
@@ -8,7 +8,7 @@ The list before this one, Phases 44 to 51, passed on 2026-12-30.
 
 1. **Have this list on your phone** or on paper.
 2. Choose **Quit Jarvis** in the tray menu, and start Ollama.
-3. In the project folder. `main` holds all ten phases:
+3. In the project folder. `main` holds everything up to Phase 64:
 
    ```powershell
    git checkout main
@@ -16,6 +16,10 @@ The list before this one, Phases 44 to 51, passed on 2026-12-30.
 
    ```powershell
    git pull
+   ```
+
+   ```powershell
+   uv sync --extra voice --extra piper --extra gpu
    ```
 
    ```powershell
@@ -94,7 +98,7 @@ The app: on GitHub under **Actions**, **Android**, the newest run of `main`, **A
 | 32 | The installer: **Actions**, **Installer**, the newest run of `main`, **Artifacts**, `installer`, the file without 99 in its name. Open it there, **More info**, **Run anyway**. You only watch | "Hey Jarvis, what time is it" works within 15 minutes, without your help |
 | 33 | Remove it in Windows Settings, Apps | it is gone, and it asked about what it remembers |
 
-## 7. Sooner (5 minutes, with `git checkout phase/62-sooner`)
+## 7. Sooner (5 minutes)
 
 | # | Do or say | Right when |
 |---|---|---|
@@ -104,7 +108,7 @@ The app: on GitHub under **Actions**, **Android**, the newest run of `main`, **A
 | 37 | "What does ubiquitous mean" | the answer begins within two seconds |
 | 38 | "Never mind", with nothing going on | "Okay.", at once |
 
-## 8. Your apps (10 minutes, with `git checkout phase/63-ten-apps`)
+## 8. Your apps (10 minutes)
 
 Only with the apps you have. None of these asks.
 
@@ -120,7 +124,7 @@ Only with the apps you have. None of these asks.
 | 46 | Spotify: "shuffle", "open my liked songs" | each happens |
 | 47 | File Explorer: "new folder", type a name, Enter, "delete this" | the last one asks |
 
-## 9. Better ears (5 minutes, with `git checkout phase/64-better-ears` and `uv sync`)
+## 9. Better ears (5 minutes)
 
 | # | Do or say | Right when |
 |---|---|---|
@@ -129,8 +133,24 @@ Only with the apps you have. None of these asks.
 | 50 | The same ten commands | more of them are right, and none feels slower |
 | 51 | The Task Manager, memory of Python | about 1 GB more. Too much? "Go back to the old hearing" |
 
+## 10. It finishes (10 minutes, with `git checkout phase/65-finishes-tasks` until that is on `main`)
+
+Quit Jarvis before you change the branch, and start it again afterwards. **Start with this part:** the broken voice is what you reported.
+
+| # | Do or say | Right when |
+|---|---|---|
+| 52 | "Open Brave", "what time is it", "what can you do": ten answers, short and long | none breaks off in the middle |
+| 53 | The same while the PC is busy, for example right after a restart | as before |
+| 54 | Talk to somebody else, or cough, while Jarvis gives a long answer | it goes on, at most a little quieter |
+| 55 | "Stop" while it talks, and once with the key | silent within a second or so; with the key at once |
+| 56 | Quit Ollama in the tray, then start Jarvis, and ask "why is the sky blue" | Jarvis starts Ollama itself and answers |
+| 57 | A new, empty Notepad: "in Notepad, write Dear team, and then insert the time and date from the Edit menu" | both are there, and nothing else |
+| 58 | "In Notepad, go to the end and write The end" | at the end of the text |
+| 59 | The same scratch text: "in Notepad, delete everything and write Good morning" | only Good morning |
+| 60 | Three tasks of your own with two or three parts, in a program where nothing can go wrong | it does all parts, or says which one it could not do |
+
 ## Afterwards
 
-Tell Claude the numbers that went wrong, for example "4 and 17 failed", and what you saw. "All fine" is enough when nothing did. Then say whether it may become the release 2.1. What comes after that, step by step, is in [PLAN.md](PLAN.md), section 8.
+Tell Claude the numbers that went wrong, for example "4 and 17 failed", and what you saw. "All fine" is enough when nothing did. Then say whether it may become the release 2.5. What comes after that, step by step, is in [PLAN.md](PLAN.md), section 8.
 
 **Not on this list,** because only time shows it: whether Jarvis ever does something nobody asked for, in a normal day with "start listening" on. Leave it on for a day, and count.

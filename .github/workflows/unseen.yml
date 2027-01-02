@@ -3,6 +3,7 @@ name: Unseen tasks
 # Twenty tasks in real windows, worded differently and written before the code that they score, with
 # nothing tuned to them: what the score of the others is worth. It runs only when this file changes,
 # or by hand, so that nobody is tempted to work on them. After that, write new ones. (ADR-152)
+# Phase 65: 9 of 20 before its changes (run 3). This run is the one after them.
 on:
   push:
     branches: ["phase/**"]

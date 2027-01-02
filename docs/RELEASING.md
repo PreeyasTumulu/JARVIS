@@ -4,11 +4,16 @@ How the built phases become a release. Nothing here runs by itself: each step ha
 
 ## The branches
 
-Each `phase/<n>-<name>` branch starts from the one before it, so the last one contains all of them. Phases 0 to 18 are merged to `main` as one merge commit (`Merge phases 4 to 18`), and Phases 19 to 32 as a second (`Merge phases 19 to 32`, 2026-11-07). Phases 33 to 40 followed as a third (`Merge phases 33 to 40`, 2026-12-27). Phases 0 to 3 are tagged, `v0.0.1` to `v0.3.0`, and `v1.29.0` holds everything up to Phase 42. Phase 43 came to `main` as 1.30.0, without a tag. Phases 44 to 51 followed as a fourth merge (`Merge phases 44 to 51`, 2026-12-30), tagged `v1.38.0`. Later phases start from `main`, stacked the same way.
+Each `phase/<n>-<name>` branch starts from the one before it, so the last one contains all of them. Phases 0 to 18 are merged to `main` as one merge commit (`Merge phases 4 to 18`), and Phases 19 to 32 as a second (`Merge phases 19 to 32`, 2026-11-07). Phases 33 to 40 followed as a third (`Merge phases 33 to 40`, 2026-12-27). Phases 0 to 3 are tagged, `v0.0.1` to `v0.3.0`, and `v1.29.0` holds everything up to Phase 42. Phase 43 came to `main` as 1.30.0, without a tag. Phases 44 to 51 followed as a fourth merge (`Merge phases 44 to 51`, 2026-12-30), tagged `v1.38.0`. Phases 52 to 61 and 62 to 64 came as a fifth and a sixth on 2027-01-02, without a tag. Later phases start from `main`, stacked the same way.
 
 ## After the review
 
-1. Fix what the review finds on the last phase branch, with CI green.
+1. Fix what the review finds on the last phase branch, with every check green. Most checks start only when their files change, so the newest commit does not show them all. This asks GitHub for the newest run of each, and says "It may be merged." or "Not yet.":
+
+   ```powershell
+   uv run python scripts/merge_check.py phase/<n>-<name>
+   ```
+
 2. Merge it into `main` in one go. Because the branches are stacked, this brings every phase:
 
    ```powershell
@@ -29,15 +34,19 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
-## v2.4.0 (on `phase/64-better-ears`, not merged)
+## v2.5.0 (on `phase/65-finishes-tasks`, not merged)
 
-One new package (`onnx-asr`): `uv sync` with your usual extras. Then part 9 of [TESTLIST.md](TESTLIST.md).
+No new package. Then part 10 of [TESTLIST.md](TESTLIST.md).
 
-## v2.3.0 (on `phase/63-ten-apps`, not merged)
+## v2.4.0 (on `main`, no tag)
+
+One new package (`onnx-asr`): `uv sync --extra voice --extra piper --extra gpu`. Then part 9 of [TESTLIST.md](TESTLIST.md).
+
+## v2.3.0 (on `main`, no tag)
 
 Nothing to do by hand. Try part 8 of [TESTLIST.md](TESTLIST.md) with the apps you have.
 
-## v2.2.0 (on `phase/62-sooner`, not merged)
+## v2.2.0 (on `main`, no tag)
 
 Nothing to do by hand: the model is mended at the first start. Try the five lines "Sooner" in [TESTLIST.md](TESTLIST.md), part 7.
 

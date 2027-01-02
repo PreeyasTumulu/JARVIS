@@ -167,6 +167,12 @@ STEP_IN_APP = re.compile(
 _TASK_IN_APP = re.compile(
     rf"^(?:please )?in (?P<app>{_APP}),? (?P<task>(?:save|{_IN_WINDOW})\b.+)$", re.I
 )
+# The app at the end, after a part of it: "jot down buy stamps on the Notes tab of Practice".
+_TASK_ON_A_TAB = re.compile(
+    rf"^(?:please )?(?P<task>.+ (?:on|in|from) the [\w ]{{1,30}}? (?:tab|menu)) (?:of|in) "
+    rf"(?P<app>{_APP})[.!]?$",
+    re.I,
+)
 # Parts of the app itself: "the Notes tab" is not your notes, and page margins are no web page.
 _ITS_OWN = re.compile(
     r"\bthe \w+ (?:tab|menu)\b"
@@ -198,9 +204,11 @@ def task_in_app(text: str) -> tuple[str, str] | None:
     """The app and the work, when both are said: "in notepad, replace cat with dog and save" needs
     no model to choose the tool, and the tool's own words are the answer (ADR-155)."""
     said = " ".join(text.split())
-    if IN_TERMINAL.search(said.casefold()) or not (steps_in_app(said) or step_in_app(said)):
+    if IN_TERMINAL.search(said.casefold()):
         return None
-    match = _TASK_IN_APP.match(said)
+    match = _TASK_ON_A_TAB.match(said)
+    if match is None and (steps_in_app(said) or step_in_app(said)):
+        match = _TASK_IN_APP.match(said)
     return (match["app"], match["task"]) if match else None
 
 

@@ -46,6 +46,8 @@ Start with the log: `%LOCALAPPDATA%\Jarvis\logs\jarvis.log`. A Jarvis started at
 | "Could not register" a hotkey | Another app owns that combination. Change `ptt_hotkey` or `stop_hotkey` under `[voice]`. |
 | Speech recognition is slow (over a second) | The log says where Whisper loaded ("loaded on the GPU"). For the GPU: `uv sync --extra voice --extra piper --extra gpu`. A game holding the GPU memory pushes it back to the CPU. |
 | It mishears names | Say numbers when answering a list ("two"); add app names to the vocabulary hint by using them; `stt_model = "small.en"` is the default, `medium.en` is slower but better. |
+| Its voice becomes quieter in the middle of an answer | It heard something and is listening whether it was meant for it (ADR-204). Each time, the log says "Heard ... s while it spoke". If it never fits, switch it off: `talk_over = false` under `[voice]`. |
+| Its voice breaks off and goes on | Fixed in 2.5.0. If it still happens, note the time and what was going on, and send the log's lines from that minute. |
 
 ## Apps, files, the browser, WhatsApp
 

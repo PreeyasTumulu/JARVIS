@@ -178,3 +178,17 @@ async def test_a_task_in_one_window_stays_whole(make_app: MakeApp, desktop: Fake
     assert found is not None
     assert found.name == "operate_app"
     assert as_args(found.arguments)["task"] == "go to the Notes tab and write call the bank"
+
+
+async def test_a_note_for_a_tab_of_an_app_is_no_note_for_jarvis(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    said = Said("jot down buy stamps on the Notes tab of Notepad", "")
+    desktop.add("Shopping - Notepad", "notepad")
+    found, _ = await routed(said, make_app, desktop)
+    assert found is not None
+    assert found.name == "operate_app"
+    assert as_args(found.arguments)["task"] == "jot down buy stamps on the Notes tab"
+    plain, _ = await routed(Said("jot down buy stamps", ""), make_app, desktop)
+    assert plain is not None
+    assert plain.name == "take_note"

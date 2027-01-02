@@ -286,7 +286,7 @@ async def template(request: RouteRequest) -> tuple[str, str] | Meant | None:
     """
     # "note that ..." keeps the user's own words, case and punctuation, so it reads the raw text.
     note = _NOTE.match(strip_wake_word(request.text).strip())
-    if note is not None:
+    if note is not None and await _work_in_app(request, note[0]) is None:
         return "take_note", json.dumps({"text": note["text"].strip()}, ensure_ascii=False)
     typed = await _type_in(request)
     if typed is not None:

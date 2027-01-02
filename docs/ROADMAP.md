@@ -61,9 +61,10 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 59 | Music, downloads, files, and switches in the notch; the phone with no network | On `main`; needs your test | v1.46.0 |
 | 60 | Release 2.0: signing, a website, the video's script, first issues | On `main`; each part waits for a step of yours ([PLAN.md](PLAN.md), section 8) | v2.0.0 |
 | 61 | Tested hard: two commands in one sentence, everyday commands without the model, one reader for spoken times | On `main`; needs your test | v2.1.0 |
-| 62 | Sooner: no second round of the model, searches at once, numbers in words, the model reads its rules | On `phase/62-sooner`; needs your test | v2.2.0 |
-| 63 | Your apps: about 300 commands inside fifteen apps, as files that anybody can write | On `phase/63-ten-apps`; needs your apps | v2.3.0 |
-| 64 | Better ears: a second speech model for English, and the rules as the judge | On `phase/64-better-ears`; needs your voice | v2.4.0 |
+| 62 | Sooner: no second round of the model, searches at once, numbers in words, the model reads its rules | On `main`; needs your test | v2.2.0 |
+| 63 | Your apps: about 300 commands inside fifteen apps, as files that anybody can write | On `main`; needs your apps | v2.3.0 |
+| 64 | Better ears: a second speech model for English, and the rules as the judge | On `main`; needs your voice | v2.4.0 |
+| 65 | It finishes: no break in the voice, and tasks of several parts done part by part | On `phase/65-finishes-tasks`; needs your ears | v2.5.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 

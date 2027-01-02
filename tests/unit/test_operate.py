@@ -1167,3 +1167,72 @@ async def test_when_everything_is_done_it_stops(
     )
     assert (desktop.pressed, desktop.typed) == (["Word Wrap"], [])
     assert "I think that's done in paint" in said
+
+
+async def test_an_entry_of_a_menu_by_name_is_two_clicks(
+    make_app: MakeApp, menus: FakeDesktop
+) -> None:
+    h, _ = await several(make_app, "open Time/Date in the Edit menu and press Save")
+    assert asked_for(h) == []
+    assert menus.pressed == ["Edit", "Time/Date", "Save"]
+
+
+async def test_an_entry_of_a_list_has_its_menu_behind_a_right_click(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    """ "Mark Bread as important": the model wants to set Bread, which is no switch."""
+    paint(desktop, Control("list item", "Bread"), Control("menu item", "Mark important"))
+    steps = plan({"do": "set", "target": "Bread", "value": "important"})
+    await several(make_app, "mark Bread as important", steps)
+    assert [button for button, _ in desktop.mouse] == ["right"]
+    assert desktop.pressed == ["Mark important"]
+
+
+async def test_one_needless_step_does_not_end_the_plan(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop, SAVE)
+    steps = plan({"do": "click", "target": "Options"}, {"do": "click", "target": "Save"})
+    h, said = await several(make_app, "please save this", steps)
+    assert desktop.pressed == ["Save"]
+    assert len(asked_for(h)) == 1
+    assert "Done in paint." in said
+
+
+async def test_apply_at_the_end_may_show_nothing(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    """The language was changed, and it said that it was not sure."""
+    paint(desktop, Control("check box", "Hindi", state="off"), Control("button", "Apply"))
+    desktop.reacts = [True, False]
+    steps = plan({"do": "click", "target": "Hindi"}, {"do": "click", "target": "Apply"})
+    _, said = await several(make_app, "switch to Hindi", steps)
+    assert desktop.pressed == ["Hindi", "Apply"]
+    assert "Done in paint. One thing to check: I clicked Apply" in said
+
+
+async def test_a_dialog_that_was_filled_in_is_confirmed(
+    make_app: MakeApp, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The model wrote the name, said that it was done, and the dialog was still open."""
+    hwnd = paint(desktop, Control("button", "Options"))
+
+    def opens(window: int, control: Control) -> str:
+        how = desktop.press(window, control)
+        if control.name == "Options":
+            desktop.dialogs[hwnd] = replace(desktop.windows[0], hwnd=7, title="Options")
+            desktop.controls[7] = [Control("field", "Your name"), Control("button", "OK")]
+        else:
+            desktop.dialogs.clear()
+        return how
+
+    monkeypatch.setattr("jarvis.platform.uia.press", opens)
+    h, _ = await several(
+        make_app,
+        "put Meera as my name in the options",
+        plan({"do": "click", "target": "Options"}, {"do": "click", "target": "Language"}),
+        step(do="type", text="Meera", field="Your name"),
+        step(do="done", say="Meera is your name."),
+        step(do="click", target="OK"),
+        step(do="done", say="Meera is your name."),
+    )
+    assert (desktop.typed, desktop.pressed) == (["Meera"], ["Options", "OK"])
+    assert "still open: press its OK or Save" in h.llm.requests[4][-1]["content"]

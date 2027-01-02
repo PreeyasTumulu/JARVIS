@@ -184,6 +184,7 @@ _HOW = re.compile(
     r"insert|add|put|click|press|hit|tap|choose|pick|select|open|use|using|with|write|type|set|"
     r"turn|make|change|from|into|onto|for|the|this|that|then|first|line|menu|tab|button|box|list|"
     r"field|entry|option|item|text|here|there|please|window|app|your|and"
+    r"|switch|off|show|give|get|want|like|would|should|could|can|you"
 )
 _PLAIN = {"text", "word", "words", "option", "setting", "settings", "menu", "item", "page"}
 # Buttons of a window or a browser itself.
@@ -205,6 +206,13 @@ _TEXT_KEYS = tuple(
 _MOVE = re.compile(
     r"move (?:the )?(?P<what>.+?) (?:over |across )?(?:in|on)?to (?:the )?(?P<to>.+)", re.I
 )
+_IN_MENU = re.compile(
+    r"(?:please )?(?:open|click|press|choose|pick|select|use) (?:on )?(?:the )?(?P<what>.+?) "
+    r"(?:in|from|under) the (?P<menu>[\w ]+?) menu",
+    re.I,
+)
+_ENTRIES = {"list item", "tree item"}
+_CONFIRMS = {"ok", "apply", "save"}  # buttons that a plan likes to end with
 _OPENS = re.compile(
     r"(?:first,?\s+)?(?:open|click|press|choose|pick|select|go to|switch to)\b", re.I
 )
@@ -363,7 +371,7 @@ def in_your_words(plan: Plan, task: str, *, boxes: bool) -> Plan:
 
 
 def _opens_it(click: Step, then: Step) -> bool:
-    """A click on the list that the next step sets. With the list open, the choice got lost."""
+    """A click on the list that the next step sets, which opens it by itself."""
     same = _words(click.name) == _words(then.name)
     return click.do == "click" and same and "(tab" not in click.target
 
@@ -641,6 +649,13 @@ async def plan_for(ctx: ToolContext, session: Session, now: At) -> Plan:
     what = re.sub(rf"(?:in|on)\s+{re.escape(app)},?\s+", "", part, count=1, flags=re.I)
     if (keys := _text_keys(what, controls, window.exe)) and await _in_text(window):
         return Plan(deque(Step(do="keys", keys=key) for key in keys), whole=True)
+    entry = _IN_MENU.fullmatch(what.strip(" .!"))
+    if entry and any(
+        control.kind == "menu item" and _words(control.name) == _words(entry["menu"])
+        for control in controls
+    ):
+        clicks = (Step(do="click", target=name) for name in (entry["menu"], entry["what"]))
+        return Plan(deque(clicks), whole=True)
     step = _moved(what, controls) or (_by_rule(what) if now.several else None)
     if step and step.key in session.before and not _AGAIN.match(step.key[1]):
         return Plan(whole=True)  # the part before did this as well
@@ -682,7 +697,9 @@ def _moved(what: str, controls: list[uia.Control]) -> Step | None:
 
 def _by_rule(part: str) -> Step | None:
     """ "Press Apply", "turn off Sounds": nobody has to think about that."""
-    call = one_step(part) or one_step(_ITS_KIND.sub("", part))  # the Edit menu is called Edit
+    call = one_step(part)
+    if call is None and not re.search(r"\b(?:in|from|under|of|on)\b", part, re.I):
+        call = one_step(_ITS_KIND.sub("", part))  # the Edit menu is called Edit
     if call is None:
         return None
     name, args = call
@@ -708,6 +725,7 @@ async def carry_out(ctx: ToolContext, session: Session, now: At, plan: Plan) -> 
     app, inner, watch, ends, menus = session.app, now.inner, now.watch, now.ends, now.menus
     opens = bool(_OPENS.match(session.task))  # then the next part is for what is open now
     screen, bad, began = "", 0, session.steps
+    wrote = reminded = False  # the last step filled something in; it was told to confirm that
 
     def over(say: str = "", *, sure: bool = True) -> ToolResult | None:
         if not now.later:
@@ -734,6 +752,7 @@ async def carry_out(ctx: ToolContext, session: Session, now: At, plan: Plan) -> 
         step: Step | None
         if planned:
             step = await in_menu(ctx, app, plan.steps.popleft(), plan)
+            step = await in_its_menu(ctx, app, step, plan)
             if step.do in CLICKS:
                 there, why = await name_there(ctx, app, step.name)
                 if there is None and (way := await menu_between(ctx, session, menus)):
@@ -743,6 +762,9 @@ async def carry_out(ctx: ToolContext, session: Session, now: At, plan: Plan) -> 
                     continue  # the plan is through
                 if there is None and await enough():
                     return over(sure=False)
+                if there is None and plan.steps and goes_on(plan) and _off_task(session, step):
+                    session.done.append(f"left out '{step.name}': {why}")
+                    continue
                 if there is None:
                     # The window is not what the plan expected: look, then decide.
                     session.done.append(f"wanted to click '{step.name}', but {why}")
@@ -764,6 +786,12 @@ async def carry_out(ctx: ToolContext, session: Session, now: At, plan: Plan) -> 
             continue
         bad = 0
         if step.do == "done":
+            if wrote and not reminded and await left_open(ctx, app, now.window, menus):
+                reminded = True
+                session.done.append(
+                    "the window you wrote in is still open: press its OK or Save, or reply done"
+                )
+                continue
             return over(step.say.strip())
         if step.do == "stuck":
             if await enough():
@@ -824,6 +852,7 @@ async def carry_out(ctx: ToolContext, session: Session, now: At, plan: Plan) -> 
             happened = happened.replace(session.found, FOUND)
         session.done.append(f"{describe(step)}: {happened}")
         session.typed_into = ""
+        wrote = outcome.result.ok and step.do in ("type", "set")
         if outcome.result.ok:
             session.shown.append(say_step(step))
         if outcome.result.ok and note_effect(session, step, outcome.result):
@@ -832,6 +861,12 @@ async def carry_out(ctx: ToolContext, session: Session, now: At, plan: Plan) -> 
         elif outcome.result.ok and plan.whole and goes_on(plan):
             if plan.steps:
                 session.unsure.append(session.idle)
+            elif _words(step.name) <= _CONFIRMS and _off_task(session, step):
+                idle, session.idle = session.idle, ""
+                if covered(session):  # the rest is done, and many of them show nothing
+                    session.unsure.append(idle)
+                else:
+                    session.idle = idle
         else:
             plan = Plan()
         if outcome.decision in ("denied", "timeout"):
@@ -874,9 +909,29 @@ async def next_box(ctx: ToolContext, app: str, last: str) -> str:
     return after[0].name if after else ""
 
 
+def _off_task(session: Session, step: Step) -> bool:
+    """A name that has nothing to do with what was asked."""
+    return not {word[:5] for word in _words(step.name)} & {
+        word[:5] for word in _words(session.task)
+    }
+
+
 def _needless(session: Session, step: Step) -> bool:
     """A last OK that nobody asked for, in a window that has none: the model ends many plans so."""
     return session.changed and _words(step.name) == {"ok"} and "ok" not in _words(session.task)
+
+
+async def in_its_menu(ctx: ToolContext, app: str, step: Step, plan: Plan) -> Step:
+    """ "Set Bread to important", where Bread is an entry of a list: that is in the menu behind a
+    right click on it."""
+    if step.do != "set" or step.value.casefold() in SWITCHES:
+        return step
+    controls = await read_controls(ctx, await live_window(ctx, app))
+    with contextlib.suppress(ToolError):
+        if match_control(controls, step.name, app).kind in _ENTRIES:
+            plan.steps.appendleft(Step(do="click", target=step.value))
+            return step.model_copy(update={"do": "right_click", "value": ""})
+    return step
 
 
 async def menu_between(ctx: ToolContext, session: Session, before: set[str]) -> str:
@@ -954,7 +1009,7 @@ def goes_on(plan: Plan) -> bool:
 def of_the_frame(session: Session, step: Step) -> bool:
     """A button of the window itself, such as Minimize or Close tab, that nobody asked for. Lost
     for a way, the model tried those, and the browser was gone."""
-    name = step.name.casefold()
+    name = re.sub(r"\s*\(.*\)$", "", step.name.casefold())  # "Settings and more (Alt+F)"
     frame = name in _FRAME or (name == "close" and not session.changed)
     return step.do == "click" and frame and not _words(name) & _words(session.task)
 

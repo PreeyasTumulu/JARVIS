@@ -146,8 +146,10 @@ HINDI_OFF = {
     for start in ("stop understanding", "stop listening to", "turn off", "disable", "forget")
     for hindi in _IN_HINDI
 }
-# The old ear writes "air", "year", or "E." for "ear" now and then, and has to be told all the same.
-_EAR = ("hearing", "ear", "ears", "air", "year", "here", "e", "era", "eer", "hear")
+# The old ear writes "air" or "year" for "ear" now and then, "hero" for "hearing", and has to be
+# told all the same.
+_EAR = ("hearing", "ear", "ears", "air", "year", "here", "e", "era", "eer", "hear", "hero",
+        "herring", "earring", "hearings")  # fmt: skip
 _BETTER_EAR = (*(f"{which} {ear}" for which in ("better", "quick") for ear in _EAR),)
 _BETTER_EAR += ("better speech model",)
 EAR_ON = {

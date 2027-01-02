@@ -271,6 +271,7 @@ def test_the_words_for_it() -> None:
     assert exact_call("turn off the better ear") == ("hear_better", off)
     assert exact_call("use the old air") == ("hear_better", off)  # what Whisper writes
     assert exact_call("Go back to the old year.") == ("hear_better", off)
+    assert exact_call("Go back to the old hero.") == ("hear_better", off)
     assert exact_call("get better at chess") is None
 
 

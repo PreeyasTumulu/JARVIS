@@ -363,9 +363,8 @@ UNSEEN = [
 ]  # fmt: skip
 
 
-# Written on 2026-12-29 after the ten and before the change they led to, and scored once after it.
-# Only a list like this says how well something new goes. Do not tune anything to it: write a new
-# one.
+# Written on 2026-12-29 after the ten and before the change they led to, and scored once after it:
+# 12 of 20. Since Phase 65 they are looked at like the others.
 FRESH = [
     Task(Pad, "in notepad, get rid of all the text", {"text": ""}, CATS),
     Task(Pad, "put Call Ravi tomorrow into notepad", also=("text",),
@@ -392,7 +391,50 @@ FRESH = [
     Task(Page, "on this page, get the blue one and the red one", also=("basket",),
          fits=lambda s: sorted(s["basket"].split()) == ["blue", "red"]),
 ]  # fmt: skip
-LISTS = {"thirty": TASKS, "ten": UNSEEN, "fresh": FRESH}
+
+# Written on 2027-01-02, before the work of Phase 65 began. Most have two or three parts. Only a
+# list like this says how well something new goes. Do not tune anything to it: write a new one.
+PARTS = [
+    Task(Pad, "in notepad, write Shopping list and on the next line write rice", also=("text",),
+         fits=lambda s: [flat(x) for x in s["text"].split("\n") if x.strip()]
+         == ["shopping list", "rice"]),
+    Task(Pad, "in notepad, change sat to slept", {"text": "The cat slept. The cat ran."}, CATS),
+    Task(Pad, "put the time and date into notepad", also=("text",),
+         fits=lambda s: any(c.isdigit() for c in s["text"])),
+    Task(Pad, "in notepad, write See you on Monday and then turn on word wrap", {"wrap": "true"},
+         also=("text",), fits=lambda s: flat(s["text"]) == "see you on monday"),
+    Task(Pad, "open the Format menu in notepad and make the lines wrap", {"wrap": "true"}),
+    Task(PracticeApp, "in Practice, make it dark and switch off the sounds",
+         {"Dark mode": "true", "Sounds": "false"}),
+    Task(PracticeApp, "in Practice, pick French, then the small text",
+         {"language": "french", "size": "small"}),
+    Task(PracticeApp, "in Practice, write pay the rent in the notes and then go back to General",
+         {"notes": "pay the rent", "tab": "general"}),
+    Task(PracticeApp, "in Practice, save the home address and then press Apply",
+         {"saved home": "1", "applied": "1"}),
+    Task(PracticeApp, "in Practice, zoom to 200% and turn on the spell checker",
+         {"zoom": "200%", "Spell checker": "true"}),
+    Task(PracticeApp, "in Practice, set my name to Ravi Kumar in the preferences, then choose "
+         "Hindi", {"name": "ravi kumar", "language": "hindi"}),
+    Task(PracticeApp, "on the Lists tab of Practice, mark Eggs as important and open Bread with a "
+         "double click", {"important": "eggs", "opened": "bread"}, also=("tab",)),
+    Task(PracticeApp, "in Practice, move Bread to the Done list and then Milk too",
+         {"done": "rice bread milk"}, also=("tab",)),
+    Task(PracticeApp, "in Practice, set the text size to Large, press Apply, and open the Notes "
+         "tab", {"size": "large", "applied": "1", "tab": "notes"}),
+    Task(Page, "on this page, my name is Meera Nair, my city is Kochi, and I want the newsletter",
+         {"name": "meera nair", "city": "kochi", "newsletter": "true"}),
+    Task(Page, "put the green mug in the basket and choose express delivery on this page",
+         {"basket": "green", "delivery": "express"}),
+    Task(Page, "on this page, turn off the email alerts and show me the reviews",
+         {"alerts": "false", "tab": "reviews"}),
+    Task(Page, "on this page, I'd like two blue mugs", {"basket": "blue blue"}),
+    Task(Page, "open the shipping details on this page and then choose pick up",
+         {"shipping": "true", "delivery": "pick up"}),
+    Task(Page, "write Kabir in the name box on this page and leave the city empty",
+         {"name": "kabir"}),
+]  # fmt: skip
+LISTS = {"thirty": TASKS, "ten": UNSEEN, "fresh": FRESH, "parts": PARTS}
 
 
 class Before:

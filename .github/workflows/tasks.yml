@@ -1,6 +1,6 @@
 name: Tasks
 
-# Forty tasks in real windows with the real local model: how many end up done, and how often does
+# Sixty tasks in real windows with the real local model: how many end up done, and how often does
 # Jarvis say "done" when it is not? A score, not a check. (ADR-152)
 on:
   push:
@@ -11,6 +11,15 @@ on:
       - "src/jarvis/core/open_windows.py"
       - "src/jarvis/tools/ui/**"
       - "src/jarvis/platform/uia.py"
+      # What decides what is done with a sentence, and how the model is asked. (ADR-204)
+      - "config/ollama/**"
+      - "src/jarvis/llm/**"
+      - "src/jarvis/core/agent.py"
+      - "src/jarvis/core/enough.py"
+      - "src/jarvis/core/fast_path.py"
+      - "src/jarvis/core/joined.py"
+      - "src/jarvis/core/prompts.py"
+      - "src/jarvis/core/tool_routing.py"
       - ".github/workflows/tasks.yml"
   workflow_dispatch:
 
@@ -34,6 +43,10 @@ jobs:
         include:
           - {list: ten, part: 1/2}
           - {list: ten, part: 2/2}
+          - {list: fresh, part: 1/4}
+          - {list: fresh, part: 2/4}
+          - {list: fresh, part: 3/4}
+          - {list: fresh, part: 4/4}
     env:
       OLLAMA_KEEP_ALIVE: "-1"
       PYTHONUNBUFFERED: "1"

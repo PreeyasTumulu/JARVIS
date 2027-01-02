@@ -11,6 +11,15 @@ on:
       - "src/jarvis/core/meeting_notes.py"
       - "src/jarvis/tools/ui/**"
       - "src/jarvis/platform/uia.py"
+      # What decides what is done with a sentence, and how the model is asked. (ADR-204)
+      - "config/ollama/**"
+      - "src/jarvis/llm/**"
+      - "src/jarvis/core/agent.py"
+      - "src/jarvis/core/enough.py"
+      - "src/jarvis/core/fast_path.py"
+      - "src/jarvis/core/joined.py"
+      - "src/jarvis/core/prompts.py"
+      - "src/jarvis/core/tool_routing.py"
       - ".github/workflows/model-check.yml"
   workflow_dispatch:
 

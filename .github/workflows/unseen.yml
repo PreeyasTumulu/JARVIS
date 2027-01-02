@@ -35,7 +35,7 @@ jobs:
       - uses: ./.github/actions/hermes
 
       - name: Run
-        run: uv run --no-sync python scripts/windows_tasks.py --list fresh --part ${{ matrix.part }}/4 --out results/tasks-${{ matrix.part }}.md
+        run: uv run --no-sync python scripts/windows_tasks.py --list parts --part ${{ matrix.part }}/4 --out results/tasks-${{ matrix.part }}.md
 
       # Reading the log or the files needs a sign-in, a notice does not.
       - name: Show the score

@@ -179,4 +179,4 @@ def main():
             out.flush(); print(model, "done after", round(time.perf_counter() - began), "s")
 
 
-main()
+if __name__ == "__main__": main()

@@ -51,7 +51,7 @@ def done(name, args):
         if name == "set_reminder" and args.get("at"):
             at = parse_at(args["at"], NOW); return "alarm", at.hour, at.minute, str(args.get("message", "")).casefold()
         if name == "calculate": return "sum", round(evaluate(args["expression"]), 6)
-        if name == "convert_units": return "units", float(args["amount"]), str(unit_of(args["from_unit"])), str(unit_of(args["to_unit"]))
+        if name == "convert_units": return "units", round(float(args["amount"]), 2), str(unit_of(args["from_unit"])), str(unit_of(args["to_unit"]))
     except Exception as exc: return name, repr(exc)[:60]
     return name, json.dumps(args, sort_keys=True, default=str).casefold().replace(".", "").replace(",", "")
 
@@ -65,7 +65,7 @@ def wanted(meant):
     if m["intent"] == "SimpleMath":
         op = {"plus": "+", "minus": "-", "times": "*", "divided by": "/"}.get(s["op"].strip(), s["op"])
         return "sum", round(evaluate(f"{s['number1']} {op} {s['number2']}"), 6)
-    return "units", float(s["amount"]), str(unit_of(s["unit1"])), str(unit_of(s["unit2"]))
+    return "units", round(float(s["amount"]), 2), str(unit_of(s["unit1"])), str(unit_of(s["unit2"]))
 
 
 async def test_understood(make_app):

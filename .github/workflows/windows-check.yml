@@ -8,6 +8,7 @@ on:
     paths:
       - "src/jarvis/voice/**"
       - "src/jarvis/core/everyday.py"
+      - "src/jarvis/core/fast_path.py"
       - "src/jarvis/notch/**"
       - "src/jarvis/platform/**"
       - "src/jarvis/server/serve.py"

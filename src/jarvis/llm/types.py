@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -13,10 +14,17 @@ class ToolCall:
     arguments: str  # raw JSON text exactly as the model produced it
 
     def as_message_part(self) -> dict[str, Any]:
+        """For the conversation. Ollama refuses every later request when it cannot read the
+        arguments in one of these, so such ones stay out. What was wrong is in the tool's answer."""
+        try:
+            readable = isinstance(json.loads(self.arguments), dict)
+        except json.JSONDecodeError:
+            readable = False
+        arguments = self.arguments if readable else "{}"
         return {
             "id": self.id,
             "type": "function",
-            "function": {"name": self.name, "arguments": self.arguments},
+            "function": {"name": self.name, "arguments": arguments},
         }
 
 

@@ -308,19 +308,21 @@ async def test_wake_word_with_no_speech_returns_to_idle(make_app: MakeApp) -> No
 
 
 @pytest.mark.parametrize(
-    ("says", "asks", "heard"),
+    ("says", "asks", "score", "heard"),
     [
-        ("It will rain in the evening.", False, True),
-        ("I'm Jarvis. What can I do for you?", False, False),  # its own voice says the name
-        ("Should I send it?", True, False),  # the answer is listened to when it was asked in full
+        ("It will rain in the evening.", False, 0.95, True),
+        ("It will rain in the evening.", False, 0.25, True),  # less is enough: two voices at once
+        ("It will rain in the evening.", False, 0.15, False),
+        ("I'm Jarvis. What can I do for you?", False, 0.95, False),  # its own voice says the name
+        ("Should I send it?", True, 0.95, False),  # listened to when it was asked in full
     ],
 )
 async def test_hey_jarvis_while_it_talks(
-    make_app: MakeApp, says: str, asks: bool, heard: bool
+    make_app: MakeApp, says: str, asks: bool, score: float, heard: bool
 ) -> None:
     h = make_app()
     tts = BlockingTTS()
-    wake = Scripted([0.0, 0.95])
+    wake = Scripted([0.0, score])
     session, mic, _, _ = make_session(h, FakeSTT(), tts=tts, wake=wake, vad=Scripted([]))
     runner = asyncio.create_task(session.run())
     try:
@@ -330,7 +332,7 @@ async def test_hey_jarvis_while_it_talks(
         mic.push(3)
         await asyncio.sleep(0.1)
         assert (session.state is VoiceState.LISTENING, tts.stopped.is_set()) == (heard, heard)
-        assert bool(wake.calls) is heard
+        assert bool(wake.calls) is (heard or score < 0.2)
     finally:
         await tts.stop()
         talk.cancel()

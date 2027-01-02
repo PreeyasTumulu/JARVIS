@@ -93,6 +93,7 @@ CALL_FRAMES = 16  # "Hey Jarvis" is in what came just before the wake word fired
 CALL_ALONE = 10  # and in no more than this, when Jarvis itself was talking
 CALL_GAP = 2  # frames without a voice that are a pause before it, and not a part of it
 NEARLY = 0.1  # a score the wake word has only when something sounded like it
+WHILE_TALKING = 0.4  # of the limit: two voices at once score less, and its own alone scores nothing
 NOT_YOU = "That didn't sound like you. Hold the talk key and say it again."
 LEVEL_GAIN = 2.3  # quiet speech is about 0.02 RMS and loud speech about 0.2
 
@@ -839,7 +840,10 @@ class VoiceSession:
         if self._wake is not None and self._wake_armed():
             self._before_wake.append(frame)
             score = await asyncio.to_thread(self._wake.score, frame)
-            if score >= self._cfg.wake_threshold:
+            limit = self._cfg.wake_threshold
+            if self._state is VoiceState.SPEAKING:
+                limit *= WHILE_TALKING
+            if score >= limit:
                 log.info("Wake word detected (%.2f)", score)
                 self._wake.reset()
                 self._wake_quiet_until = time.monotonic() + WAKE_COOLDOWN_S

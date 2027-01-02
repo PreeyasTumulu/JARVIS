@@ -13,7 +13,7 @@ The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between hav
 Better ears: a second speech model, and the rules as the judge between the two.
 
 ### Added
-- **"Hear me better"** (ADR-203) fetches a second ear for English (489 MB, after your yes). Of commands read aloud by people, 93 of 100 are right instead of 87, and with others talking in the background 78 instead of 66 ([benchmark](docs/benchmarks/ears.md)). It takes about 1 GB of memory, so it is off until you ask. "Go back to the old ear" undoes it.
+- **"Hear me better"** (ADR-203) fetches a second ear for English (489 MB, after your yes). Of commands read aloud by people, 93 of 100 are right instead of 87, and with others talking in the background 78 instead of 66 ([benchmark](docs/benchmarks/ears.md)). It takes about 1 GB of memory, so it is off until you ask. "Go back to the old hearing" undoes it.
 
 - [STACK.md](docs/STACK.md): every part of Jarvis, why it was chosen, what else there is, and its licence, with a new diagram. What may not be sold is in RISKS.md (R124).
 

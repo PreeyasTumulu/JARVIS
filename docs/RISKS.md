@@ -599,7 +599,7 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 
 ### R123. The second ear
 
-- **It takes about 1 GB of memory** for as long as Jarvis runs. With 16 GB, a browser, and the language model, that can be too much. "Go back to the old ear" gives it back.
+- **It takes about 1 GB of memory** for as long as Jarvis runs. With 16 GB, a browser, and the language model, that can be too much. "Go back to the old hearing" gives it back.
 - **It was measured with recordings and computer voices,** on GitHub's machines ([benchmark](benchmarks/ears.md)). Your voice, your microphone, and your room were not part of it, and neither was a PC with a graphics card, where Whisper goes first.
 - **Seven to twelve of 100 commands are still misheard,** and more than 20 with people talking. What is risky reads back what it understood and asks, as before.
 - **A wrong text that is a command is believed.** When the first ear hears "close this" for "close Chris", a rule knows it, and the second is never asked. That happened in 2 of 100 commands, as often as with Whisper alone.

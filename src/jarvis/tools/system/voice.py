@@ -135,7 +135,7 @@ def _quick(ctx: ToolContext) -> QuickEar:
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PRIVATE, timeout_s=1800)
 async def hear_better(ctx: ToolContext, on: bool = True) -> ToolResult:
     """Use a second speech model that hears spoken English commands better and sooner, or stop using
-    it: "hear me better", "go back to the old ear". The first time it downloads the model.
+    it: "hear me better", "go back to the old hearing". The first time it downloads the model.
 
     Args:
         on: False to go back to Whisper alone and delete the model.
@@ -150,7 +150,7 @@ async def hear_better(ctx: ToolContext, on: bool = True) -> ToolResult:
             await asyncio.to_thread(ear.fetch)
         except (httpx.HTTPError, OSError, ValueError, ImportError) as exc:
             raise ToolError("I couldn't get the better ear. Is the internet there?") from exc
-        speech = 'Done. I hear you better now. Say "go back to the old ear" to undo that.'
+        speech = 'Done. I hear you better now. Say "go back to the old hearing" to undo that.'
     else:
         speech = "The better ear is on already."
     if ctx.services.hindi is not None and ctx.services.hindi.on:

@@ -701,7 +701,7 @@ class Checks:
         took = re.findall(r"The quick ear took ([\d.]+) s", self.jarvis.text()[since:])
         check(took, "the quick ear was never asked")
         wait_for_silence(self.jarvis)
-        self._command("hear_better", lambda: self._ask_held("Go back to the old ear."))
+        self._command("hear_better", lambda: self._ask_held("Go back to the old hearing."))
         return f"{kept}; {tapped}; called: {called}; the ear took {', '.join(took[:5])} s"
 
     @staticmethod

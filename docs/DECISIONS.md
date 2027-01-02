@@ -1603,7 +1603,7 @@ Yours, asked 2026-11-01, all as recommended.
 - **What came of it:** 93 of 100 and 88 of 100 right, and 77 instead of 65 with people talking. There, a question is taken for a command a little more often (10 of 181 instead of 4). In the middle it is quicker than Whisper alone on a processor.
 - **Whisper decides alone** when somebody is named, because only Whisper can be told who you know; for a yes, so that one ear cannot agree to something by mistake; in dictation, where it can be told your words and is as good for Indian English; and while Hindi is on, because the new ear knows none.
 - **For two texts that no rule knows,** the new ear's goes to the model. It has fewer words wrong.
-- **Off until you ask** ("hear me better"), because it is a download of 489 MB and takes about 1 GB of memory all day. "Go back to the old ear" deletes it.
+- **Off until you ask** ("hear me better"), because it is a download of 489 MB and takes about 1 GB of memory all day. "Go back to the old hearing" deletes it.
 - **Not taken:** the new ear alone (worse for names and no better in quiet), asking Whisper only when the new ear is unsure (a wrong word often comes with full certainty), and Parakeet and Canary (quicker, and lost when others talk).
 
 ## Open decisions

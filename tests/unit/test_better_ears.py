@@ -234,7 +234,10 @@ class Switch:
         return was
 
 
-async def test_the_download_asks_first(make_app: MakeApp) -> None:
+@pytest.mark.parametrize(
+    "said", ["go back to the old hearing", "Go back to the old E.", "hear me like before"]
+)
+async def test_the_download_asks_first(make_app: MakeApp, said: str) -> None:
     h = make_app(channel=FakeChannel(confirm=True))
     ear = h.app.services.quick_ear = Switch()  # type: ignore[assignment]
     await h.app.agent.run_turn("hear me better")
@@ -243,7 +246,7 @@ async def test_the_download_asks_first(make_app: MakeApp) -> None:
     again = await h.app.agent.run_turn("use the better ear")
     assert len(h.channel.requests) == 1
     assert "already" in again.text
-    await h.app.agent.run_turn("go back to the old ear")
+    await h.app.agent.run_turn(said)
     assert not ear.on
 
 

@@ -127,7 +127,7 @@ Only with the apps you have. None of these asks.
 | 48 | First ten commands that Jarvis often gets wrong, and count | that is the number to beat |
 | 49 | "Hear me better", yes to the download (489 MB) | it says when it is done |
 | 50 | The same ten commands | more of them are right, and none feels slower |
-| 51 | The Task Manager, memory of Python | about 1 GB more. Too much? "Go back to the old ear" |
+| 51 | The Task Manager, memory of Python | about 1 GB more. Too much? "Go back to the old hearing" |
 
 ## Afterwards
 

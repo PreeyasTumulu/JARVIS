@@ -647,8 +647,15 @@ _HINTS: list[tuple[re.Pattern[str], Call]] = [
     (re.compile(pattern), call)
     for pattern, call in (
         (_TOO + r"loud", ("set_volume", {"change": -STEP})),
-        (_TOO + r"(?:quiet|soft|low)|i (?:can't|cannot|can not) hear (?:it|this|the (?:song|music|"
-         r"video|sound|audio))(?: well| properly)?", ("set_volume", {"change": STEP})),
+        (_TOO + r"(?:quiet|soft|low)|i (?:can't|cannot|can not) hear (?:it|this|you|anything|"
+         r"a thing|"
+         r"the (?:song|music|video|sound|audio))(?: well| properly)?|(?:speak|talk)(?: a (?:bit|"
+         r"little))? (?:louder|up)", ("set_volume", {"change": STEP})),
+        (r"(?:speak|talk)(?: a (?:bit|little))? (?:quieter|softer|more (?:quietly|softly))",
+         ("set_volume", {"change": -STEP})),
+        (r"next(?: one)?|skip(?: it| this(?: one)?)?", ("media_control", {"action": "next"})),
+        (r"(?:go to )?sleep", ("power", {"action": "sleep"})),
+        (r"(?:sign|log)(?: me)? out", ("power", {"action": "sign_out"})),
         (_TOO + r"bright", ("set_brightness", {"change": -STEP})),
         (_TOO + r"(?:dark|dim)|i (?:can't|cannot) see the screen",
          ("set_brightness", {"change": STEP})),
@@ -703,6 +710,19 @@ _THERE = re.compile(
     r"(?:are )?you (?:there|awake|listening|online|up)|can you hear me|do you hear me|"
     r"(?:is )?anybody (?:there|home)|you still there|still there"
 )
+# When nothing is being said or done that could be stopped
+_NEVER_MIND = re.compile(
+    r"(?:no )?(?:stop(?: it| that| talking)?|never ?mind|cancel(?: that| it)?|forget (?:it|"
+    r"about it)|"
+    r"leave it|(?:be )?quiet|shut up|hush|shush|(?:that's |that is )?enough|nothing|"
+    r"(?:that's|that is) (?:all|it)|i'm (?:done|good|fine))(?: jarvis| thanks| thank you| please|"
+    r" now)*"
+)
+_SPELL = re.compile(
+    r"(?:how (?:do you|do i|would you|to|is)|can you|please)? ?(?:spell|spelled|spelling of)"
+    r"(?: the word)? (?P<word>[^\W\d_]{2,30})(?: spelled)?|"
+    r"how is (?P<other>[^\W\d_]{2,30}) spell(?:ed|t)"
+)
 _COIN = re.compile(r"(?:flip|toss|throw) a coin|heads or tails")
 _DICE = re.compile(r"(?:roll|throw) (?P<n>a|the|two|2)? ?(?:dice|die)")
 _ANY_NUMBER = re.compile(
@@ -732,6 +752,11 @@ def small_answer(phrase: str) -> str | None:
         return "I'm an open-source project, so you can read how every part of me is made."
     if _THERE.fullmatch(phrase):
         return "I'm here."
+    if _NEVER_MIND.fullmatch(phrase):
+        return "Okay."
+    spell = _SPELL.fullmatch(phrase)
+    if spell and (spell["word"] or spell["other"]) not in ("it", "that", "this", "my", "the"):
+        return ", ".join((spell["word"] or spell["other"]).upper()) + "."
     if _COIN.fullmatch(phrase):
         return random.choice(("Heads.", "Tails."))
     dice = _DICE.fullmatch(phrase)

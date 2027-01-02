@@ -14,7 +14,7 @@ Things that are unreliable, fragile, or risky, written down before building so t
 | R6 | UI automation is flaky on some apps | High | Medium | Prefer CLI adapters, UIA only where needed, paced typing read back afterwards, focus checked before every burst, clear failure messages | 6 |
 | R7 | Prompt injection from web pages, files, or notifications | Medium | High | Untrusted-data wrapping, policy gate in code, confirmations cannot be answered by tool content | All |
 | R8 | Wake word false triggers, especially from Jarvis's own voice | Low | Low | No wake word while Jarvis says its own name (ADR-196), threshold tuning, push-to-talk as the reliable path | 2, 61 |
-| R9 | Unofficial data sources (yfinance, ddgs) change or rate limit | High | Low | Provider fallback chains, caching, circuit breakers | 1, 4 |
+| R9 | Unofficial data sources (yfinance, ddgs) and free services (Keenable, R121) change or rate limit | High | Low | Provider fallback chains, caching, circuit breakers | 1, 4 |
 | R10 | Other websites talking to the local UI | Low | High | 127.0.0.1 bind, Origin check, per-launch token, Host check, no framing (ADR-035); verified against the running server | 5 |
 | R11 | A stuck Windows call cannot be cancelled instantly | Medium | Low | Cooperative cancellation, per-tool timeouts, work isolated on worker threads | 1, 6 |
 | R12 | Private data reaches a cloud model | Low | High | Fresh public-only cloud context, public read-only tools, a guard that raises, private topics stay local, tests with a fake cloud that records everything (ADR-045) | 8 |
@@ -672,3 +672,9 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **"Wake me at 7 tomorrow"** before 7 in the morning: a clock app takes only the next 7:00, which is today. Jarvis opens the clock instead and says why.
 - **A card covers the lowest part of the screen** while it is there. On a tablet it is as wide as the screen.
 - **On a slow phone two commands within the same second** can arrive in the other order, such as "go back" and "show notifications".
+
+### R121. Searches go through somebody else's free service
+
+Since Phase 62 a search goes to Keenable first (ADR-199). It is free without an account, and that is the risk: it can end, change, or get slower, and nobody has promised anything. Then `ddgs` and Wikipedia answer, later and less well, and nothing else breaks.
+
+What its terms said on 2 January 2027: free use is for yourself and must not be resold, and what is searched for may be used, without what identifies you, to make the service better. Who does not want that takes `keenable` out of `engines` in `config/local.toml`; then it is never asked. Who passes Jarvis on as a product of their own needs an agreement with the service, or does the same.

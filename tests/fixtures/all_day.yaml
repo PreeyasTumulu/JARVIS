@@ -36,6 +36,11 @@ groups:
       make it louder: set_volume change=10
       it's too loud: set_volume change=-10
       it's too quiet: set_volume change=10
+      i can't hear you: set_volume change=10
+      speak louder: set_volume change=10
+      talk a bit quieter: set_volume change=-10
+      next: media_control action=next
+      skip this one: media_control action=next
       volume to max: set_volume level=100
       full volume: set_volume level=100
       volume to eighty: set_volume level=80
@@ -62,10 +67,14 @@ groups:
       uninstall an app: open_settings page=apps
       lock it: lock_screen
       put the computer to sleep: power action=sleep
+      go to sleep: power action=sleep # "Put the PC to sleep?" is asked first
+      sleep: power action=sleep
       shut down: power action=shut_down
       turn off the computer: power action=shut_down
       restart the pc: power action=restart
       sign out of windows: power action=sign_out
+      sign out: power action=sign_out # and this asks, too
+      log me out: power action=sign_out
       restart in ten minutes: power action=restart in_minutes=10
       shut down in an hour: power action=shut_down in_minutes=60
       shut down the pc at 11 pm: power action=shut_down at="11 pm"
@@ -231,15 +240,20 @@ groups:
       good night: reply
       flip a coin: reply
       roll a dice: reply
+      stop: reply # nothing is being said or done, so there is nothing to look for
+      never mind: reply
+      cancel: reply
+      forget it: reply
+      that's all: reply
+      be quiet: reply
+      how do you spell necessary: reply
+      can you spell accommodation: reply
       pick a number between 1 and 10: reply
   # No rule may take these
   - front: null
     say:
       take out the trash: model # people say it to each other
       empty the bin in the kitchen: model
-      sleep: model # the PC, or the person?
-      go to sleep: model
-      sign out: model # of what?
       close everything: model
       tell ravi where we meet: model
       tell mom to call me: model # the words have to be turned around

@@ -99,7 +99,9 @@ _NOT_A_NO = re.compile(  # "no one lives forever", "no problem"
 _WEAK = re.compile(r"^(?:wait|sorry|oops|actually|or rather)(?:[\s,.!:;-]+|$)", re.I)
 _FILLER = re.compile(r"^(?:(?:hmm+|uh+|um+|oh|ah)[\s,.!:;-]+)+(?=\w)", re.I)
 # They hand over a text and say nothing themselves: the model answers from it.
-ONLY_READ = {"read_window_text", "read_file", "fetch_page", "read_email", "get_selected_file"}
+ONLY_READ = {
+    "read_window_text", "read_file", "fetch_page", "read_email", "get_selected_file", "web_search",
+}  # fmt: skip
 
 
 _LEAD_IN = re.compile(r"^(?:(?:yes|yeah|yep|sure|great|alright|now|then|also)[\s,]+)+(?=\w)", re.I)

@@ -19,7 +19,7 @@ Some things you ask for need the internet. This is all of it.
 | You say | To whom | What they get |
 |---|---|---|
 | "what's the weather", "will it rain in Pune" | Open-Meteo | the place's name |
-| "search the web for ..." | DuckDuckGo | the words to search for |
+| "search the web for ...", "who won the match yesterday" | Keenable. Only when it does not answer: the search engines that the `ddgs` library asks (Brave, DuckDuckGo, Google, Mojeek, Startpage, Yahoo, and others), and then Wikipedia | the words to search for |
 | "summarize https://...", "open ..." | that website | what any browser sends it |
 | "price of Reliance shares" | Finnhub, Twelve Data, Alpha Vantage (only with your own keys), or Yahoo Finance | the company's symbol |
 | "bitcoin in rupees", "convert 100 dollars" | CoinGecko, Frankfurter, open.er-api.com | the currencies |
@@ -30,7 +30,7 @@ Some things you ask for need the internet. This is all of it.
 | "open WhatsApp", "play ... on YouTube", your mail, your calendar | the site or app itself, in your own browser, with your own sign-in | what it gets when you do it yourself |
 | something in the Claude app or Claude Code | Anthropic, through the app you already use | what you dictate into it |
 
-Each of these services has its own privacy policy. When a request fails, Jarvis may ask Microsoft's connection check (`msftconnecttest.com`, which Windows uses too) whether the internet is there at all.
+Which search services are asked, and in which order, is up to you: `engines` under `[search]` in `config/local.toml`. Each of these services has its own privacy policy. When a request fails, Jarvis may ask Microsoft's connection check (`msftconnecttest.com`, which Windows uses too) whether the internet is there at all.
 
 ## The phone
 

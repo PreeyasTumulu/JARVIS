@@ -62,6 +62,7 @@ from jarvis.core.joined import (
     same_again,
     swallowed,
 )
+from jarvis.core.look_up import web_call
 from jarvis.core.moment import Moment
 from jarvis.core.open_windows import may_be_work, names_of, work_in
 from jarvis.core.small_talk import readings, steady
@@ -359,7 +360,11 @@ async def template(request: RouteRequest) -> tuple[str, str] | Meant | None:
         if work is not None:
             return as_json(work)
         answer = small_answer(phrase)
-        return Meant(reply=answer) if answer else None
+        if answer:
+            return Meant(reply=answer)
+        facts = request.services.memory.texts()
+        search = web_call(phrase, words, _people(request), facts)
+        return as_json(search) if search and not _for_another_server(request) else None
     if everyday[0] != "open_url" and _for_another_server(request):
         return None
     return as_json(everyday)

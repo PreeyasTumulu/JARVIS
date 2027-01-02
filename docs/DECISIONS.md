@@ -54,6 +54,7 @@ A short log of decisions that shape the project. Each one says what was decided,
 
 ### ADR-009: DuckDuckGo search by default, SearXNG optional
 
+- **Changed by ADR-199:** the library is asked second now, after a service that is made for programs.
 - **Decision:** `web_search` uses the `ddgs` package. A self-hosted SearXNG (Docker) can be enabled in config.
 - **Why:** SearXNG is more reliable but needs Docker Desktop running, which costs several GB of RAM on a 16 GB laptop.
 - **Cost:** `ddgs` is unofficial and can be rate limited. The fallback chain handles failures.
@@ -1544,6 +1545,31 @@ Yours, asked 2026-11-01, all as recommended.
 - **Measured** with 25 commands and two voices on this laptop: after the wake word alone 8 of 50 came out with a word too many ("Next, open Notepad", "Close, lock the PC"), now none. And it is faster: 0.7 s instead of 1.3 s, because Whisper is sure of itself and does not look twice.
 - **The wake word also works while Jarvis talks.** It was off then, for fear of its own voice. In seven minutes of that voice the score never came to more than 0.1, except where it says "Hey Jarvis" itself. So it is off only for an answer with its name in it, and while Jarvis asks you something. Two voices at once score less than one, so the limit is 0.2 then instead of 0.5: at the same loudness 43 of 50 calls are heard instead of 37, and 27 instead of 18 when you are 5 dB quieter than the speakers. In the running program on GitHub's Windows machine, where both voices come out of one loudspeaker and nothing takes the echo out, it was 2 of 4. On a PC whose microphone does take it out, talking over it works without the name as well (ADR-177).
 - **Not done:** the listening sound comes at once, also into your sentence. With the call in front it does no harm any more, and without it nobody knows that Jarvis heard them.
+
+### ADR-198: A tool that has said it ends the turn
+
+- **Context:** when the model had called a tool, it was asked again to put the result into words: "Timer set for ten minutes." became "Your timer is set for ten minutes.". On this laptop that second round takes two to four seconds, and you wait for it although the work is done.
+- **Decision:** the turn ends with the tool's own sentence when nothing is left to do and nothing to judge (`core/enough.py`). One list names the tools where done is done. A second one names those that may be a step on the way (opening an app, a page, a chat); they end the turn only when opening it is all you asked for.
+- **Still the model's work:** whatever looks something up, because you may have asked for one thing in it; what was read from outside; a failure; a sentence with two requests; a question ("which is the cheapest?"); clicks and keys; and every turn of a cloud model.
+- **After your no,** "Okay, I won't." comes at once. The model used to be asked for that as well.
+- **Cost:** the sentence is less personal than the model's own. In return it is never wrong about what was done.
+
+### ADR-199: Searches that find something
+
+- **Context:** `web_search` read the result pages of ordinary search engines through the `ddgs` library (ADR-009). They refuse it at random: of sixteen everyday questions three came back with nothing, and an answer took more than three seconds.
+- **Decision:** three services one after the other, and the first with results answers: Keenable, which is made for programs and needs no account, then `ddgs`, then Wikipedia. The order is in the settings (`[search] engines`), and a name that is not in the list is never asked.
+- **Measured** on 2 January 2027 with those sixteen questions, each answer checked for the right fact: Keenable 16 of 16, in 0.42 s in the middle and 0.63 s at most; `ddgs` 13 of 16 in 3.25 s; Wikipedia 4 of 16 in 0.48 s, and it refused after about ten quick requests.
+- **What goes out** is what went out before: the words to search for. What the service may do with them is in RISKS R121.
+- **Not used:** Bing's feed, which is fast, but whose own text allows only personal use in a feed reader, and which had the fact in 11 of 16 answers; You.com's free interface, which refused nearly every request in the test; and services that want an account first.
+
+### ADR-200: Questions for the web, and words that need no tool
+
+- **Context:** of 481 everyday sentences, 133 needed the model. Some went wrong before it had read them: "who won the match yesterday" was offered only the tools for your own history, "define photosynthesis" sixteen tools with the search for files among them, and "never mind" about twenty.
+- **Searched for at once, in your own words** (`core/look_up.py`): what you want looked up ("google ...", "search the web for ...", "look up ..."), and facts that change or that a small model makes up: who holds an office, who won, scores, ages, prices, release dates, news about something. The model then only words the answer, and is given no tools for that, so nothing on a page can ask for one.
+- **Never searched for,** unless you say "google" or "the web": what is about you, the PC, or a file, and somebody who is in your contacts or in what Jarvis remembers for you. With hands-free on, such a question is no command either: people ask each other who won.
+- **No tools for words and made-up texts:** "what does ubiquitous mean", "how do you say hello in French", "tell me a story". None could help, and without them the answer comes sooner.
+- **"Stop", "never mind", "that's all"** with nothing to stop are answered with "Okay.", and "how do you spell necessary" with its letters.
+- **Cost:** a question that the model might have answered by itself waits half a second for the web. In return the answer does not come from a memory that ends years ago.
 
 ## Open decisions
 

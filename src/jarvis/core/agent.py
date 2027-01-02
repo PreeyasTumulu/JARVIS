@@ -357,7 +357,9 @@ class Agent:
         if routed is None or (routed.meant is not None and not routed.meant.calls):
             return False  # "thank you" is answered, and it is no command
         raw = polite_start(strip_wake_word(" ".join(text.split())))  # as the router reads it
-        return not needs_the_page(routed.name, raw, plain(text)) and hint(plain(text)) is None
+        if needs_the_page(routed.name, raw, plain(text)) or hint(plain(text)) is not None:
+            return False
+        return routed.name != "web_search"  # "who won the match?" is what people ask each other
 
     async def in_english(self, text: str) -> str | None:
         """A Hindi or Hinglish request in the English that every rule knows (ADR-173). None when it

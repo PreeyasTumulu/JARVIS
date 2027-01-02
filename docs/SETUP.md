@@ -87,6 +87,7 @@ Fill in only the keys you use. `.env` is gitignored and must never be committed.
 | Alpha Vantage | Phase 4 | `ALPHAVANTAGE_API_KEY` | Free key, small daily limit |
 | CoinGecko | Phase 4 | `COINGECKO_API_KEY` | Free demo key recommended |
 | yfinance, Open-Meteo, Frankfurter | Phase 4 | none | No key needed |
+| Keenable, for web search (optional) | Phase 62 | `KEENABLE_API_KEY` | Works without a key, up to 1,000 searches an hour; a key of your own gives 100,000 requests a month |
 | Groq (optional) | Phase 8 | `GROQ_API_KEY` | Free plan, no card: about 1,000 requests a day for gpt-oss-120b |
 | OpenRouter (optional) | Phase 8 | `OPENROUTER_API_KEY` | Free account: about 50 requests a day on free models |
 

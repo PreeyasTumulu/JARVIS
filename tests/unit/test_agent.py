@@ -167,7 +167,7 @@ async def test_unknown_tool_and_bad_arguments_are_invalid(make_app: MakeApp) -> 
 async def test_iteration_limit_stops_the_loop(make_app: MakeApp) -> None:
     looping = [reply("", ("web_search", {"query": f"x{n}"})) for n in range(10)]
     h = make_app(looping, overrides={"agent": {"max_iterations": 3}})
-    result = await h.app.agent.run_turn("search forever")
+    result = await h.app.agent.run_turn("keep looking forever")
     assert result.status is TurnStatus.LIMIT
     assert result.iterations == 3
     assert len(h.llm.requests) == 3
@@ -176,7 +176,7 @@ async def test_iteration_limit_stops_the_loop(make_app: MakeApp) -> None:
 async def test_the_same_call_again_is_dropped_and_the_turn_stops(make_app: MakeApp) -> None:
     looping = [reply("", ("web_search", {"query": "x"})) for _ in range(10)]
     h = make_app(looping)
-    result = await h.app.agent.run_turn("search forever")
+    result = await h.app.agent.run_turn("keep looking forever")
     assert result.status is TurnStatus.LIMIT
     assert result.text == GAVE_UP
     assert len(h.llm.requests) == 3  # ran once, then two repeats were dropped

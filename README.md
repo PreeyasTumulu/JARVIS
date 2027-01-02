@@ -112,19 +112,30 @@ Jarvis is also an MCP server: Claude Code or Claude Desktop can call some of its
 
 ```mermaid
 flowchart LR
-  V[Voice: Hey Jarvis or push-to-talk] --> STT[faster-whisper]
-  STT --> A[Agent core]
-  T[Text: jarvis chat or the local API] --> A
-  A <--> M[Router: Hermes 3 8B local, free cloud for public questions]
-  A --> P[Policy gate: safe, confirm, blocked]
-  P --> R[92 typed tools + MCP servers]
-  R --> W[Apps, UI, files, web, Brave, data, WhatsApp, calls, notifications, system]
-  R <--> O[operate_app: look, plan, carry it out]
-  A --> E[Events: notch, tray, voice, local API, audit log]
-  C[Claude Code hooks] --> B[Bridge] --> E
+  YOU[You: voice, keys, phone] --> WAKE[Wake word]
+  WAKE --> EARS[Ears: Whisper, and a second one]
+  YOU -->|hold a key| EARS
+  EARS --> RULES{Rules: five kinds, no AI}
+  RULES -->|a rule fits| GUARD[Guard: repairs, no repeats]
+  RULES -->|no rule fits| MODEL[Language model: Hermes 3 8B in Ollama]
+  MODEL -->|picks a tool| GUARD
+  MODEL -.->|only what is public| CLOUD[Cloud model]
+  GUARD --> GATE{Safety gate: do, ask, never}
+  GATE <-->|asks| YES[Your yes, for exactly this]
+  GATE -->|runs| TOOLS[154 tools, and tools over MCP]
+  TOOLS --> APPS[Windows and apps]
+  TOOLS --> BROWSER[Your browser]
+  TOOLS --> FILES[Files in allowed folders]
+  TOOLS --> WEB[Search and data]
+  TOOLS -->|encrypted| PHONE[Android phone]
+  TOOLS -->|what came of it| ANSWER[Answer: notch, chat, voice]
+  TOOLS -->|the result, when the model asked| MODEL
+  MODEL --> ANSWER
+  CLAUDE[Claude Code asks] --> ANSWER
+  GATE --> LOG[(Log, history, memories on your disk)]
 ```
 
-The full design is in [ARCHITECTURE.md](docs/ARCHITECTURE.md), and every tradeoff is in [DECISIONS.md](docs/DECISIONS.md).
+Every part, why it was chosen, and its licence: [STACK.md](docs/STACK.md). The full design is in [ARCHITECTURE.md](docs/ARCHITECTURE.md), and every tradeoff is in [DECISIONS.md](docs/DECISIONS.md).
 
 ## Quick start
 
@@ -184,4 +195,4 @@ About 3,500 tests run in CI on Windows, and 34 for the phone app's core. They in
 
 ## License
 
-[MIT](LICENSE). Piper TTS is GPL-3.0 and is used only as an optional extra, never bundled ([ADR-006](docs/DECISIONS.md#adr-006-mit-license-piper-as-an-optional-extra)).
+[MIT](LICENSE). Piper TTS is GPL-3.0 and is used only as an optional extra, never bundled ([ADR-006](docs/DECISIONS.md#adr-006-mit-license-piper-as-an-optional-extra)). Some models that Jarvis fetches may not be used commercially, among them "Hey Jarvis" and the default voice ([RISKS](docs/RISKS.md#r124-parts-that-may-not-be-sold)).

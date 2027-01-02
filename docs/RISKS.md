@@ -697,3 +697,14 @@ Since Phase 63 a file says what each app can do (ADR-202), and the app does not 
 - **The keys are those of an English keyboard and the names those of an English app.** With a German Word "bold" is another key. Then somebody has to write a file for it ([APPS.md](APPS.md)).
 - **When nothing happens,** Jarvis looks at the window, says so, and does not say "Done". A key that now does something else is the worse case: Ctrl+Z takes back nearly all of them, and what deletes, records, or runs a program asks first.
 - **A mute key that switches** ("mute" and "unmute" are the same key in Zoom and Teams) is pressed only when no button shows how it is now. Look at the meeting when it matters.
+
+### R124. Parts that may not be sold
+
+Jarvis's own code is MIT, and using it yourself is fine. Whoever sells something built on it has to replace or check these first (read on 2027-01-02, no legal advice; all parts are in [STACK.md](STACK.md)):
+
+- **The wake word.** The ready-made "Hey Jarvis" model of [openWakeWord](https://github.com/dscripka/openWakeWord#license) is CC BY-NC-SA 4.0: not for commercial use. The code is Apache-2.0, so an own word can be trained.
+- **The voice.** The default Piper voice [alan](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_GB/alan/medium/MODEL_CARD) says "Not licensed for commercial use". The voices `en_GB-cori-high` and `en_US-norman-medium` are public domain by their cards. Piper itself is GPL-3.0.
+- **Market data.** yfinance reads Yahoo's pages, which are meant for personal use.
+- **Web search.** The free service that is asked first is for personal use ([R121](#r121-searches-go-through-somebody-elses-free-service)).
+- **Hermes 3** is built on Llama: a product has to show "Built with Llama" and pass the licence on.
+- **The name.** Marvel has a trademark on "Jarvis" for software, and other companies gave the name up after a letter from its lawyers.

@@ -13,6 +13,8 @@ two:
   what's the weather in berlin and paris: weather place=berlin | what's the weather in paris
   what's the price of bitcoin and ethereum: crypto_price coin=bitcoin | what's the price of ethereum
   convert 20 dollars to rupees and euros: convert_currency to_currency=INR | convert 20 dollars to euros
+  open downloads and documents: open_file path=downloads | open documents
+  what time is it in london and in new york: tell_time place=london | what time is it in new york
   what time is it and what's the weather: tell_time | what's the weather
   mute and lock: set_volume mute=true | lock
   "first open notepad, then open calculator, and finally mute": open_app name=Notepad | open calculator, and finally mute

@@ -169,13 +169,14 @@ def swallowed(cut: Cut, args: dict[str, Any]) -> bool:
 def ends_open(left: str, tool: str, args: dict[str, Any]) -> bool:
     """Whether the first half ends in your own words, so that the rest may belong to them: "search
     for salt" and not "search for salt on YouTube"."""
-    if tool in CLOSED:
+    if tool in CLOSED or (tool == "open_file" and args.get("path") in _FOLDERS):
         return False
     said = normalize(left)
     yours = {name: value for name, value in args.items() if name not in _NAMED}
     return any(text and said.endswith(text) for text in _texts(yours))
 
 
+_FOLDERS = ("downloads", "documents", "desktop", "pictures", "photos", "music", "videos")
 # What one verb can stand for twice: "turn up the volume and the brightness".
 _ALIKE = (
     {"open_app", "open_url", "open_settings", "open_file", "open_notes"},
@@ -205,6 +206,8 @@ def same_again(left: str, right: str) -> Iterator[str]:
     sizes = (3,) if _WAKE_ME.match(left) else (1, 2)
     found = [f"{' '.join(begin[:size])} {words}" for size in sizes for words in (bare, right)]
     found.append(f"{' '.join(begin[:-1])} {bare}")
+    if len(begin) > 2 and right.casefold().startswith(f"{begin[-2].casefold()} "):
+        found.append(f"{' '.join(begin[:-2])} {right}")  # "the time in London and in New York"
     before, to, _ = left.rpartition(" for ")
     if to:  # "set a timer for 5 minutes and 10 minutes"
         found.append(f"{before}{to}{bare}")

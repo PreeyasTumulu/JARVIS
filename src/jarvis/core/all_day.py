@@ -81,9 +81,13 @@ PHRASES: list[tuple[re.Pattern[str], Call]] = [
          ("keep_awake", {"stop": True})),
         (r"(?:how much|how many gb of|how much free) (?:disk |storage |free |hard ?disk |ssd )?"
          r"(?:space|storage) (?:do i have|have i got|is(?: there)?|is free)(?: left| free)*|"
-         r"(?:is (?:it|my laptop|the laptop|my battery|the battery)|am i) charging|"
-         r"how much (?:ram|memory) is (?:being )?(?:used|free|left|in use)|"
-         rf"(?:how's|how is) {_PC}(?: doing)?|{_PC} status|(?:cpu|ram|memory|disk) usage",
+         r"disk usage", ("pc_status", {"only": "disk"})),
+        (r"(?:is (?:it|my laptop|the laptop|my battery|the battery)|am i) charging",
+         ("pc_status", {"only": "battery"})),
+        (r"how much (?:ram|memory) is (?:being )?(?:used|free|left|in use)|(?:ram|memory) usage",
+         ("pc_status", {"only": "memory"})),
+        (r"cpu usage", ("pc_status", {"only": "processor"})),
+        (rf"(?:how's|how is) {_PC}(?: doing)?|{_PC} status",
          ("pc_status", {})),
         # Time and date
         (r"time|(?:what )?time (?:is it )?(?:right )?now|(?:do )?you (?:have|know) the time|"
@@ -232,7 +236,8 @@ _WHICH_DAY = re.compile(
     r"(?:on )?(?P<a>.+?)(?: on| fall on| be)?$|"
     r"^(?:how many (?:more )?days|how long|how much longer)(?: is it| are there| is there|"
     r" do we have| are left| left)? (?:until|till|to|before|for) (?P<b>.+)$|"
-    r"^when is (?P<c>.+)$"
+    r"^when is (?P<c>.+)$|"
+    r"^(?:what's|what is|what will be) the (?:date|day) (?:on |for )?(?P<d>.+)$"
 )
 _FOLDERS = r"downloads?|documents?|desktop|pictures|photos|music|videos"
 _FOLDER = re.compile(
@@ -382,7 +387,7 @@ def _the_time(phrase: str, now: datetime) -> Call | None:
     match = _WHICH_DAY.match(phrase)
     if match is None:
         return None
-    named = re.sub(r"^(?:it |it's )", "", match["a"] or match["b"] or match["c"]).strip()
+    named = re.sub(r"^(?:it |it's )", "", match[match.lastgroup or "a"]).strip()
     if day_named(named, now) is None:
         return None
     return "tell_time", {"date": True, "day": named}

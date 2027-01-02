@@ -122,7 +122,7 @@ _EXACT: list[tuple[re.Pattern[str], Call]] = [
          ("arrange_window", {"app": "everything", "place": "minimize"})),
         (r"(?:how much battery (?:do i have|have i got|is|is there)(?: left)?|(?:what's |what is )?"
          r"(?:my |the )?battery(?: level| status| percentage| life)?|how's my battery)",
-         ("pc_status", {})),
+         ("pc_status", {"only": "battery"})),
         (r"(?:what time is it|what's the time|what is the time|tell me the time|the time)",
          ("tell_time", {})),
         # Whisper writes "today" as "to date" now and then. The model then looked for a date on the

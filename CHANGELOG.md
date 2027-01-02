@@ -24,6 +24,9 @@ Better ears: a second speech model, and the rules as the judge between the two.
   "every day at 9 and at 5 pm", and "a timer for 5 minutes, 10 minutes and 15 minutes" set each of
   them, with its words. Before, the second reminder said only "at", and the timers became one of 30
   minutes.
+- "How much battery do I have left" is answered with the battery alone, and disk space and memory the
+  same way. "What's 15% of 2,40,000", "what's the date next Friday", "open downloads and documents",
+  and "the time in London and in New York" need no model.
 - Large models are written to the disk as they arrive, and no longer held in memory first.
 
 ## [2.3.0] - 2027-01-02: Phase 63 (not released yet)

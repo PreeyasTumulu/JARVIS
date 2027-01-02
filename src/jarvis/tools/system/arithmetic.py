@@ -66,7 +66,7 @@ def spoken_math(text: str) -> str | None:
     asked = phrase != said
     phrase = _SUFFIX.sub("", phrase)
     phrase = phrase.replace(_TIMES_SIGN, "*").replace(_DIVIDE_SIGN, "/").replace("^", "**")
-    phrase = re.sub(r"(?<=\d),(?=\d{3}\b)", "", phrase)  # 1,000
+    phrase = re.sub(r"(?<=\d),(?=(?:\d\d,)*\d{3}\b)", "", phrase)  # 1,000 and 2,40,000
     phrase = re.sub(r"(?<=\d)\s*x\s*(?=[\d(])", "*", phrase)  # 3 x 4
     share = re.fullmatch(r"(?P<part>.+?) of (?P<of>.+)", phrase)  # "half of 50", "a third of 90"
     if share and (part := as_digits(re.sub(r"^half$", "a half", share["part"]), parts=True)):

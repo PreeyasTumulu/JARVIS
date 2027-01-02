@@ -48,7 +48,7 @@ def test_durations(text: str, minutes: float | None) -> None:
         ("dim the screen", "set_brightness", {"change": -10}),
         ("switch to dark mode", "set_theme", {"mode": "dark"}),
         ("show me the desktop", "arrange_window", {"app": "everything", "place": "minimize"}),
-        ("How much battery do I have?", "pc_status", {}),
+        ("How much battery do I have?", "pc_status", {"only": "battery"}),
         ("what time is it", "tell_time", {}),
         ("what day is it today", "tell_time", {"date": True}),
         ("What's the date to date?", "tell_time", {"date": True}),  # how Whisper heard "today"

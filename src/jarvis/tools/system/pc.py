@@ -150,7 +150,17 @@ async def keep_awake(
     return ToolResult.success(data={"minutes": minutes}, speech=f"I'll keep the PC awake {until}.")
 
 
-def status_words(now: pc.Status) -> str:
+def status_words(now: pc.Status, only: str | None = None) -> str:
+    single = {
+        "processor": f"The processor is {now.cpu} percent busy.",
+        "memory": f"Memory is {now.memory} percent full.",
+        "disk": f"{now.disk_free_gb:.0f} GB of disk are free.",
+    }
+    asked = (only or "").casefold().strip()
+    if asked in single:
+        return single[asked]
+    if asked == "battery" and now.battery is None:
+        return "I see no battery in this PC."
     parts = []
     if now.battery is not None:
         power = "charging" if now.plugged_in and now.battery < 100 else ""
@@ -160,6 +170,8 @@ def status_words(now: pc.Status) -> str:
         parts.append(f"The battery is at {now.battery} percent" + (f", {power}" if power else ""))
         if now.battery <= LOW_BATTERY and not now.plugged_in:
             parts[-1] += ", so plug it in soon"
+        if asked == "battery":
+            return parts[0] + "."
     parts.append(
         f"The processor is {now.cpu} percent busy, memory is {now.memory} percent full, and "
         f"{now.disk_free_gb:.0f} GB of disk are free"
@@ -168,13 +180,17 @@ def status_words(now: pc.Status) -> str:
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=10)
-async def pc_status(ctx: ToolContext) -> ToolResult:
-    """How the PC is doing: battery, processor, memory, and free disk space."""
+async def pc_status(ctx: ToolContext, only: str | None = None) -> ToolResult:
+    """How the PC is doing: battery, processor, memory, and free disk space.
+
+    Args:
+        only: Only when one of them was asked for: battery, processor, memory, or disk.
+    """
     try:
         now = await asyncio.to_thread(pc.status)
     except OSError as exc:
         raise ToolError(f"Windows did not say ({exc}).") from exc
-    return ToolResult.success(data=vars(now), speech=status_words(now))
+    return ToolResult.success(data=vars(now), speech=status_words(now, only))
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=10)

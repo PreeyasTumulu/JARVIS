@@ -16,6 +16,7 @@ from typing import Any
 from jarvis.core.everyday import BROWSER, Call, search_call
 from jarvis.core.watching import play_call
 from jarvis.tools.base import ToolError
+from jarvis.tools.ui.guard import SENDS_WITH_ENTER
 from jarvis.tools.ui.keys import parse_keys
 from jarvis.tools.web.addresses import site_address
 
@@ -217,7 +218,7 @@ def message_call(raw: str, names: Mapping[str, str]) -> Call | None:
     for called, contact in sorted(names.items(), key=lambda pair: -len(pair[0])):
         who = re.escape(called)
         match = re.match(
-            rf"^(?:(?:message|text|msg|whats ?app) {who}|"
+            rf"^(?:(?:message|text|msg|whats ?app) {who}|(?P<tell>tell {who}|let {who} know)|"
             rf"send {who} (?:a|this) (?:whats ?app )?(?:message|text)|"
             rf"send (?:a |this )?(?:whats ?app )?(?:message|text)? ?to {who})"
             rf"(?: (?:on|in) whats ?app)?(?P<sure>[\s,:]+(?:that|saying|and say)\b|\s*:)?[\s,]+"
@@ -230,7 +231,57 @@ def message_call(raw: str, names: Mapping[str, str]) -> Call | None:
         text = match["text"].strip()
         if _OTHERS.search(text) or (not match["sure"] and _TO_WORD.match(text)):
             return None
+        if match["tell"] and _ASKS.match(text):
+            return None  # "tell Ravi where we meet": Ravi should hear where, not the question
         return "send_whatsapp", {"contact": contact, "message": text[0].upper() + text[1:]}
+    return None
+
+
+_ASKS = re.compile(r"^(?:wh\w+|how)\b", re.I)
+
+
+def nothing_to_say(raw: str, names: Mapping[str, str]) -> tuple[str, str] | None:
+    """ "Message Ravi", "send mom a WhatsApp": who it is for, and whom to ask for. What to say is
+    missing."""
+    rest = _IN_WHATSAPP.sub("", raw, count=1).strip(" .!")
+    for called, contact in sorted(names.items(), key=lambda pair: -len(pair[0])):
+        who = re.escape(called)
+        kind = r"(?:an? |another )?(?:new )?(?:whats ?app|text)?(?: ?(?:message|text|reply))?"
+        if re.match(
+            rf"^(?:(?:message|text|msg|whats ?app|reply to|respond to|write to|write back to) {who}"
+            rf"|(?:send|write) {kind} ?to {who}|(?:send|write) {who} {kind}|"
+            rf"tell {who}(?: something)?)(?: (?:on|in) whats ?app)?$",
+            rest,
+            re.I,
+        ) and not re.match(rf"^(?:send|write) (?:to )?{who}$", rest, re.I):
+            return called, contact
+    return None
+
+
+_FROM = (
+    re.compile(
+        r"^what (?:did|does|has) (?P<who>.+?) (?:say|said|write|written|send|sent|text|want)"
+        r"(?: me| to me)?$"
+    ),
+    re.compile(
+        r"^(?:(?:do i have |have i got |are there |is there |did i get )?(?:any|an?) ?"
+        r"(?:new |unread )?"
+        r"(?:messages?|texts?|notifications?|thing(?: new)?)|(?:read|check|show)(?: me)?"
+        r"(?: the| my)?(?: last| latest| new)? (?:messages?|texts?)) from (?P<who>.+)$"
+    ),
+    re.compile(
+        r"^(?:did|has) (?P<who>.+?) (?:text|texted|message|messaged|write|written|reply|replied|"
+        r"answer|answered)(?: me)?(?: back| yet)*$"
+    ),
+)
+
+
+def word_from(phrase: str, known: Known) -> Call | None:
+    """ "What did Ravi say", "any message from mom": the messages that came from a contact."""
+    for shape in _FROM:
+        match = shape.match(phrase)
+        if match and (contact := known(match["who"])):
+            return "read_notifications", {"person": contact}
     return None
 
 
@@ -718,11 +769,88 @@ _SHORTCUTS: dict[str, str] = {
     "zoom in": "ctrl+plus",
     "zoom out": "ctrl+minus",
     "reset the zoom": "ctrl+0",
+    "make the text bigger": "ctrl+plus",
+    "make the text smaller": "ctrl+minus",
+    "make the letters bigger": "ctrl+plus",
+    "make the page bigger": "ctrl+plus",
+    "make the page smaller": "ctrl+minus",
+    "copy": "ctrl+c",
+    "copy this": "ctrl+c",
+    "copy this text": "ctrl+c",
+    "cut": "ctrl+x",
+    "cut this": "ctrl+x",
+    "cut this text": "ctrl+x",
+    **{
+        f"print{what}": "ctrl+p"
+        for what in (
+            "",
+            " this",
+            " it",
+            " this page",
+            " the page",
+            " this document",
+            " the document",
+            " this file",
+        )
+    },
+    **{
+        phrase: "ctrl+f"
+        for phrase in (
+            "find in page",
+            "find on page",
+            "find on this page",
+            "search this page",
+            "search the page",
+            "search in this page",
+            "find something on this page",
+            "search this document",
+            "search in this document",
+        )
+    },
+    "delete the last word": "ctrl+backspace",
+    "save this page": "ctrl+s",
+    "save the page": "ctrl+s",
     "go back": "alt+left",
     "go forward": "alt+right",
     "refresh": "f5",
     "reload": "f5",
 }
+# What the window in front is asked for, where the keys depend on the program.
+_FULL_SCREEN = re.compile(
+    r"^(?:(?:go|enter|turn on|switch to) )?full ?screen(?: mode)?(?: on)?$|"
+    r"^make (?:this|it|the (?:window|page|app|screen)) full ?screen$"
+)
+_LEAVE_FULL_SCREEN = re.compile(
+    r"^(?:exit|leave|close|end|quit|stop|turn off|get out of) (?:the )?full ?screen(?: mode)?$|"
+    r"^full ?screen off$"
+)
+_FULL_KEYS = {"powerpnt": ("f5", "escape"), "vlc": ("f11", "f11"), "code": ("f11", "f11")}
+_SAVE_AS = re.compile(
+    r"^save (?:this |it |the (?:file|document) |this (?:file|document) )?as(?: a)?$"
+)
+_F12_SAVES_AS = {"winword", "excel", "powerpnt", "mspaint"}
+_NEW_LINE = re.compile(
+    r"^(?:(?:add|insert|start) )?(?:a )?(?:(?:new|next) (?P<line>line)|new paragraph)$"
+)
+_A_NEW_WINDOW = re.compile(
+    r"^(?:(?:open|start|create)(?: up)? )?(?:an? |another |one more )?(?:new )?window$"
+)
+_PRIVATE_WINDOW = re.compile(
+    r"^(?:(?:open|start|create)(?: up)? )?(?:an? |another )?(?:new )?"
+    r"(?:private|incognito|in ?private)(?: browser| browsing)? (?:window|tab)$|"
+    r"^(?:go|open) incognito$|^(?:open|start|turn on) (?:incognito|private)(?: mode| browsing)$"
+)
+_LAST_WINDOW = re.compile(
+    r"^(?:switch|change) (?:the )?windows?$|^alt tab$|"
+    r"^(?:(?:switch|go|change|jump)(?: back)? to )?(?:the |my )?"
+    r"(?:last|previous|other) (?:window|app)$"
+)
+_FIND_WORDS = re.compile(
+    r"^(?:find|search for|look for) (?:the (?:word|words|phrase|text|name) (?P<word>.+?)|"
+    r"(?!(?:the|an?|any|all|some|my|out|me|what|where|who|how)\b)(?P<what>\S+(?: \S+){0,2}?)) "
+    r"(?:on|in) (?:this|the) (?:page|document|article|pdf|text)[.!]?$",
+    re.I,
+)
 _IN_A_BROWSER = {"alt+left": "back", "alt+right": "forward", "f5": "refresh"}
 _MODIFIER = {"control": "ctrl", "ctrl": "ctrl", "shift": "shift", "alt": "alt", "alternate": "alt"}
 MAX_TARGET_WORDS = 7  # what a button or link is called; more is a sentence about something
@@ -903,7 +1031,43 @@ def _one_step(what: str, *, named: bool, here: bool, page: bool) -> Call | None:
     return ("click", {"target": click["what"]}) if click else None
 
 
-def front_call(phrase: str, app: str, *, browser: bool) -> Call | None:
+def last_window_call(phrase: str) -> Call | None:
+    """ "Switch window", "go back to the last window"."""
+    return ("focus_app", {"name": "the last window"}) if _LAST_WINDOW.match(phrase) else None
+
+
+def private_window_call(phrase: str) -> Call | None:
+    return ("browser_tab", {"action": "private"}) if _PRIVATE_WINDOW.match(phrase) else None
+
+
+def find_words(raw: str) -> str | None:
+    """What to find on the page or in the document you look at."""
+    match = _FIND_WORDS.match(raw)
+    return (match["word"] or match["what"]).strip() if match else None
+
+
+def _by_program(phrase: str, app: str, program: str, *, browser: bool) -> Call | None:
+    if _A_NEW_WINDOW.match(phrase) and phrase != "window":
+        return "open_app", {"name": app, "new_window": True}
+    if _SAVE_AS.match(phrase):
+        keys = "ctrl+s" if browser else "f12" if program in _F12_SAVES_AS else "ctrl+shift+s"
+        return "press_keys", {"app": app, "keys": keys}
+    line = _NEW_LINE.match(phrase)
+    if line:
+        # Where Enter sends what you wrote, and on a web page it may, Shift+Enter does not.
+        sends = browser or program in SENDS_WITH_ENTER | {"whatsapp", "whatsapp.root"}
+        key = "shift+enter" if sends else "enter"
+        return "press_keys", {"app": app, "keys": key if line["line"] else f"{key}, {key}"}
+    go, leave = _FULL_SCREEN.match(phrase), _LEAVE_FULL_SCREEN.match(phrase)
+    if go or leave:
+        shown = ("f11", "f11") if browser else _FULL_KEYS.get(program)
+        if shown:
+            return "press_keys", {"app": app, "keys": shown[0] if go else shown[1]}
+        return "arrange_window", {"app": app, "place": "maximize" if go else "restore"}
+    return None
+
+
+def front_call(phrase: str, app: str, *, browser: bool, program: str = "") -> Call | None:
     """ "Press enter", "click Reply", "scroll down", "undo": in `app`, the window in front."""
     way = _SCROLL.match(phrase)
     if way:
@@ -916,10 +1080,15 @@ def front_call(phrase: str, app: str, *, browser: bool) -> Call | None:
     to_end = _SCROLL_TO.match(phrase)
     if to_end:
         return "scroll", {"direction": "top" if to_end["end"] == "top" else "bottom", "app": app}
+    special = _by_program(phrase, app, program, browser=browser)
+    if special is not None:
+        return special
     shortcut = _SHORTCUTS.get(phrase)
     if shortcut is not None:
         if browser and shortcut in _IN_A_BROWSER:
             return "browser_tab", {"action": _IN_A_BROWSER[shortcut], "browser": app}
+        if shortcut == "f5" and program != "explorer":
+            return None  # elsewhere F5 is the time of day, a slide show, or a program that runs
         return "press_keys", {"app": app, "keys": shortcut}
     press = _PRESS.match(phrase)
     if press:

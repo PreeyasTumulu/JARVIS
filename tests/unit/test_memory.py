@@ -29,6 +29,20 @@ async def test_remember_then_use_it_in_later_prompts(make_app: MakeApp) -> None:
     assert "- The user's manager is Ravi" in h.llm.requests[-1][0]["content"]
 
 
+async def test_a_fact_is_kept_about_you_and_said_to_you(make_app: MakeApp) -> None:
+    h = make_app([reply("Ravi.")])
+    await h.app.agent.run_turn("remember that my manager is Ravi")
+    await h.app.agent.run_turn("remember I prefer tea")
+    assert h.llm.requests == []
+    assert h.app.services.memory.texts() == ["The user prefers tea", "The user's manager is Ravi"]
+    told = await h.app.agent.run_turn("what do you remember about me")
+    assert told.outcomes[0].result.speech == ("I remember: You prefer tea. Your manager is Ravi.")
+    await h.app.agent.run_turn("remember that I prefer tea")
+    assert "already remember" in h.audit()[-1]["error"]
+    await h.app.agent.run_turn("who is my manager")
+    assert "- The user's manager is Ravi" in h.llm.requests[-1][0]["content"]
+
+
 async def test_list_memories(make_app: MakeApp) -> None:
     h = make_app([reply("", ("list_memories", {})), reply("Two things.")])
     h.app.services.memory.add("The user's manager is Ravi")
@@ -49,7 +63,7 @@ async def test_duplicates_and_long_facts_are_refused(make_app: MakeApp) -> None:
         ]
     )
     h.app.services.memory.add("The user prefers tea")
-    await h.app.agent.run_turn("remember I prefer tea")
+    await h.app.agent.run_turn("keep my taste in drinks in mind")
     errors = [row["error"] for row in h.audit()]
     assert "already remember" in errors[0]
     assert "longer than" in errors[1]

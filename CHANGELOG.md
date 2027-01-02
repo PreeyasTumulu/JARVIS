@@ -8,6 +8,26 @@ Versions 0.4.0 to 1.8.0 are merged to `main` with green CI, but not tagged: they
 
 The tag v1.38.0 holds everything from 1.30.0 to 1.38.0; the versions between have no tags of their own.
 
+## [2.1.0] - 2027-01-02: Phase 61
+
+Tried hard: what people really say, in every wording that came to mind.
+
+### Added
+- **Two requests in one sentence** ("open Notepad and mute the sound"), each with its own question if it needs one (ADR-192).
+- **What people say around a request** does not change it any more: "um", "please", "I want you to", "right now" (ADR-192).
+- **About a hundred everyday requests without the model** (ADR-193): alarms that ring, reminders that come back ("every weekday at 9"), "snooze", "shut down in an hour", units ("10 km in miles"), the time in other cities, how many days until a date, the weather at the weekend, the last download or screenshot, a private window, the window before, closing only this window, signing out, full screen, and the pages of Windows settings.
+- **"Tell Ravi I'm late"** and "did Ravi reply".
+- **A short question for what you left out:** "set a timer": "For how long?"
+- **"Empty the recycle bin"**, which says how much goes and always asks.
+
+### Fixed
+- **Spoken times were read wrongly:** "half past six tomorrow" was nine, "7 in the morning" was nine, "twenty to eight" was eight. One reader now does all of them, and says when it does not know.
+- **"Stop the alarm"** ended the one that rang and every one to come.
+- **Files with recovery codes or private keys in their names** are among those Jarvis never opens or reads.
+- Later commands said "at tomorrow at 9 AM".
+- **A fact you told it was kept in your own words** ("I prefer tea"), which the model could take for its own. It is now kept as a fact about you.
+- "Good morning" ended in two questions at once, and "no thanks" went to the model.
+
 ## [2.0.0] - 2027-01-02: Phase 60
 
 Ready for people who do not know it yet.

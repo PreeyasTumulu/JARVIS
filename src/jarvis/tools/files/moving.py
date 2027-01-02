@@ -29,9 +29,8 @@ from pathlib import Path
 from typing import Any, Literal
 
 from jarvis.core.steps import tell
-from jarvis.platform.known_folders import known_folder
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
-from jarvis.tools.files.guard import FileGuard
+from jarvis.tools.files.guard import FileGuard, known_place
 from jarvis.tools.files.index import normalize
 from jarvis.tools.files.selection import current_selection
 from jarvis.tools.files.tools import locate
@@ -46,7 +45,6 @@ OTHER_DRIVE = 17  # ERROR_NOT_SAME_DEVICE: Windows cannot rename across drives
 IN_USE = (32, 33)  # ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
 REASON = "it moves files of yours"
 
-_PLACES = ("documents", "desktop", "downloads", "pictures", "music", "videos")
 _BAD_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _RESERVED = re.compile(r"^(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?$", re.I)
 # Not finished, or not yours to move: downloads in progress, Office's lock files, shortcuts.
@@ -217,23 +215,6 @@ def loose_files(folder: Path, guard: FileGuard) -> list[Path]:
     ]
 
 
-def _place(guard: FileGuard, spoken: str) -> Path | None:
-    """ "Downloads", "my desktop": one of Windows' own folders."""
-    name = re.sub(r"^(?:my|the)\s+|\s+(?:folder|directory)$", "", spoken.strip(), flags=re.I)
-    folder = {"document": "documents", "download": "downloads"}.get(
-        name.casefold(), name.casefold()
-    )
-    if folder not in _PLACES:
-        return None
-    for root in guard.roots:
-        if root.name.casefold() == folder:
-            return root
-    try:
-        return known_folder(folder).resolve(strict=False)
-    except (KeyError, OSError):
-        return None
-
-
 async def folder_for(
     ctx: ToolContext, spoken: str, beside: Path | None = None
 ) -> tuple[Path, bool]:
@@ -247,16 +228,16 @@ async def folder_for(
     if path.is_absolute():
         resolved = guard.resolve(text)
         return resolved, not await asyncio.to_thread(resolved.is_dir)
-    place = _place(guard, text)
+    place = known_place(guard, text)
     if place is not None:
         return place, False
     named = _NEW_FOLDER.match(text)
     name = named["name"] if named else re.sub(r"^(?:my|the)\s+|\s+folder$", "", text, flags=re.I)
     inside = _INSIDE.match(name)
-    if inside and (where := _place(guard, inside["where"])):
+    if inside and (where := known_place(guard, inside["where"])):
         name, beside = inside["name"], where
     parts = [clean_name(part) for part in re.split(r"[\\/]", name) if part.strip()]
-    if len(parts) > 1 and (where := _place(guard, parts[0])):
+    if len(parts) > 1 and (where := known_place(guard, parts[0])):
         parts, beside = parts[1:], where
     if beside is not None:
         near = beside.joinpath(*parts)
@@ -616,7 +597,7 @@ async def _prepare_make(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
         selection = await current_selection(ctx.services.files)
         here = Path(selection.folder) if selection is not None and selection.folder else None
         allowed = here is not None and guard.inside(here.resolve(strict=False))
-        parent = here if here is not None and allowed else (_place(guard, "desktop") or Path())
+        parent = here if here is not None and allowed else (known_place(guard, "desktop") or Path())
     check = guard.check(str(parent / clean_name(args["name"])))
     return Prepared(
         args={"name": check.path.name, "where": str(check.path.parent)},

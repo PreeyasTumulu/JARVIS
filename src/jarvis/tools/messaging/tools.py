@@ -49,7 +49,8 @@ async def resolve_contact(ctx: ToolContext, spoken: str) -> Contact:
     options = [f"{c.name}, number ending {c.last_digits}" for c in choices]
     try:
         async with asyncio.timeout(ASK_TIMEOUT_S):
-            answer = await ctx.channel.ask(f"Which {name} do you mean?", options)
+            called = name.title() if name.islower() else name
+            answer = await ctx.channel.ask(f"Which {called} do you mean?", options)
     except TimeoutError:
         raise ToolError("There was no answer about which contact, so nothing was sent.") from None
     for contact, option in zip(choices, options, strict=True):

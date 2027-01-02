@@ -186,6 +186,10 @@ def restart(delay_s: int) -> None:
     _shutdown_exe("/r", "/t", str(delay_s))
 
 
+def sign_out() -> None:
+    _shutdown_exe("/l")
+
+
 def cancel_shutdown() -> None:
     _shutdown_exe("/a")
 

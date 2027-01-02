@@ -198,6 +198,9 @@ class Earcons:
         self._enabled = enabled
         self._listen = np.concatenate([tone(660, 70), tone(880, 90)])
         self._done = np.concatenate([tone(880, 60), tone(587, 90)])
+        two = np.concatenate([tone(784, 160, volume=0.35), tone(1047, 240, volume=0.35)])
+        rest = np.zeros(int(self.RATE * 0.16), np.int16)
+        self._alarm = np.concatenate([two, rest, two, rest, two])
 
     async def listening(self) -> None:
         await self._play(self._listen)
@@ -205,8 +208,11 @@ class Earcons:
     async def cancelled(self) -> None:
         await self._play(self._done)
 
-    async def _play(self, samples: Audio) -> None:
-        if self._enabled:
+    async def alarm(self) -> None:
+        await self._play(self._alarm, always=True)
+
+    async def _play(self, samples: Audio, *, always: bool = False) -> None:
+        if self._enabled or always:
             try:
                 await asyncio.to_thread(self._player.play, samples, self.RATE)
             except Exception:

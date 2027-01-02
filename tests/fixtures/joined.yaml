@@ -8,7 +8,7 @@ two:
   open notepad and calculator: open_app name=Notepad | open calculator
   "open notepad, calculator and spotify": open_app name=Notepad | open calculator and spotify
   turn off wifi and bluetooth: set_wireless which=wifi on=false | turn off bluetooth
-  turn up the volume and the brightness: set_volume change=10 | turn up the brightness
+  turn up the volume and the brightness: set_volume change=10 | turn up brightness
   set the brightness to 40 and the volume to 20: set_brightness level=40 | the volume to 20
   what's the weather in berlin and paris: weather place=berlin | what's the weather in paris
   what's the price of bitcoin and ethereum: crypto_price coin=bitcoin | what's the price of ethereum
@@ -21,6 +21,8 @@ two:
   rename report.docx to Final and then volume 30: rename_file file=report.docx name=Final | volume 30
   set a timer for 5 minutes and another for 10 minutes: set_timer seconds=300 | set a timer for 10 minutes
   remind me to call mom at 6 and call dad at 7: set_reminder message="call mom" at=6 | remind me to call dad at 7
+  remind me at 6 to call mom and at 7 to call dad: set_reminder message="call mom" at=6 | remind me at 7 to call dad
+  remind me at 6 to call mom, then open notepad: set_reminder message="call mom" at=6 | open notepad
   schedule a meeting tomorrow at 4 and call ravi: add_event title=meeting start="tomorrow at 4" | call ravi
   schedule a meeting tomorrow at 4 and a dentist at 6: add_event title=meeting | schedule a dentist at 6
   "message mom that I'm late, then call ravi": send_whatsapp contact=Amma message="I'm late" | call ravi
@@ -42,9 +44,14 @@ one:
   open claude and start a new session: claude_new
   open brave and search for flights to goa: search_site site=google query="flights to goa" browser=brave
   open spotify and play something calm: play_spotify query="something calm"
+  remind me to call mom and book tickets tomorrow: set_reminder message="call mom and book tickets" at=tomorrow
+  remind me at 6 to call mom and book tickets: set_reminder message="call mom and book tickets" at=6
+  remind me tomorrow at 9 to pay the rent and the electricity bill: set_reminder message="pay the rent and the electricity bill" at="tomorrow 9"
+  remind me on friday to buy bread and butter: set_reminder message="buy bread and butter" at=friday
+  remind me every monday to water the plants and the garden: set_reminder message="water the plants and the garden" every=monday
 model:
   - remind me to call mom at 6 and open notepad # at 6, or now?
-  - remind me to call mom and book tickets tomorrow
+  - remind me at 6 to call mom and open notepad
   - search youtube for cats and new tab
   - search for how to open a pdf and edit it
   - make a folder called Trips and move my resume there

@@ -147,7 +147,8 @@ allowed_folders = ["{documents}", "{desktop}", "{downloads}"]
 blocked_patterns = [
     ".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "*.kdbx", "*.ppk",
     "id_rsa*", "id_ed25519*", "id_ecdsa*", ".git-credentials", ".netrc", ".npmrc", ".pypirc",
-    "*credential*", "*secret*", "*password*", "*.wallet",
+    "*credential*", "*secret*", "*password*", "*passcode*", "*.wallet", "*private*key*",
+    "*recovery*code*", "*backup*code*", "*recovery*key*", "*seed*phrase*", "*2fa*", "*bitlocker*",
 ]
 blocked_extensions = [".reg"]  # opening a .reg file edits the registry
 # Opening these runs a program, so it asks first.

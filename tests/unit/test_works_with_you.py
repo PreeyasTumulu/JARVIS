@@ -258,7 +258,7 @@ def downloads_of(make_app: MakeApp, monkeypatch: pytest.MonkeyPatch) -> tuple[Ha
     downloads.mkdir()
     for name in ("a.pdf", "b.pdf", "cat.jpg", "song.mp3"):
         (downloads / name).write_bytes(b"1")
-    monkeypatch.setattr(moving, "_place", lambda guard, spoken: downloads)
+    monkeypatch.setattr(moving, "known_place", lambda guard, spoken: downloads)
     monkeypatch.setattr(selection, "explorer_windows", dict)
     return h, downloads
 

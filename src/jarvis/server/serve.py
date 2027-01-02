@@ -51,6 +51,7 @@ from jarvis.server.app import create_server
 from jarvis.server.hub import WebChannel, WebHub
 from jarvis.server.mcp_server import McpGateway
 from jarvis.server.runtime import Runtime
+from jarvis.tools.system.reminders import Ring, say_often
 from jarvis.updates import UpdateError, Updates
 from jarvis.voice.channel import SAY_YES, hear_you
 from jarvis.voice.phrases import parse_yes
@@ -204,7 +205,7 @@ async def _serve(
             notch.on_undo(_undo_button(runtime))  # the button's thread hands it to this loop
             background.append(asyncio.create_task(_show_notch(app, notch, console), name="notch"))
             background.append(asyncio.create_task(_look_around(runtime, notch), name="around"))
-        await app.start_background(_announcer(runtime, console))
+        await app.start_background(_announcer(runtime, console), _ringer(runtime, console))
         background.append(asyncio.create_task(_check_model(app, console), name="model-check"))
         # The app list and the MCP servers (Docker) are ready before the first command needs them.
         background.append(asyncio.create_task(app.services.apps.entries(), name="app-list"))
@@ -410,6 +411,19 @@ def _announcer(runtime: Runtime, console: Console) -> Callable[[str], Awaitable[
         await (runtime.voice.announce if runtime.voice is not None else alone)(text)
 
     return announce
+
+
+def _ringer(runtime: Runtime, console: Console) -> Ring:
+    """For an alarm: voice rings until you stop it, and without voice it is said a few times."""
+    alone = _speaker(runtime.app, console)
+
+    async def ring(text: str, wanted: Callable[[], bool]) -> None:
+        if runtime.voice is not None:
+            await runtime.voice.ring(text, wanted)
+        else:
+            await say_often(alone, text, wanted)
+
+    return ring
 
 
 async def _check_model(app: App, console: Console) -> None:

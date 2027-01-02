@@ -90,7 +90,7 @@ def run_voice(settings: Settings, console: Console, *, wake: bool, verbose: bool
             loading = runner.get_loop().create_task(load_models(session, settings, console))
             loading.add_done_callback(_report_loading(console))
             _print_banner(console, settings, wake_enabled)
-            runner.run(app.start_background(session.announce))
+            runner.run(app.start_background(session.announce, session.ring))
             runner.run(session.run())
         except KeyboardInterrupt:
             pass

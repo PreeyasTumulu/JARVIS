@@ -23,7 +23,7 @@ from jarvis.config import Settings, load_settings
 from jarvis.core.channel import ConfirmationRequest
 from jarvis.llm.router import Router
 from jarvis.llm.types import LLMReply, ToolCall
-from jarvis.platform import web_page
+from jarvis.platform import known_folders, web_page
 from jarvis.platform.media import MediaState
 from jarvis.platform.notifications import NotificationAccessError, RawNotification
 from jarvis.platform.radios import RadioError
@@ -655,11 +655,62 @@ def power_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Never the real thing: the real model picks tools in the -m llm scenarios, and their
     channel says yes, so one wrong choice would restart the PC the tests run on."""
     calls: list[str] = []
-    for name in ("sleep", "restart", "shut_down", "cancel_shutdown"):
+    for name in ("sleep", "restart", "shut_down", "sign_out", "cancel_shutdown"):
         monkeypatch.setattr(
             f"jarvis.platform.pc.{name}", lambda *args, name=name: calls.append(name)
         )
     return calls
+
+
+@pytest.fixture(autouse=True)
+def windows_folders(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> Callable[[str], Path]:
+    """Empty stand-ins for Documents, Downloads, Pictures, and the others: a test never looks into
+    the folders of the person who runs it."""
+    made: list[Path] = []
+
+    def folder(name: str) -> Path:
+        if name.casefold() not in known_folders._KNOWN:
+            raise KeyError(name)
+        if not made:
+            made.append(tmp_path_factory.mktemp("home"))
+        path = made[0] / name.capitalize()
+        path.mkdir(exist_ok=True)
+        return path
+
+    for module in (
+        "platform.known_folders",
+        "platform.startup",
+        "tools.files.guard",
+        "notch.around",
+    ):
+        monkeypatch.setattr(f"jarvis.{module}.known_folder", folder)
+    return folder
+
+
+class FakeBin:
+    """The recycle bin, which a test must never empty for real."""
+
+    def __init__(self) -> None:
+        self.items, self.bytes = 12, 3_400_000
+        self.fails: OSError | None = None
+
+    def holds(self) -> tuple[int, int]:
+        return self.items, self.bytes
+
+    def empty(self) -> None:
+        if self.fails is not None:
+            raise self.fails
+        self.items = self.bytes = 0
+
+
+@pytest.fixture(autouse=True)
+def recycle_bin(monkeypatch: pytest.MonkeyPatch) -> FakeBin:
+    fake = FakeBin()
+    monkeypatch.setattr("jarvis.platform.recycle_bin.holds", fake.holds)
+    monkeypatch.setattr("jarvis.platform.recycle_bin.empty", fake.empty)
+    return fake
 
 
 class FakeSwitches:
@@ -719,6 +770,7 @@ def launched(monkeypatch: pytest.MonkeyPatch, desktop: FakeDesktop) -> list[AppE
             desktop.add(entry.name, f"{entry.name.replace(' ', '')}.exe", pid=100 + len(calls))
 
     monkeypatch.setattr("jarvis.tools.apps.tools.launch", launch)
+    monkeypatch.setattr("jarvis.tools.web.tabs.start_with", lambda program, flag: None)
     return calls
 
 

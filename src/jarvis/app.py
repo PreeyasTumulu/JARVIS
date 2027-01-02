@@ -27,7 +27,7 @@ from jarvis.tools.policy import PolicyGate
 from jarvis.tools.registry import Registry
 from jarvis.tools.system.clipboard import ClipboardHistory
 from jarvis.tools.system.focus import Focus
-from jarvis.tools.system.reminders import Reminder, ReminderScheduler, lowered
+from jarvis.tools.system.reminders import Reminder, ReminderScheduler, Ring, lowered
 
 
 @dataclass
@@ -59,9 +59,14 @@ class App:
             return f"As you asked: {result.speech or 'done'}"
         return f"I couldn't {lowered(item.message)} as scheduled: {result.error}"
 
-    async def start_background(self, announce: Callable[[str], Awaitable[None]]) -> None:
+    async def start_background(
+        self,
+        announce: Callable[[str], Awaitable[None]],
+        ring: Ring | None = None,
+    ) -> None:
         """Work that runs while chat, voice, or the web UI is open (not one-shot `ask`):
-        timers and reminders, watching the notification center, and deleting old history."""
+        timers and reminders, watching the notification center, and deleting old history. `ring`
+        is for alarms; without it they are said a few times."""
         speaking = asyncio.Lock()
 
         async def say(text: str) -> None:
@@ -85,6 +90,7 @@ class App:
             self.run_scheduled,
             # Your own words to your own phone, asked for when the reminder was set (ADR-098).
             alert_phone=(lambda text: phone.alert(text, ring=True)) if phone else None,
+            ring=ring,
         )
         self.background.append(asyncio.create_task(scheduler.run(), name="reminders"))
         services = self.services

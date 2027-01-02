@@ -1502,7 +1502,20 @@ Yours, asked 2026-11-01, all as recommended.
 - **Each part passes the policy gate by itself.** A no to the first ends the sentence. When the first failed, or its window did not come to the front, nothing is typed or clicked in the window that is there instead. "Undo that" takes back all parts.
 - **A request is read as it was said, then with less and less around it** (`core/small_talk.py`): hesitating, a word said twice, "I want you to", "please", "thanks", "now". The first reading that a rule knows counts, so "and again", "now playing", and a message that ends in "thanks" keep their meaning. The model always reads what you said.
 - **Hands-free listening does not use the shorter readings.** "Yeah, just call Ravi now bro" may be for somebody in the room.
-- **After:** of 23,760 joined sentences none is cut wrongly, and where rules know both halves 95 percent need no model. Of 788 commands in 38 wordings, 12 or fewer are lost in all but one wording. It costs 3 milliseconds.
+- **Where "and" can be read two ways, the model decides.** "Remind me to call Mom at 6 and open Notepad" may want Notepad at six or now.
+- **After:** of 23,760 joined sentences none is cut wrongly, and where rules know both halves 97 percent need no model. Of 850 commands in 38 wordings, 14 or fewer are lost in all but one wording (a "like" in the middle of the sentence). It costs 3 milliseconds.
+
+### ADR-193: What people ask all day needs no model
+
+- **Context:** 479 sentences of the kind people say to an assistant all day were written down ("wake me up at half past six tomorrow", "what's 10 km in miles", "shut down in an hour", "close this window", "tell Ravi I'm late"). 265 of them went to the model: two to twenty seconds each, and now and then a wrong tool.
+- **Decision:** rules for what has one meaning (`core/all_day.py`, more in `core/hands_on.py`). 130 of the 479 still need the model, and should: they ask for an opinion, a text, or something about a page. What a sentence must mean, and what no rule may take, is a list of 248 in `tests/fixtures/all_day.yaml`.
+- **One reader for spoken times** (`read_time` in `tools/calendar/when.py`), used by reminders, alarms, shutdowns, apps opened later, and the calendar. Before, there were five, and "half past six tomorrow" rang at nine, "7 in the morning" reminded at nine, "twenty to eight" at eight. Now every word has to be known, or it is no time. An alarm at "7" is in the morning, a reminder at "7" is the next seven to come.
+- **An alarm rings,** for about a minute, until you stop it, speak, or unlock the PC. "Stop the alarm" ends the one that rings and keeps tomorrow's. Reminders can come back ("every weekday at 9"), and what was missed while the PC was off is not made up for.
+- **What is left out is asked for,** one short question: "set a timer": "For how long?"
+- **Small talk is answered by a fixed sentence** and no tool. Hands-free listening stays silent: two people thank each other too.
+- **What you tell it about yourself is kept as a fact about you** (`core/persons.py`): "I park on level 3" becomes "The user parks on level 3", and is read back as "You park on level 3". A small model that finds "I prefer tea" among its instructions takes it for a fact about itself.
+- **Not taken, on purpose:** "take out the trash" (people say it to each other), "sign out" (of what?), "sleep", "price of our shares", "tell mom to call me" (the words have to be turned around).
+- **New tools:** `convert_units`, and `empty_recycle_bin`, which always asks and says what goes. Files that look like recovery codes or keys joined the ones Jarvis never opens or reads.
 
 ## Open decisions
 

@@ -60,6 +60,7 @@ Jarvis is built in phases. Each phase ends with a stop: you test it on your lapt
 | 58 | The phone linked to the PC with a code | On `phase/58-phone-and-pc`; needs your phone | v1.45.0 |
 | 59 | Music, downloads, files, and switches in the notch; the phone with no network | On `phase/59-notch-complete`; needs your test | v1.46.0 |
 | 60 | Release 2.0: signing, a website, the video's script, first issues | On `phase/60-release-2`; each part waits for a step of yours ([PLAN.md](PLAN.md), section 8) | v2.0.0 |
+| 61 | Tested hard: two commands in one sentence, everyday commands without the model, one reader for spoken times | On `phase/61-tested-hard` | v2.1.0 |
 
 What comes after, and why in that order, is in [PLAN.md](PLAN.md).
 

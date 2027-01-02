@@ -214,7 +214,7 @@ Taken from OpenVoiceOS's intent pipeline and Home Assistant's "prefer handling c
 | `exact_phrase` | whole short commands, and "yes" to the briefing offer | "pause the music", "hang up" |
 | `arithmetic` | a request that is only a sum (ADR-082) | "what is 18 percent of 2400" |
 | `follow_up` | what leans on what came before, on the window in front, or on a standing instruction (`core/follow_up.py`, ADR-147 to ADR-150) | "again", "the second one", "no, in Chrome", "what is this page about" |
-| `template` | one slot filled from this laptop: an app that is in the app index, a volume level, mute, a note; and the everyday requests in `core/everyday.py` (ADR-121): the time, timers, reminders, windows, weather, calendar, site searches, currency, a message or call to an exact contact; last of all, work in a window that is open and named, in any wording (`core/open_windows.py`, ADR-156) | "open notepad", "volume 30", "set a timer for ten minutes", "message Mom that I'll be late", "mute the sounds in Practice" |
+| `template` | one slot filled from this laptop: an app that is in the app index, a volume level, mute, a note; and the everyday requests in `core/everyday.py` and `core/all_day.py` (ADR-121, ADR-193): the time, timers, reminders, windows, weather, calendar, site searches, currency, a message or call to an exact contact; last of all, work in a window that is open and named, in any wording (`core/open_windows.py`, ADR-156) | "open notepad", "volume 30", "set a timer for ten minutes", "message Mom that I'll be late", "mute the sounds in Practice" |
 | `agent` | everything else: the model | "find reviews of the RTX 3050 laptop GPU" |
 
 A match is only a proposed call. It enters the graph at `guard` and passes the policy gate like any call the model makes, so a stage can never run a tool by itself. Every turn records which stage handled it as `handled_by` (`exact_phrase`, `arithmetic`, `template`, `agent`, or `cloud`) in `command_history` and in the audit log. "open my report" falls through to the model, because only exact app index names and aliases match the template. "Open youtube" opens the app if one is installed and the site otherwise. Words of politeness around a request ("can you ... for me, please") are ignored. When an MCP server's keywords match too, the everyday patterns stand back and the model decides. `follow_up` can also answer with several calls, a question, or the whole request for the model ("no, the blue one" is read together with the request before it); it stands back when another stage understands the sentence by itself. On a fresh data folder the first Start menu scan takes longer than the stage limit, so that one request goes to the model while the index builds.
@@ -357,8 +357,8 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `ask_user(question, options?)` | 1 | safe | private |
 | `open_app(name, new_window?)` | 1 basic, 3 full index | safe if allowlisted, else confirm; switches to the app when it is open (ADR-135) | public |
 | `web_search(query)` | 1 | safe; confirm under the egress rule (6.1, step 4a) since Phase 8 | public, untrusted |
-| `focus_app(name)` | 3 | safe (opening an app that is not running follows the app allowlist) | public |
-| `close_app(name)` | 3 | confirm, unless on `safety.safe_to_close` and no window title shows unsaved changes | public |
+| `focus_app(name)` | 3 | also "the last window"; safe (opening an app that is not running follows the app allowlist) | public |
+| `close_app(name, this_window?)` | 3 | confirm, unless on `safety.safe_to_close` and no window title shows unsaved changes | public |
 | `vscode_open(path, line?)` | 3 | safe inside folder allowlist, else blocked | private |
 | `docker_list(include_stopped?)` | 3 | safe | private |
 | `docker_logs(container, lines?)` | 3 | safe | private, untrusted |
@@ -366,20 +366,22 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `find_file(query, kind?)` | 3 | safe, searches only allowed folders | private |
 | `move_files(files, to)`, `rename_file(file, name)`, `sort_files(folder, by?)`, `undo_files()` | 48 | confirm (floor); only inside the allowed folders, nothing is overwritten (ADR-157) | private |
 | `make_folder(name, where?)` | 48 | safe; a new, empty folder inside the allowed ones | private |
+| `empty_recycle_bin()` | 61 | confirm (floor); says how many files and how much, and cannot be taken back | private |
 | `sheet_total(column, how?, by?, only?, file?)` | 48 | safe; changes nothing (ADR-158) | private |
 | `sheet_sort(...)`, `sheet_highlight(...)`, `sheet_chart(...)`, `undo_sheet()` | 48 | confirm (floor); in the open Excel, never saved | private |
-| `open_file(path)` | 3 | safe inside allowlist; confirm for programs and scripts; blocked outside, for secrets, and for .reg | private |
+| `open_file(path)` | 3 | also "the last file I downloaded" and "downloads"; safe inside allowlist; confirm for programs and scripts; blocked outside, for secrets, and for .reg | private |
 | `read_file(path)` | 3 | safe inside allowlist; blocked outside and for secret-looking files | private, untrusted |
 | `get_selected_file()` | 3 | safe | private |
 | `search_site(site, query)` | 9 | safe; `egress`; a named site's own search page in the default browser | public |
 | `open_url(url)` | 3 | safe for http and https, blocked for any other scheme; confirm under the egress rule (6.1, step 4a) | public |
-| `browser_tab(action?, tab?, browser?)` | 43 to 45 | new, switch (a tab by name or place), next, previous, reopen, close, back, forward, refresh; safe; confirm to close a tab; starting a browser that is not running follows the app allowlist (ADR-132, ADR-143) | public |
+| `browser_tab(action?, tab?, browser?)` | 43 to 45 | new, switch (a tab by name or place), next, previous, reopen, close, back, forward, refresh, private (an incognito window); safe; confirm to close a tab; starting a browser that is not running follows the app allowlist (ADR-132, ADR-143) | public |
 | `search_here(query)` | 45 | safe; `egress`; the search box of the site in front, else its search address (ADR-146) | public |
 | `play_youtube(query?, position?, browser?)` | 45 | safe; `egress`; a video on the page in front, or looked up on YouTube; no title in the answer (ADR-144) | public |
 | `video_control(action, amount?)` | 45 | safe; YouTube's player, by its buttons and its own keys (ADR-145) | public |
 | `market_data(query)` | 4 | safe | public |
 | `weather(place?, day?)` | 4 | safe | public |
 | `convert_currency(amount, from_currency, to_currency)` | 4 | safe | public |
+| `convert_units(amount, from_unit, to_unit)` | 61 | safe; length, weight, volume, area, speed, time, temperature, and file size (ADR-193) | public |
 | `crypto_price(coin, currency?)` | 4 | safe | public |
 | `fetch_page(url)` | 4 | safe; blocked for local addresses; confirm when private data and outside content are in context (egress) | public, untrusted |
 | `set_volume(level?, change?, mute?)`, `set_brightness(level?, change?)`, `lock_screen()` | 4 | safe | public |
@@ -389,12 +391,12 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `clipboard_read()` / `clipboard_write(text)` | 4 | safe | private, untrusted / public |
 | `clipboard_history(count?)`, `clipboard_restore(position?)`, `clipboard_forget()` | 20 | safe; off until `[clipboard] history = true`; in memory only | private, untrusted / private / public |
 | `focus_start(minutes?, label?)`, `focus_end()`, `focus_status()` | 20 | safe; holds Jarvis's reminders, not Windows' notifications | private |
-| `set_timer`, `set_reminder`, `list_reminders`, `cancel_reminder(which)` | 4 | safe; cancelling more than one confirms | private |
+| `set_timer`, `set_reminder(message, in_minutes?, at?, every?, on_phone?)`, `list_reminders`, `cancel_reminder(which)` | 4, 61 | safe; cancelling more than one confirms; `every` makes it come back, and the message "Alarm" makes it ring (ADR-193) | private |
 | `type_text(app, text, field?)`, `click(app, target, how?)`, `press_keys(app, keys)`, `set_control(app, target, value)`, `drag(app, source, target)` | 6, 47 | confirm, or safe inside trusted apps except destructive targets and closing keys; always confirm in messaging apps and terminals; blocked in Registry Editor, consoles, sign-in prompts, password managers, and password fields; double click and drag in a file manager confirm; each says when nothing changed (ADR-153, ADR-154) | public |
 | `operate_app(app, task)` | 37, 47 | confirm (floor); then ordinary steps in that app run by themselves (section 6.6); blocked in messaging apps, terminals, and the apps above | private, untrusted |
 | `scroll(direction, app?, pages?)` | 44 | safe, blocked in the apps above; says when nothing moved (ADR-139) | public |
 | `arrange_window(app, place)`, `set_theme(mode)`, `keep_awake(minutes?, stop?)`, `pc_status()`, `open_settings(page?)` | 38 | safe | public |
-| `power(action)` | 38 | confirm for sleep, restart, and shut down (which wait 20 s); cancelling is safe | public |
+| `power(action, in_minutes?, at?)` | 38, 61 | confirm for sleep, restart, shut down (both wait 20 s), and signing out, now or within 24 hours; cancelling is safe | public |
 | `start_mode(name)`, `end_mode()` | 38 | safe; each step inside is rated on its own | private |
 | `hands_free(on)` | 43 | safe; always shown while it listens | private |
 | `learn_my_voice()`, `forget_my_voice()` | 53 | the first voice is safe; a voice in place of a known one, and forgetting it, confirm and have to be held (ADR-172) | private |
@@ -411,7 +413,7 @@ Text read from the clipboard, a window, a file, or a container log has values th
 | `improve_prompt()` | 43 | safe, blocked where typing is; the local model writes it | private |
 | `start_notes(title?)`, `stop_notes()` | 40 | safe; always shown while it listens | private |
 | `meeting_notes(which?, about?, show?)` | 40 | safe; the summary, or the lines about a topic | private, untrusted |
-| `tell_time(date?)` | 40 | safe | public |
+| `tell_time(date?, place?, day?)` | 40, 61 | safe; here, in a city, or which weekday a day is and how far away | public |
 | `read_screen()` | 15 | safe; every screen read with Windows OCR | private, untrusted |
 | `read_window_text(app)` | 6, 46 | with the marked text of the window in front; safe (blocked for the apps above) | private, untrusted |
 | `browser_open(url, search?)`, `browser_read()`, `browser_click(target)`, `browser_type(text, target?, submit?)` | 6 | safe; submits, purchases, and deletes confirm (search boxes do not); passwords, card numbers, one-time codes, local addresses, and WhatsApp sites blocked; open and type are `egress` | private, untrusted |

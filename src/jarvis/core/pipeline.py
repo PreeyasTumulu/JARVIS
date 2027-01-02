@@ -19,6 +19,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
 
+from jarvis.core.all_day import completed, hint, missing, small_answer, snooze_call
 from jarvis.core.everyday import (
     Call,
     app_request,
@@ -33,13 +34,18 @@ from jarvis.core.follow_up import Front, Known, Meant, follow_up, standing
 from jarvis.core.hands_on import (
     browse_call,
     claude_call,
+    find_words,
     front_call,
+    last_window_call,
     message_call,
     named_place,
     new_window_of,
+    nothing_to_say,
+    private_window_call,
     sends_it,
     step_in_window,
     whatsapp_call,
+    word_from,
 )
 from jarvis.core.joined import (
     AS_SAID,
@@ -50,6 +56,7 @@ from jarvis.core.joined import (
     alike,
     asks,
     cuts,
+    ends_in_its_time,
     ends_open,
     goes_on,
     same_again,
@@ -107,6 +114,10 @@ OPEN_ENDED = frozenset(
         "set_timer",  # "an hour ... and ten minutes"
         "weather",  # "what's the weather ... in Delhi"
         "calendar_events",
+        "tell_time",  # "what time is it ... in London"
+        "power",  # "shut down ... in an hour"
+        "find_file",  # "find my resume ... from last year"
+        "remember",
     }
 )
 
@@ -135,10 +146,18 @@ class Routed:
 StageFn = Callable[[RouteRequest], Awaitable[tuple[str, str] | Meant | None]]
 
 
-async def exact_phrase(request: RouteRequest) -> tuple[str, str] | None:
-    """Whole short commands ("pause the music", "hang up") and "yes" to the briefing offer."""
+_NO_THANKS = re.compile(
+    r"(?:no|nope|nah|not now|not today|later|maybe later|skip it)(?: (?:thanks|thank you|later|"
+    r"not (?:now|today)|maybe later|i'm good|it's fine))*"
+)
+
+
+async def exact_phrase(request: RouteRequest) -> tuple[str, str] | Meant | None:
+    """Whole short commands ("pause the music", "hang up") and the answer to the briefing offer."""
     if request.offer_pending and parse_yes(request.text):
         return "briefing", "{}"
+    if request.offer_pending and _NO_THANKS.fullmatch(plain(request.text)):
+        return Meant(reply="Okay.")
     dropped = request.services.dropped.request(request.text)
     if dropped is not None:
         return dropped[0], json.dumps(dropped[1])
@@ -155,7 +174,9 @@ async def arithmetic(request: RouteRequest) -> tuple[str, str] | None:
     return "calculate", json.dumps({"expression": expression})
 
 
-_OPEN = re.compile(r"^(?:open|launch|start|run)\s+(?:the\s+)?(?P<app>[\w .+#-]{2,40}?)(?:\s+app)?$")
+_OPEN = re.compile(
+    r"^(?:open(?: up)?|launch|start(?: up)?|run)\s+(?:the\s+)?(?P<app>[\w .+#-]{2,40}?)(?:\s+app)?$"
+)
 _MUTE = {"mute": True, "mute the volume": True, "unmute": False, "unmute the volume": False}
 # "note that the plumber comes on tuesday", "jot down buy milk", "make a note: call the bank".
 # The live test saw the model call take_note with read_notes' argument instead.
@@ -302,6 +323,9 @@ async def template(request: RouteRequest) -> tuple[str, str] | Meant | None:
         if contact is not None:
             return as_json(person_call(contact))
     words = polite_start(strip_wake_word(" ".join(request.text.split())))
+    left_out = _left_out(request, phrase, words)
+    if left_out is not None:
+        return left_out
     written = mail_call(words) or event_call(words)
     if written is not None and not _for_another_server(request):
         return as_json(written)
@@ -311,17 +335,31 @@ async def template(request: RouteRequest) -> tuple[str, str] | Meant | None:
     filing = _filing(request)
     if filing is not None:
         return as_json(filing)
+    page = _MAIL_PAGE.match(phrase)
+    if page is not None and not _for_another_server(request):
+        _, _, where = request.services.mail.address.rpartition("@")
+        return as_json(("open_url", {"url": _MAIL_PAGES.get(where.casefold(), _GMAIL)}))
     screen = await _on_screen(request, phrase)
     if screen is not None:
         return as_json(screen)
-    now = datetime.fromtimestamp(request.services.reminders.clock())
+    words_here = find_words(words)
+    if words_here is not None and (found := await _find_here(request, words_here)) is not None:
+        return found
+    reminders = request.services.reminders
+    now = datetime.fromtimestamp(reminders.clock())
     everyday = everyday_call(request.text, now)
     if everyday is None:
-        music = _music(request)
+        music = await _music(request)
         if music is not None:
             return music
-        work = await _work_in_a_window(request)
-        return as_json(work) if work is not None else None
+        work = await _work_in_a_window(request) or hint(phrase, words)
+        if work is None and reminders.rang is not None:
+            item, at = reminders.rang
+            work = snooze_call(phrase, (item.kind, item.message, reminders.clock() - at))
+        if work is not None:
+            return as_json(work)
+        answer = small_answer(phrase)
+        return Meant(reply=answer) if answer else None
     if everyday[0] != "open_url" and _for_another_server(request):
         return None
     return as_json(everyday)
@@ -335,16 +373,80 @@ _PLAY_MUSIC = re.compile(
     r"(?: music| songs?)?[.!]?$",
     re.I,
 )
-_NOT_MUSIC = re.compile(r"\b(?:videos?|movies?|films?|games?|episodes?|trailers?|on|in)\b", re.I)
+_NOT_MUSIC = re.compile(
+    r"\b(?:videos?|movies?|films?|games?|episodes?|trailers?|clips?|recordings?|slides?(?:how)?|"
+    r"presentation|messages?|voice ?mails?|chess|cards|ludo|cricket|football|sudoku|solitaire|quiz|"
+    r"dead|along|nice|my|on|in)\b",
+    re.I,
+)
 
 
-def _music(request: RouteRequest) -> Meant | None:
-    """With "use Spotify for music", "play some jazz" does not need a model to pick a player."""
-    player = request.services.memory.standing().music
+async def _music(request: RouteRequest) -> Meant | None:
+    """ "Play some jazz" does not need a model to pick a player: it is the one you told Jarvis to
+    use, or else Spotify when that is installed, or else YouTube."""
     match = _PLAY_MUSIC.match(polite_start(strip_wake_word(" ".join(request.text.split()))))
-    if not player or match is None or _NOT_MUSIC.search(match["q"]):
+    if match is None or _NOT_MUSIC.search(match["q"]):
         return None
+    player = request.services.memory.standing().music
+    if not player:
+        player = "spotify" if await request.services.apps.named("spotify") else "youtube"
     return Meant(calls=((f"play_{player}", {"query": match["q"].strip()}),))
+
+
+_MAIL_PAGE = re.compile(
+    r"^(?:open(?: up)?|go to|take me to|bring up) (?:my |the )?(?:e ?mails?|mail(?: ?box)?|inbox)$"
+)
+_GMAIL = "https://mail.google.com"
+_MAIL_PAGES = {
+    "gmail.com": _GMAIL,
+    **dict.fromkeys(("outlook.com", "hotmail.com", "live.com"), "https://outlook.live.com/mail/"),
+    "yahoo.com": "https://mail.yahoo.com",
+    "icloud.com": "https://www.icloud.com/mail",
+    "proton.me": "https://mail.proton.me",
+}
+
+
+def _left_out(request: RouteRequest, phrase: str, raw: str) -> Meant | None:
+    """ "Set a timer", "message Ravi": one short question, and the answer completes the command."""
+    asks = missing(phrase)
+    if asks is not None:
+        question, whole = asks
+
+        async def complete(answer: str) -> Meant | None:
+            known = known_to(request)
+            words = completed(whole, answer)
+            call = await known.command(words)
+            if call is not None:
+                return Meant(calls=(call,))
+            # "Open Notepad" answers nothing: it is a request of its own.
+            return None if await known.command(answer) else Meant(request=words)
+
+        return Meant(question=question, then=complete)
+    names = _people(request)
+    person = nothing_to_say(raw, names)
+    if person is None:
+        return None
+    called, contact = person
+
+    async def send(answer: str) -> Meant | None:
+        call = message_call(f"message {called} saying {answer}", names)
+        return Meant(calls=(call,)) if call else Meant(request=f"Message {contact}: {answer}")
+
+    return Meant(question=f"What should I tell {contact}?", then=send)
+
+
+async def _find_here(request: RouteRequest, words: str) -> Meant | None:
+    """ "Find the word budget on this page": the app's own search box, and the words in it."""
+    window = await asyncio.to_thread(in_front)
+    if window is None:
+        return None
+    app = await request.services.apps.window_name(window.title, window.exe)
+    return Meant(
+        calls=(
+            ("press_keys", {"app": app, "keys": "ctrl+f"}),
+            ("type_text", {"app": app, "text": words}),
+        )
+    )
 
 
 async def _in_a_sheet(request: RouteRequest) -> Call | None:
@@ -419,7 +521,10 @@ async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
     youtube = site == "youtube"
     call = (
         message_call(raw, names)
+        or last_window_call(phrase)
+        or private_window_call(phrase)
         or whatsapp_call(raw, known, in_front=in_whatsapp)
+        or word_from(phrase, known)
         or claude_call(raw, in_front=program == "claude")
         or browse_call(raw)
         or tab_call(phrase, browser=page)
@@ -442,7 +547,7 @@ async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
         entry = await apps.named(place[1])
         exe = (apps.process_name(entry, entry.name) or "").casefold() if entry else ""
         if entry is not None:
-            return front_call(place[0], entry.name, browser=exe in BROWSERS)
+            return front_call(place[0], entry.name, browser=exe in BROWSERS, program=exe)
         if not re.match(r"(?:click|tap)\b", phrase):
             return None  # no app: "click Save in Work address" names a button and its group
     if window is None:
@@ -450,14 +555,15 @@ async def _on_screen(request: RouteRequest, phrase: str) -> Call | None:
     sends = program in SENDS_WITH_ENTER and sends_it(raw)
     browser = program in BROWSERS
     words = words_to_type(raw)
-    if not sends and not words and front_call(phrase, program, browser=browser) is None:
+    here = front_call(phrase, program, browser=browser, program=program)
+    if not sends and not words and here is None:
         return None  # not about this window, so it does not wait for the app list (ADR-141)
     app = await apps.window_name(window.title, window.exe)
     if words:
         return "type_text", {"app": app, "text": words}
     if sends:
         return "press_keys", {"app": app, "keys": "enter"}
-    return front_call(phrase, app, browser=browser)
+    return front_call(phrase, app, browser=browser, program=program)
 
 
 async def _work_in_a_window(request: RouteRequest) -> Call | None:
@@ -609,11 +715,12 @@ class Reader:
             if first.name in NOT_FIRST or goes_on(first.name, cut.right):
                 continue
             rest = cut.right
-            if (
-                first.name == "set_reminder" and not cut.strong
-            ):  # "... and book tickets" is for later
+            if first.name == "set_reminder" and not cut.strong:
+                # "Remind me at 6 to call Mom and book tickets" is one. "... to call Mom at 6 and
+                # open Notepad" may be for 6 or for now.
                 rest = await self._same_again(cut.left, rest, first.name) or ""
-                doubtful = doubtful or not rest
+                unclear = second or (asks(cut.right) and ends_in_its_time(cut.left))
+                doubtful = doubtful or (not rest and unclear)
             elif not ends_open(cut.left, first.name, _arguments(first)):
                 if not second and not asks(rest):
                     rest = await self._same_again(cut.left, rest, first.name) or ""

@@ -233,7 +233,8 @@ async def weather(ctx: ToolContext, place: str | None = None, day: str = "today"
 
     Args:
         place: A city, for example "Hyderabad" or "London, UK". Leave it out for the user's home.
-        day: "today", "tomorrow", a weekday such as "friday", or a date like "2026-10-20".
+        day: "today", "tomorrow", a weekday such as "friday", "weekend", or a date like
+            "2026-10-20".
     """
     return await weather_report(ctx, place, day)
 
@@ -256,6 +257,15 @@ async def weather_report(ctx: ToolContext, place: str | None, day: str) -> ToolR
     if not dates:
         raise ToolError("The weather service sent no forecast.")
     first = date.fromisoformat(dates[0])
+    if "weekend" in day.casefold():
+        # Saturday and Sunday, or what is left of them.
+        ahead = [5 - first.weekday(), 6 - first.weekday()]
+        days = [index for index in ahead if 0 <= index < len(dates)]
+        said = [spoken_weather(found, data, index, first) for index in days]
+        return ToolResult.success(
+            data={"place": asdict(found), "dates": [dates[index] for index in days]},
+            speech=" ".join(said),
+        )
     index = day_index(day, first)
     if not 0 <= index < len(dates):
         raise ToolError("The forecast only covers the next 7 days.")

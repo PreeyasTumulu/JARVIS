@@ -270,8 +270,8 @@ class LiveTranscript:
         pause is long enough to tell. The end of the word "Jarvis" is often still in the recording,
         and Whisper cannot be sure of half a word: the careful pass over it kept the command that
         came right after waiting for up to three seconds."""
-        latest = time.monotonic() + (STOPPED_MS - SETTLED_MS) / 1000
-        while time.monotonic() < latest and self.quiet_ms < STOPPED_MS:
+        latest = self._clock() + (STOPPED_MS - SETTLED_MS) / 1000
+        while self._clock() < latest and self.quiet_ms < STOPPED_MS:
             if self._closing or self._gone or self._speech_end > end:
                 break
             time.sleep(0.01)

@@ -63,7 +63,7 @@ async def test_stages_handle_their_commands(make_app: MakeApp, said: str, expect
         "open my report",
         "volume 300",
         "message mom that I'm late",
-        "hi",
+        "hi there stranger",
         "add a note to call mom",
         "add a note to the meeting invite",
         "close the deal with ravi",

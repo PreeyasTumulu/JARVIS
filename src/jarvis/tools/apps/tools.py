@@ -23,7 +23,7 @@ from jarvis.tools.apps.index import AppEntry, launch, looks_unsaved, normalize, 
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.policy import app_risk
 from jarvis.tools.registry import tool
-from jarvis.tools.system.reminders import parse_at, spoken_when
+from jarvis.tools.system.reminders import parse_at, said_at
 from jarvis.tools.web.addresses import installed_site
 
 ALREADY_OPEN_S = 2.0  # an app that shows no new window this soon was already running
@@ -230,6 +230,12 @@ async def focus_app(ctx: ToolContext, name: str) -> ToolResult:
     Args:
         name: The app name as the user said it, for example "vs code" or "whatsapp".
     """
+    if _LAST_WINDOW.match(name):
+        window = await _last_window()
+        called = await ctx.services.apps.window_name(window.title, window.exe)
+        if await asyncio.to_thread(win.focus_window, window.hwnd):
+            return ToolResult.success(data={"focused": called}, speech=f"Switched to {called}.")
+        raise ToolError(f"Windows did not let me bring {called} to the front.")
     entry = await ctx.services.apps.get(name)
     windows = await _to_switch_to(ctx, entry, name)
     if windows:
@@ -252,6 +258,24 @@ async def focus_app(ctx: ToolContext, name: str) -> ToolResult:
     )
 
 
+_LAST_WINDOW = re.compile(r"^(?:the |my )?(?:last|previous|other) (?:window|app)$", re.I)
+
+
+async def _last_window() -> win.WindowInfo:
+    """The window you were in before the one in front: Windows keeps them in that order."""
+    windows = [
+        window
+        for window in await asyncio.to_thread(win.list_windows)
+        if not window.title.startswith(front.CHAT_TITLE)
+    ][1:]
+    for window in windows:
+        if not await asyncio.to_thread(win.is_minimized, window.hwnd):
+            return window
+    if windows:
+        return windows[0]
+    raise ToolError("There is no other window open.")
+
+
 async def _to_switch_to(
     ctx: ToolContext, entry: AppEntry | None, spoken: str
 ) -> list[win.WindowInfo]:
@@ -263,6 +287,10 @@ async def _to_switch_to(
 @focus_app.preparer
 async def _prepare_focus_app(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     spoken = args["name"]
+    if _LAST_WINDOW.match(spoken):
+        window = await _last_window()
+        called = await ctx.services.apps.window_name(window.title, window.exe)
+        return Prepared(args={"name": "the last window"}, summary=f"Switch to {called}")
     entry, error = await maybe_resolve(ctx, spoken)
     windows = await _to_switch_to(ctx, entry, spoken)
     display = entry.name if entry else spoken
@@ -282,14 +310,17 @@ async def _prepare_focus_app(ctx: ToolContext, args: dict[str, Any]) -> Prepared
 
 
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=30)
-async def close_app(ctx: ToolContext, name: str) -> ToolResult:
+async def close_app(ctx: ToolContext, name: str, this_window: bool = False) -> ToolResult:
     """Close an open app (like clicking its X button). Apps still ask about unsaved work.
 
     Args:
         name: The app name as the user said it, for example "notepad" or "calculator".
+        this_window: True only for "close this window": the one in front, and not the app's others.
     """
     entry = await ctx.services.apps.get(name)
     windows = await own_windows(ctx, entry, name)
+    if this_window:
+        windows = windows[:1]
     if not windows:
         return ToolResult.success(data={"closed": 0}, speech=f"{name} is already closed.")
     for window in windows:
@@ -297,7 +328,8 @@ async def close_app(ctx: ToolContext, name: str) -> ToolResult:
     remaining = windows
     for _ in range(8):  # up to 2 seconds for the windows to go away
         await asyncio.sleep(0.25)
-        remaining = await own_windows(ctx, entry, name)
+        there = {window.hwnd for window in await own_windows(ctx, entry, name)}
+        remaining = [window for window in windows if window.hwnd in there]
         if not remaining:
             break
     if remaining:
@@ -324,6 +356,8 @@ async def _prepare_close_app(ctx: ToolContext, args: dict[str, Any]) -> Prepared
             )
         raise error or ToolError(f"{spoken} does not seem to be open.")
     display = entry.name if entry else spoken
+    only = bool(args.get("this_window")) and len(windows) > 1
+    windows = windows[:1] if only else windows
     count = f" ({len(windows)} windows)" if len(windows) > 1 else ""
     unsaved = [w.title for w in windows if looks_unsaved(w.title)]
     safe_list = {n.casefold() for n in ctx.settings.safety.safe_to_close}
@@ -336,9 +370,11 @@ async def _prepare_close_app(ctx: ToolContext, args: dict[str, Any]) -> Prepared
             Risk.CONFIRM,
             "Closing apps asks first unless they are in safety.safe_to_close",
         )
-    return Prepared(
-        args={"name": display}, summary=f"Close {display}{count}", risk=risk, reason=reason
-    )
+    if only:
+        args, count = {"name": display, "this_window": True}, " (only the window in front)"
+    else:
+        args = {"name": display}
+    return Prepared(args=args, summary=f"Close {display}{count}", risk=risk, reason=reason)
 
 
 async def _action_prepared(ctx: ToolContext, action: str, name: str) -> Prepared:
@@ -403,11 +439,11 @@ async def schedule_app(
     approved = inner.digest if inner.risk is Risk.CONFIRM else None
     plan = {"tool": f"{action}_app", "args": inner.args, "approved": approved}
     item = reminders.add("app", inner.summary, due_at, plan)
-    when = spoken_when(item.due, datetime.fromtimestamp(reminders.clock()))
+    when = said_at(item.due, reminders.now())
     note = "" if reminders.running else " Keep Jarvis running for it to happen."
     return ToolResult.success(
         data={"id": item.id, "action": inner.summary, "due": when},
-        speech=f"I'll {inner.summary[:1].lower()}{inner.summary[1:]} at {when}.{note}",
+        speech=f"I'll {inner.summary[:1].lower()}{inner.summary[1:]} {when}.{note}",
     )
 
 
@@ -415,12 +451,10 @@ async def schedule_app(
 async def _prepare_schedule_app(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     due_at = _due(ctx, args.get("in_minutes"), args.get("at"))
     inner = await _action_prepared(ctx, args["action"], args["name"])
-    when = spoken_when(
-        datetime.fromtimestamp(due_at), datetime.fromtimestamp(ctx.services.reminders.clock())
-    )
+    when = said_at(datetime.fromtimestamp(due_at), ctx.services.reminders.now())
     return Prepared(
         args={**args, "name": inner.args["name"]},
-        summary=f"{inner.summary} at {when}",
+        summary=f"{inner.summary} {when}",
         risk=inner.risk,
         reason=inner.reason,
     )

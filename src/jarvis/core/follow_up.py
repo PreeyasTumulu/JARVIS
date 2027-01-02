@@ -14,11 +14,10 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from jarvis.core.amounts import spoken_minutes, spoken_number
 from jarvis.core.everyday import (
     BROWSER,
     reminder_call,
-    spoken_minutes,
-    spoken_number,
 )
 from jarvis.core.moment import PLACES, Call, Done, Item, Moment, app_calls, things
 from jarvis.core.standing import OWN_MEANING, Standing
@@ -468,6 +467,8 @@ def _choice(rest: str) -> _Choice | None:
         verb = "send" if match["phone"] else match["verb"]
         if match["verb"] == "send" and not match["phone"]:
             return None  # to whom is for the model
+        if match["verb"] == "go to" and match["n"] in ("top", "bottom") and not found.get("noun"):
+            return None  # of the page, that is
         noun, place = found.get("noun") or "one", spoken_position(match["n"])
         return _Choice(verb, noun, position=place, bare=bare)
     if _THAT_ONE.match(rest):
@@ -636,7 +637,8 @@ def _another_video(last: Done, choice: _Choice, corrected: bool) -> Meant | None
 _IT = re.compile(
     r"^(?P<verb>open|show(?: me)?|reopen|close|quit|exit|minimi[sz]e|maximi[sz]e|restore|"
     r"read(?: me)?|cancel|switch(?: back)? to|go back to) "
-    r"(?P<what>(?:it|that|this|them)|(?:this|that) (?:one|window|app|file|page|reminder|timer))"
+    r"(?P<what>(?:it|that|this|them)|(?:this|that) (?:one|window|app|file|page|reminder|timer)|"
+    r"(?:the )?(?:current |active )?window)"
     r"(?: again| back| up| to me| out(?: loud)?)?$"
 )
 _IT_VERBS = {
@@ -674,7 +676,8 @@ async def _it(rest: str, known: Known) -> Meant | None:
         what = (match or put or [""])["what"]  # type: ignore[call-overload]
         where = "other screen" if put and " " in put["where"] else put["where"] if put else ""
         verb = where or _IT_VERBS[match["verb"]] if match else where
-        here = what.startswith("this")
+        here = what.startswith("this") or what.removeprefix("the ").endswith("window")
+        here = here and not what.startswith("that")
         thing = moment.thing()
         a_file = thing is not None and thing.calls.get("read", ("",))[0] == "read_file"
         if "file" in what and (here or not a_file):  # the one you selected; the model goes on
@@ -702,6 +705,8 @@ async def _it(rest: str, known: Known) -> Meant | None:
             )
         if front.browser and verb == "close":
             return do(("browser_tab", {"action": "close"}))  # one tab, not all of them
+        if verb == "close" and "window" in what:
+            return do(("close_app", {"name": front.app, "this_window": True}))
         return do(app_calls(front.app)[verb], sure=not here or verb != "read")
     thing = moment.thing() if await known.command(rest) is None else None
     for shape, verb in ((_SEND_IT, "send"), (_FULL, "maximize"), (_DROP_IT, "cancel")):
@@ -888,8 +893,8 @@ async def _typed(value: str, done: Done, known: Known) -> tuple[Call, ...] | Non
             when = f"remind me to {args.get('message')} {shape.format(value)}"
             call = reminder_call(when, known.now())
             if call is not None:
-                phone = {"on_phone": True} if args.get("on_phone") else {}
-                return (*_not_that(done), (call[0], {**call[1], **phone}))
+                kept = {k: args[k] for k in ("on_phone", "every") if args.get(k)}
+                return (*_not_that(done), (call[0], {**call[1], **kept}))
         return None
     if tool == "video_control":
         if minutes and args.get("action") in ("forward", "back"):

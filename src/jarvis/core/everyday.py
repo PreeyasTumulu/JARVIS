@@ -18,6 +18,8 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
+from jarvis.core.all_day import PHRASES, all_day_call
+from jarvis.core.amounts import clock_words, spoken_minutes, spoken_number
 from jarvis.core.fast_path import exact_call
 from jarvis.tools.base import ToolError
 from jarvis.tools.data.crypto import COIN_ALIASES
@@ -30,52 +32,6 @@ from jarvis.voice.phrases import is_stop_command, plain, polite_start, strip_wak
 Call = tuple[str, dict[str, Any]]
 
 STEP = 10  # percent, for "louder" and "dimmer"
-
-_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
-_ONES += "fifteen sixteen seventeen eighteen nineteen"
-_NUMBERS = {word: value for value, word in enumerate(_ONES.split())}
-_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "ninety": 90}
-_MINUTES = {"second": 1 / 60, "minute": 1.0, "min": 1.0, "hour": 60.0}
-
-
-def spoken_number(text: str) -> float | None:
-    """ "10", "1.5", "ten", "twenty five", "a", "half a"."""
-    words = text.replace("-", " ").split()
-    if not words:
-        return None
-    if words in (["a"], ["an"]):
-        return 1.0
-    if words[0] == "half" and words[1:] in ([], ["a"], ["an"]):
-        return 0.5
-    if len(words) == 1 and re.fullmatch(r"\d{1,4}(\.\d+)?", words[0]):
-        return float(words[0])
-    if len(words) == 1:
-        value = _NUMBERS.get(words[0], _TENS.get(words[0]))
-        return None if value is None else float(value)
-    if len(words) == 2 and words[0] in _TENS and 0 < _NUMBERS.get(words[1], 0) < 10:
-        return float(_TENS[words[0]] + _NUMBERS[words[1]])
-    return None
-
-
-_PART = re.compile(r"^(?P<n>.+?)(?P<half> and a half)? (?P<unit>second|minute|min|hour)s?$")
-
-
-def spoken_minutes(text: str) -> float | None:
-    """ "ten minutes", "an hour and a half", "1 hour and 20 minutes", "30 seconds" as minutes."""
-    text = " ".join(text.casefold().split()).removeprefix("for ")
-    extra = 0.0
-    late_half = re.fullmatch(r"(.+ (second|minute|hour)s?) and a half", text)
-    if late_half:
-        text, extra = late_half[1], _MINUTES[late_half[2]] / 2
-    total = 0.0
-    for piece in re.split(r"(?<=[a-z]) and (?!a half)|, ", text):
-        part = _PART.match(piece)
-        number = spoken_number(part["n"]) if part else None
-        if part is None or number is None:
-            return None
-        total += (number + (0.5 if part["half"] else 0.0)) * _MINUTES[part["unit"]]
-    return round(total + extra, 4) if total > 0 else None
-
 
 # "Set the brightness to forty", "turn the volume up to 50", "volume down by ten percent", "half
 # volume". What is above 100 goes to the model.
@@ -290,13 +246,6 @@ def _day(text: str | None) -> str | None:
     return {"tonight": "today"}.get(text, text.removeprefix("on "))
 
 
-def _clock_words(text: str) -> str:
-    """ "at five" as "at 5", "at five thirty pm" as "at 5:30 pm"."""
-    words = [str(_NUMBERS.get(word, _TENS.get(word, word))) for word in text.casefold().split()]
-    joined = " ".join(words).removeprefix("at ").replace(" at ", " ")
-    return re.sub(r"\b(\d{1,2}) (\d{2})\b", r"\1:\2", joined)
-
-
 def reminder_call(raw: str, now: datetime) -> Call | None:
     if re.search(r"\b(phone|every|daily|weekly|each)\b", raw, re.I):
         return None  # on the phone, or again and again: more than one meaning
@@ -311,7 +260,7 @@ def reminder_call(raw: str, now: datetime) -> Call | None:
             if minutes:
                 return "set_reminder", {"message": what, "in_minutes": minutes}
         elif found.get("at"):
-            at = _clock_words(found["at"])
+            at = clock_words(found["at"])
             try:
                 parse_at(at, now)
             except (ToolError, ValueError):
@@ -399,7 +348,7 @@ def fixed_phrase(text: str) -> bool:
     return (
         is_stop_command(text)
         or exact_call(text) is not None
-        or any(pattern.fullmatch(phrase) for pattern, _ in _EXACT)
+        or any(pattern.fullmatch(phrase) for pattern, _ in (*_EXACT, *PHRASES))
     )
 
 
@@ -441,7 +390,13 @@ def everyday_call(text: str, now: datetime) -> Call | None:
     address = _ADDRESS.match(raw)
     if address:
         return "open_url", {"url": address["url"]}
-    return reminder_call(raw, now) or search_call(raw) or _coin(phrase) or _money(raw)
+    return (
+        reminder_call(raw, now)
+        or search_call(raw)
+        or _coin(phrase)
+        or _money(raw)
+        or all_day_call(phrase, raw, now)
+    )
 
 
 # Requests about a person. The caller looks the name up: only an exact contact is taken, and

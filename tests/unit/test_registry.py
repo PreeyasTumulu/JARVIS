@@ -127,6 +127,7 @@ ALL_TOOLS = {
     "understand_hindi", "show_around", "list_tasks", "stop_task",
     "check_for_update", "update_jarvis", "link_phone", "linked_phones", "unlink_phone",
     "set_wireless", "set_microphone", "take_photo", "show_lyrics",
+    "convert_units", "empty_recycle_bin",
 }  # fmt: skip
 
 

@@ -8,14 +8,18 @@ from __future__ import annotations
 
 import fnmatch
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from jarvis.config import FilesSettings
-from jarvis.platform.known_folders import expand_folder
+from jarvis.platform.known_folders import expand_folder, known_folder
 from jarvis.tools.base import Risk, ToolError
 
 log = logging.getLogger(__name__)
+
+PLACES = ("documents", "desktop", "downloads", "pictures", "music", "videos")
+_CALLED = {"document": "documents", "download": "downloads", "photos": "pictures"}
 
 
 @dataclass(frozen=True)
@@ -66,6 +70,21 @@ class FileGuard:
 
     def allows(self, path: Path) -> bool:
         return self.inside(path) and not self.is_secret(path)
+
+
+def known_place(guard: FileGuard, spoken: str) -> Path | None:
+    """ "Downloads", "my desktop": one of Windows' own folders."""
+    name = re.sub(r"^(?:my|the)\s+|\s+(?:folder|directory)$", "", spoken.strip(), flags=re.I)
+    folder = _CALLED.get(name.casefold(), name.casefold())
+    if folder not in PLACES:
+        return None
+    for root in guard.roots:
+        if root.name.casefold() == folder:
+            return root
+    try:
+        return known_folder(folder).resolve(strict=False)
+    except (KeyError, OSError):
+        return None
 
 
 def resolve_roots(specs: list[str]) -> list[Path]:

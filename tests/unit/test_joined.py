@@ -159,7 +159,7 @@ async def test_it_says_done_once(make_app: MakeApp, monkeypatch: pytest.MonkeyPa
     [
         ("mute and lock", True, True),
         ("open notepad and mute", True, True),
-        ("open notepad and play lofi", False, False),  # "... beats on YouTube" may follow
+        ("open notepad and play lofi", False, True),  # "... beats on YouTube" may follow
     ],
 )
 async def test_how_soon_voice_may_act_on_it(

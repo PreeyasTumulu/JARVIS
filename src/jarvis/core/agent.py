@@ -23,6 +23,7 @@ from enum import StrEnum
 from typing import Any
 
 from jarvis.config import Settings
+from jarvis.core.all_day import WHAT_CAN_I_DO, hint
 from jarvis.core.channel import UserChannel
 from jarvis.core.events import (
     AssistantMessage,
@@ -335,8 +336,8 @@ class Agent:
             if alone is None or alone.arguments != routed.arguments or alone.name != routed.name:
                 return False  # "the second one ... on my phone" can go on
             routed = alone
-        if routed is None or routed.name in OPEN_ENDED:
-            return False
+        if routed is None or not routed.name or routed.name in OPEN_ENDED:
+            return False  # without a name it is small talk, or a question for the rest
         return not has_more_to_come(routed.name, json.loads(routed.arguments or "{}"))
 
     async def is_command(self, text: str) -> bool:
@@ -352,8 +353,10 @@ class Agent:
             if routed.meant.always or (routed.meant.sure and just_now):
                 return True
             routed = await self._routed(text, STANDS_ALONE, certain=True)
+        if routed is None or (routed.meant is not None and not routed.meant.calls):
+            return False  # "thank you" is answered, and it is no command
         raw = polite_start(strip_wake_word(" ".join(text.split())))  # as the router reads it
-        return routed is not None and not needs_the_page(routed.name, raw, plain(text))
+        return not needs_the_page(routed.name, raw, plain(text)) and hint(plain(text)) is None
 
     async def in_english(self, text: str) -> str | None:
         """A Hindi or Hinglish request in the English that every rule knows (ADR-173). None when it
@@ -629,7 +632,7 @@ class Agent:
         elif not (fast and rt.last is not None and rt.last.call.name == "ask_user"):
             self.moment.answer = reply
         if status is TurnStatus.OK and not lane.aside and self._should_offer(rt.outcomes):
-            reply = f"{reply} {BRIEFING_OFFER}"
+            reply = f"{reply.removesuffix(WHAT_CAN_I_DO)} {BRIEFING_OFFER}"  # one question
             lane.offer_pending = True
             if speech is not None and speech.started and not speech.closed:
                 speech.add(BRIEFING_OFFER)

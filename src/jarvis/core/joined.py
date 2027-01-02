@@ -47,6 +47,7 @@ _ASKS = re.compile(
 _NAMES_IT = re.compile(r"^(?:call|name|label|title|mark) (?:it|that|this|them)\b", re.I)
 _MAKES_IT = re.compile(r"^(?:make|set|put|repeat) (?:it|that)\b", re.I)
 _REMIND = re.compile(r"^(?:.*?\b)?remind me (?:to|that|about)\b", re.I)
+_REMIND_THEN = re.compile(r"^(?:.*?\b)?remind me\b", re.I)  # "remind me at 6 to call Mom"
 _ONE_MORE = re.compile(r"^(?:another(?: one)?|one more|a second one|one) ", re.I)
 
 # Nothing of yours ends these, so what follows "and" is another request.
@@ -57,6 +58,7 @@ CLOSED = frozenset(
         "set_wireless", "set_microphone", "set_timer", "media_control", "video_control",
         "screenshot", "lock_screen", "power", "keep_awake", "pc_status", "tell_time", "weather",
         "calculate", "calculator_show", "convert_currency", "crypto_price", "market_data",
+        "convert_units", "empty_recycle_bin",
         "calendar_events", "read_mail", "read_notes", "read_notifications", "now_playing",
         "briefing", "ai_news", "scroll", "press_keys", "focus_start", "focus_end", "focus_status",
         "start_mode", "end_mode", "start_notes", "stop_notes", "take_photo", "show_lyrics",
@@ -88,7 +90,8 @@ NOT_FIRST = WHOLE | {
 ANSWERS = frozenset(
     {
         "tell_time", "weather", "calculate", "calculator_show", "convert_currency", "crypto_price",
-        "market_data", "calendar_events", "read_mail", "read_notes", "read_notifications",
+        "convert_units", "market_data", "calendar_events", "read_mail", "read_notes",
+        "read_notifications",
         "now_playing", "pc_status", "focus_status", "list_reminders", "list_memories", "ai_news",
         "briefing", "sheet_total", "linked_phones", "list_tasks", "recall",
     }
@@ -138,6 +141,11 @@ def goes_on(tool: str, right: str) -> bool:
     )
 
 
+def ends_in_its_time(reminder: str) -> bool:
+    """ "Remind me to call Mom at 6", and not "remind me at 6 to call Mom"."""
+    return _REMIND.match(reminder) is not None
+
+
 def _texts(args: dict[str, Any]) -> Iterator[str]:
     for value in args.values():
         for one in value if isinstance(value, list) else [value]:
@@ -180,6 +188,10 @@ def same_again(left: str, right: str) -> Iterator[str]:
     remind = _REMIND.match(left)
     if remind is not None:
         yield f"{remind.group()} {re.sub(r'^(?:to|that|about) ', '', right, flags=re.I)}"
+        return
+    later = _REMIND_THEN.match(left)
+    if later is not None:  # "... and at 7 to call Dad"; anything else is about the first
+        yield f"{later.group()} {right}"
         return
     begin = left.split()
     bare = re.sub(r"^(?:the|my) ", "", right, flags=re.I)

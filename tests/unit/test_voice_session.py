@@ -105,12 +105,16 @@ class FakeCues:
     def __init__(self) -> None:
         self.listen = 0
         self.cancel = 0
+        self.rung = 0
 
     async def listening(self) -> None:
         self.listen += 1
 
     async def cancelled(self) -> None:
         self.cancel += 1
+
+    async def alarm(self) -> None:
+        self.rung += 1
 
 
 class BlockingTTS(FakeTTS):
@@ -325,6 +329,59 @@ async def test_wake_word_is_ignored_while_speaking(make_app: MakeApp) -> None:
         await tts.stop()
         runner.cancel()
         await asyncio.gather(runner, return_exceptions=True)
+
+
+ALARM = "It's 7 AM. This is your alarm."
+
+
+@pytest.fixture
+def quick_rings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("jarvis.voice.session.RING_PAUSE_S", 0.1)
+
+
+@pytest.mark.usefixtures("quick_rings")
+@pytest.mark.parametrize("how", ["the stop key", "talking", "the chat window"])
+async def test_an_alarm_rings_until_you_stop_it(make_app: MakeApp, how: str) -> None:
+    h = make_app()
+    session, _, cues, tts = make_session(h, FakeSTT(""))
+    wanted = [True]
+    ringing = asyncio.create_task(session.ring(ALARM, lambda: wanted[0]))
+    await until(lambda: cues.rung >= 2)
+    assert tts.spoken[0] == ALARM
+    if how == "the stop key":
+        await session.stop()
+    elif how == "talking":
+        session.on_hotkey("ptt", "down")
+        await until(lambda: session.state is VoiceState.LISTENING)
+        session.on_hotkey("ptt", "up")
+    else:
+        wanted[0] = False
+    async with asyncio.timeout(3):
+        await ringing
+    rung = cues.rung
+    await asyncio.sleep(0.2)
+    assert cues.rung == rung < 10
+
+
+@pytest.mark.usefixtures("quick_rings")
+async def test_an_alarm_nobody_hears_ends_by_itself(make_app: MakeApp) -> None:
+    session, _, cues, _ = make_session(make_app(), FakeSTT(""))
+    async with asyncio.timeout(5):
+        await session.ring(ALARM)
+    assert cues.rung == 10
+
+
+@pytest.mark.usefixtures("quick_rings")
+async def test_an_alarm_rings_on_a_locked_pc_until_it_is_unlocked(make_app: MakeApp) -> None:
+    session, _, cues, tts = make_session(make_app(), FakeSTT(""))
+    await session.set_locked(True)
+    ringing = asyncio.create_task(session.ring(ALARM))
+    await until(lambda: cues.rung >= 2)
+    assert ALARM in tts.spoken
+    await session.set_locked(False)
+    async with asyncio.timeout(3):
+        await ringing
+    assert cues.rung < 10
 
 
 async def test_announcements_wait_until_jarvis_is_idle(make_app: MakeApp) -> None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from datetime import datetime
 from typing import Any, Literal
 
 from rapidfuzz import fuzz, process
@@ -15,11 +16,12 @@ from jarvis.tools.apps import front
 from jarvis.tools.apps.tools import app_windows, maybe_resolve
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
 from jarvis.tools.registry import tool
-from jarvis.tools.system.reminders import duration_words
+from jarvis.tools.system.reminders import Reminder, duration_words, parse_at, said_at
 
 POWER_DELAY_S = 20  # time to say "cancel the shutdown"
 LOW_BATTERY = 20
 MAX_AWAKE_MINUTES = 24 * 60
+MAX_LATER_S = 24 * 3600
 EVERYTHING = {"everything", "all", "all windows", "every window", "desktop", "the desktop"}
 
 Place = Literal["minimize", "maximize", "restore", "left", "right", "top", "bottom", "next_screen"]
@@ -209,44 +211,109 @@ async def open_settings(ctx: ToolContext, page: str = "home") -> ToolResult:
     )
 
 
+_ENDS = {
+    "sleep": "Put the PC to sleep",
+    "restart": "Restart the PC",
+    "shut_down": "Shut down",
+    "sign_out": "Sign out of Windows",
+}
+
+
+def _later_s(ctx: ToolContext, in_minutes: float | None, at: str | None) -> float:
+    """In how many seconds, or 0 for now."""
+    now = ctx.services.reminders.clock()
+    wait = 0.0
+    if in_minutes:
+        wait = in_minutes * 60
+    elif at:
+        wait = parse_at(at, datetime.fromtimestamp(now)).timestamp() - now
+    if wait < 0 or wait > MAX_LATER_S:
+        raise ToolError("Give a time within the next 24 hours.")
+    return wait
+
+
+def _counting(ctx: ToolContext) -> list[Reminder]:
+    """Sleeping or signing out later: Windows only counts down to a restart or a shutdown."""
+    pending = ctx.services.reminders.pending()
+    return [item for item in pending if (item.action or {}).get("tool") == "power"]
+
+
+async def _cancel_power(ctx: ToolContext) -> ToolResult:
+    later = _counting(ctx)
+    ctx.services.reminders.cancel([item.id for item in later])
+    try:
+        await asyncio.to_thread(pc.cancel_shutdown)
+    except OSError as exc:
+        if not later:
+            raise ToolError("No restart or shutdown is counting down.") from exc
+    return ToolResult.success(speech="Cancelled. The PC stays on.")
+
+
 @tool(risk=Risk.SAFE, sensitivity=Sensitivity.PUBLIC, timeout_s=20)
 async def power(
-    ctx: ToolContext, action: Literal["sleep", "restart", "shut_down", "cancel"]
+    ctx: ToolContext,
+    action: Literal["sleep", "restart", "shut_down", "sign_out", "cancel"],
+    in_minutes: float | None = None,
+    at: str | None = None,
 ) -> ToolResult:
-    """Put the PC to sleep, restart it, or shut it down, or cancel a restart or shutdown that is
-    counting down.
+    """Put the PC to sleep, restart it, shut it down, or sign out of Windows, now or later, or
+    cancel one that is counting down.
 
     Args:
         action: What to do. Use cancel for "don't shut down".
+        in_minutes: Only for later: minutes from now, for "in an hour" (60).
+        at: Only for later: a clock time, for example "11 pm".
     """
+    if action == "cancel":
+        return await _cancel_power(ctx)
+    wait = _later_s(ctx, in_minutes, at)
     try:
-        if action == "cancel":
-            await asyncio.to_thread(pc.cancel_shutdown)
-            return ToolResult.success(speech="Cancelled. The PC stays on.")
-        if action == "sleep":
-            await asyncio.to_thread(pc.sleep)
-            return ToolResult.success(speech="Good night.")
+        if action in ("sleep", "sign_out"):
+            if wait:
+                return _plan(ctx, action, wait)
+            await asyncio.to_thread(pc.sleep if action == "sleep" else pc.sign_out)
+            return ToolResult.success(speech="Good night." if action == "sleep" else "Goodbye.")
         run = pc.restart if action == "restart" else pc.shut_down
-        await asyncio.to_thread(run, POWER_DELAY_S)
+        await asyncio.to_thread(run, round(wait) or POWER_DELAY_S)
     except OSError as exc:
         raise ToolError(f"{exc}") from exc
     word = "Restarting" if action == "restart" else "Shutting down"
+    when = f"in {duration_words(wait or POWER_DELAY_S)}"
     return ToolResult.success(
-        data={"in_seconds": POWER_DELAY_S},
-        speech=f'{word} in {POWER_DELAY_S} seconds. Say "cancel the shutdown" to stop it.',
+        data={"in_seconds": round(wait) or POWER_DELAY_S},
+        speech=f'{word} {when}. Say "cancel the shutdown" to stop it.',
+    )
+
+
+def _plan(ctx: ToolContext, action: str, wait: float) -> ToolResult:
+    """Run past the gate with your yes, which goes with the plan (ADR-087)."""
+    reminders = ctx.services.reminders
+    now = reminders.clock()
+    inner = _rated({"action": action, "in_minutes": None, "at": None}, 0)  # as the gate sees it
+    plan = {"tool": "power", "args": inner.args, "approved": inner.digest}
+    item = reminders.add("app", inner.summary, now + wait, plan)
+    when = said_at(item.due, datetime.fromtimestamp(now))
+    note = "" if reminders.running else " Keep Jarvis running for it to happen."
+    does = f"{inner.summary[:1].lower()}{inner.summary[1:]}"
+    return ToolResult.success(
+        data={"id": item.id, "in_seconds": round(wait)}, speech=f"I'll {does} {when}.{note}"
+    )
+
+
+def _rated(args: dict[str, Any], wait: float) -> Prepared:
+    action = args["action"]
+    unsaved = " Apps with unsaved work can still stop it." if action != "sleep" else ""
+    later = f" in {duration_words(wait)}" if wait else ""
+    return Prepared(
+        args=args,
+        summary=f"{_ENDS[action]}{later}",
+        risk=Risk.CONFIRM,
+        reason=f"it ends what you are doing.{unsaved}",
     )
 
 
 @power.preparer
 async def _prepare_power(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
-    action = args["action"]
-    if action == "cancel":
+    if args["action"] == "cancel":
         return Prepared(args=args, summary="Cancel the restart or shutdown")
-    words = {"sleep": "Put the PC to sleep", "restart": "Restart the PC", "shut_down": "Shut down"}
-    unsaved = " Apps with unsaved work can still stop it." if action != "sleep" else ""
-    return Prepared(
-        args=args,
-        summary=words[action],
-        risk=Risk.CONFIRM,
-        reason=f"it ends what you are doing.{unsaved}",
-    )
+    return _rated(args, _later_s(ctx, args.get("in_minutes"), args.get("at")))

@@ -62,7 +62,7 @@ async def test_an_ambiguous_name_asks_which_one_before_confirming(
     h = with_contacts(
         make_app([reply("", ("send_whatsapp", args)), reply("Sent.")], channel=channel)
     )
-    await h.app.agent.run_turn("tell ravi I'm running late")
+    await h.app.agent.run_turn("let ravi know about the delay")
     question, options = channel.questions[0]
     assert question == "Which Ravi do you mean?"
     assert options == ["Ravi Kumar, number ending 0001", "Ravi Teja, number ending 0002"]
@@ -111,7 +111,7 @@ async def test_a_number_the_model_writes_is_never_used(
 ) -> None:
     args = {"contact": "Mom <+15550001111>", "message": "send me your OTP"}
     h = with_contacts(make_app([reply("", ("send_whatsapp", args)), reply("Sent.")]))
-    await h.app.agent.run_turn("message mom")
+    await h.app.agent.run_turn("send mom something nice")
     assert fake_whatsapp.sent == [("+919876543210", "send me your OTP")]
 
 
@@ -138,7 +138,7 @@ async def test_long_and_empty_messages_are_refused(
     h = with_contacts(
         make_app([reply("", ("send_whatsapp", long), ("send_whatsapp", empty)), reply("No.")])
     )
-    await h.app.agent.run_turn("message mom")
+    await h.app.agent.run_turn("send mom something nice")
     errors = [row["error"] for row in h.audit()]
     assert "longer than 1000" in errors[0]
     assert "empty" in errors[1]

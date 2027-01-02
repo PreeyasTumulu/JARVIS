@@ -125,7 +125,7 @@ _TOOLS: dict[str, str] = {
     "focus_end focus_status schedule_app",
     "bell": "read_notifications notify_phone",
     "music": "show_lyrics play_spotify play_youtube media_control now_playing video_control",
-    "folder": "find_file move_files sort_files make_folder rename_file",
+    "folder": "find_file move_files sort_files make_folder rename_file empty_recycle_bin",
     "file": "open_file read_file get_selected_file read_notes open_notes",
     "mic": "set_microphone start_notes stop_notes meeting_notes hands_free",
     "phone": "call_contact ring_phone hang_up send_to_phone",
@@ -134,7 +134,7 @@ _TOOLS: dict[str, str] = {
     "screen": "look_at_screen read_screen screenshot",
     "window": "open_app close_app focus_app arrange_window read_window_text open_settings",
     "sheet": "add_sheet_row sheet_chart sheet_highlight sheet_sort sheet_total calculate "
-    "calculator_show",
+    "calculator_show convert_units",
     "send": "send_whatsapp whatsapp_reply whatsapp_open whatsapp_read whatsapp_learn_names "
     "open_chat",
     "search": "web_search search_here search_site",

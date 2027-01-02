@@ -1,0 +1,273 @@
+# What people ask a voice assistant all day, each with the one thing it means (ADR-193), read by
+# tests/unit/test_all_day.py. Written like meant.yaml: the window in front, what is said, and the
+# call. "ask" is one short question, "reply" an answer without a tool, "model" what no rule may take.
+groups:
+  - front: null
+    say:
+      open my email: open_url url=https://mail.google.com
+      open my inbox: open_url url=https://mail.google.com
+      check my email: read_mail
+      any new emails: read_mail
+      open my downloads: open_file path=downloads
+      show my downloads: open_file path=downloads
+      open my documents folder: open_file path=documents
+      open the desktop folder: open_file path=desktop
+      go to my downloads folder: open_file path=downloads
+      find my resume: find_file query=resume kind=file
+      open my resume: open_file path=resume
+      where is my resume: find_file query=resume kind=file
+      open my cv: open_file path=cv
+      find my passport: find_file query=passport kind=file
+      open the last file I downloaded: open_file path="the last file i downloaded"
+      open the pdf I just downloaded: open_file path="the pdf i just downloaded"
+      open my last screenshot: open_file path="my last screenshot"
+      create a folder called projects: make_folder name=projects
+      empty the recycle bin: empty_recycle_bin
+      clear the trash: empty_recycle_bin
+      minimize everything: arrange_window app=everything place=minimize
+      go to the desktop: arrange_window app=everything place=minimize
+      switch window: focus_app name="the last window"
+      go back to the last window: focus_app name="the last window"
+      alt tab: focus_app name="the last window"
+      open up calculator: open_app name=Calculator
+      turn the volume up: set_volume change=10
+      turn it down a bit: set_volume change=-10
+      a bit louder: set_volume change=10
+      make it louder: set_volume change=10
+      it's too loud: set_volume change=-10
+      it's too quiet: set_volume change=10
+      volume to max: set_volume level=100
+      full volume: set_volume level=100
+      volume to eighty: set_volume level=80
+      mute the sound: set_volume mute=true
+      turn the sound back on: set_volume mute=false
+      brightness up: set_brightness change=10
+      make the screen brighter: set_brightness change=10
+      dim the screen: set_brightness change=-10
+      it's too bright: set_brightness change=-10
+      set brightness to seventy: set_brightness level=70
+      dark mode: set_theme mode=dark
+      switch to light mode: set_theme mode=light
+      turn on the wifi: set_wireless which=wifi on=true
+      connect to wifi: open_settings page=wifi
+      turn on airplane mode: open_settings page="airplane mode"
+      turn on the hotspot: open_settings page=hotspot
+      turn on night light: open_settings page="night light"
+      turn on do not disturb: open_settings page=focus
+      turn off notifications: open_settings page=notifications
+      turn on battery saver: open_settings page=battery
+      connect my headphones: open_settings page=bluetooth
+      change my wallpaper: open_settings page=background
+      check for updates: open_settings page=updates
+      uninstall an app: open_settings page=apps
+      lock it: lock_screen
+      put the computer to sleep: power action=sleep
+      shut down: power action=shut_down
+      turn off the computer: power action=shut_down
+      restart the pc: power action=restart
+      sign out of windows: power action=sign_out
+      restart in ten minutes: power action=restart in_minutes=10
+      shut down in an hour: power action=shut_down in_minutes=60
+      shut down the pc at 11 pm: power action=shut_down at="11 pm"
+      put the laptop to sleep in 30 minutes: power action=sleep in_minutes=30
+      cancel the shutdown: power action=cancel
+      don't let the screen turn off: keep_awake
+      keep the screen on: keep_awake
+      let the screen turn off again: keep_awake stop=true
+      how much space is left: pc_status
+      is it charging: pc_status
+      how much ram is being used: pc_status
+      time please: tell_time
+      what day is it tomorrow: tell_time date=true day=tomorrow
+      what day is the 15th: tell_time date=true day="the 15th"
+      how many days until christmas: tell_time date=true day=christmas
+      what time is it in london: tell_time place=london
+      what time is it in new york right now: tell_time place="new york"
+      how's the weather today: weather day=today
+      will it rain tomorrow: weather day=tomorrow
+      do I need an umbrella: weather day=today
+      how hot is it outside: weather day=today
+      what's the weather in mumbai: weather day=today place=mumbai
+      what's the weather this weekend: weather day=weekend
+      set an alarm for 7 am: set_reminder message=Alarm at="7 am"
+      set an alarm for 7: set_reminder message=Alarm at="7 am"
+      set an alarm for half past six tomorrow: set_reminder message=Alarm at="half past 6 tomorrow am"
+      wake me up at 6: set_reminder message="Wake up" at="6 am"
+      wake me up at 6 30 tomorrow: set_reminder message="Wake up" at="6:30 tomorrow am"
+      wake me up every weekday at 7: set_reminder message="Wake up" at="7 am" every=weekday
+      cancel the alarm: cancel_reminder which=alarm
+      cancel my 7 am alarm: cancel_reminder which="7 am alarm"
+      timer 15 minutes: set_timer seconds=900
+      25 minute timer: set_timer seconds=1500
+      how much time is left: list_reminders
+      how long is left on the timer: list_reminders
+      stop the timer: cancel_reminder which=timer
+      remind me to drink water in an hour: set_reminder message="drink water" in_minutes=60
+      remind me tomorrow to pay the rent: set_reminder message="pay the rent" at=tomorrow
+      remind me every day at 9 to take my medicine: set_reminder message="take my medicine" every=day at=9
+      remind me to take my pills every day at 9: set_reminder message="take my pills" every=day at=9
+      remind me to stretch every 30 minutes: set_reminder message=stretch every="30 minutes"
+      show my reminders: list_reminders
+      delete the reminder about rent: cancel_reminder which=rent
+      cancel all reminders: cancel_reminder which="all reminders"
+      what do I have to do today: calendar_events day=today
+      do I have any meetings today: calendar_events day=today
+      when is my next meeting: calendar_events day=next
+      what's my schedule for friday: calendar_events day=friday
+      take a note buy milk: take_note text="buy milk"
+      write this down the door code is 4821: take_note text="the door code is 4821"
+      note down that the meeting is at 5: take_note text="the meeting is at 5"
+      play believer: play_spotify query=believer
+      play arijit singh songs: play_spotify query="arijit singh"
+      play some jazz: play_spotify query=jazz
+      what's the bitcoin price: crypto_price coin=bitcoin
+      price of bitcoin: crypto_price coin=bitcoin
+      how many grams in a pound: convert_units amount=1 from_unit=pound to_unit=grams
+      how many kilometers in 5 miles: convert_units amount=5 from_unit=miles to_unit=kilometers
+      convert 5.5 miles to kilometers: convert_units amount=5.5 from_unit=miles to_unit=kilometers
+      what is 180 pounds in kilos: convert_units amount=180 from_unit=pounds to_unit=kilos
+      350 fahrenheit in celsius: convert_units amount=350 from_unit=fahrenheit to_unit=celsius
+      5 feet 9 inches in cm: convert_units amount=5.75 from_unit=feet to_unit=cm
+      100 dollars in rupees: convert_currency amount=100 from_currency=USD to_currency=INR
+      how much is 50 euros in rupees: convert_currency amount=50 from_currency=EUR to_currency=INR
+      call mom: call_contact contact=Amma
+      hang up the call: hang_up
+      message ravi I'm on my way: send_whatsapp contact="Ravi Kumar" message="I'm on my way"
+      tell ravi I'm running late: send_whatsapp contact="Ravi Kumar" message="I'm running late"
+      let ravi know that the meeting moved to friday: send_whatsapp contact="Ravi Kumar" message="The meeting moved to friday"
+      what did ravi say: read_notifications person="Ravi Kumar"
+      any message from mom: read_notifications person=Amma
+      did ravi reply: read_notifications person="Ravi Kumar"
+      read my messages: read_notifications
+      any new messages: read_notifications
+      send an email to ravi: write_email to=ravi text=
+      remember that my car is parked on level 3: remember fact="my car is parked on level 3"
+      my name is Asha: remember fact="my name is Asha"
+  - front: article
+    say:
+      close this window: browser_tab action=close
+      close the window: browser_tab action=close
+      minimize this: arrange_window app=Brave place=minimize
+      make this full screen: press_keys app=Brave keys=f11
+      full screen: press_keys app=Brave keys=f11
+      exit full screen: press_keys app=Brave keys=f11
+      open a new window: open_app name=Brave new_window=true
+      open an incognito window: browser_tab action=private
+      open a private window: browser_tab action=private
+      refresh: browser_tab action=refresh browser=Brave
+      go back: browser_tab action=back browser=Brave
+      scroll down a bit: scroll direction=down app=Brave pages=0.4
+      go to the top: scroll direction=top app=Brave
+      go to the end of the page: scroll direction=bottom app=Brave
+      make the text bigger: press_keys app=Brave keys=ctrl+plus
+      zoom out: press_keys app=Brave keys=ctrl+minus
+      reset the zoom: press_keys app=Brave keys=ctrl+0
+      print this page: press_keys app=Brave keys=ctrl+p
+      save this page: press_keys app=Brave keys=ctrl+s
+      copy this: press_keys app=Brave keys=ctrl+c
+      paste it: press_keys app=Brave keys=ctrl+v
+      cut this: press_keys app=Brave keys=ctrl+x
+      select all: press_keys app=Brave keys=ctrl+a
+      undo that: press_keys app=Brave keys=ctrl+z
+      find in page: press_keys app=Brave keys=ctrl+f
+      find the word budget on this page: press_keys app=Brave keys=ctrl+f + type_text app=Brave text=budget
+      search for shoes on this page: press_keys app=Brave keys=ctrl+f + type_text app=Brave text=shoes
+      delete the last word: press_keys app=Brave keys=ctrl+backspace
+      new line: press_keys app=Brave keys=shift+enter
+      new paragraph: press_keys app=Brave keys="shift+enter, shift+enter"
+      summarize this article: read_window_text app=Brave
+      read this to me: read_window_text app=Brave
+  - front: notepad
+    say:
+      close this window: close_app name=Notepad this_window=true
+      close window: close_app name=Notepad this_window=true
+      maximize this window: arrange_window app=Notepad place=maximize
+      full screen: arrange_window app=Notepad place=maximize
+      exit full screen: arrange_window app=Notepad place=restore
+      open a new window: open_app name=Notepad new_window=true
+      save this: press_keys app=Notepad keys=ctrl+s
+      save it: press_keys app=Notepad keys=ctrl+s
+      save the file: press_keys app=Notepad keys=ctrl+s
+      save as: press_keys app=Notepad keys=ctrl+shift+s
+      print: press_keys app=Notepad keys=ctrl+p
+      new line: press_keys app=Notepad keys=enter
+      new paragraph: press_keys app=Notepad keys="enter, enter"
+      find the word Budget in this document: press_keys app=Notepad keys=ctrl+f + type_text app=Notepad text=Budget
+  - front: youtube
+    say:
+      full screen: video_control action=full_screen
+      go to the top: scroll direction=top app=Brave
+      skip ahead 30 seconds: video_control action=forward amount=30
+      play it at double speed: video_control action=speed amount=2
+      turn on subtitles: video_control action=captions_on
+      play arijit singh songs: play_youtube query="arijit singh songs"
+      make the video full screen: video_control action=full_screen
+  # What was left out is asked for
+  - front: null
+    say:
+      set a timer: ask
+      set an alarm: ask
+      wake me up: ask
+      wake me up tomorrow: ask
+      set an alarm for monday morning: ask
+      set a reminder: ask
+      remind me: ask
+      take a note: ask
+      make a new folder: ask
+      open an app: ask
+      call someone: ask
+      message ravi: ask
+      send mom a text: ask
+      reply to ravi: ask
+      tell ravi: ask
+  # Small talk gets an answer, and no tool is called
+  - front: null
+    say:
+      hello: reply
+      thank you so much: reply
+      how are you: reply
+      who are you: reply
+      are you there: reply
+      good night: reply
+      flip a coin: reply
+      roll a dice: reply
+      pick a number between 1 and 10: reply
+  # No rule may take these
+  - front: null
+    say:
+      take out the trash: model # people say it to each other
+      empty the bin in the kitchen: model
+      sleep: model # the PC, or the person?
+      go to sleep: model
+      sign out: model # of what?
+      close everything: model
+      tell ravi where we meet: model
+      tell mom to call me: model # the words have to be turned around
+      tell mom that she should rest: model
+      tell me about the weather on mars: model
+      let me know when it's done: model
+      what did the article say: model
+      any message from a stranger: model
+      play chess: model
+      play the next episode: model
+      play my voicemail: model
+      my name is not important: model
+      price of our shares: model
+      convert 5 miles to kilograms: model
+      what am I doing this weekend: model
+      remove the app spotify: model
+      find my phone in this room: model
+      open my music: model # Spotify, or the folder?
+      "remind me to check the oven at 6, 6:15 and 6:30": model
+      remind me to watch the 9 o'clock news: model
+      set an alarm for sunrise: model
+      shut down the kitchen project: model
+  - front: article
+    say:
+      find the cheapest flight on this page: model # that is a question about it
+      find out who wrote this page: model
+  - front: notepad
+    say:
+      refresh: model # F5 writes the time of day there
+      delete this: model
+      find the cheapest flight in this document: model

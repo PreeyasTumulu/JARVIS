@@ -17,13 +17,13 @@ from tests.conftest import FakeChannel, FakeDesktop, FakeSearch, Hang, MakeApp, 
 
 async def test_plain_answer_needs_no_tools(make_app: MakeApp) -> None:
     h = make_app([reply("Hello there.")])
-    result = await h.app.agent.run_turn("hi")
+    result = await h.app.agent.run_turn("say something nice")
 
     assert result.status is TurnStatus.OK
     assert result.text == "Hello there."
     assert h.audit() == []
     history = h.app.history.recent()
-    assert history[0]["input_text"] == "hi"
+    assert history[0]["input_text"] == "say something nice"
     assert history[0]["status"] == "ok"
 
 
@@ -62,7 +62,7 @@ async def test_a_follow_up_has_the_tools_of_the_request_before(make_app: MakeApp
     h = make_app([reply("Which container?"), reply("Okay."), reply("You're welcome.")])
     await h.app.agent.run_turn("stop the container")
     await h.app.agent.run_turn("the second one")
-    await h.app.agent.run_turn("thanks")
+    await h.app.agent.run_turn("thanks for all of that today")
     seen = [{t["function"]["name"] for t in tools or []} for tools in h.llm.tools_seen]
     assert "docker_stop" in seen[0]
     assert "docker_stop" in seen[1]
@@ -204,14 +204,14 @@ async def test_cancel_stops_turn_and_session_continues(make_app: MakeApp) -> Non
 
 async def test_model_server_error_is_reported(make_app: MakeApp) -> None:
     h = make_app([LLMError("I can't reach the model server.")])
-    result = await h.app.agent.run_turn("hi")
+    result = await h.app.agent.run_turn("say something nice")
     assert result.status is TurnStatus.ERROR
     assert "can't reach" in result.text
 
 
 async def test_unexpected_bug_fails_the_turn_not_the_session(make_app: MakeApp) -> None:
     h = make_app([RuntimeError("bug"), reply("Fine now.")])
-    result = await h.app.agent.run_turn("hi")
+    result = await h.app.agent.run_turn("say something nice")
     assert result.status is TurnStatus.ERROR
     assert (await h.app.agent.run_turn("again")).status is TurnStatus.OK
 
@@ -319,7 +319,8 @@ async def test_warm_up_in_a_thread_builds_the_graph_once(make_app: MakeApp) -> N
     h = make_app([reply("Hello.")])
     graph = h.app.agent._graph
     thread = h.app.agent.warm_up_in_background()
-    result = await h.app.agent.run_turn("hi")  # may race the warm-up: one build either way
+    # It may race the warm-up: one build either way.
+    result = await h.app.agent.run_turn("say something nice")
     await asyncio.to_thread(thread.join, 10)
     assert result.text == "Hello."
     assert graph._compiled is not None

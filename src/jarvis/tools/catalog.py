@@ -15,6 +15,7 @@ from jarvis.tools.chat_window import open_chat
 from jarvis.tools.data.crypto import crypto_price
 from jarvis.tools.data.currency import convert_currency
 from jarvis.tools.data.market import market_data
+from jarvis.tools.data.units import convert_units
 from jarvis.tools.data.weather import weather
 from jarvis.tools.dev.claude_app import claude_app, claude_chat
 from jarvis.tools.dev.claude_code import claude_ask, claude_open, claude_sessions, claude_stop
@@ -28,6 +29,7 @@ from jarvis.tools.files.moving import (
     sort_files,
     undo_files,
 )
+from jarvis.tools.files.recycle import empty_recycle_bin
 from jarvis.tools.files.tools import find_file, get_selected_file, open_file, read_file
 from jarvis.tools.interaction import ask_user, speak
 from jarvis.tools.link import link_phone, linked_phones, unlink_phone
@@ -145,6 +147,7 @@ def build_registry() -> Registry:
             make_folder,
             sort_files,
             undo_files,
+            empty_recycle_bin,
             vscode_open,
             docker_list,
             docker_logs,
@@ -191,6 +194,7 @@ def build_registry() -> Registry:
             market_data,
             crypto_price,
             convert_currency,
+            convert_units,
             weather,
             set_volume,
             set_brightness,

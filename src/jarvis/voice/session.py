@@ -77,6 +77,7 @@ LOCKED_NOTICE = "I have something for you. Unlock the PC to hear it."
 NO_MICROPHONE = "I can't open the microphone. Is it plugged in, and allowed in Windows settings?"
 MAX_MIC_DELAY_S = 0.3  # some drivers report nonsense
 MAX_HELD = 10  # things waiting to be said after unlocking; the oldest go first
+RINGS, RING_PAUSE_S = 10, 2.5  # an alarm rings for about a minute
 TAP_S = 0.3  # a key held shorter than this was tapped: carry on without it
 INSTANT_PAUSE_MS = 480  # a pause this long ends a command Jarvis already knows ("next song")
 HANDS_FREE_QUIET_S = 45.0  # a tapped dictation nobody is talking into any more ends by itself
@@ -194,6 +195,7 @@ class Notes(Protocol):
 class Cues(Protocol):
     async def listening(self) -> None: ...
     async def cancelled(self) -> None: ...
+    async def alarm(self) -> None: ...
 
 
 class VoiceSession:
@@ -247,6 +249,7 @@ class VoiceSession:
         self._held: list[str] = []  # announcements kept for after unlocking (ADR-076)
         self._idle = asyncio.Event()
         self._idle.set()
+        self._ringing = False  # an alarm goes on until this is false
         self._capture = Capture.NONE
         self._live: LiveTranscript | None = None
         self._endpointer: Endpointer | None = None
@@ -503,6 +506,7 @@ class VoiceSession:
 
     async def stop(self) -> None:
         """Stop everything: the running command, speech, listening, and any pending question."""
+        self._ringing = False
         self._drop_waiting()
         self._forget_typing()
         if self._state is VoiceState.SPEAKING:
@@ -526,6 +530,32 @@ class VoiceSession:
             await self._speak(LOCKED_NOTICE)
             return
         await self._speak(text)
+
+    async def ring(self, text: str, wanted: Callable[[], bool] = lambda: True) -> None:
+        """An alarm: a sound and the time, over and over for about a minute, until you stop it
+        (`wanted`: also in the chat window), talk to Jarvis, or unlock the PC. It rings on a locked
+        PC too: it says nothing private."""
+        was_locked, self._ringing = self._locked, True
+
+        def on() -> bool:
+            talking = self._state in (VoiceState.LISTENING, VoiceState.THINKING)
+            if talking or (was_locked and not self._locked) or not wanted():
+                self._ringing = False  # you are there
+            return self._ringing
+
+        for _ in range(RINGS):
+            while self._state not in RESTING:
+                await self._idle.wait()
+            if not on():
+                return
+            await self._cues.alarm()
+            if on():
+                await self._speak(text)
+            for _ in range(round(RING_PAUSE_S / 0.1)):
+                if not on():
+                    return
+                await asyncio.sleep(0.1)
+        self._ringing = False
 
     async def _say_held(self) -> None:
         """Back from a lock: say what came up meanwhile, unless it was locked again."""
@@ -1404,6 +1434,7 @@ class VoiceSession:
     async def _interrupt(self) -> None:
         """You are about to say something: stop talking. A command that runs goes on, and what you
         say next decides about it."""
+        self._ringing = False
         if self._state is VoiceState.SPEAKING:
             await self._tts.stop()
         if self._pending_answer is None or self._pending_answer.done():

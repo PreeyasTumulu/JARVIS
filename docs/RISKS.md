@@ -554,6 +554,12 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 - **Hearing with no network is Android's part.** The speech pack exists on Android 12 and later, not for every language, and some makers leave it out. Typing always works.
 - **The app grew** because the library that runs the model is in it, and it now needs a 64-bit phone.
 
+### R118. An alarm on a PC
+
+- **A PC that sleeps rings nothing.** Windows can wake a PC for a task, but many laptops ignore that on battery, and with the lid closed nobody hears it. Jarvis says so when it sets an alarm that is more than half an hour away. To wake up in the morning, use the phone ("remind me on my phone").
+- **With the sound off or headphones plugged in** it cannot be heard. Jarvis does not turn your volume up by itself.
+- **What was missed is said,** if it is less than a day ago, once.
+
 ### R117. A public release
 
 - **SignPath Foundation may say no.** They look at how old and how used a project is. Then the installer stays unsigned, and with Smart App Control on it cannot be used.

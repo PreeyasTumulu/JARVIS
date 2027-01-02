@@ -10,8 +10,10 @@ from pathlib import Path
 from typing import Any, Literal
 
 from jarvis.platform import windows as win
+from jarvis.platform.known_folders import expand_folder
 from jarvis.tools.apps import front
 from jarvis.tools.base import Prepared, Risk, Sensitivity, ToolContext, ToolError, ToolResult
+from jarvis.tools.files.guard import known_place
 from jarvis.tools.files.index import query_words
 from jarvis.tools.files.readers import read_document
 from jarvis.tools.files.selection import Selection, current_selection
@@ -22,6 +24,61 @@ _PATH_FILLER = {"path", "to", "users", "user", "c", "home"}
 CLEAR_LEAD = 8  # how far ahead the best search hit must be to use it without asking
 
 
+# "The last file I downloaded", "my latest download", "the pdf I just downloaded".
+_LAST = r"(?:last|latest|newest|most recent)"
+_SORT = r"(?:file|document|pdf|picture|photo|image|video|zip)"
+_DOWNLOADED = re.compile(
+    rf"^(?:the |my )?(?:{_LAST}(?: (?P<a>{_SORT}))? (?:(?:that )?i (?:just )?downloaded|"
+    rf"download(?:ed)?(?: {_SORT})?|(?:in|from) (?:my |the )?downloads?(?: folder)?)|"
+    rf"(?:(?P<b>{_SORT})|what|thing) (?:that )?i (?:just|last) downloaded)$",
+    re.I,
+)
+_SCREENSHOT = re.compile(rf"^(?:the |my )?{_LAST} screen ?shot(?: (?:that )?i took)?$", re.I)
+_PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+_SORTS = {
+    "pdf": (".pdf",), "zip": (".zip", ".rar", ".7z"), "video": (".mp4", ".mkv", ".mov", ".webm"),
+    "picture": _PICTURES, "photo": _PICTURES, "image": _PICTURES,
+    "document": (".pdf", ".docx", ".doc", ".odt", ".rtf", ".txt", ".pptx", ".xlsx"),
+}  # fmt: skip
+_UNFINISHED = (".crdownload", ".part", ".partial", ".tmp", ".ini")
+
+
+def _newest(folder: Path, suffixes: tuple[str, ...] = ()) -> Path | None:
+    """The file that came into this folder last, without downloads that are not finished."""
+    try:
+        files = [
+            path
+            for path in folder.iterdir()
+            if path.is_file()
+            and not path.name.startswith(("~$", "."))
+            and path.suffix.casefold() not in _UNFINISHED
+            and (not suffixes or path.suffix.casefold() in suffixes)
+        ]
+        return max(files, key=lambda path: path.stat().st_mtime, default=None)
+    except OSError:
+        return None
+
+
+async def _last_one(ctx: ToolContext, raw: str) -> Path | None:
+    """The newest download or screenshot, when that is what the words mean."""
+    said = " ".join(raw.split()).strip(" .!?")
+    got = _DOWNLOADED.match(said)
+    if got:
+        sort = (got["a"] or got["b"] or "file").casefold()
+        folder = known_place(ctx.services.files.guard, "downloads")
+        what = f"{sort} in your Downloads folder"
+    elif _SCREENSHOT.match(said):
+        sort = "picture"
+        folder = expand_folder(ctx.settings.system.screenshot_folder)
+        what = "screenshot"
+    else:
+        return None
+    found = await asyncio.to_thread(_newest, folder, _SORTS.get(sort, ())) if folder else None
+    if found is None:
+        raise ToolError(f"There is no {what}.")
+    return found
+
+
 async def locate(ctx: ToolContext, raw: str) -> str:
     """A real path for what the model passed.
 
@@ -29,6 +86,9 @@ async def locate(ctx: ToolContext, raw: str) -> str:
     exist, search for the words in it and use the best hit when it clearly stands out;
     otherwise fail with the closest real paths so the model can pick one or ask.
     """
+    last = await _last_one(ctx, raw)
+    if last is not None:
+        return str(last)
     text = raw.strip().strip('"')
     candidate = Path(text)
     if candidate.is_absolute():
@@ -76,8 +136,9 @@ async def open_file(ctx: ToolContext, path: str) -> ToolResult:
     no find_file call is needed first.
 
     Args:
-        path: The file's name as the user said it ("my resume", "march invoice pdf"), or a
-            full path from find_file or get_selected_file.
+        path: The file's name as the user said it ("my resume", "march invoice pdf", "the last
+            file I downloaded"), a folder such as "downloads", or a full path from find_file or
+            get_selected_file.
     """
     before = await front.windows_now()
     await asyncio.to_thread(os.startfile, path)  # type: ignore[attr-defined,unused-ignore]
@@ -97,7 +158,15 @@ def _shows(path: Path) -> front.Belongs:
 
 @open_file.preparer
 async def _prepare_open(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
-    check = ctx.services.files.guard.check(await locate(ctx, args["path"]), opening=True)
+    guard = ctx.services.files.guard
+    place = known_place(guard, args["path"])
+    shot = _SCREENSHOT.match(args["path"].strip(" .!?")) is not None
+    if place is not None or shot:
+        # Showing one of Windows' own folders, or the newest screenshot, on your own screen reads
+        # nothing, so this also works for folders that Jarvis may not look into (ADR-193).
+        path = place or Path(await locate(ctx, args["path"]))
+        return Prepared(args={"path": str(path)}, summary=f"Open {path}")
+    check = guard.check(await locate(ctx, args["path"]), opening=True)
     return Prepared(
         args={"path": str(check.path)},
         summary=f"Open {check.path}",

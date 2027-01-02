@@ -430,7 +430,7 @@ async def test_what_you_marked_goes_along(make_app: MakeApp, desktop: FakeDeskto
 
 async def test_a_spoken_correction_changes_the_task_that_runs(make_app: MakeApp) -> None:
     h = make_app([Hang(), reply("Here it is.")])
-    said = ("find my resume", "no, the cover letter")
+    said = ("find the letter I sent to the bank", "no, the cover letter")
     async with listening(h, *said, judge=Judge(1.0)) as (session, mic, _):
         speak(session, mic)
         await until(lambda: h.app.agent.busy and bool(h.llm.requests))
@@ -439,12 +439,12 @@ async def test_a_spoken_correction_changes_the_task_that_runs(make_app: MakeApp)
         await until(lambda: session.state is VoiceState.IDLE and not h.app.agent.busy)
     asked = str(h.llm.requests[-1][-1]["content"])
     assert "no, the cover letter" in asked
-    assert "find my resume" in asked
+    assert "find the letter I sent to the bank" in asked
 
 
 async def test_talk_does_not_change_the_task_that_runs(make_app: MakeApp) -> None:
     h = make_app([Hang()])
-    said = ("find my resume", "no, I'll be there at six")
+    said = ("find the letter I sent to the bank", "no, I'll be there at six")
     async with listening(h, *said, judge=Judge(1.0)) as (session, mic, _):
         speak(session, mic)
         await until(lambda: h.app.agent.busy and bool(h.llm.requests))
@@ -492,7 +492,7 @@ async def test_a_spoken_answer_to_a_confirmation(answer: str, yes: bool, instead
 def test_a_typed_correction_is_not_refused(make_app: MakeApp) -> None:
     with served(make_app, [Hang(), reply("Here it is.")]) as (client, h), tab(client) as ws:
         ws.receive_json()
-        ws.send_json({"type": "command", "text": "find my resume"})
+        ws.send_json({"type": "command", "text": "find the letter I sent to the bank"})
         for _ in range(200):  # until the model is working on it
             if h.llm.requests:
                 break
@@ -500,7 +500,7 @@ def test_a_typed_correction_is_not_refused(make_app: MakeApp) -> None:
         ws.send_json({"type": "command", "text": "no, the cover letter"})
         assert until_kind(ws, "turn_finished")[-1]["status"] == "cancelled"
         assert until_kind(ws, "assistant_message")[-1]["text"] == "Here it is."
-    assert "find my resume" in str(h.llm.requests[-1][-1]["content"])
+    assert "find the letter I sent to the bank" in str(h.llm.requests[-1][-1]["content"])
 
 
 # From now on

@@ -162,7 +162,7 @@ async def test_find_then_open_through_the_agent(make_app: MakeApp, desktop: Fake
         reply("", ("open_file", {"path": target})),
         reply("Opened your resume."),
     ]
-    await h.app.agent.run_turn("open my resume")
+    await h.app.agent.run_turn("open the resume I made for the bank")
     found = json.loads(h.audit()[0]["result_json"])
     assert found[0]["path"] == target
     assert desktop.opened_files == [target]

@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from operator import attrgetter
 from typing import TYPE_CHECKING, Any, Literal
 
+from jarvis.core.persons import about_user, to_you
 from jarvis.core.standing import OWN_MEANING, STANDING, Standing, rule
 from jarvis.storage.db import Database
 from jarvis.tools.base import (
@@ -143,6 +144,7 @@ async def _prepare_remember(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
     found = rule(fact)
     if found is not None and found.taken:
         raise ToolError(OWN_MEANING)
+    fact = about_user(fact) if found is None else fact
     store = ctx.services.memory
     if len(store.all()) >= MAX_MEMORIES:
         raise ToolError(f"I already keep {MAX_MEMORIES} memories. Ask the user what to forget.")
@@ -154,7 +156,7 @@ async def _prepare_remember(ctx: ToolContext, args: dict[str, Any]) -> Prepared:
         reason = "outside content is in this conversation, and a memory comes back in every prompt"
     return Prepared(
         args={"fact": fact, "about": args.get("about") or "user"},
-        summary=f'Remember: "{fact}"',
+        summary=f'Remember: "{to_you(fact)}"',
         risk=risk,
         reason=reason,
     )
@@ -168,7 +170,7 @@ async def list_memories(ctx: ToolContext) -> ToolResult:
         return ToolResult.success(data={"count": 0}, speech="I don't have anything remembered yet.")
     return ToolResult.success(
         data={"count": len(memories), "memories": [m.text for m in memories]},
-        speech="I remember: " + ". ".join(m.text for m in memories[:5]) + ".",
+        speech="I remember: " + ". ".join(to_you(m.text) for m in memories[:5]) + ".",
     )
 
 

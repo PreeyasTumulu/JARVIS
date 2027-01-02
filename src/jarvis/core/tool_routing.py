@@ -392,12 +392,23 @@ GROUPS: dict[str, Group] = {
             r"(left|right|top|bottom) half|side by side)\b"
         ),
     ),
+    "units": Group(
+        ("convert_units",),
+        re.compile(
+            r"\b(convert|celsius|fahrenheit|kelvin|(kilo|centi|milli)?met(er|re)s?|km|cm|mm|"
+            r"inch(es)?|foot|feet|yards?|miles?|(kilo|milli)?grams?|kilos?|kg|pounds?|lbs?|ounces?|"
+            r"(milli)?lit(er|re)s?|gallons?|acres?|hectares?|(square|sq) \w+|mph|kmph|"
+            r"(mega|giga|tera)bytes?|[mgt]b)\b"
+        ),
+    ),
+    "recycle bin": Group(("empty_recycle_bin",), re.compile(r"\b(recycl(e|ing) bin|trash)\b")),
     "pc": Group(
         ("pc_status", "set_theme", "keep_awake", "open_settings", "power"),
         re.compile(
             r"\b(battery|charg(e|ing)|cpu|processor|ram|memory usage|disk( space)?|storage|"
             r"(dark|light) (mode|theme)|theme|awake|(go to |from )sleep\w*|sleep|restart|reboot|"
-            r"shut ?down|turn off (the |my )?(pc|laptop|computer)|\w+ settings)\b"
+            r"shut ?down|(turn|switch|power) off (the |my )?(pc|laptop|computer)|\w+ settings|"
+            r"(sign|log) (me )?(out|off))\b"
         ),
     ),
     "modes": Group(
@@ -420,7 +431,7 @@ GROUPS: dict[str, Group] = {
     "time": Group(
         ("set_timer", "set_reminder", "list_reminders", "cancel_reminder", "schedule_app"),
         re.compile(
-            r"\b(remind\w*|timers?|alarms?|countdown|schedul\w*|cancel)\b"
+            r"\b(remind\w*|timers?|alarms?|wake me|snooze|countdown|schedul\w*|cancel)\b"
             r"|\bin \d+(\.\d+)? ?(seconds?|secs?|minutes?|mins?|hours?|hrs?)\b"
             r"|\bat \d{1,2}(:\d{2})? ?(am|pm)?\b"
         ),

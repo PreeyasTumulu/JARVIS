@@ -17,6 +17,7 @@ import io.github.preeyastumulu.jarvis.phone.JarvisService
 import io.github.preeyastumulu.jarvis.phone.Store
 import io.github.preeyastumulu.jarvis.ui.MainActivity
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** What a test on a phone needs: to look at the screen, to press, and to talk to Jarvis. */
 abstract class PhoneTest {
@@ -53,6 +54,15 @@ abstract class PhoneTest {
     /** How many cards there were when you spoke last. */
     private var before = 0
 
+    private class Said(val text: String, val at: Long)
+
+    /** What Jarvis said since you spoke, as the app itself tells it. */
+    private val said = CopyOnWriteArrayList<Said>()
+
+    init {
+        JarvisService.told = { said += Said(it, System.currentTimeMillis()) }
+    }
+
     private fun remember() {
         val card = drawn().mapNotNull { it.text?.toString() }.filter { it !in listOf("Stop", "Yes", "No") }.joinToString(": ")
         if (card.isNotEmpty() && card != cards.lastOrNull()) cards += card
@@ -60,6 +70,10 @@ abstract class PhoneTest {
 
     /** What Jarvis says or said since you spoke: a short answer can come and go between two looks. */
     protected fun answers() = drawn().mapNotNull { it.text?.toString() } + cards.drop(before).map { it.substringAfter(": ") }
+
+    /** What was said, but not seen: while a big app starts, a slow phone shows a test nothing for longer
+     *  than a card stays. */
+    protected fun unseen() = said.filter { System.currentTimeMillis() - it.at > 6000 }.map { it.text }
 
     /** What keeps the app from answering, or nothing when it waits for you. */
     private fun busy(): String {
@@ -82,7 +96,7 @@ abstract class PhoneTest {
             Thread.sleep(100)
         } while (System.currentTimeMillis() < began + seconds * 1000)
         picture("failed-" + doing.filter { it.isLetterOrDigit() || it == ' ' }.replace(' ', '-'))
-        throw AssertionError("$what did not happen. On the screen: ${words().take(12).map { it.take(40) }}. Jarvis's card before: ${cards.takeLast(6).map { it.take(120) }}${busy()}")
+        throw AssertionError("$what did not happen. On the screen: ${words().take(12).map { it.take(40) }}. Jarvis's card before: ${cards.takeLast(6).map { it.take(120) }}. It said: ${said.map { it.text.take(60) }}${busy()}")
     }
 
     protected fun press(label: String) = wait("a button \"$label\"") {
@@ -98,6 +112,7 @@ abstract class PhoneTest {
 
     protected fun say(text: String) {
         before = cards.size
+        said.clear()
         instrumentation.runOnMainSync { JarvisService.running!!.command(text) }
     }
 

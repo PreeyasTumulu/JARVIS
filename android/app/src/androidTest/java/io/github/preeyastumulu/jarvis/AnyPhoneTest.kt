@@ -48,8 +48,13 @@ class AnyPhoneTest : PhoneTest() {
         Thread.sleep(2000)
     }
 
-    private fun reply(pattern: String, seconds: Int = 20) =
-        wait("a reply like \"$pattern\"", seconds) { answers().firstOrNull { Regex(pattern).containsMatchIn(it) } }
+    private fun reply(pattern: String, seconds: Int = 20): String {
+        val shape = Regex(pattern)
+        return wait("a reply like \"$pattern\"", seconds) {
+            answers().firstOrNull(shape::containsMatchIn)
+                ?: unseen().firstOrNull(shape::containsMatchIn)?.also { notes += "said, but its card was not seen: ${it.take(60)}" }
+        }
+    }
 
     private fun saying(text: String, pattern: String, seconds: Int = 20): String {
         val began = System.currentTimeMillis()
@@ -169,7 +174,13 @@ class AnyPhoneTest : PhoneTest() {
         say("go home")
         wait("the home screen") { if (inFront("launcher")) true else null }
         var began = System.currentTimeMillis()
-        say("open Settings")
+        // More than once: the Google app of a new phone can still be busy with the search before, and
+        // then it comes up over whatever was opened meanwhile.
+        for (time in 1..3) {
+            say("open Settings")
+            for (i in 1..40) if (inFront("com.android.settings")) break else Thread.sleep(250)
+            if (inFront("com.android.settings")) break else notes += "open Settings: covered by another app, time $time"
+        }
         wait("Settings") { if (inFront("com.android.settings")) true else null }
         notes += "open Settings: there after ${System.currentTimeMillis() - began} ms"
         say("go back")

@@ -487,7 +487,7 @@ async def main() -> None:
             ]
             text = "\n".join([f"{right} of {len(r.rows)} right", *missed])
             text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-            print(f"::notice title=Model benchmark {args.part}::{text}", flush=True)
+            print(f"::notice title=Tools {r.model} {args.part}, median {r.latency(0.5)} ms::{text}", flush=True)
 
 
 if __name__ == "__main__":

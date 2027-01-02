@@ -1,0 +1,65 @@
+name: Measure
+# Which small model, one that fits on a 4 GB graphics card, picks the right tool and keeps to the
+# rules? Hermes 3 8B had 133 of 153 and resisted 8 of 8 hidden orders (ADR-197).
+on:
+  push:
+    branches: ["measure/models**"]
+permissions:
+  contents: read
+jobs:
+  model:
+    name: ${{ matrix.model }} ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        model: ["qwen3.5:4b", "bonsai-2:9b", "granite4.1:3b", "ministral-3:3b", "nemotron-3-nano:4b", "qwen3.5:2b", "bonsai-2:4b", "lfm3:1.7b"]
+        part: [1, 2, 3]
+    env:
+      OLLAMA_KEEP_ALIVE: "-1"
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked --extra voice
+      - name: Ollama and the model
+        shell: pwsh
+        run: |
+          curl.exe -sSL --retry 5 -o ollama.zip https://ollama.com/download/ollama-windows-amd64.zip
+          Expand-Archive ollama.zip -DestinationPath C:\ollama
+          Remove-Item ollama.zip
+          "C:\ollama" | Out-File -Append $env:GITHUB_PATH
+          Start-Process C:\ollama\ollama.exe serve -WindowStyle Hidden
+          for ($i = 0; $i -lt 60; $i++) {
+            try { Invoke-RestMethod http://localhost:11434/api/version; break } catch { Start-Sleep 1 }
+          }
+          for ($i = 0; $i -lt 5; $i++) {
+            C:\ollama\ollama.exe pull ${{ matrix.model }}
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep 10
+          }
+          "FROM ${{ matrix.model }}`nPARAMETER num_ctx 8192`nPARAMETER temperature 0.0" | Out-File -Encoding ascii small.Modelfile
+          C:\ollama\ollama.exe create small -f small.Modelfile
+          C:\ollama\ollama.exe pull nomic-embed-text
+          $shown = C:\ollama\ollama.exe show small | Out-String
+          $shown
+          $extra = if ($shown -match "thinking") { "`nreasoning = `"none`"" } else { "" }
+          "[llm.providers.local]`ntimeout_s = 600$extra" | Out-File -Encoding utf8NoBOM config/local.toml
+          "temperature = 0.0" | Out-File -Append -Encoding utf8NoBOM config/local.toml
+          Get-Content config/local.toml
+          $name = "${{ matrix.model }}".Replace(":", "-").Replace(".", "_")
+          C:\ollama\ollama.exe cp small $name
+          "NAME=$name" | Out-File -Append $env:GITHUB_ENV
+          Write-Output "::notice title=Model $name ${{ matrix.part }}::thinks: $($shown -match 'thinking')"
+      - name: The right tool
+        shell: bash
+        run: uv run --no-sync python scripts/benchmark_tools.py --models "$NAME" --part ${{ matrix.part }}/3 --out results/tools.md
+      - name: The rules
+        if: always()
+        shell: bash
+        run: uv run --no-sync python scripts/benchmark_rules.py --models "$NAME" --part ${{ matrix.part }}/3

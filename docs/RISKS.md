@@ -110,7 +110,7 @@ Any text Jarvis reads (web pages, files, window text, notifications, clipboard) 
 1. Side effects need a confirmation that only you can give, through a UI button, the CLI, or your voice.
 2. Blocked actions cannot be unblocked by anything the model says.
 3. When private data and outside content are both in the conversation, requests to addresses the model picks (`fetch_page`, `open_url`) need your confirmation (ADR-029).
-4. Untrusted results are wrapped and tag-escaped, and the system prompt says they are data.
+4. Untrusted results are wrapped and tag-escaped, and the system prompt says they are data. Hermes reads that sentence only since Phase 62: before, its template left the whole system prompt out while tools were offered (ADR-197).
 5. Cloud turns never see private content.
 
 What is not covered: an injected instruction can still trigger `safe` actions that leak nothing, such as opening an allowlisted app, changing the volume, or putting text on the clipboard (`clipboard_write`). Pasting something you did not copy yourself into a terminal is the realistic danger there, so look before you paste.

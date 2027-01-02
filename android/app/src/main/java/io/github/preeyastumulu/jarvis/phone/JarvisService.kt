@@ -250,6 +250,7 @@ class JarvisService : AccessibilityService(), Overlay.Events {
     }
 
     private fun reply(state: OrbState, text: String, least: Long = 3_000) {
+        told?.invoke(text)
         val aloud = store.speak && mouth.say(text)
         val read = (text.length * 60L).coerceIn(least, 90_000)
         readUntil = SystemClock.uptimeMillis() + read
@@ -408,6 +409,10 @@ class JarvisService : AccessibilityService(), Overlay.Events {
             val on = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
             return on.split(':').any { ComponentName.unflattenFromString(it) == ComponentName(context, JarvisService::class.java) }
         }
+
+        /** Only for the tests on a phone, which hear here what was said. Nothing keeps it. */
+        @Volatile
+        internal var told: ((String) -> Unit)? = null
 
         /** The running service, or null while it is turned off. */
         @Volatile

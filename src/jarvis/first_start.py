@@ -24,6 +24,7 @@ from typing import Any
 import httpx
 
 from jarvis.config import PACKAGES, REPO_ROOT, ProviderSettings, Settings, save_model
+from jarvis.llm.model_file import recipe
 from jarvis.platform.machine import Machine
 from jarvis.platform.signature import signed_by
 from jarvis.storage.repositories import Preferences
@@ -380,16 +381,8 @@ class FirstStart:
         raise httpx.TransportError("the download ended early")
 
     async def _create(self, model: Model) -> None:
-        answer = await self._http.post(
-            f"{self.ollama.base_url}/api/create",
-            json={
-                "model": model.alias,
-                "from": model.source,
-                "parameters": {"num_ctx": 8192, "temperature": 0.2},  # as in config/ollama
-                "stream": False,
-            },
-            timeout=300,
-        )
+        made = recipe(model.alias)
+        answer = await self._http.post(f"{self.ollama.base_url}/api/create", json=made, timeout=300)
         answer.raise_for_status()
 
     async def _get_graphics(self, step: Step) -> None:

@@ -663,6 +663,12 @@ def power_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 @pytest.fixture(autouse=True)
+def your_own_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Loading a model also mends its template. Never at the Ollama of the person who runs this."""
+    monkeypatch.setattr("jarvis.llm.client.mend", lambda root, alias: False)
+
+
+@pytest.fixture(autouse=True)
 def windows_folders(
     monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
 ) -> Callable[[str], Path]:

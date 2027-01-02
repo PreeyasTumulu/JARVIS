@@ -28,11 +28,20 @@ NOW = datetime(2027, 1, 4, 10, 0)
         ("two and a quarter gallons", "2.25 gallons"),
         ("one and three quarters cups", "1.75 cups"),
         ("twelve point five", "12.5"),
+        ("seventy-one dot eighty-two", "71.82"),
+        ("four and two-thirds quarts", "4.666667 quarts"),
+        ("2 and 3 quarters liters", "2.75 liters"),
+        ("1 1/2 cups", "1.5 cups"),
+        ("1\u00bd cups", "1.5 cups"),
         ("3 point 1 4", "3.14"),
         ("zero point seventy five", "0.75"),
         ("point five", "0.5"),
         # not one number
         ("five and six", "5 and 6"),
+        ("the dot five", "the dot 5"),
+        ("half past six", "half past 6"),
+        ("the first half and the second half", "the first half and the second half"),
+        ("three quarters of it", "3 quarters of it"),  # a part alone only where one is asked for
         ("twenty one twenty two", "21 22"),
         ("the point of view of a friend and a half", "the point of view of a friend and a half"),
         ("", ""),
@@ -53,6 +62,12 @@ def test_words_become_digits(said: str, digits: str) -> None:
         ("1 hour 30", 90),
         ("two and a half hours", 150),
         ("an hour and a half", 90),
+        ("an hour and a quarter", 75),
+        ("three quarters of an hour", 45),
+        ("a quarter of an hour", 15),
+        ("quarter of an hour", 15),
+        ("a quarter hour", 15),
+        ("half of an hour", 30),
         ("one hundred and twenty seconds", 2),
         ("a hundred and eighty seconds", 3),
         ("2 hrs", 120),
@@ -78,6 +93,12 @@ def test_lengths_of_time(said: str, minutes: float | None) -> None:
         ("what's two and two", 4),
         ("two thousand minus 450", 1550),
         ("ten squared", 100),
+        ("what's half of 50", 25),
+        ("a third of 90", 30),
+        ("what is three quarters of two hundred", 150),
+        ("what's seventy-one dot eighty-two times eighty-five dot five", 71.82 * 85.5),
+        ("half of it", None),
+        ("what's half of my salary", None),
         ("one and two", None),  # an answer to something else
         ("seven eleven", None),
         ("one on one", None),
@@ -89,6 +110,30 @@ def test_sums_in_words(said: str, value: float | None) -> None:
     if said.startswith("one lakh"):
         value = 100_000 / 1200
     assert (None if sum_ is None else evaluate(sum_)) == (None if value is None else value)
+
+
+@pytest.mark.parametrize(
+    ("said", "amount", "one", "other"),
+    [
+        ("convert one-half gallons to tablespoons", 0.5, "gallons", "tablespoons"),
+        ("what is two-thirds tablespoon in teaspoons", 2 / 3, "tablespoon", "teaspoons"),
+        ("Convert 2 and 3 quarters liters to quartz.", 2.75, "liters", "quarts"),
+        ("calculate 26 degrees Celsius in Fahrenheit", 26, "degrees celsius", "fahrenheit"),
+        ("convert minus 40 celsius to fahrenheit", -40, "celsius", "fahrenheit"),
+        ("calculate -152 degrees Fahrenheit in Kelvin", -152, "degrees fahrenheit", "kelvin"),
+        ("convert a quarter pint to teaspoons", 0.25, "pint", "teaspoons"),
+        ("what is two thirds of a cup in milliliters", 2 / 3, "cup", "milliliters"),
+        ("how many seconds are in half an hour", 0.5, "hour", "seconds"),
+        ("what is half of a mile in meters", 0.5, "mile", "meters"),
+    ],
+)
+def test_parts_of_a_unit(said: str, amount: float, one: str, other: str) -> None:
+    """Wordings of real recordings, which no rule knew (measured 2027-01-02)."""
+    call = all_day_call(said.casefold(), said, NOW)
+    assert call is not None
+    assert call[0] == "convert_units"
+    assert call[1]["amount"] == pytest.approx(amount, abs=1e-5)
+    assert (call[1]["from_unit"], call[1]["to_unit"]) == (one, other)
 
 
 def test_units_money_and_timers_in_words() -> None:

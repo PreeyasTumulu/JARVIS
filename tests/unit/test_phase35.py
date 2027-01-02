@@ -39,6 +39,12 @@ def test_keep_alive_goes_with_every_request() -> None:
     assert kwargs["extra_body"] == {"keep_alive": "30m"}
 
 
+def test_a_model_that_thinks_first_can_be_told_not_to() -> None:
+    thinks = provider("-1").model_copy(update={"reasoning": "none"})
+    kwargs = LLMClient(thinks)._kwargs([], None)
+    assert kwargs["extra_body"] == {"keep_alive": -1, "reasoning_effort": "none"}
+
+
 def test_no_keep_alive_for_cloud_providers() -> None:
     assert "extra_body" not in LLMClient(provider(""))._kwargs([], None)
 

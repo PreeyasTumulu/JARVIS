@@ -39,10 +39,13 @@ from typing import Any, Literal, TypeVar
 from pydantic import BaseModel, ValidationError, field_validator
 
 from jarvis.core.across import FOUND
+from jarvis.core.hands_on import one_step
+from jarvis.core.parts import in_parts
 from jarvis.core.prompts import wrap_untrusted
 from jarvis.core.steps import tell
 from jarvis.llm.types import LLMError, ToolCall
 from jarvis.platform import takeover, uia
+from jarvis.platform.com import run_com
 from jarvis.platform.windows import WindowInfo
 from jarvis.tools.base import (
     Prepared,
@@ -57,6 +60,7 @@ from jarvis.tools.registry import tool
 from jarvis.tools.secrets import hide_secrets
 from jarvis.tools.ui import guard
 from jarvis.tools.ui.tools import (
+    FIELD_KINDS,
     SWITCHES,
     SeveralError,
     bring_forward,
@@ -175,6 +179,37 @@ _ORDER = re.compile(
     re.I,
 )
 
+# Words of a task that say how or where, and not what.
+_HOW = re.compile(
+    r"insert|add|put|click|press|hit|tap|choose|pick|select|open|use|using|with|write|type|set|"
+    r"turn|make|change|from|into|onto|for|the|this|that|then|first|line|menu|tab|button|box|list|"
+    r"field|entry|option|item|text|here|there|please|window|app|your|and"
+)
+_PLAIN = {"text", "word", "words", "option", "setting", "settings", "menu", "item", "page"}
+# Buttons of a window or a browser itself.
+_FRAME = {"minimize", "maximize", "restore", "close tab", "new tab", "settings and more"}
+_ITS_KIND = re.compile(r"\s+(?:menu|button|tab|check ?box|option|link|list)$", re.I)
+_ALL_TEXT = (
+    r"(?:all|everything|all (?:of )?the text|the (?:whole|entire) text)(?: in (?:it|there))?"
+)
+_OF_IT = r"(?: of (?:the|this|my) (?:text|document|file|note|page))?"
+_TEXT_KEYS = tuple(
+    (re.compile(said, re.I), keys)
+    for said, keys in (
+        (rf"(?:go|move|jump) to the (?:very )?(?:end|bottom){_OF_IT}", ("ctrl+end",)),
+        (rf"(?:go|move|jump) to the (?:very )?(?:top|start|beginning){_OF_IT}", ("ctrl+home",)),
+        (rf"select {_ALL_TEXT}", ("ctrl+a",)),
+        (rf"(?:delete|erase|clear|remove|get rid of) {_ALL_TEXT}", ("ctrl+a", "delete")),
+    )
+)
+_MOVE = re.compile(
+    r"move (?:the )?(?P<what>.+?) (?:over |across )?(?:in|on)?to (?:the )?(?P<to>.+)", re.I
+)
+_OPENS = re.compile(
+    r"(?:first,?\s+)?(?:open|click|press|choose|pick|select|go to|switch to)\b", re.I
+)
+_BLANK = re.compile(r'"do":\s*"type",\s*"text":\s*" *"')  # nothing to write
+
 CLICKS = {"click": "left", "right_click": "right", "double_click": "double"}
 TALK = {"ask", "done", "stuck"}  # not steps in the window, so they are not shown as such
 
@@ -292,7 +327,8 @@ def parse_plan(reply: str) -> Plan:
     steps = [step for step in usable if step.do not in ("wait", "done")]
     if _in_circles(steps):
         return Plan()  # then one step at a time, looking at the window
-    lost = reply.count('"do"') > len(usable)  # one that could not be read may be the one needed
+    unread = reply.count('"do"') - len(_BLANK.findall(reply))
+    lost = unread > len(usable)  # one that could not be read may be the one needed
     whole = '"steps"' in reply and not lost and len(steps) <= MAX_PLAN
     return Plan(deque(steps[:MAX_PLAN]), whole)
 
@@ -303,6 +339,7 @@ def in_your_words(plan: Plan, task: str, *, boxes: bool) -> Plan:
     several boxes, and two texts can belong in two of them."""
     steps: deque[Step] = deque()
     said = task.lower()
+    yours = any(step.do == "type" and step.text.lower() in said for step in plan.steps)
     ends = -1  # where in the task the text of the step before ends
     for step in plan.steps:
         at = said.find(step.text.lower(), max(ends, 0)) if step.do == "type" else -1
@@ -310,6 +347,10 @@ def in_your_words(plan: Plan, task: str, *, boxes: bool) -> Plan:
         extra = _ORDER.search(step.text) or _LISTED.fullmatch(step.text)
         if step.do == "type" and len(plan.steps) > 1 and extra and step.text.lower() in said:
             continue
+        if yours and step.do == "type" and step.text.lower() not in said and _retells(step, said):
+            continue
+        if step.do == "set" and steps and _opens_it(steps[-1], step):
+            steps.pop()
         listed = at >= 0 and ends >= 0 and _LISTED.fullmatch(task[ends:at])
         if listed and not (boxes or step.field or steps[-1].field):
             words = steps[-1].text + task[ends:at] + step.text
@@ -319,6 +360,19 @@ def in_your_words(plan: Plan, task: str, *, boxes: bool) -> Plan:
         steps.append(step)
         ends = at + len(step.text) if at >= 0 else -1
     return Plan(steps, plan.whole)
+
+
+def _opens_it(click: Step, then: Step) -> bool:
+    """A click on the list that the next step sets. With the list open, the choice got lost."""
+    same = _words(click.name) == _words(then.name)
+    return click.do == "click" and same and "(tab" not in click.target
+
+
+def _retells(step: Step, said: str) -> bool:
+    """ "and then the date and time were inserted": the model wrote down what it was told to do."""
+    words = {word[:4] for word in re.findall(r"[^\W\d_]{4,}", step.text.lower())}
+    told = {word[:4] for word in re.findall(r"[^\W\d_]{4,}", said)}
+    return len(words) > 1 and len(words & told) >= 0.75 * len(words)
 
 
 @dataclass
@@ -342,6 +396,14 @@ class Session:
     shown: list[str] = field(default_factory=list)  # the steps that ran, as you see them
     finished: bool = False  # all of it worked, as far as Jarvis can see
     found: str = ""  # what FOUND in the task stands for (core/across.py)
+    before: set[tuple[str, str]] = field(default_factory=set)  # what worked in the part before
+    over: list[str] = field(default_factory=list)  # the parts of the task that are behind it
+    doubt: bool = False  # one of them only seems to be done
+
+    def begin(self, part: str) -> None:
+        """The next part, by itself. What the steps before it did stays known."""
+        self.task, self.idle, self.seen, self.last, self.repeats = part, "", "", None, 0
+        self.before, self.worked, self.idle_steps = self.worked, set(), set()
 
     @property
     def stands_for(self) -> str:
@@ -446,6 +508,8 @@ async def settle(watch: takeover.Takeover, seconds: float) -> None:
 
 
 def finish(session: Session, say: str, *, ok: bool = True) -> ToolResult:
+    if session.over and not ok:
+        say = f"{say} Before that I did this: {'; '.join(session.over)}."
     data = {"app": session.app, "steps": session.steps, "log": session.done}
     if ok:
         return ToolResult.success(data=data, speech=say)
@@ -458,13 +522,15 @@ def ending(session: Session, say: str = "", *, sure: bool = True) -> ToolResult:
     if session.idle:
         return finish(session, f"I'm not sure that worked. {session.idle}", ok=False)
     if session.changed:
+        sure = sure and not session.doubt
         session.finished = sure and not session.unsure
-        say = say or f"Done in {app}."
+        if session.over or not say:  # what the model says is about the last part only
+            say = f"Done in {app}." if sure else f"I think that's done in {app}. Have a look."
         if session.unsure:
             say = f"{say} One thing to check: {' '.join(session.unsure)}"
         return finish(session, say)
     if session.already:
-        return finish(session, session.already)
+        return finish(session, session.already)  # of several, the last: all were as they should be
     return finish(session, f"I changed nothing in {app}.", ok=False)
 
 
@@ -523,137 +589,261 @@ async def work(
     inner = replace(ctx, grant=UiGrant(app=app, exe=window.exe, until=ends))
     watch = takeover.Takeover()
     await settle(watch, GRACE_S)
-    bad = 0
+    parts = [task] if plan is not None else in_parts(task)
+    now = At(inner, window, watch, ends, several=len(parts) > 1)
     try:
-        screen = await look(ctx, app)
         controls = await read_controls(ctx, window)
-        menus = {control.name for control in controls if control.kind == "menu item"}
-        outright = [control for control in placed(controls, task) if control.enabled]
-        if plan is not None:
-            pass
-        elif len(outright) == 1:  # "save the work address" is the Save button of Work address
-            only = f"{outright[0].name} in {outright[0].where}"
-            plan = Plan(deque([Step(do="click", target=only)]), whole=True)
-        else:
-            plan = await watched(make_plan(ctx, session, screen), watch)
-            boxes = sum(control.kind == "field" for control in controls) > 1
-            plan = in_your_words(plan, task, boxes=boxes)
-        while session.steps < cfg.max_steps:
-            if time.monotonic() > ends:
-                return finish(
-                    session,
-                    f"I ran out of time after {steps_word(session.steps)} in {app}, so it may "
-                    "not be finished.",
-                    ok=False,
-                )
-            if plan.whole and not plan.steps and not await left_open(ctx, app, window, menus):
+        now.menus = {control.name for control in controls if control.kind == "menu item"}
+        for number, part in enumerate(parts, 1):
+            idle = session.idle
+            session.begin(part)
+            now.later = [f"{later[:1].upper()}{later[1:]}" for later in parts[number:]]
+            steps = plan or await plan_for(ctx, session, now)
+            if idle and not goes_on(steps):
+                session.idle = idle  # text and keys would land wherever the cursor is now
                 return ending(session)
-            planned = bool(plan.steps)
-            step: Step | None
-            if planned:
-                step = await in_menu(ctx, app, plan.steps.popleft(), plan)
-                if step.do in CLICKS:
-                    there, why = await name_there(ctx, app, step.name)
-                    if there is None and (way := await menu_between(ctx, session, menus)):
-                        plan.steps.appendleft(step)
-                        step, there = Step(do="click", target=way), way
-                    if there is None and not plan.steps and _needless(session, step):
-                        continue  # the plan is through
-                    if there is None:
-                        # The window is not what the plan expected: look, then decide.
-                        session.done.append(f"wanted to click '{step.name}', but {why}")
-                        plan = Plan()
-                        continue
-                    step = step.model_copy(update={"target": there})
-            else:
-                await tell(ctx, [*session.shown, "Work out what comes next"], len(session.shown))
-                screen = await look(ctx, app)
-                step = await watched(next_step(ctx, session, screen), watch)
-                step = await in_menu(ctx, app, step, plan) if step else None
-            if step is None:
-                bad += 1
-                if bad > BAD_REPLIES:
-                    return finish(session, "I couldn't work out the next step.", ok=False)
-                session.done.append("(your reply was not one JSON step; reply with one)")
-                continue
-            bad = 0
-            if step.do == "done":
-                return ending(session, step.say.strip())
-            if step.do == "stuck":
-                why = step.say.strip() or "something is in the way"
-                return finish(session, f"I got stuck in {app}: {why}", ok=False)
-            if not planned and step.key in session.worked and not _AGAIN.match(step.key[1]):
-                # The model wants to do again what already worked. It would have said so if
-                # something else were missing.
-                return ending(session, f"I think that's done in {app}. Have a look.", sure=False)
-            if not planned and step.key in session.idle_steps:
-                return ending(session)  # it changed nothing before, and would not now
-            if not planned and stuck_in_place(session, step, screen):
-                return finish(
-                    session, f"I kept trying the same thing in {app} and nothing changed.", ok=False
-                )
-            if step.do == "ask":
-                answer = await ctx.channel.ask(step.say)
-                session.done.append(f"asked '{step.say}', the user said '{answer}'")
-                await settle(watch, GRACE_S)
-                if planned and not session.steps:  # now it knows enough for a real plan
-                    plan = await watched(make_plan(ctx, session, await look(ctx, app)), watch)
-                    session.asked += 1
-                    if session.asked > MAX_ASKED:
-                        return finish(session, "I still don't know what to do there.", ok=False)
-                continue
-            if step.do == "wait":
-                session.done.append("waited")
-                session.steps += 1
-                await watched(asyncio.sleep(1.0), watch)
-                continue
-            if watch.taken():
-                raise Interrupted
-            if step.do == "type" and not step.field and session.typed_into:
-                box = await next_box(ctx, app, session.typed_into)
-                step = step.model_copy(update={"field": box})
-            step = await as_setting(ctx, session, step)
-            if planned and (session.steps or plan.steps) and await unasked(ctx, session, step):
-                session.done.append(f"left '{step.name}' alone: the task does not mention it")
-                session.unsure.append(f"I left {step.name} alone, because you didn't mention it.")
-                continue
-            full = step.filled(session.found) if session.found else step
-            name, args = full.call(app)
-            coming = [say_step(later) for later in plan.steps if later.do not in TALK]
-            await tell(ctx, [*session.shown, say_step(step), *coming], len(session.shown))
-            outcome = await run(
-                ToolCall(f"op_{uuid.uuid4().hex[:8]}", name, json.dumps(args)), inner
-            )
-            session.steps += 1
-            happened = outcome.summary()
-            if session.found:
-                happened = happened.replace(session.found, FOUND)
-            session.done.append(f"{describe(step)}: {happened}")
-            session.typed_into = ""
-            if outcome.result.ok:
-                session.shown.append(say_step(step))
-            if outcome.result.ok and note_effect(session, step, outcome.result):
-                if step.do == "type" and isinstance(outcome.result.data, dict):
-                    session.typed_into = str(outcome.result.data.get("into", ""))
-            elif outcome.result.ok and plan.whole and goes_on(plan):
-                if plan.steps:
-                    session.unsure.append(session.idle)
-            else:
-                plan = Plan()
-            if outcome.decision in ("denied", "timeout"):
-                return finish(
-                    session,
-                    f"You didn't OK that step, so I stopped in {app} after "
-                    f"{steps_word(session.steps - 1)}.",
-                    ok=False,
-                )
-            if outcome.decision == "blocked":
-                return finish(session, outcome.result.error or "That step is blocked.", ok=False)
-            await settle(watch, GRACE_S if outcome.decision == "confirmed" else cfg.settle_s)
+            if idle:
+                session.unsure.append(idle)
+            result = await carry_out(ctx, session, now, steps)
+            if result is not None:
+                return result
+            if not session.idle:
+                session.over.append(part)
     except Interrupted:
         return finish(
             session, f"You took over, so I stopped in {app} after {steps_word(session.steps)}."
         )
+    raise AssertionError("the last part always has a result")
+
+
+@dataclass
+class At:
+    """Where the work is, apart from what it did so far."""
+
+    inner: ToolContext
+    window: WindowInfo
+    watch: takeover.Takeover
+    ends: float
+    menus: set[str] = field(default_factory=set)  # entries that were there before, in no open menu
+    several: bool = False  # the task has parts
+    later: list[str] = field(default_factory=list)  # those after this one
+
+
+async def plan_for(ctx: ToolContext, session: Session, now: At) -> Plan:
+    """The steps of one part, for the window as it is at this moment."""
+    app, part = session.app, session.task
+    window = await live_window(ctx, app)
+    controls = await read_controls(ctx, window)
+    outright = [control for control in placed(controls, part) if control.enabled]
+    if len(outright) == 1:  # "save the work address" is the Save button of Work address
+        only = f"{outright[0].name} in {outright[0].where}"
+        return Plan(deque([Step(do="click", target=only)]), whole=True)
+    what = re.sub(rf"(?:in|on)\s+{re.escape(app)},?\s+", "", part, count=1, flags=re.I)
+    if (keys := _text_keys(what, controls, window.exe)) and await _in_text(window):
+        return Plan(deque(Step(do="keys", keys=key) for key in keys), whole=True)
+    step = _moved(what, controls) or (_by_rule(what) if now.several else None)
+    if step and step.key in session.before and not _AGAIN.match(step.key[1]):
+        return Plan(whole=True)  # the part before did this as well
+    if step and (step.do == "keys" or (await name_there(ctx, app, step.name))[0] is not None):
+        return Plan(deque([step]), whole=True)
+    plan = await watched(make_plan(ctx, session, await look(ctx, app)), now.watch)
+    boxes = sum(control.kind == "field" for control in controls) > 1
+    return in_your_words(plan, part, boxes=boxes)
+
+
+def _text_keys(what: str, controls: list[uia.Control], exe: str) -> tuple[str, ...]:
+    """ "Go to the end", "delete all the text": the model looks for that in the menus. Only where
+    there is one place for text. In a folder the same keys would delete your files."""
+    program = exe.casefold().removesuffix(".exe")
+    places = [control for control in controls if control.kind in FIELD_KINDS]
+    if len(places) != 1 or program in guard.BROWSERS or program == "explorer":
+        return ()
+    return next((keys for said, keys in _TEXT_KEYS if said.fullmatch(what.strip(" .!"))), ())
+
+
+async def _in_text(window: WindowInfo) -> bool:
+    """The cursor is in the text now, so "delete everything" cannot hit a list of mails."""
+    try:
+        await run_com(uia.focus_field, window.hwnd)
+        spot = await run_com(uia.focused_control, window.hwnd)
+    except uia.UIAError:
+        return False
+    return spot is not None and spot.kind in FIELD_KINDS
+
+
+def _moved(what: str, controls: list[uia.Control]) -> Step | None:
+    """ "Move Milk over to Done", where the window has both."""
+    move = _MOVE.fullmatch(what.strip(" .!"))
+    names = {control.name.casefold() for control in controls}
+    if move is None or not {move["what"].casefold(), move["to"].casefold()} <= names:
+        return None
+    return Step(do="drag", target=move["what"], to=move["to"])
+
+
+def _by_rule(part: str) -> Step | None:
+    """ "Press Apply", "turn off Sounds": nobody has to think about that."""
+    call = one_step(part) or one_step(_ITS_KIND.sub("", part))  # the Edit menu is called Edit
+    if call is None:
+        return None
+    name, args = call
+    if name == "press_keys":
+        return Step(do="keys", keys=args["keys"])
+    if name == "drag":
+        return Step(do="drag", target=args["source"], to=args["target"])
+    if name == "click":
+        how = next(do for do, button in CLICKS.items() if button == args.get("how", "left"))
+        return Step.model_validate({"do": how, "target": args["target"]})
+    if name == "set_control" and not args["target"]:  # "choose Zoom"
+        return Step(do="click", target=args["value"])
+    if name == "set_control":
+        return Step(do="set", target=args["target"], value=args["value"])
+    return None
+
+
+async def carry_out(ctx: ToolContext, session: Session, now: At, plan: Plan) -> ToolResult | None:
+    """The steps of one part. None when it is done and another one follows."""
+    run = ctx.services.run_call
+    assert run is not None
+    cfg = ctx.settings.operate
+    app, inner, watch, ends, menus = session.app, now.inner, now.watch, now.ends, now.menus
+    opens = bool(_OPENS.match(session.task))  # then the next part is for what is open now
+    screen, bad, began = "", 0, session.steps
+
+    def over(say: str = "", *, sure: bool = True) -> ToolResult | None:
+        if not now.later:
+            return ending(session, say, sure=sure)
+        session.doubt = session.doubt or not sure
+        return None
+
+    async def enough() -> bool:
+        return covered(session) and not await left_open(ctx, app, now.window, menus)
+
+    while session.steps < cfg.max_steps:
+        if time.monotonic() > ends:
+            return finish(
+                session,
+                f"I ran out of time after {steps_word(session.steps)} in {app}, so it may "
+                "not be finished.",
+                ok=False,
+            )
+        if plan.whole and not plan.steps:
+            waits = opens and now.later
+            if waits or not await left_open(ctx, app, now.window, menus):
+                return over()
+        planned = bool(plan.steps)
+        step: Step | None
+        if planned:
+            step = await in_menu(ctx, app, plan.steps.popleft(), plan)
+            if step.do in CLICKS:
+                there, why = await name_there(ctx, app, step.name)
+                if there is None and (way := await menu_between(ctx, session, menus)):
+                    plan.steps.appendleft(step)
+                    step, there = Step(do="click", target=way), way
+                if there is None and not plan.steps and _needless(session, step):
+                    continue  # the plan is through
+                if there is None and await enough():
+                    return over(sure=False)
+                if there is None:
+                    # The window is not what the plan expected: look, then decide.
+                    session.done.append(f"wanted to click '{step.name}', but {why}")
+                    plan = Plan()
+                    continue
+                step = step.model_copy(update={"target": there})
+        else:
+            await tell(
+                ctx, [*session.shown, "Work out what comes next", *now.later], len(session.shown)
+            )
+            screen = await look(ctx, app)
+            step = await watched(next_step(ctx, session, screen), watch)
+            step = await in_menu(ctx, app, step, plan) if step else None
+        if step is None:
+            bad += 1
+            if bad > BAD_REPLIES:
+                return finish(session, "I couldn't work out the next step.", ok=False)
+            session.done.append("(your reply was not one JSON step; reply with one)")
+            continue
+        bad = 0
+        if step.do == "done":
+            return over(step.say.strip())
+        if step.do == "stuck":
+            if await enough():
+                return over(sure=False)
+            why = step.say.strip() or "something is in the way"
+            return finish(session, f"I got stuck in {app}: {why}", ok=False)
+        if not planned and step.key in session.worked and not _AGAIN.match(step.key[1]):
+            # The model wants to do again what already worked. It would have said so if
+            # something else were missing.
+            return over(sure=False)
+        if not planned and step.key in session.idle_steps:
+            return over()  # it changed nothing before, and would not now
+        if not planned and stuck_in_place(session, step, screen):
+            return finish(
+                session, f"I kept trying the same thing in {app} and nothing changed.", ok=False
+            )
+        if step.do == "ask":
+            if not planned and await enough():
+                return over(sure=False)
+            answer = await ctx.channel.ask(step.say)
+            session.done.append(f"asked '{step.say}', the user said '{answer}'")
+            await settle(watch, GRACE_S)
+            if planned and session.steps == began:  # now it knows enough for a real plan
+                plan = await watched(make_plan(ctx, session, await look(ctx, app)), watch)
+                session.asked += 1
+                if session.asked > MAX_ASKED:
+                    return finish(session, "I still don't know what to do there.", ok=False)
+            continue
+        if step.do == "wait":
+            session.done.append("waited")
+            session.steps += 1
+            await watched(asyncio.sleep(1.0), watch)
+            continue
+        if watch.taken():
+            raise Interrupted
+        if step.do == "type" and not step.field and session.typed_into:
+            box = await next_box(ctx, app, session.typed_into)
+            step = step.model_copy(update={"field": box})
+        step = await as_setting(ctx, session, step)
+        if of_the_frame(session, step) or _names_a_control(session, step):
+            if not planned and await enough():
+                return over(sure=False)
+            session.done.append(f"did not {describe(step)}: the task does not ask for it")
+            session.steps += 1
+            continue
+        if planned and (session.steps or plan.steps) and await unasked(ctx, session, step):
+            session.done.append(f"left '{step.name}' alone: the task does not mention it")
+            session.unsure.append(f"I left {step.name} alone, because you didn't mention it.")
+            continue
+        full = step.filled(session.found) if session.found else step
+        name, args = full.call(app)
+        coming = [say_step(later) for later in plan.steps if later.do not in TALK]
+        await tell(ctx, [*session.shown, say_step(step), *coming, *now.later], len(session.shown))
+        outcome = await run(ToolCall(f"op_{uuid.uuid4().hex[:8]}", name, json.dumps(args)), inner)
+        session.steps += 1
+        happened = outcome.summary()
+        if session.found:
+            happened = happened.replace(session.found, FOUND)
+        session.done.append(f"{describe(step)}: {happened}")
+        session.typed_into = ""
+        if outcome.result.ok:
+            session.shown.append(say_step(step))
+        if outcome.result.ok and note_effect(session, step, outcome.result):
+            if step.do == "type" and isinstance(outcome.result.data, dict):
+                session.typed_into = str(outcome.result.data.get("into", ""))
+        elif outcome.result.ok and plan.whole and goes_on(plan):
+            if plan.steps:
+                session.unsure.append(session.idle)
+        else:
+            plan = Plan()
+        if outcome.decision in ("denied", "timeout"):
+            return finish(
+                session,
+                f"You didn't OK that step, so I stopped in {app} after "
+                f"{steps_word(session.steps - 1)}.",
+                ok=False,
+            )
+        if outcome.decision == "blocked":
+            return finish(session, outcome.result.error or "That step is blocked.", ok=False)
+        await settle(watch, GRACE_S if outcome.decision == "confirmed" else cfg.settle_s)
     return finish(
         session,
         f"I stopped after {steps_word(session.steps)} in {app}, my limit, so it may not be "
@@ -740,6 +930,17 @@ async def as_setting(ctx: ToolContext, session: Session, step: Step) -> Step:
     return step
 
 
+def covered(session: Session) -> bool:
+    """Whether what worked so far has everything that this part names. Then a step that is not
+    there, or a model that says it is stuck, is about something nobody asked for."""
+    if not session.changed or session.idle:
+        return False
+    did = {word[:5] for _, what in session.worked for word in _words(what)}
+    asked = _words(session.task) - _words(session.app)
+    asked = {word for word in asked if not _HOW.fullmatch(word) and len(word) > 2}
+    return bool(asked) and all(word[:5] in did for word in asked)
+
+
 def goes_on(plan: Plan) -> bool:
     """Whether a plan still holds after a step without a visible effect. Asked for another step,
     the model undid what had worked: many buttons, such as Save and Apply, show nothing. What
@@ -748,6 +949,21 @@ def goes_on(plan: Plan) -> bool:
         return True
     coming = plan.steps[0]
     return bool(coming.target or coming.field)
+
+
+def of_the_frame(session: Session, step: Step) -> bool:
+    """A button of the window itself, such as Minimize or Close tab, that nobody asked for. Lost
+    for a way, the model tried those, and the browser was gone."""
+    name = step.name.casefold()
+    frame = name in _FRAME or (name == "close" and not session.changed)
+    return step.do == "click" and frame and not _words(name) & _words(session.task)
+
+
+def _names_a_control(session: Session, step: Step) -> bool:
+    """A text to type that is only the name of what was clicked: "Word Wrap", into your letter."""
+    if step.do != "type" or step.text.casefold() in session.task.casefold():
+        return False
+    return any(_words(step.text) == _words(what) for do, what in session.worked if do in CLICKS)
 
 
 async def unasked(ctx: ToolContext, session: Session, step: Step) -> bool:
@@ -783,7 +999,15 @@ async def name_there(ctx: ToolContext, app: str, name: str) -> tuple[str | None,
         for control in controls
         if len(theirs := _words(control.name)) >= 2 and (theirs <= wanted or wanted <= theirs)
     }
-    return (close.pop(), "") if len(close) == 1 and len(wanted) >= 2 else (None, missing)
+    if len(close) == 1 and len(wanted) >= 2:
+        return close.pop(), ""
+    # "Wrap text" is "Word Wrap": the words that could stand on any control do not count.
+    alike = {
+        control.name
+        for control in controls
+        if wanted - _PLAIN and _words(control.name) - _PLAIN == wanted - _PLAIN
+    }
+    return (alike.pop(), "") if len(alike) == 1 and not close else (None, missing)
 
 
 def _words(name: str) -> set[str]:

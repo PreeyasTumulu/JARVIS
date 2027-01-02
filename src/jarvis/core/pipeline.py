@@ -741,6 +741,8 @@ class Reader:
                 continue
             if first.name in NOT_FIRST or goes_on(first.name, cut.right):
                 continue
+            if first.name in ("click", "drag") and not second and task_in_app(text):
+                continue  # "in Practice, go to the Notes tab and write ...": one task in there
             rest = cut.right
             if first.name == "set_reminder" and not cut.strong:
                 # "Remind me at 6 to call Mom and book tickets" is one. "... to call Mom at 6 and

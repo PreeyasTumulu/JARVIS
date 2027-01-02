@@ -937,3 +937,233 @@ async def test_a_last_ok_that_nobody_asked_for_is_left_out(
     h = make_app([reply("", ("operate_app", task)), steps, stuck, reply("Ok.")], overrides=FAST)
     await h.app.agent.run_turn("could you work in paint for me")
     assert len(h.llm.requests) == (4 if asked else 2)  # what went wrong, the model explains
+
+
+# A task of several parts (ADR-206)
+
+
+TEAM = "write Dear team, on the first line, and then insert the time and date from the Edit menu"
+EDIT = Control("menu item", "Edit")
+STAMP = Control("menu item", "Time/Date")
+
+
+async def several(make_app: MakeApp, task: str, *plans: Any) -> tuple[Harness, str]:
+    """Also what Jarvis says at the end."""
+    start = reply("", ("operate_app", {"app": "paint", "task": task}))
+    h = make_app([start, *plans, reply("All done.")], overrides=FAST)
+    result = await h.app.agent.run_turn("could you work in paint for me")
+    return h, result.text
+
+
+def asked_for(h: Harness) -> list[str]:
+    """The task in each question to the model."""
+    questions = [request[-1]["content"] for request in h.llm.requests]
+    tasks = [q.split("Task from the user: ") for q in questions]
+    return [task[1].split("\n")[0] for task in tasks if len(task) > 1]
+
+
+@pytest.fixture
+def menus(desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch) -> FakeDesktop:
+    """A window whose Edit menu opens and closes again."""
+    hwnd = paint(desktop, DOC, EDIT, SAVE)
+
+    def menu(window: int, control: Control) -> str:
+        desktop.controls[hwnd] = [DOC, EDIT, SAVE] + ([STAMP] if control.name == "Edit" else [])
+        return desktop.press(window, control)
+
+    monkeypatch.setattr("jarvis.platform.uia.press", menu)
+    return desktop
+
+
+async def test_each_part_is_planned_when_it_is_its_turn(
+    make_app: MakeApp, menus: FakeDesktop
+) -> None:
+    h, said = await several(
+        make_app,
+        TEAM,
+        plan({"do": "type", "text": "Dear team,"}),
+        plan({"do": "click", "target": "Edit"}, {"do": "click", "target": "Insert Date and Time"}),
+    )
+    assert asked_for(h) == [
+        "write Dear team, on the first line",
+        "insert the time and date from the Edit menu",
+    ]
+    assert menus.typed == ["Dear team,"]
+    assert menus.pressed == ["Edit", "Time/Date"]
+    assert "Done in paint." in said
+
+
+async def test_a_part_that_is_one_step_needs_no_model(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop, DOC, SAVE)
+    h, _said = await several(
+        make_app, "write Hello and press Save", plan({"do": "type", "text": "Hello"})
+    )
+    assert asked_for(h) == ["write Hello"]
+    assert (desktop.typed, desktop.pressed) == (["Hello"], ["Save"])
+
+
+async def test_what_one_part_opens_is_for_the_next(make_app: MakeApp, menus: FakeDesktop) -> None:
+    h, _said = await several(make_app, "open the Edit menu and choose Time/Date")
+    assert asked_for(h) == []
+    assert menus.pressed == ["Edit", "Time/Date"]
+
+
+async def test_a_step_too_many_is_no_reason_to_be_stuck(
+    make_app: MakeApp, menus: FakeDesktop
+) -> None:
+    """The failure of Phase 56 to 64: everything was done, and it said that it got stuck."""
+    _h, said = await several(
+        make_app,
+        "insert the time and date from the Edit menu",
+        plan(
+            {"do": "click", "target": "Edit"},
+            {"do": "click", "target": "Time/Date"},
+            {"do": "click", "target": "Insert"},
+        ),
+    )
+    assert menus.pressed == ["Edit", "Time/Date"]
+    assert "I think that's done in paint" in said
+
+
+async def test_stuck_in_the_second_part_says_what_is_done(
+    make_app: MakeApp, menus: FakeDesktop
+) -> None:
+    h, _said = await several(
+        make_app,
+        TEAM,
+        plan({"do": "type", "text": "Dear team,"}),
+        plan({"do": "click", "target": "Calendar"}),
+        step(do="stuck", say="There is no calendar."),
+    )
+    error = outcome(h)["error"]
+    assert "There is no calendar" in error
+    assert "Before that I did this: write Dear team, on the first line." in error
+
+
+async def test_nothing_is_written_after_a_part_that_did_nothing(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop, DOC, SAVE)
+    desktop.reacts = [False, True]
+    h, _said = await several(
+        make_app, "press Save, then write Hello", plan({"do": "type", "text": "Hello"})
+    )
+    assert desktop.typed == []
+    assert "not sure that worked" in outcome(h)["error"]
+
+
+def test_a_text_that_only_retells_the_task_is_not_written() -> None:
+    padded = parse_plan(
+        '{"steps": [{"do": "type", "text": "Dear team,"}, {"do": "click", "target": "Edit"}, '
+        '{"do": "click", "target": "Time/Date"}, '
+        '{"do": "type", "text": " and then the date and time were inserted"}]}'
+    )
+    kept = in_your_words(padded, TEAM, boxes=False).steps
+    assert [s.text or s.target for s in kept] == ["Dear team,", "Edit", "Time/Date"]
+
+
+def test_a_blank_text_is_no_missing_step() -> None:
+    made = parse_plan('{"steps": [{"do": "click", "target": "Edit"}, {"do": "type", "text": " "}]}')
+    assert made.whole
+    assert len(made.steps) == 1
+    assert not parse_plan('{"steps": [{"do": "click", "target": "Edit"}, {"do": "type"}]}').whole
+
+
+@pytest.mark.parametrize(
+    ("task", "keys", "typed"),
+    [
+        ("in paint, go to the end and write The end", 1, ["The end"]),
+        ("get rid of all the text", 2, []),
+        ("delete everything and write Good morning", 2, ["Good morning"]),
+    ],
+)
+async def test_everyday_moves_in_a_text_are_keys(
+    make_app: MakeApp, desktop: FakeDesktop, task: str, keys: int, typed: list[str]
+) -> None:
+    paint(desktop, DOC, SAVE)
+    writes = [plan({"do": "type", "text": text}) for text in typed]
+    h, _ = await several(make_app, task, *writes)
+    assert len(asked_for(h)) == len(typed)  # only what is to be written is planned
+    assert (len(desktop.keys), desktop.typed) == (keys, typed)
+
+
+async def test_everything_is_never_deleted_outside_a_text(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    for controls in ((SAVE,), (DOC, Control("field", "Search"))):
+        desktop.windows.clear()
+        paint(desktop, *controls)
+        await several(make_app, "delete everything", step(do="stuck", say="Where?"))
+    assert desktop.keys == []
+
+
+async def test_everything_is_never_deleted_while_the_cursor_is_in_a_list(
+    make_app: MakeApp, desktop: FakeDesktop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A mail program can show one text and have the cursor in the list of mails."""
+    paint(desktop, DOC, Control("list item", "A mail"))
+    monkeypatch.setattr(
+        "jarvis.platform.uia.focused_control", lambda hwnd: Control("list item", "")
+    )
+    await several(make_app, "delete everything", step(do="stuck", say="Where?"))
+    assert desktop.keys == []
+
+
+async def test_moving_one_thing_to_another_is_a_drag(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    paint(desktop, Control("list item", "Milk"), Control("list", "Done"))
+    h, _ = await several(make_app, "move Milk over to Done")
+    assert asked_for(h) == []
+    assert len(desktop.drags) == 1
+
+
+# What the real model did in the tests of Phase 65, and nobody had asked for
+
+
+async def test_a_list_is_not_opened_before_it_is_set(
+    make_app: MakeApp, desktop: FakeDesktop
+) -> None:
+    """ "Switch Practice to Hindi": with the list open, the choice got lost."""
+    kept = in_your_words(
+        parse_plan(
+            '{"steps": [{"do": "click", "target": "Language"}, '
+            '{"do": "set", "target": "Language", "value": "Hindi"}]}'
+        ),
+        "switch to Hindi",
+        boxes=False,
+    )
+    assert [s.do for s in kept.steps] == ["set"]
+
+
+async def test_the_window_itself_is_left_alone(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    frame = [Control("button", name) for name in ("Close tab", "Minimize", "Close")]
+    paint(desktop, SAVE, *frame)
+    steps = [{"do": "click", "target": control.name} for control in (*frame, SAVE)]
+    await several(make_app, "please save this", plan(*steps))
+    assert desktop.pressed == ["Save"]
+    desktop.pressed.clear()
+    await several(make_app, "minimize the window", plan({"do": "click", "target": "Minimize"}))
+    assert desktop.pressed == ["Minimize"]
+
+
+@pytest.mark.parametrize(
+    "then",
+    [
+        {"do": "type", "text": "Word Wrap"},
+        {"do": "ask", "say": "What is the correct option for that?"},
+        {"do": "stuck", "say": "The option is missing."},
+    ],
+)
+async def test_when_everything_is_done_it_stops(
+    make_app: MakeApp, desktop: FakeDesktop, then: dict[str, str]
+) -> None:
+    paint(desktop, DOC, Control("menu item", "Word Wrap"), Control("menu item", "Font"))
+    wrap = {"do": "click", "target": "Wrap text"}
+    _, said = await several(
+        make_app, "make the text wrap", plan(wrap, {"do": "click", "target": "Line"}), step(**then)
+    )
+    assert (desktop.pressed, desktop.typed) == (["Word Wrap"], [])
+    assert "I think that's done in paint" in said

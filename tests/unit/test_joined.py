@@ -168,3 +168,13 @@ async def test_how_soon_voice_may_act_on_it(
     agent = make_app().app.agent
     assert await agent.is_instant(said) is instant
     assert await agent.is_command(said) is command
+
+
+async def test_a_task_in_one_window_stays_whole(make_app: MakeApp, desktop: FakeDesktop) -> None:
+    """The first half was a click, and the second went to the model, which said "Done." """
+    desktop.add("Shopping - Notepad", "notepad")
+    said = "in notepad, go to the Notes tab and write call the bank"
+    found, _ = await routed(Said(said, ""), make_app, desktop)
+    assert found is not None
+    assert found.name == "operate_app"
+    assert as_args(found.arguments)["task"] == "go to the Notes tab and write call the bank"

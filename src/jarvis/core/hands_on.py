@@ -1001,6 +1001,14 @@ def step_in_window(said: str, *, page: bool) -> InWindow | None:
     return InWindow(found[0], found[1], place) if found else None
 
 
+def one_step(what: str) -> Call | None:
+    """A part of a longer task in a window, when it is one step that needs no model."""
+    what = what.strip().rstrip(".!")
+    if _NOT_ONE_STEP.search(what):
+        return None
+    return _one_step(what, named=True, here=True, page=False)
+
+
 def _one_step(what: str, *, named: bool, here: bool, page: bool) -> Call | None:
     mouse = _MOUSE.match(what)
     if mouse:

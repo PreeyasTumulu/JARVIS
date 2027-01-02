@@ -110,6 +110,10 @@ class Check:
         return content.controls
 
 
+def start(command: list[str]) -> subprocess.Popen[bytes]:
+    return subprocess.Popen(command)
+
+
 def press(vk: int) -> None:
     sendinput.press_combo((), vk)
     time.sleep(0.5)
@@ -119,13 +123,13 @@ async def file_explorer(check: Check, folder: Path) -> None:
     practice, inner = folder / "practice", folder / "practice" / "inner"
     inner.mkdir(parents=True)
     (practice / "apples.txt").write_text("apples", encoding="utf-8")
-    subprocess.Popen(["explorer", str(inner)])
+    start(["explorer", str(inner)])
     opened = wait_for(lambda: window("^inner", "explorer"), 20)
     if not opened:
         check.note(None, "File Explorer", "its window did not open")
         return
     windows.focus_window(opened.hwnd)
-    time.sleep(1)
+    await asyncio.sleep(1)
     await check.say("go up one folder", lambda: window("^practice", "explorer"))
     await check.say("go back", lambda: window("^inner", "explorer"))
     await check.say("make a new folder", lambda: (inner / "New folder").is_dir())
@@ -155,12 +159,12 @@ async def vs_code(check: Check, folder: Path) -> None:
     file.write_text("\n".join(CODE) + "\n", encoding="utf-8")
     flags = [f"--user-data-dir={user}", f"--extensions-dir={folder / 'ext'}", "--new-window"]
     flags += ["--force-renderer-accessibility", "--disable-gpu", "--skip-release-notes"]
-    process = subprocess.Popen([str(exe), *flags, str(project), str(file)])
+    process = start([str(exe), *flags, str(project), str(file)])
     opened = wait_for(lambda: window("fruit.py", "code"), 60)
     if not opened:
         check.note(None, "VS Code", "its window did not open")
         return
-    time.sleep(8)  # until it has read its settings
+    await asyncio.sleep(8)  # until it has read its settings
     windows.focus_window(opened.hwnd)
     press(ESCAPE)
 
@@ -182,9 +186,9 @@ async def vs_code(check: Check, folder: Path) -> None:
     await check.say("delete this line", lambda: True)
     await saved("the file", lambda: lines()[1:3] == ["two = 2", "banana = 3"])
     await check.say("search the project for banana", lambda: True)
-    time.sleep(2)
+    await asyncio.sleep(2)
     await check.say("open the terminal", lambda: True)
-    time.sleep(3)
+    await asyncio.sleep(3)
     await check.say("make a new file", lambda: window("Untitled-1", "code"))
     await check.say("close this file", lambda: window("fruit.py", "code"))
     await check.say("run this file", lambda: True, asks=True)

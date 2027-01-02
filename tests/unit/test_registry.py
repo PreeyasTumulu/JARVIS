@@ -92,7 +92,8 @@ def test_parse_docstring_without_args() -> None:
 
 
 ALL_TOOLS = {
-    "app_command", "arrange_window", "set_theme", "keep_awake", "pc_status", "open_settings", "power",
+    "app_command",
+    "arrange_window", "set_theme", "keep_awake", "pc_status", "open_settings", "power",
     "start_mode", "end_mode", "operate_app", "work_across_apps", "show_me_how",
     "start_notes", "stop_notes", "meeting_notes",
     "tell_time",

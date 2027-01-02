@@ -142,6 +142,7 @@ async def file_explorer(check: Check, folder: Path) -> None:
         press(code)
     renamed = wait_for(lambda: (inner / "zz").is_dir())
     check.note(bool(renamed), "its new name", "zz" if renamed else str(os.listdir(inner)))
+    await asyncio.sleep(1)  # Explorer sorts the list again, and takes no key meanwhile
     await check.say("delete this folder", lambda: not any(inner.iterdir()), asks=True)
     await check.say("go up a folder", lambda: window("^practice", "explorer"))
     await check.say("search this folder for apples", lambda: window("^apples", "explorer"))

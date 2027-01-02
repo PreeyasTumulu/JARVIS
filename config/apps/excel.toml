@@ -25,7 +25,7 @@ keys = "ctrl+shift+3"
 said = "As dates."
 
 [commands.auto_sum]
-say = ["(auto sum|autosum)", "(add|insert) (a|the) (sum|total) here", "sum (this|these|it) [up]"]
+say = ["(auto sum|autosum)", "(add|insert) (a|the) (sum|total) here", "sum (this|these|it) [up]", "(sum|add up|total) (this|the) (column|row|selection)"]
 keys = "alt+="
 said = "I put the sum there. Press Enter when it has the right cells."
 

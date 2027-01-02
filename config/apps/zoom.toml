@@ -91,6 +91,14 @@ say = ["gallery view", "(switch|go) to gallery view", "show everyone"]
 keys = "alt+f2"
 said = "Everybody at once."
 
+[commands.share_screen]
+say = ["share my screen", "(present|share) (my|the) screen", "(start|begin) (sharing|screen sharing|presenting)"]
+press = ["Share Screen", "Share"]
+keys = "alt+s"
+there = ["Stop Share"]
+already = "You are sharing already."
+said = "Choose what they should see."
+
 [commands.record]
 say = ["(start|stop) (recording|the recording)", "record (this|the) (meeting|call)"]
 keys = "alt+r"

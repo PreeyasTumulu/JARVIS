@@ -29,6 +29,10 @@ Each `phase/<n>-<name>` branch starts from the one before it, so the last one co
 
 Older versions (0.4.0 to 1.7.0) stay as entries in the changelog; tagging them afterwards is optional, on the last commit of each phase branch.
 
+## v2.3.0 (on `phase/63-ten-apps`, not merged)
+
+Nothing to do by hand. Try part 8 of [TESTLIST.md](TESTLIST.md) with the apps you have.
+
 ## v2.2.0 (on `phase/62-sooner`, not merged)
 
 Nothing to do by hand: the model is mended at the first start. Try the five lines "Sooner" in [TESTLIST.md](TESTLIST.md), part 7.

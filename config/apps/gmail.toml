@@ -69,6 +69,12 @@ open = "https://mail.google.com/mail/u/0/#search/from%3A({words})"
 anywhere = true
 said = "Mail from {words}."
 
+[commands.unread_from]
+say = ["(open|show) [me] [the|all|my] (unread|new) (mail|mails|email|emails) from {words}"]
+open = "https://mail.google.com/mail/u/0/#search/is%3Aunread+from%3A({words})"
+anywhere = true
+said = "Unread mail from {words}."
+
 [commands.archive]
 say = ["archive [this|it|the] [mail|email|message]"]
 press = ["Archive"]

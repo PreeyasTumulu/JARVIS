@@ -1586,6 +1586,16 @@ Yours, asked 2026-11-01, all as recommended.
 - **Result:** all 138 are understood without the language model.
 - **Not for** clock times ("six thirty" is not 36) and for what somebody else is to read: a message or a note keeps your words.
 
+### ADR-202: What an app can do stands in a file
+
+- **Context:** Claude's app was taught with code of its own, and it works well. Ten more apps that way would be thousands of lines, and nobody but a programmer could add the eleventh. Asked for one sentence for each of 296 such commands, Jarvis gave 277 to the language model, which had to find a button or a key by itself.
+- **Decision:** one TOML file per app in `config/apps`, with how the app is recognized, what people say in it, and what that does: keys, a button by its name, text, or an address ([APPS.md](APPS.md)). One tool carries them all out (`app_command`), and a new stage of the router, `in_app`, looks there before anything else.
+- **Which app is meant:** the one you name, if it is open; else the one in front; else one that is open behind it, for the few commands that say so ("mute me"). A sentence that fits no such app goes on to the other stages, so "next page" and "open my inbox" mean what they meant before. Tried with 481 everyday sentences and each of the fifteen apps in front.
+- **The model gets them too,** but only those of the app that you named or are looking at. All 296 in every request would cost more reading than they save.
+- **Safety:** a file can press keys and buttons, type, and open addresses that begin with `https://`, `spotify:`, or `ms-settings:`. It cannot start a program. Jarvis's own commands do not ask, because somebody looked at each one; what deletes, records, or runs a program does. Files of your own ask like any other click or key press.
+- **Nothing is claimed that was not seen:** text is typed only after the box for it has opened, and when the window did not change, Jarvis says so.
+- **The ten apps** and how they were chosen: [research/ten-apps-2027-01.md](research/ten-apps-2027-01.md). Training a model with these files was looked at there, and not done: the files are right every time, and the best small model for this was right in 85% after training.
+
 ## Open decisions
 
 These need you; nothing is blocked on them.

@@ -7,6 +7,8 @@ groups:
       open my email: open_url url=https://mail.google.com
       open my inbox: open_url url=https://mail.google.com
       check my email: read_mail
+      read my unread emails: read_mail
+      check my new mail: read_mail
       any new emails: read_mail
       open my downloads: open_file path=downloads
       show my downloads: open_file path=downloads

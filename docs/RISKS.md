@@ -678,3 +678,13 @@ Jarvis compares a window before and after a step (ADR-153). It cannot know what 
 Since Phase 62 a search goes to Keenable first (ADR-199). It is free without an account, and that is the risk: it can end, change, or get slower, and nobody has promised anything. Then `ddgs` and Wikipedia answer, later and less well, and nothing else breaks.
 
 What its terms said on 2 January 2027: free use is for yourself and must not be resold, and what is searched for may be used, without what identifies you, to make the service better. Who does not want that takes `keenable` out of `engines` in `config/local.toml`; then it is never asked. Who passes Jarvis on as a product of their own needs an agreement with the service, or does the same.
+
+### R122. Apps change their keys and the names of their buttons
+
+Since Phase 63 a file says what each app can do (ADR-202), and the app does not know about that file.
+
+- **What was tried in the real app:** File Explorer, VS Code, Google Maps, and the names of YouTube's buttons, on GitHub at every change of the files. **What was not,** because it needs an account or a licence: Word, Excel, PowerPoint, Zoom, Teams, Spotify, Gmail, Google's documents, and Meet. Their keys are from the makers' own lists, read on 2 January 2027.
+- **Not found in such a list,** but known from use: in Word the keys for the word count, a footnote, and reading aloud; in PowerPoint those for duplicating a slide; in Google Slides the show from the beginning; and the names of some buttons in Zoom, Teams, and Spotify.
+- **The keys are those of an English keyboard and the names those of an English app.** With a German Word "bold" is another key. Then somebody has to write a file for it ([APPS.md](APPS.md)).
+- **When nothing happens,** Jarvis looks at the window, says so, and does not say "Done". A key that now does something else is the worse case: Ctrl+Z takes back nearly all of them, and what deletes, records, or runs a program asks first.
+- **A mute key that switches** ("mute" and "unmute" are the same key in Zoom and Teams) is pressed only when no button shows how it is now. Look at the meeting when it matters.

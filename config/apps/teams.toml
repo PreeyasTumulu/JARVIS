@@ -92,7 +92,7 @@ type = "{words}"
 said = "Choose {words} in the list."
 
 [commands.search]
-say = ["search for {words}", "search teams for {words}"]
+say = ["search [in] teams for {words}", "look for {words} in teams"]
 keys = "ctrl+e"
 type = "{words}"
 then = "enter"

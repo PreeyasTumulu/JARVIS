@@ -92,7 +92,7 @@ def test_parse_docstring_without_args() -> None:
 
 
 ALL_TOOLS = {
-    "arrange_window", "set_theme", "keep_awake", "pc_status", "open_settings", "power",
+    "app_command", "arrange_window", "set_theme", "keep_awake", "pc_status", "open_settings", "power",
     "start_mode", "end_mode", "operate_app", "work_across_apps", "show_me_how",
     "start_notes", "stop_notes", "meeting_notes",
     "tell_time",
@@ -166,6 +166,7 @@ def test_send_whatsapp_always_asks_and_the_browser_counts_as_egress() -> None:
         "ai_news",  # it fetches the news feeds
         "notify_phone",  # by ntfy over the internet when the phone is away (ADR-098)
         "claude_ask",  # the prompt goes to Anthropic (ADR-105)
+        "app_command",  # a place goes to Google Maps, words to a mail search (ADR-202)
     }
     read = registry.get("read_window_text")
     assert read is not None

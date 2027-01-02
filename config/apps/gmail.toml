@@ -6,9 +6,8 @@ also = ["Google Mail", "my mail", "my inbox", "my email"]
 pages = ["Gmail"]
 
 [commands.inbox]
-say = ["[go [back]] to [the|my] inbox", "[open|show] [me] my [gmail] inbox"]
+say = ["[go [back]] to [the|my] inbox", "[open|show] [me] my gmail inbox"]
 open = "https://mail.google.com/mail/u/0/#inbox"
-anywhere = true
 said = "Your inbox."
 
 [commands.sent]

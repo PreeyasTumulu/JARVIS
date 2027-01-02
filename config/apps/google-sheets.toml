@@ -4,7 +4,7 @@ also = ["Google Sheet", "the Google Sheet"]
 pages = ["Google Sheets"]
 
 [commands.new_spreadsheet]
-say = ["[open|start|create|make] [a|another] [new|blank] google (sheet|sheets|spreadsheet)", "[open|start|create|make] [a] new (sheet|spreadsheet) (in|on) google [sheets]"]
+say = ["[open|start|create|make] [a|another] [new|blank] google (sheet|sheets|spreadsheet)", "[open|start|create|make] [a] new spreadsheet (in|on) google [sheets]"]
 open = "https://sheets.new"
 anywhere = true
 said = "A new Google Sheet."
@@ -36,12 +36,12 @@ said = "Today's date."
 
 [commands.next_sheet]
 say = ["[go to the] next sheet"]
-keys = "ctrl+shift+pagedown"
+keys = "alt+down"
 said = "The next sheet."
 
 [commands.previous_sheet]
 say = ["[go [back] to the] previous sheet"]
-keys = "ctrl+shift+pageup"
+keys = "alt+up"
 said = "The sheet before."
 
 [commands.new_sheet]

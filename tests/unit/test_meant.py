@@ -16,7 +16,7 @@ from tests.meant import APPS, WINDOWS, Said, as_args, load, note
 
 LIST = load("meant")
 LATER = load("meant_new", "meant_unseen")  # written after the rules
-STAGES = ["exact_phrase", "arithmetic", "follow_up", "template", "agent"]
+STAGES = ["in_app", "exact_phrase", "arithmetic", "follow_up", "template", "agent"]
 
 
 async def routed(said: Said, make_app: MakeApp, desktop: FakeDesktop) -> tuple[Routed | None, Any]:

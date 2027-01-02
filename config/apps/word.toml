@@ -80,12 +80,12 @@ said = "Double spacing."
 
 [commands.bigger_text]
 say = ["[make] (this|the|it) [text|font] (bigger|larger)", "(bigger|larger) (text|font)", "increase [the] (font|text) [size]"]
-keys = "ctrl+shift+."
+keys = "ctrl+shift+period"
 said = "Bigger."
 
 [commands.smaller_text]
 say = ["[make] (this|the|it) [text|font] smaller", "smaller (text|font)", "(decrease|reduce) [the] (font|text) [size]"]
-keys = "ctrl+shift+,"
+keys = "ctrl+shift+comma"
 said = "Smaller."
 
 [commands.clear_formatting]
@@ -165,7 +165,7 @@ keys = "alt+shift+d"
 said = "Today's date."
 
 [commands.read_aloud]
-say = ["read (this|it|the document) (aloud|out loud|to me)", "start reading aloud"]
+say = ["[start|turn on] read aloud", "(start|begin) reading aloud", "read (this|it|the document) (aloud|out loud) in word"]
 keys = "ctrl+alt+space"
 said = "Word reads it to you."
 

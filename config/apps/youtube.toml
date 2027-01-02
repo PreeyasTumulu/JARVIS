@@ -27,16 +27,6 @@ say = ["share (this|the) video"]
 press = ["Share"]
 said = "Here is the link to share."
 
-[commands.next_video]
-say = ["[play the] next video", "skip (this|the) video", "next one"]
-keys = "shift+n"
-said = "The next video."
-
-[commands.previous_video]
-say = ["[play the] previous video", "[go back to] the video before", "last video"]
-keys = "shift+p"
-said = "The video before."
-
 [commands.skip_ad]
 say = ["skip (the|this) (ad|add|advert|advertisement)", "skip ad"]
 press = ["Skip ad", "Skip ads", "Skip"]

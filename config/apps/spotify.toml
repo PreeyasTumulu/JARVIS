@@ -9,7 +9,7 @@ keys = "ctrl+s"
 said = "Shuffle is switched."
 
 [commands.repeat]
-say = ["repeat", "[turn] (on|off) repeat", "turn repeat (on|off)", "repeat (this|the song|this song|the playlist|this playlist)", "(loop|play) (this|this song|it) (again and again|on repeat|on a loop)", "loop (this|this song|it)"]
+say = ["[turn] (on|off) repeat", "turn repeat (on|off)", "repeat (this|the song|this song|the playlist|this playlist)", "(loop|play) (this|this song|it) (again and again|on repeat|on a loop)", "loop (this|this song|it)"]
 keys = "ctrl+r"
 said = "Repeat is switched to the next kind."
 
@@ -59,6 +59,6 @@ keys = "alt+shift+c"
 said = "The charts."
 
 [commands.search_box]
-say = ["search", "(open|go to) [the] search"]
+say = ["(open|go to) [the] search [box]"]
 keys = "ctrl+k"
 said = "What are you looking for?"

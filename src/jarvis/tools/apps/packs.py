@@ -36,6 +36,7 @@ SLOTS = ("{words}", "{n}")
 # What a pack may open. Anything else ("file:", "ms-msdt:") can run a program.
 SCHEMES = ("https://", "spotify:", "ms-settings:")
 _TOKEN = re.compile(r"[\[\]()|]|\{\w+\}|[^\s\[\]()|{}]+")
+_WORD = re.compile(r"[\w']+")
 _INNER = re.compile(r"[\[(]([^\[\]()]*)[\])]")
 _SLOT_PATTERNS = {"{words}": r" (?P<words>\S.*?)", "{n}": r" (?P<n>\d{1,4})"}
 _SIGNS = {"[": "(?:", "(": "(?:", "]": ")?", ")": ")", "|": "|"}
@@ -49,6 +50,7 @@ class Command(_Strict):
     """One thing the app can do. What is given is done in this order."""
 
     say: list[str] = Field(min_length=1)
+    unless: list[str] = []  # not when one of these words is in what fills {words}
     open: str = ""  # an address; {words} is put into it
     press: list[str] = []  # a button, by how its name begins: the first of these that is there
     keys: str = ""  # only when there is no such button, if `press` is given too
@@ -85,6 +87,14 @@ class Command(_Strict):
     def needs_window(self) -> bool:
         return bool(self.press or self.keys or self.type)
 
+    @property
+    def fills(self) -> bool:
+        return any(slot in self.say[0] for slot in SLOTS)
+
+    def takes(self, words: str) -> bool:
+        """Whether these words can be meant: nobody drives "to sleep"."""
+        return not {word.casefold() for word in self.unless} & set(_WORD.findall(words.casefold()))
+
 
 def _check_template(template: str) -> None:
     re.compile(pattern(template))
@@ -119,6 +129,7 @@ class Pack(_Strict):
         return any(part.strip().casefold() in wanted for part in _PARTS.split(title))
 
 
+_LOOSE = re.compile(r"(?:my|the) ")
 _PARTS = re.compile("\\s[-|\u2013\u2014]\\s|\\s*[:\u00b7]\\s+")
 
 
@@ -148,6 +159,7 @@ class Hit:
     command: str
     words: str = ""
     named: bool = False  # the app was named
+    surely: bool = False  # by a name that no other app has: "Word", and not "the meeting"
 
     @property
     def does(self) -> Command:
@@ -185,7 +197,14 @@ class Packs:
         name = rf"(?:the |my |our |this )?(?P<app>{names})(?: app| window| tab)?"
         self._first = re.compile(rf"^(?:in|on|with) {name}[, ]\s*(?P<what>.+)$", re.I)
         self._last = re.compile(rf"^(?P<what>.+?),? (?:in|on|with|using|of) {name}$", re.I)
-        self._alone = re.compile(rf"\b(?P<app>{names})\b", re.I)
+        # "My mail" and "the meeting" are no names, and "word" is a word.
+        sure = [n for n, own in self._names.items() if len(own) == 1 and not _LOOSE.match(n)]
+        sure.sort(key=len, reverse=True)
+        self._inside = re.compile(
+            rf"\b(?:in|on|with|using|into|to|from) (?:the |my )?"
+            rf"(?P<app>{'|'.join(map(re.escape, sure)) or '(?!)'})\b",
+            re.I,
+        )
 
     def named(self, name: str) -> Pack | None:
         found = self._names.get(" ".join(name.casefold().split()))
@@ -199,11 +218,10 @@ class Packs:
         for shape in (self._first, self._last):
             place = shape.match(text)
             if place is not None:
-                packs = self._names[place["app"].casefold()]
-                hits += self._find(place["what"], packs, named=True)
-        return hits + self._find(text, None, named=False)
+                hits += self._find(place["what"], self._names[place["app"].casefold()])
+        return hits + self._find(text)
 
-    def _find(self, text: str, packs: Sequence[Pack] | None, *, named: bool) -> list[Hit]:
+    def _find(self, text: str, packs: Sequence[Pack] | None = None) -> list[Hit]:
         text = " ".join(text.split()).strip(" ,")
         counted = as_digits(text)
         out = []
@@ -213,13 +231,15 @@ class Packs:
             match = rule.shape.match(" " + (counted if rule.counts else text))
             if match is not None:
                 slots = match.groupdict()
-                words = slots.get("words") or slots.get("n") or ""
-                out.append(Hit(rule.pack, rule.command, words.strip(), named))
+                words = (slots.get("words") or slots.get("n") or "").strip()
+                if rule.pack.commands[rule.command].takes(words):
+                    surely = packs is not None and len(packs) == 1
+                    out.append(Hit(rule.pack, rule.command, words, packs is not None, surely))
         return out
 
     def mentioned(self, text: str) -> Pack | None:
-        """The app a sentence names, wherever in it."""
-        found = self._alone.search(text)
+        """The app a sentence names, wherever in it: "make the title bold in Word and ..."."""
+        found = self._inside.search(text)
         return self._names[found["app"].casefold()][0] if found else None
 
 

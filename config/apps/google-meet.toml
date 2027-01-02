@@ -1,4 +1,4 @@
-# Google Meet in a browser. Keys: support.google.com/a/users/answer/9896256. meet.new is Google's
+# Google Meet in a browser. Keys: Google Meet help, answer 9896256. meet.new is Google's
 # own address. The buttons say what a click would do, so they also tell how it is now.
 name = "Google Meet"
 also = ["Meet", "the meeting", "the call", "the video call", "meeting", "call", "video call"]

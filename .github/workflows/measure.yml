@@ -2,7 +2,7 @@ name: Measure
 
 on:
   push:
-    branches: ["measure/**"]
+    branches: ["measure/speech**"]
 
 permissions:
   contents: read
@@ -12,9 +12,62 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  look:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  hear:
+    name: ${{ matrix.source }} ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [real, voices]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
-      - run: python3 measure/look.py
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked --extra voice --extra piper
+      - run: uv pip install "onnx-asr[hub]==0.14.0"
+      - name: Listen
+        env:
+          PYTHONUTF8: "1"
+          PYTHONPATH: measure
+        shell: bash
+        run: uv run --no-sync python measure/hear.py ${{ matrix.source }} --part ${{ matrix.part }}/4 --out heard-${{ matrix.source }}-${{ matrix.part }}.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: heard-${{ matrix.source }}-${{ matrix.part }}
+          path: heard-*.jsonl
+
+  understood:
+    needs: hear
+    if: always()
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked --extra voice --extra piper
+      - uses: actions/download-artifact@v4
+        with:
+          path: heard
+      - name: Which command
+        env:
+          PYTHONUTF8: "1"
+          HEARD: heard
+        shell: bash
+        run: |
+          uv run --no-sync python -m pytest -q -s -p no:cacheprovider -p tests.conftest -c pyproject.toml --rootdir=. measure/test_understood.py > out.txt 2>&1 || { tail -n 30 out.txt; tail -n 12 out.txt > result.md; }
+      - run: bash measure/say.sh 15000 result.md gaps.md
+        shell: bash
+      - run: bash measure/say.sh 11000 miss-*-jarvis.md
+        shell: bash
+      - run: bash measure/say.sh 11000 miss-*-parakeet-v2.md
+        shell: bash
+      - run: bash measure/say.sh 11000 miss-*-parakeet-v3.md
+        shell: bash
+      - run: bash measure/say.sh 7000 miss-*-canary*.md miss-*-cohere*.md
+        shell: bash

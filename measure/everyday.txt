@@ -1,0 +1,481 @@
+open calculator
+open the calculator app
+launch whatsapp
+start spotify
+open up chrome for me
+open my email
+open my mail
+check my email
+check my mail
+do I have any new mail
+any new emails
+read my latest email
+open settings
+open bluetooth settings
+open display settings
+open the wifi settings
+open task manager
+open file explorer
+open my downloads
+open downloads
+show my downloads
+open my documents folder
+open the desktop folder
+open my pictures
+go to my downloads folder
+close this
+close this window
+close the window
+close everything
+close all windows
+close all the tabs
+close this tab
+close chrome
+quit spotify
+exit word
+minimize this
+minimize everything
+minimize all windows
+show the desktop
+show desktop
+go to the desktop
+maximize this window
+make this full screen
+full screen
+exit full screen
+put this window on the left
+snap this to the right
+put chrome on the left and notepad on the right
+move this window to the left half
+switch to chrome
+go back to chrome
+switch window
+switch to the other window
+go to the last window
+alt tab
+next tab
+previous tab
+go to the first tab
+reopen the closed tab
+open the last closed tab
+new tab
+open a new window
+open an incognito window
+open a private window
+refresh the page
+reload
+refresh
+go back
+go forward
+scroll down
+scroll up
+scroll down a bit
+scroll down a little
+scroll down a lot
+scroll to the top
+scroll to the bottom
+go to the top
+go to the end of the page
+page down
+zoom in
+zoom out
+reset the zoom
+make the text bigger
+make this bigger
+bookmark this page
+print this
+print this page
+save this
+save the file
+save it
+save as
+copy this
+copy that
+copy the selected text
+paste it
+paste
+paste it here
+cut this
+select all
+select everything
+undo
+undo that
+redo
+find in page
+find the word budget on this page
+delete this
+delete that
+delete the last word
+delete the last sentence
+new line
+new paragraph
+press enter
+press escape
+press tab
+hit enter
+volume up
+volume down
+turn the volume up
+turn it up
+turn it down a bit
+louder
+quieter
+a bit louder
+make it louder
+it's too loud
+it's too quiet
+I can't hear anything
+set the volume to 50
+volume 50 percent
+volume to max
+full volume
+mute
+unmute
+mute the sound
+turn off the sound
+brightness up
+make the screen brighter
+make the screen darker
+dim the screen
+it's too bright
+set brightness to 70
+brightness to 30 percent
+turn on dark mode
+switch to light mode
+dark mode
+turn on bluetooth
+turn off bluetooth
+turn on the wifi
+turn off wifi
+connect to wifi
+turn on airplane mode
+turn on the hotspot
+turn on night light
+turn on do not disturb
+turn off notifications
+turn on battery saver
+mute my microphone
+turn off the microphone
+turn off the camera
+take a screenshot
+screenshot
+take a screenshot of this window
+take a picture
+take a photo
+record my screen
+start screen recording
+lock the computer
+lock my pc
+lock it
+go to sleep
+put the computer to sleep
+sleep
+shut down
+shut down the pc
+turn off the computer
+restart
+restart the computer
+restart in ten minutes
+shut down in an hour
+cancel the shutdown
+sign out
+log off
+don't let the screen turn off
+keep the screen on
+what's the time
+what time is it
+time please
+what's the date
+what's today's date
+what day is it
+what day is it tomorrow
+what day is the 15th
+how many days until christmas
+how many days till diwali
+what time is it in london
+what time is it in new york right now
+what's the weather
+how's the weather today
+will it rain today
+will it rain tomorrow
+do I need an umbrella
+what's the temperature
+how hot is it outside
+what's the weather in mumbai
+what's the weather this weekend
+set an alarm for 7 am
+set an alarm for 7
+wake me up at 6
+wake me up at 6 30 tomorrow
+cancel the alarm
+set a timer for 5 minutes
+start a 10 minute timer
+timer 15 minutes
+25 minute timer
+how much time is left
+how long is left on the timer
+stop the timer
+cancel the timer
+start a stopwatch
+remind me to drink water in an hour
+remind me to call mom at 6
+remind me tomorrow to pay the rent
+remind me every day at 9 to take my medicine
+what are my reminders
+show my reminders
+delete the reminder about rent
+cancel all reminders
+add milk to my shopping list
+add milk and eggs to the shopping list
+what's on my shopping list
+make a to do list
+add finish the report to my to do list
+what's on my to do list
+what do I have to do today
+what's on my calendar
+what's on my calendar today
+what's on my calendar tomorrow
+do I have any meetings today
+when is my next meeting
+what's my next meeting
+what's my schedule for today
+schedule a meeting with ravi tomorrow at 3
+add a dentist appointment on friday at 11
+move my 3 o'clock to 4
+cancel my meeting at 4
+take a note
+take a note buy milk
+note down that the meeting is at 5
+write this down the door code is 4821
+show my notes
+read my notes
+what did I note yesterday
+play some music
+play music
+play my playlist
+play my liked songs
+play believer
+play believer by imagine dragons
+play arijit singh
+play arijit singh songs
+play the latest song of arijit singh
+play lofi music on youtube
+play a video about black holes
+pause
+pause the music
+pause the video
+resume
+continue playing
+stop the music
+next song
+next
+skip this song
+previous song
+play the previous song
+go back to the last song
+play it again
+repeat this song
+shuffle
+turn on shuffle
+what song is this
+what's playing
+who sings this
+what are the lyrics
+like this song
+add this song to my playlist
+skip the ad
+skip ahead 30 seconds
+go back 10 seconds
+play it faster
+play it at double speed
+normal speed
+turn on subtitles
+turn on captions
+turn off captions
+make the video full screen
+open youtube
+open youtube and play lofi
+search youtube for how to cook biryani
+open netflix
+open instagram
+open gmail
+open google
+open chatgpt
+open amazon
+go to amazon and search for headphones
+search amazon for a phone case
+search for flights to delhi
+google how tall is mount everest
+search the web for best laptops under 60000
+look up the capital of peru
+who is the prime minister of india
+how old is shah rukh khan
+what's the capital of australia
+what's the score of the cricket match
+who won the match yesterday
+what's in the news
+what's the news today
+tell me the news
+give me the latest ai news
+define photosynthesis
+what does ubiquitous mean
+how do you spell necessary
+how do you say hello in french
+translate good morning to hindi
+translate this to english
+what's 25 times 4
+what's 15 percent of 300
+square root of 144
+5 plus 7
+how many grams in a pound
+how many kilometers in 5 miles
+convert 5 miles to kilometers
+convert 10 kg to pounds
+100 dollars in rupees
+how much is 50 euros in rupees
+what's the bitcoin price
+price of bitcoin
+how is the stock market today
+tesla stock price
+gold price today
+flip a coin
+roll a dice
+pick a random number between 1 and 10
+tell me a joke
+tell me another joke
+sing a song
+tell me a story
+how are you
+who are you
+what's your name
+what can you do
+help
+who made you
+thank you
+good morning
+good night
+hello
+stop
+never mind
+cancel
+stop talking
+be quiet
+say that again
+repeat that
+what did you say
+speak slower
+speak louder
+call mom
+call ravi
+call ravi on whatsapp
+video call ravi
+hang up
+end the call
+answer the call
+decline the call
+message ravi
+message ravi I'm on my way
+text mom that I'll be late
+send ravi a message saying hi
+send a whatsapp to ravi
+tell ravi I'm running late
+read my messages
+read my whatsapp messages
+do I have any messages
+any new messages
+what did ravi say
+reply to ravi
+reply ok
+open my chat with ravi
+send an email to ravi
+email ravi about the meeting
+write an email to my boss saying I'm sick
+find my resume
+open my resume
+where is my resume
+find the file called budget
+open the file budget.xlsx
+open the last file I downloaded
+what did I just download
+show me recent files
+make a new folder
+create a folder called projects
+rename this file to final
+delete this file
+move this file to documents
+copy this file to the desktop
+zip this folder
+unzip this file
+empty the recycle bin
+how much space is left
+how much storage do I have
+how much battery is left
+battery
+battery percentage
+is it charging
+how much ram is being used
+what's using my cpu
+why is my computer slow
+what's my ip address
+what's the wifi password
+is the internet working
+run a speed test
+check for updates
+what apps are open
+what's open
+what's on my screen
+what's this
+read this
+read this to me
+read the page out loud
+summarize this
+summarize this page
+summarize this article
+explain this
+explain this error
+what does this error mean
+fix the grammar
+fix my grammar
+make this shorter
+make it more formal
+rewrite this
+write a reply
+write an email asking for leave
+write a poem about rain
+type hello
+type hello world
+type my email address
+start dictation
+stop dictation
+start listening
+stop listening
+open vs code
+open my project
+open the jarvis project in vs code
+open the terminal
+open a terminal here
+run the tests
+git status
+commit my changes
+push my code
+open github
+start work mode
+start focus mode
+focus for 25 minutes
+stop focus mode
+how long have I been working
+show me how to change my wallpaper
+change my wallpaper
+change the background
+find my phone
+ring my phone
+where's my phone
+remember that my car is parked on level 3
+where did I park
+what's my name
+my name is asha
+forget that
+what do you know about me
+open claude
+start a new chat in claude
+ask claude to review my code
